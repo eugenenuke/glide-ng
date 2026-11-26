@@ -718,6 +718,55 @@ void RunWriteLFBParallel(uint32_t srcHeight, uint32_t dstX, uint32_t dstY,
   }
 }
 
+inline uint32_t ComposeOverlayPixel(uint32_t dst, uint32_t ov,
+                                    CpuLfbStaging::OverlayBlendMode mode) {
+  const uint32_t ovA = (ov >> 24) & 0xFFu;
+  if (ovA == 0u) return dst;
+
+  const uint32_t dstR = (dst >> 16) & 0xFFu;
+  const uint32_t dstG = (dst >> 8) & 0xFFu;
+  const uint32_t dstB = dst & 0xFFu;
+  const uint32_t ovR = (ov >> 16) & 0xFFu;
+  const uint32_t ovG = (ov >> 8) & 0xFFu;
+  const uint32_t ovB = ov & 0xFFu;
+
+  switch (mode) {
+    case CpuLfbStaging::OverlayBlendMode::Additive: {
+      const uint32_t r = std::min(255u, dstR + ovR);
+      const uint32_t g = std::min(255u, dstG + ovG);
+      const uint32_t b = std::min(255u, dstB + ovB);
+      return 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+    case CpuLfbStaging::OverlayBlendMode::Multiply: {
+      const uint32_t r = (dstR * ovR + 127u) / 255u;
+      const uint32_t g = (dstG * ovG + 127u) / 255u;
+      const uint32_t b = (dstB * ovB + 127u) / 255u;
+      return 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+    case CpuLfbStaging::OverlayBlendMode::Screen: {
+      const uint32_t r =
+          std::min(255u, ovR + dstR - (ovR * dstR + 127u) / 255u);
+      const uint32_t g =
+          std::min(255u, ovG + dstG - (ovG * dstG + 127u) / 255u);
+      const uint32_t b =
+          std::min(255u, ovB + dstB - (ovB * dstB + 127u) / 255u);
+      return 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+    case CpuLfbStaging::OverlayBlendMode::AlphaOver:
+    default: {
+      if (ovA == 255u) return ov;
+      const uint32_t invA = 255u - ovA;
+      const uint32_t dstA = (dst >> 24) & 0xFFu;
+      const uint32_t r = (ovR * ovA + dstR * invA + 127u) / 255u;
+      const uint32_t g = (ovG * ovA + dstG * invA + 127u) / 255u;
+      const uint32_t b = (ovB * ovA + dstB * invA + 127u) / 255u;
+      const uint32_t outA =
+          std::min(255u, ovA + (dstA * invA + 127u) / 255u);
+      return (outA << 24) | (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
 }  // namespace
 
 void CpuLfbStaging::Configure(uint32_t width, uint32_t height,
@@ -1333,22 +1382,6 @@ bool CpuLfbStaging::WriteLFB(uint32_t logicalBuffer, uint32_t dstX,
   return true;
 }
 
-void CpuLfbStaging::MirrorWriteToReadCache(
-    uint32_t logicalBuffer, uint32_t dstX, uint32_t dstY, uint32_t srcWidth,
-    uint32_t srcHeight, int32_t srcStride, uint32_t srcFmt, const void* srcData,
-    const void* refData, const LfbPipelineConfig& config,
-    uint32_t pixelFormatOverride) {
-  if (!srcData || m_width == 0 || m_height == 0) return;
-  if (!IsValidSrcFormat(srcFmt)) return;
-  const uint32_t targetSlot = SlotFor(logicalBuffer);
-  if (m_buffers[targetSlot].empty()) return;
-  MaterializeSlot(targetSlot);
-  auto* pixels = reinterpret_cast<uint32_t*>(m_buffers[targetSlot].data());
-  WritePixelsRegion(pixels, m_width, m_height, dstX, dstY, srcWidth, srcHeight,
-                    srcStride, srcFmt, srcData, refData, config,
-                    pixelFormatOverride);
-}
-
 bool CpuLfbStaging::ReadRegion(uint32_t logicalBuffer, uint32_t srcX,
                                uint32_t srcY, uint32_t srcWidth,
                                uint32_t srcHeight, uint32_t dstStride,
@@ -1361,6 +1394,110 @@ bool CpuLfbStaging::ReadRegion(uint32_t logicalBuffer, uint32_t srcX,
       reinterpret_cast<const uint32_t*>(m_buffers[readSlot].data());
   return ReadPixelsRegion(pixels, m_width, m_height, srcX, srcY, srcWidth,
                           srcHeight, dstStride, dstData);
+}
+
+bool CpuLfbStaging::ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,
+                                          uint32_t srcY, uint32_t srcWidth,
+                                          uint32_t srcHeight,
+                                          uint32_t dstStride, void* dstData) {
+  if (!dstData || m_width == 0 || m_height == 0) return false;
+  if (!EnsureAllocated()) return false;
+  const uint32_t readSlot = SlotFor(logicalBuffer);
+  MaterializeSlot(readSlot);
+  const auto* pixels =
+      reinterpret_cast<const uint32_t*>(m_buffers[readSlot].data());
+  return ReadRegionFromExternalWithOverlay(logicalBuffer, pixels, srcX, srcY,
+                                           srcWidth, srcHeight, dstStride,
+                                           dstData);
+}
+
+bool CpuLfbStaging::ReadRegionFromExternalWithOverlay(
+    uint32_t logicalBuffer, const uint32_t* externalBasePixels, uint32_t srcX,
+    uint32_t srcY, uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
+    void* dstData) const {
+  if (!externalBasePixels || !dstData || m_width == 0 || m_height == 0) {
+    return false;
+  }
+  const uint32_t idx = (logicalBuffer == 0u) ? 0u : 1u;
+  if (!m_overlayDirty[idx] || m_overlayBandCount[idx] == 0u ||
+      m_overlayBuffers[idx].empty() || srcHeight == 0u || srcY >= m_height) {
+    return ReadPixelsRegion(externalBasePixels, m_width, m_height, srcX, srcY,
+                            srcWidth, srcHeight, dstStride, dstData);
+  }
+
+  const uint32_t clampedRows = std::min(srcHeight, m_height - srcY);
+  const uint32_t clampedEndY = srcY + clampedRows - 1u;
+  const DirtyBand* bands = m_overlayBands[idx];
+  const size_t bandCount = m_overlayBandCount[idx];
+
+  bool overlapsBand = false;
+  for (size_t bi = 0; bi < bandCount; ++bi) {
+    if (bands[bi].maxY >= srcY && bands[bi].minY <= clampedEndY) {
+      overlapsBand = true;
+      break;
+    }
+  }
+  if (!overlapsBand) {
+    return ReadPixelsRegion(externalBasePixels, m_width, m_height, srcX, srcY,
+                            srcWidth, srcHeight, dstStride, dstData);
+  }
+
+  const bool is32Bit = (dstStride >= srcWidth * 4u);
+  const size_t requiredStride =
+      is32Bit ? (static_cast<size_t>(srcWidth) * 4u)
+              : (static_cast<size_t>(srcWidth) * 2u);
+  if (dstStride < requiredStride) {
+    GLIDE_LOG(WARN, "Backend",
+              "ReadLFB: dstStride ("
+                  << dstStride << ") is smaller than required stride ("
+                  << requiredStride << ") for width " << srcWidth
+                  << ". Rejecting read to prevent buffer overflow.");
+    return false;
+  }
+
+  const uint32_t safeWidth =
+      (srcX >= m_width) ? 0u : std::min(srcWidth, m_width - srcX);
+  if (safeWidth == 0u) {
+    return true;
+  }
+
+  auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
+  const uint32_t* overlayBase = m_overlayBuffers[idx].data();
+  const OverlayBlendMode blendMode = m_overlayBlendMode[idx];
+  std::vector<uint32_t> rowScratch(safeWidth);
+
+  for (uint32_t y = 0; y < clampedRows; ++y) {
+    const uint32_t readY = srcY + y;
+    bool rowInBand = false;
+    for (size_t bi = 0; bi < bandCount; ++bi) {
+      if (readY >= bands[bi].minY && readY <= bands[bi].maxY) {
+        rowInBand = true;
+        break;
+      }
+    }
+
+    const size_t rowOffset = static_cast<size_t>(readY) * m_width + srcX;
+    const uint32_t* srcRow = externalBasePixels + rowOffset;
+    if (rowInBand) {
+      const uint32_t* ovRow = overlayBase + rowOffset;
+      for (uint32_t x = 0; x < safeWidth; ++x) {
+        rowScratch[x] = ComposeOverlayPixel(srcRow[x], ovRow[x], blendMode);
+      }
+      srcRow = rowScratch.data();
+    }
+
+    if (is32Bit) {
+      auto* destRow32 =
+          reinterpret_cast<uint32_t*>(outBytes + static_cast<size_t>(y) * dstStride);
+      std::memcpy(destRow32, srcRow,
+                  static_cast<size_t>(safeWidth) * sizeof(uint32_t));
+    } else {
+      auto* destRow16 =
+          reinterpret_cast<uint16_t*>(outBytes + static_cast<size_t>(y) * dstStride);
+      GetSimdKernels().ConvertBgra32ToRgb565(srcRow, destRow16, safeWidth);
+    }
+  }
+  return true;
 }
 
 }  // namespace GlideWrapper

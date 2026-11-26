@@ -1858,6 +1858,43 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
     }
   };
 
+  auto verifyLazyOverlayReadCoherence = [](auto& backend) {
+    backend.DetachWindow();
+    REQUIRE(backend.AttachWindow(nullptr, 64, 64, true));
+    backend.SetPixelFormat(0u);  // Canonical ARGB for 32-bit LFB reads
+    backend.ClearBuffer(0x0000FF00u, 0xFFu, 1.0f, 0x3u);
+
+    // Populate BACK read cache with green clear.
+    uint32_t greenPx = 0u;
+    REQUIRE(backend.ReadLFB(1u, 2u, 2u, 1u, 1u, 4u, &greenPx));
+    CHECK((greenPx & 0x00FFFFFFu) == 0x0000FF00u);
+
+    // Write sparse red RGB565 overlay strip on rows 10..11 WITHOUT invalidating cache.
+    const uint16_t redBlock[4] = {0xF800u, 0xF800u, 0xF800u, 0xF800u};
+    REQUIRE(backend.WriteLFB(1u, 10u, 10u, 2u, 2u, 4, 0u, redBlock));
+
+    // Subsequent BACK reads must observe the overlay coherently and preserve
+    // untouched rows, without waiting for SwapBuffers.
+    uint32_t overPx = 0u, untouchedPx = 0u;
+    uint16_t overPx565 = 0u;
+    REQUIRE(backend.ReadLFB(1u, 10u, 10u, 1u, 1u, 4u, &overPx));
+    REQUIRE(backend.ReadLFB(1u, 10u, 10u, 1u, 1u, 2u, &overPx565));
+    REQUIRE(backend.ReadLFB(1u, 2u, 2u, 1u, 1u, 4u, &untouchedPx));
+    CHECK(((overPx >> 16) & 0xFFu) >= 250u);
+    CHECK(((overPx >> 8) & 0xFFu) <= 5u);
+    CHECK(overPx565 == 0xF800u);
+    CHECK((untouchedPx & 0x00FFFFFFu) == 0x0000FF00u);
+
+    // After SwapBuffers, reading FRONT must also see the flushed red overlay.
+    REQUIRE(backend.SwapBuffers());
+    uint32_t frontOverPx = 0u, frontUntouchedPx = 0u;
+    REQUIRE(backend.ReadLFB(0u, 11u, 11u, 1u, 1u, 4u, &frontOverPx));
+    REQUIRE(backend.ReadLFB(0u, 2u, 2u, 1u, 1u, 4u, &frontUntouchedPx));
+    CHECK(((frontOverPx >> 16) & 0xFFu) >= 250u);
+    CHECK(((frontOverPx >> 8) & 0xFFu) <= 5u);
+    CHECK((frontUntouchedPx & 0x00FFFFFFu) == 0x0000FF00u);
+  };
+
   SECTION("VulkanBackend allocates zero CPU LFB staging until LFB is touched") {
     GlideWrapper::WrapperConfig config;
     config.backend = "vulkan";
@@ -1886,6 +1923,7 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
       CHECK(readPx == 0xFFFF);
 
       verifyZeroFullStagingOverlay(backend);
+      verifyLazyOverlayReadCoherence(backend);
 
       backend.DetachWindow();
       CHECK_FALSE(backend.HasAllocatedCpuLfbStaging());
@@ -1921,6 +1959,7 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
       CHECK(readPx == 0xFFFF);
 
       verifyZeroFullStagingOverlay(backend);
+      verifyLazyOverlayReadCoherence(backend);
 
       backend.DetachWindow();
       CHECK_FALSE(backend.HasAllocatedCpuLfbStaging());

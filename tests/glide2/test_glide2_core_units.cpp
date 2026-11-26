@@ -988,6 +988,102 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     }
   }
 
+  SECTION("CpuLfbStaging::ReadRegionWithOverlay lazy coherence across all blend modes") {
+    using namespace GlideWrapper;
+    auto checkClose = [](uint32_t actual, uint32_t expected) {
+      for (int shift : {16, 8, 0}) {
+        const int a = static_cast<int>((actual >> shift) & 0xFFu);
+        const int e = static_cast<int>((expected >> shift) & 0xFFu);
+        CHECK(std::abs(a - e) <= 1);
+      }
+    };
+
+    constexpr uint32_t kW = 32u;
+    constexpr uint32_t kH = 32u;
+    CpuLfbStaging staging;
+    staging.Configure(kW, kH, /*allocateEagerly=*/false);
+
+    uint32_t* base =
+        reinterpret_cast<uint32_t*>(staging.PrepareBufferForGpuReadback(1u));
+    REQUIRE(base != nullptr);
+    std::fill_n(base, static_cast<size_t>(kW) * kH, 0xFF50A060u);
+
+    // 1. Clean overlay fast path.
+    {
+      uint32_t px = 0u;
+      CHECK(staging.ReadRegionWithOverlay(1u, 4u, 4u, 1u, 1u, 4u, &px));
+      CHECK(px == 0xFF50A060u);
+    }
+
+    // 2. Opaque AlphaOver at row 8 (both 32-bit and 16-bit RGB565 reads),
+    // plus non-overlapping read at row 20 fast path and alpha=0 passthrough.
+    {
+      LfbPipelineConfig cfg{};
+      uint16_t red565 = 0xF800u;
+      REQUIRE(staging.WriteOverlayLFB(1u, 10u, 8u, 1u, 1u, 2, 0u, &red565,
+                                      nullptr, cfg, 0u));
+
+      // Non-overlapping row 20 stays untouched base color.
+      uint32_t untouched32 = 0u;
+      CHECK(staging.ReadRegionWithOverlay(1u, 10u, 20u, 1u, 1u, 4u, &untouched32));
+      CHECK(untouched32 == 0xFF50A060u);
+
+      // Untouched column on dirty row 8 (alpha == 0 in overlay) keeps base.
+      uint32_t sameRowPassthrough = 0u;
+      CHECK(staging.ReadRegionWithOverlay(1u, 4u, 8u, 1u, 1u, 4u,
+                                          &sameRowPassthrough));
+      CHECK(sameRowPassthrough == 0xFF50A060u);
+
+      // Overlaid pixel (32-bit and 16-bit RGB565) reflects overlay twice without
+      // mutating base.
+      for (int pass = 0; pass < 2; ++pass) {
+        uint32_t out32 = 0u;
+        uint16_t out16 = 0u;
+        CHECK(staging.ReadRegionWithOverlay(1u, 10u, 8u, 1u, 1u, 4u, &out32));
+        CHECK(staging.ReadRegionWithOverlay(1u, 10u, 8u, 1u, 1u, 2u, &out16));
+        CHECK(out32 == 0xFFFF0000u);
+        CHECK(out16 == 0xF800u);
+      }
+      staging.ClearOverlay(1u);
+    }
+
+    // 3. Translucent AlphaOver, Additive, Multiply, Screen + External buffer.
+    struct BlendCase {
+      uint32_t srcBlend;
+      uint32_t dstBlend;
+      uint32_t expectedRgb;
+    };
+    const BlendCase cases[] = {
+        {1u, 5u, 0xFF6A9172u},   // AlphaOver (SRC_ALPHA=128): ~(106, 145, 114)
+        {4u, 4u, 0xFFD3FFE3u},   // Additive (ONE, ONE): ~(211, 255, 227)
+        {0u, 2u, 0xFF295231u},   // Multiply (ZERO, SRC_COLOR): ~(41, 82, 49)
+        {4u, 6u, 0xFFAAD1B2u},   // Screen (ONE, 1-SRC_COLOR): ~(170, 209, 178)
+    };
+    std::vector<uint32_t> extBuf(static_cast<size_t>(kW) * kH, 0xFF50A060u);
+    for (const auto& c : cases) {
+      LfbPipelineConfig cfg{};
+      cfg.pixelPipeline = true;
+      cfg.constantAlpha = 128u;
+      cfg.rgbSrcBlend = c.srcBlend;
+      cfg.rgbDstBlend = c.dstBlend;
+      const uint16_t src565 = 0x8410u;
+      REQUIRE(staging.WriteOverlayLFB(1u, 6u, 6u, 1u, 1u, 2, 0u, &src565,
+                                      nullptr, cfg, 0u));
+
+      // Calling twice must produce the same result (base buffer not mutated).
+      uint32_t outInternal1 = 0u, outInternal2 = 0u, outExternal = 0u;
+      CHECK(staging.ReadRegionWithOverlay(1u, 6u, 6u, 1u, 1u, 4u, &outInternal1));
+      CHECK(staging.ReadRegionWithOverlay(1u, 6u, 6u, 1u, 1u, 4u, &outInternal2));
+      CHECK(staging.ReadRegionFromExternalWithOverlay(1u, extBuf.data(), 6u, 6u,
+                                                      1u, 1u, 4u, &outExternal));
+      CHECK(outInternal1 == outInternal2);
+      CHECK(outInternal1 == outExternal);
+      checkClose(outInternal1, c.expectedRgb);
+      CHECK(base[6u * kW + 6u] == 0xFF50A060u);
+      staging.ClearOverlay(1u);
+    }
+  }
+
   SECTION("DOS CMOS RTC decode, rollover, and virtual clock drift detection") {
     // 24h BCD mode (status_b = 0x02): 23:59:55 -> 86395 s
     CHECK(gtool_cmos_decode_time_sec(0x55u, 0x59u, 0x23u, 0x02u) == 86395);

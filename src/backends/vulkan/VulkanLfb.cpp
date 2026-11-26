@@ -958,13 +958,6 @@ bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
       ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
                                         srcStride, srcFmt, srcData, refData,
                                         config, m_pixelFormatOverride);
-      if (ok && m_lfbReadCacheValid[logicalSlot]) {
-        // Keep cached CPU readback coherent with this LFB write so subsequent
-        // scanline ReadLFB calls avoid stalling the GPU pipeline!
-        m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
-                                            srcHeight, srcStride, srcFmt, srcData,
-                                            refData, config, m_pixelFormatOverride);
-      }
     }
   } else {
     // Fallback for exotic LFB pixel-pipeline blend modes: read back the current
@@ -1374,8 +1367,8 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
   {
     GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
-    if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
-                                 dstStride, dstData)) {
+    if (!m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
+                                            srcHeight, dstStride, dstData)) {
       return false;
     }
 
@@ -1691,6 +1684,7 @@ void VulkanBackend::FlushLFBToGPU_Locked() {
                                    overlayMode);
       }
       m_lfbStaging.ClearOverlay(buf);
+      m_lfbReadCacheValid[buf] = false;
     }
   }
 }

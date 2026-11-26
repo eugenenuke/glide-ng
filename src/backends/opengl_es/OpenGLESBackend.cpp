@@ -1562,11 +1562,6 @@ bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
       ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
                                         srcStride, srcFmt, srcData, refData,
                                         config, m_pixelFormatOverride);
-      if (ok && m_lfbReadCacheValid[logicalSlot]) {
-        m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
-                                            srcHeight, srcStride, srcFmt, srcData,
-                                            refData, config, m_pixelFormatOverride);
-      }
     }
   } else {
     // Fallback for exotic LFB blend modes: snapshot the current GPU FBO into
@@ -1807,6 +1802,7 @@ void OpenGLESBackend::FlushLFBToGPU_Locked() {
       }
 
       m_lfbStaging.ClearOverlay(buf);
+      m_lfbReadCacheValid[buf] = false;
       if (m_msaaSamples > 1) {
         const uint32_t slot = (buf == 0) ? 1u : 0u;
         m_singleSampleColorDirty[slot] = true;
@@ -2119,8 +2115,8 @@ bool OpenGLESBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
   // --- STEP 2: Convert and copy to client ---
   {
     GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
-    if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
-                                 dstStride, dstData)) {
+    if (!m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
+                                            srcHeight, dstStride, dstData)) {
       return false;
     }
 
