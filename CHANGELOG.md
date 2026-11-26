@@ -11,6 +11,7 @@ For the pre-beta engineering narrative covering early architecture decisions and
 ## [Unreleased]
 
 ### Added
+- **`glide_bench` Extended Early-Z Scene (`earlyz`)**: Added a portable 16-layer front-to-back `GR_DEPTHBUFFER_ZBUFFER` occluded overdraw benchmark scene in [`tools/glide_bench/bench_scenes.c`](tools/glide_bench/bench_scenes.c) (`BENCH_CAT_EXT`, active in both `glide2_bench` / `glide_bench.exe` and `glide3_bench`, with 1-TMU fallback for single-TMU cards) to measure hardware Early-Z / Hi-Z depth rejection across Vulkan, OpenGL ES / WGL, and Software.
 - **Optional CRT Presentation Shader (`crt-hyllian`, Vulkan & OpenGL ES / WGL)**:
   - Ported MIT-licensed Hyllian CRT scanline/cubic filter and `hunterk` public-domain phosphor masks (`THIRD_PARTY_NOTICES.md`, `src/core/CrtPresets.h`, `src/backends/vulkan/shaders/present_crt.frag`, `src/backends/opengl_es/OpenGLESShaders.cpp`), disabled by default (`crt_shader = off`).
   - Added `[display] crt_shader` (`glide-ng.ini`), `GLIDE_NG_CRT_SHADER` (`off` | `auto` | `vga` | `vga-4k` | `arcade`), and `glide-dosbox --crt[=MODE]` CLI/completion support. Left `FX_GLIDE_SNAPSHOT` captures unaffected at pre-RAMDAC guest resolution, and added a startup `[INFO]` GPU-backend notice when enabled on `SoftwareBackend`.

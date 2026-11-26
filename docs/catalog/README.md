@@ -94,7 +94,7 @@ See [Configuration & Environment Variables](../user-guide/configuration.md), [Ha
 
 | Tool | Platform(s) | Glide API | Preset(s) | Purpose & Highlights |
 | :--- | :--- | :---: | :--- | :--- |
-| **[`glide2_bench` / `glide3_bench`](./tools/glide-bench/README.md)** | Linux · Win32 / Wine · DOS/32 | Glide 2.x & 3.x | [`glide-ng.ini`](./tools/glide-bench/glide-ng.ini) · [`voodoo5`](./tools/glide-bench/glide-ng.voodoo5.ini) | 9 Glide 2.x + 14 Glide 3.x VSA-100 scenes, Software SIMD (`scalar`/`avx2`/`avx512`) scaling, and **Mesa `llvmpipe` (Vulkan & OpenGL ES) vs. `glide-ng` Software** benchmark recipes |
+| **[`glide2_bench` / `glide3_bench`](./tools/glide-bench/README.md)** | Linux · Win32 / Wine · DOS/32 | Glide 2.x & 3.x | [`glide-ng.ini`](./tools/glide-bench/glide-ng.ini) · [`voodoo5`](./tools/glide-bench/glide-ng.voodoo5.ini) | 12 Glide 2.x + 17 Glide 3.x VSA-100 scenes, Software SIMD (`scalar`/`avx2`/`avx512`) scaling, and **Mesa `llvmpipe` (Vulkan & OpenGL ES) vs. `glide-ng` Software** benchmark recipes |
 | **[`glide2_info` / `glide3_info`](./tools/glide-info/README.md)** | Linux · Win32 / Wine · DOS/32 | Glide 2.x & 3.x | [`glide-ng.ini`](./tools/glide-info/glide-ng.ini) | Emulated board/API inspection, extension vs. `grGetProcAddress` verification (`-v`), and active resolution/LFB/TMU hardware probe (`--probe`) |
 | **[`glide2_envtest` / `glide3_envtest`](./tools/glide-envtest/README.md)** | Linux · Win32 / Wine · DOS/32 | Glide 2.x & 3.x | [`glide-ng.ini`](./tools/glide-envtest/glide-ng.ini) | 4-quadrant visual test card + automated RGB565 LFB verifier (`--verify --test-reopen --test-bounds`) for INI & authentic 3dfx environment variables |
 

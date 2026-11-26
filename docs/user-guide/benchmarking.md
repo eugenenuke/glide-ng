@@ -9,7 +9,7 @@ For complete CLI options, CSV export flags, and drop-in benchmark presets, see [
 ## 1. Benchmark Scenes
 
 - **Core 6 scenes** (`--scene core`, shared across Glide 2.x and Glide 3.x): `fillrate`, `tris`, `state`, `tex`, `lfb`, `multipass`.
-- **Extended shared scenes** (`--scene extended`): `fog` (64-entry Table Fog), `multitex` (2-TMU modulation), `lfb_read` (LFB readback).
+- **Extended shared scenes** (`--scene extended`): `fog` (64-entry Table Fog), `multitex` (2-TMU modulation), `lfb_read` (LFB readback), `tex_churn` (TMU address/palette churn), `poly_fan` (convex polygon fan submission), `earlyz` (16× front-to-back `GR_DEPTHBUFFER_ZBUFFER` occluded overdraw with dual-TMU/table fog to measure Early-Z / Hi-Z rejection).
 - **VSA-100 Glide 3.x scenes** (`--scene vsa100`, requires `Voodoo4` or `Voodoo5`): `stencil` (`PIXEXT` hardware stencil), `ext_combine` (`COMBINE` 4-input equation), `texfmt` (`DXT1`–`DXT5`, `FXT1`, `YUYV`, `ARGB_8888`), `rtt` (`TEXTUREBUFFER` render-to-texture), `tbuffer` (4× Spatial AA + T-Buffer).
 
 ---
@@ -19,7 +19,7 @@ For complete CLI options, CSV export flags, and drop-in benchmark presets, see [
 Always use a **Release** build (`build_release/`) with frame pacing disabled (`GLIDE_NG_MAX_FPS=0 GLIDE_NG_VSYNC=0 FX_GLIDE_SWAPINTERVAL=0`) and headless mode (`GLIDE_NG_HEADLESS=1`) for repeatable measurements:
 
 ```bash
-# Glide 3.x full 14-scene Voodoo5 benchmark across Vulkan, OpenGL ES, and Software
+# Glide 3.x full 17-scene Voodoo5 benchmark across Vulkan, OpenGL ES, and Software
 for be in vulkan opengl_es software; do
   echo "=== $be ==="
   GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=$be GLIDE_NG_CARD_MODEL=voodoo5 \
@@ -68,7 +68,7 @@ __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
 
 Measured on **AMD Ryzen 9 7945HX** (16C/32T Zen 4 with AVX-512) + **NVIDIA GeForce RTX 4070 Laptop GPU**, Release build, `glide3_bench`, `Voodoo5`, headless, `--no-hud --seconds 3`.
 
-### 3.1 640×480 Cross-Backend Comparison (FPS)
+### 3.1 640×480 Cross-Backend Comparison (FPS, Historical 14-Scene Baseline)
 
 | Scene | SW Scalar | SW AVX2 | SW AVX-512 | AVX-512 / AVX2 | RTX 4070 Vulkan | RTX 4070 OpenGL ES |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -109,5 +109,5 @@ On the same Ryzen 9 7945HX CPU, `glide-ng` Software AVX-512 scores **34,963 Glid
 ## 4. Choosing the Right Backend
 
 - **Vulkan *(recommended default)***: Fastest overall on discrete and integrated GPUs — excels at high resolutions (≥1024×768), 4× Spatial AA / T-Buffer (`tbuffer`), hardware BC1–BC3 (`texfmt`), zero-readback GPU render-to-texture (`rtt`), Early-Z depth rejection, and micro-batch state changes (`state`).
-- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload and GPU-side RTT blit.
+- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload, GPU-side RTT blit, and split Early-Z / W-buffer geometry shaders for hardware Early-Z rejection on Z-buffered draws (`earlyz`).
 - **Software (`avx2` default, `avx512` on AVX-512 CPUs)**: Ideal when no hardware GPU driver is available, when debugging rendering behavior against a bit-exact reference oracle, or for 2D/menu-heavy titles dominated by synchronous CPU LFB readbacks (`lfb_read`), where avoiding GPU-to-CPU PCIe stalls yields several times higher throughput.

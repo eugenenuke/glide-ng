@@ -29,6 +29,9 @@
 | `fog` | `extended` | 2.x & 3.x | 12× full-screen 3dfx W-buffer Table Fog | MPix/s |
 | `multitex` | `extended` | 2.x & 3.x | 10× dual-TMU (`TMU0 * TMU1`) bilinear fill | MPix/s |
 | `lfb_read` | `extended` | 2.x & 3.x | Full-frame RGB565 LFB read + write roundtrip | MB/s |
+| `tex_churn` | `extended` | 2.x & 3.x | 192 rotated `P_8`/`RGB_565` textures across 2 MB ring + palette switches | MB/s |
+| `poly_fan` | `extended` | 2.x & 3.x | 768 animated 8-vertex convex polygon fans (4,608 tris/frame) | KTri/s |
+| `earlyz` | `extended` | 2.x & 3.x | 16× front-to-back `GR_DEPTHBUFFER_ZBUFFER` occluded overdraw (Early-Z) | MPix/s |
 | `stencil` | `vsa100` | **3.x only** | VSA-100 `PIXEXT` 8-bit hardware stencil shadow volumes | MPix/s |
 | `ext_combine` | `vsa100` | **3.x only** | VSA-100 `COMBINE` (`gr*CombineExt` + `grAlphaBlendFunctionExt`) | MPix/s |
 | `texfmt` | `vsa100` | **3.x only** | VSA-100 `TEXFMT` (`DXT1`/`DXT5` + `FXT1` + `ARGB_8888`) uploads | MB/s |
@@ -67,12 +70,12 @@
 
 ### Linux Native
 ```bash
-# Glide 3.x VSA-100 full 14-scene benchmark on Vulkan (using the Voodoo5 preset)
+# Glide 3.x VSA-100 full 17-scene benchmark on Vulkan (using the Voodoo5 preset)
 GLIDE_NG_CONFIG=/path/to/glide-ng.voodoo5.ini \
   GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan \
   glide3_bench --no-hud --seconds 3 --scene all --csv /tmp/g3_vulkan.csv
 
-# Glide 2.x 9-scene benchmark on OpenGL ES
+# Glide 2.x 12-scene benchmark on OpenGL ES
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
   GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=opengl_es \
   glide2_bench --no-hud --seconds 3 --scene all --csv /tmp/g2_gles.csv

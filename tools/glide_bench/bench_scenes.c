@@ -1359,6 +1359,173 @@ static void poly_fan_teardown(BenchContext* ctx) {
   ctx->scene_state = NULL;
 }
 
+/* =========================================================================
+ * Scene 12 (Ext): earlyz - 16x Front-to-Back Z-Buffer Occluded Overdraw
+ * ========================================================================= */
+#define EARLYZ_LAYERS 16
+
+typedef struct EarlyZBenchState {
+  FxU16 tex0[128 * 128];
+  FxU16 tex1[128 * 128];
+  GrTexInfo ti0;
+  GrTexInfo ti1;
+  FxU32 addr0;
+  FxU32 addr1;
+  int use_tmu1;
+  GrFog_t fog_table[GR_FOG_TABLE_SIZE];
+  BenchVertex layers[EARLYZ_LAYERS][4];
+} EarlyZBenchState;
+
+static int earlyz_setup(BenchContext* ctx) {
+  EarlyZBenchState* st = (EarlyZBenchState*)calloc(1, sizeof(EarlyZBenchState));
+  int i;
+  float w = (float)ctx->width;
+  float h = (float)ctx->height;
+  if (!st) return 0;
+
+  st->use_tmu1 = (ctx->num_tmus >= 2) ? 1 : 0;
+
+  gen_checker_rgb565(st->tex0, 128, 16, 0x3E7FU, 0x124AU, 0);
+  bench_init_tex_info(&st->ti0, BENCH_LOD_128, BENCH_LOD_128,
+                      BENCH_ASPECT_1x1, GR_TEXFMT_RGB_565, st->tex0);
+  st->addr0 = ctx->tmu0_min;
+  grTexDownloadMipMap(GR_TMU0, st->addr0, GR_MIPMAPLEVELMASK_BOTH, &st->ti0);
+
+  if (st->use_tmu1) {
+    gen_checker_rgb565(st->tex1, 128, 32, 0xFFFFU, 0x94B2U, 0);
+    bench_init_tex_info(&st->ti1, BENCH_LOD_128, BENCH_LOD_128,
+                        BENCH_ASPECT_1x1, GR_TEXFMT_RGB_565, st->tex1);
+    st->addr1 = ctx->tmu1_min;
+    grTexDownloadMipMap(GR_TMU1, st->addr1, GR_MIPMAPLEVELMASK_BOTH, &st->ti1);
+  }
+
+  for (i = 0; i < GR_FOG_TABLE_SIZE; ++i) {
+    float frac = (float)i / (float)(GR_FOG_TABLE_SIZE - 1);
+    float f = 1.0f - (float)exp((double)(-2.8f * frac * frac));
+    int fi = (int)(f * 255.0f);
+    if (fi < 0) fi = 0;
+    if (fi > 255) fi = 255;
+    st->fog_table[i] = (GrFog_t)fi;
+  }
+
+  /* Order strictly front-to-back under canonical 3dfx Z-buffer (GR_CMP_GREATER):
+   * Layer 0 (ooz = 60000) covers 100% of the screen in front of layers 1..15. */
+  for (i = 0; i < EARLYZ_LAYERS; ++i) {
+    float ooz = 60000.0f - (float)i * 3500.0f;
+    float oow_l = 0.5f;
+    float oow_r = 1.0f / (32.0f + (float)i * 12.0f);
+    float shift = (float)(i * 11);
+    float r, g, b;
+    if (i == 0) {
+      r = 140.0f;
+      g = 225.0f;
+      b = 250.0f;
+    } else {
+      r = 240.0f;
+      g = 120.0f + (float)((i * 7) & 63);
+      b = 60.0f;
+    }
+    bench_set_vert(&st->layers[i][0], 0.0f, 0.0f, ooz, oow_l, r, g, b, 255.0f,
+                   shift * oow_l, shift * oow_l);
+    bench_set_vert(&st->layers[i][1], w,    0.0f, ooz, oow_r, r, g, b, 255.0f,
+                   (shift + 255.0f) * oow_r, shift * oow_r);
+    bench_set_vert(&st->layers[i][2], w,    h,    ooz, oow_r, r, g, b, 255.0f,
+                   (shift + 255.0f) * oow_r, (shift + 255.0f) * oow_r);
+    bench_set_vert(&st->layers[i][3], 0.0f, h,    ooz, oow_l, r, g, b, 255.0f,
+                   shift * oow_l, (shift + 255.0f) * oow_l);
+    if (st->use_tmu1) {
+      bench_set_vert_st1(&st->layers[i][0], 0.0f,           0.0f);
+      bench_set_vert_st1(&st->layers[i][1], 255.0f * oow_r, 0.0f);
+      bench_set_vert_st1(&st->layers[i][2], 255.0f * oow_r, 255.0f * oow_r);
+      bench_set_vert_st1(&st->layers[i][3], 0.0f,           255.0f * oow_l);
+    }
+  }
+
+  ctx->scene_state = st;
+  return 1;
+}
+
+static void earlyz_render(BenchContext* ctx, int frame_idx, double t_sec,
+                          double* out_work_units) {
+  EarlyZBenchState* st = (EarlyZBenchState*)ctx->scene_state;
+  int i;
+  float uv = (float)((frame_idx * 2) & 255);
+  (void)t_sec;
+
+  bench_reset_pipeline(ctx->width, ctx->height);
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_GREATER);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00101820UL, 0xFF, GR_ZDEPTHVALUE_FARTHEST);
+  grAlphaTestFunction(GR_CMP_ALWAYS);
+  grChromakeyMode(GR_CHROMAKEY_DISABLE);
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  grFogColorValue(0x00203040UL);
+  grFogTable(st->fog_table);
+  grFogMode(BENCH_FOG_TABLE_MODE);
+
+  grTexSource(GR_TMU0, st->addr0, GR_MIPMAPLEVELMASK_BOTH, &st->ti0);
+  grTexFilterMode(GR_TMU0, GR_TEXTUREFILTER_BILINEAR, GR_TEXTUREFILTER_BILINEAR);
+  grTexClampMode(GR_TMU0, GR_TEXTURECLAMP_WRAP, GR_TEXTURECLAMP_WRAP);
+
+  if (st->use_tmu1) {
+    grTexSource(GR_TMU1, st->addr1, GR_MIPMAPLEVELMASK_BOTH, &st->ti1);
+    grTexFilterMode(GR_TMU1, GR_TEXTUREFILTER_BILINEAR,
+                    GR_TEXTUREFILTER_BILINEAR);
+    grTexClampMode(GR_TMU1, GR_TEXTURECLAMP_WRAP, GR_TEXTURECLAMP_WRAP);
+    grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 FXFALSE, FXFALSE);
+    grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER,
+                 GR_COMBINE_FACTOR_LOCAL,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 FXFALSE, FXFALSE);
+  } else {
+    grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 FXFALSE, FXFALSE);
+  }
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_LOCAL,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  for (i = 0; i < EARLYZ_LAYERS; ++i) {
+    BenchVertex q[4];
+    int k;
+    for (k = 0; k < 4; ++k) {
+      float oow;
+      q[k] = st->layers[i][k];
+      oow = q[k].oow;
+#if GLIDE_VERSION == 3
+      q[k].s0 += uv * oow;
+      q[k].t1 += uv * 0.5f * oow;
+#else
+      q[k].tmuvtx[0].sow += uv * oow;
+#if GLIDE_NUM_TMU > 1
+      q[k].tmuvtx[1].tow += uv * 0.5f * oow;
+#endif
+#endif
+    }
+    bench_draw_quad(&q[0], &q[1], &q[2], &q[3]);
+  }
+
+  *out_work_units =
+      ((double)ctx->width * (double)ctx->height * (double)EARLYZ_LAYERS) / 1e6;
+}
+
+static void earlyz_teardown(BenchContext* ctx) {
+  if (ctx->num_tmus >= 2) {
+    grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 FXFALSE, FXFALSE);
+  }
+  free(ctx->scene_state);
+  ctx->scene_state = NULL;
+}
+
 #if GLIDE_VERSION == 3
 
 /* =========================================================================
@@ -1927,7 +2094,8 @@ static const BenchScene kBenchScenes[] = {
   { "multitex",    "Dual-TMU (10x TMU0*TMU1 Bilinear)",  "MPix/s",  1.0, 30.0, BENCH_CAT_EXT,    0, multitex_setup,  multitex_render,  multitex_teardown  },
   { "lfb_read",    "LFB Roundtrip (Full-Frame 565 R+W)", "MB/s",    1.0, 30.0, BENCH_CAT_EXT,    0, lfb_read_setup,  lfb_read_render,  lfb_read_teardown  },
   { "tex_churn",   "TMU Churn (192x Rotated P8/565+Pal)","MB/s",    1.0, 30.0, BENCH_CAT_EXT,    0, tex_churn_setup, tex_churn_render, tex_churn_teardown },
-  { "poly_fan",    "Polygon Fans (768x 8-Vert Polys)",   "KTri/s",  1.0, 30.0, BENCH_CAT_EXT,    0, poly_fan_setup,  poly_fan_render,  poly_fan_teardown  }
+  { "poly_fan",    "Polygon Fans (768x 8-Vert Polys)",   "KTri/s",  1.0, 30.0, BENCH_CAT_EXT,    0, poly_fan_setup,  poly_fan_render,  poly_fan_teardown  },
+  { "earlyz",      "Early-Z (16x Z-Buffer Occlusion)",   "MPix/s",  1.0, 30.0, BENCH_CAT_EXT,    0, earlyz_setup,    earlyz_render,    earlyz_teardown    }
 #if GLIDE_VERSION == 3
   ,
   /* Glide 3.x H3 / VSA-100 extension scenes */
