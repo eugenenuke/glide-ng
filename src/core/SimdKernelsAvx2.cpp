@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "core/HashUtils.h"
+
 namespace GlideWrapper {
 
 namespace {
@@ -424,6 +426,41 @@ void SwapRB32Avx2(const uint32_t* src, uint32_t* dst, size_t count) {
   }
 }
 
+uint64_t HashBytes64Avx2(uint64_t seed, const uint8_t* data, size_t len) {
+  if (data == nullptr || len < Hash::kSimdHashStripeBytes) {
+    return Hash::MixBytes64(seed, data, data ? len : 0u);
+  }
+  uint64_t acc[16];
+  Hash::InitSimdHashAccumulators(seed, acc);
+  __m256i a0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + 0));
+  __m256i a1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + 4));
+  __m256i a2 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + 8));
+  __m256i a3 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(acc + 12));
+  const __m256i m1 = _mm256_set1_epi32(static_cast<int>(Hash::kSimdHashPrime1));
+  const __m256i m2 = _mm256_set1_epi32(static_cast<int>(Hash::kSimdHashPrime2));
+  size_t i = 0;
+  for (; i + Hash::kSimdHashStripeBytes <= len;
+       i += Hash::kSimdHashStripeBytes) {
+    const __m256i x0 = _mm256_xor_si256(
+        a0, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(data + i + 0)));
+    const __m256i x1 = _mm256_xor_si256(
+        a1, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(data + i + 32)));
+    const __m256i x2 = _mm256_xor_si256(
+        a2, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(data + i + 64)));
+    const __m256i x3 = _mm256_xor_si256(
+        a3, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(data + i + 96)));
+    a0 = _mm256_add_epi64(_mm256_mul_epu32(x0, m1), _mm256_srli_epi64(x0, 32));
+    a1 = _mm256_add_epi64(_mm256_mul_epu32(x1, m2), _mm256_srli_epi64(x1, 32));
+    a2 = _mm256_add_epi64(_mm256_mul_epu32(x2, m1), _mm256_srli_epi64(x2, 32));
+    a3 = _mm256_add_epi64(_mm256_mul_epu32(x3, m2), _mm256_srli_epi64(x3, 32));
+  }
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(acc + 0), a0);
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(acc + 4), a1);
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(acc + 8), a2);
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(acc + 12), a3);
+  return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
+}
+
 const SimdKernelTable kAvx2Kernels = {
     ResolveSsaa2x2RowAvx2,     ApplyGammaLutAvx2,
     ClearColorMaskedAvx2,      ClearColorTBufferRowAvx2,
@@ -431,7 +468,7 @@ const SimdKernelTable kAvx2Kernels = {
     ClearStencilTBufferRowAvx2, ConvertRgb565ToBgra32Avx2,
     ConvertArgb1555ToBgra32Avx2, ConvertArgb4444ToBgra32Avx2,
     ConvertBgra32ToRgb565Avx2, DecodeP8ToBgra32Avx2,
-    SwapRB32Avx2,
+    SwapRB32Avx2,              HashBytes64Avx2,
 };
 
 }  // namespace

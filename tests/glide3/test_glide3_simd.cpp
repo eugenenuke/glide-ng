@@ -194,6 +194,28 @@ TEST_CASE("SIMD: Bit-Exact Kernels, Vectorized Fog/Stipple/Stencil & Multi-ISA P
       REQUIRE(inPlace == swRef);
     }
 
+    // HashBytes64 multi-ISA bit-exactness and single-bit flip sensitivity
+    std::vector<uint8_t> hashBuf(16384u);
+    for (size_t i = 0; i < hashBuf.size(); ++i) {
+      hashBuf[i] = static_cast<uint8_t>((i * 37u + 13u) & 0xFFu);
+    }
+    for (size_t len : {size_t(0), size_t(1), size_t(7), size_t(13), size_t(64),
+                       size_t(127), size_t(128), size_t(129), size_t(255),
+                       size_t(256), size_t(333), size_t(4096), size_t(16384)}) {
+      const uint64_t seed = 0x123456789ABCDEF0ULL;
+      const uint64_t hRef = scalar.HashBytes64(seed, hashBuf.data(), len);
+      const uint64_t hSimd = simd.HashBytes64(seed, hashBuf.data(), len);
+      REQUIRE(hSimd == hRef);
+      REQUIRE(simd.HashBytes64(seed, hashBuf.data(), len) == hSimd);
+    }
+    const uint64_t hBase = simd.HashBytes64(0x42ULL, hashBuf.data(), 256u);
+    for (size_t flipByte : {size_t(0), size_t(4), size_t(128), size_t(132),
+                            size_t(251), size_t(255)}) {
+      hashBuf[flipByte] ^= 0x01u;
+      REQUIRE(simd.HashBytes64(0x42ULL, hashBuf.data(), 256u) != hBase);
+      hashBuf[flipByte] ^= 0x01u;
+    }
+
     // ClearColorMasked & ClearColorTBufferRow
     for (uint32_t x0 : {0u, 1u, 3u, 8u}) {
       for (uint32_t len : {0u, 1u, 7u, 8u, 15u, 16u, 35u}) {

@@ -100,12 +100,13 @@ uint32_t swizzleAp88(uint16_t val, const uint32_t* palette) {
   return (static_cast<uint32_t>(a) << 24) | (color & 0x00FFFFFF);
 }
 
-uint64_t HashTableBytes(const void* data, size_t len) {
-  return Hash::Fnv1aBytes64(data, len);
+inline uint64_t FastHashBytes64(uint64_t h, const uint8_t* data, size_t len) {
+  return Hash::NonZeroHash64(GetSimdKernels().HashBytes64(h, data, len));
 }
 
-inline uint64_t FastHashBytes64(uint64_t h, const uint8_t* data, size_t len) {
-  return Hash::NonZeroHash64(Hash::MixBytes64(h, data, len));
+uint64_t HashTableBytes(const void* data, size_t len) {
+  return FastHashBytes64(Hash::kFnv1aOffsetBasis64,
+                         reinterpret_cast<const uint8_t*>(data), len);
 }
 
 template <size_t N, uint32_t MaxVal>

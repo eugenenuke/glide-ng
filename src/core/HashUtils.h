@@ -19,8 +19,15 @@ inline constexpr uint32_t kGoldenRatio32 = 0x9E3779B9u;
 // 64-bit golden-ratio Weyl constant floor(2^64 / phi) (SplitMix64 increment).
 inline constexpr uint64_t kGoldenRatio64 = 0x9E3779B97F4A7C15ULL;
 
-// SplitMix64 / MurmurHash3 64-bit avalanche multiplier.
+// SplitMix64 / MurmurHash3 64-bit avalanche multipliers.
 inline constexpr uint64_t kSplitMix64Mul1 = 0xBF58476D1CE4E5B9ULL;
+inline constexpr uint64_t kSplitMix64Mul2 = 0x94D049BB133111EBULL;
+
+// xxHash32 odd Weyl primes used by the 128-byte striped SIMD HashBytes64
+// kernel (matching 32-bit _mm256_mul_epu32 / _mm512_mul_epu32 multiply lanes).
+inline constexpr uint32_t kSimdHashPrime1 = 0x9E3779B1u;
+inline constexpr uint32_t kSimdHashPrime2 = 0x85EBCA77u;
+inline constexpr size_t kSimdHashStripeBytes = 128u;
 
 // Standard Boost hash_combine step for composite unordered_map keys.
 inline void HashCombine(std::size_t& seed, std::size_t value) noexcept {
@@ -64,6 +71,29 @@ inline uint64_t Fnv1aBytes64(const void* data, size_t len) noexcept {
     h *= kFnv1aPrime64;
   }
   return NonZeroHash64(h);
+}
+
+// Initialize the 16 independent 64-bit stripe accumulators used identically
+// across Scalar, AVX2, and AVX-512 HashBytes64 implementations.
+inline void InitSimdHashAccumulators(uint64_t seed,
+                                     uint64_t acc[16]) noexcept {
+  for (size_t k = 0; k < 16u; ++k) {
+    acc[k] = (seed + static_cast<uint64_t>(k) * kGoldenRatio64) ^
+             ((k & 1u) ? kSplitMix64Mul1 : kSplitMix64Mul2);
+  }
+}
+
+// Avalanche-fold the 16 stripe accumulators and any trailing (< 128 B) bytes.
+inline uint64_t FoldSimdHashAccumulators(uint64_t seed,
+                                         const uint64_t acc[16],
+                                         size_t totalLen, const uint8_t* tail,
+                                         size_t tailLen) noexcept {
+  uint64_t h = seed ^ static_cast<uint64_t>(totalLen);
+  for (size_t k = 0; k < 16u; ++k) {
+    h ^= acc[k];
+    h = (h ^ (h >> 27)) * kSplitMix64Mul1;
+  }
+  return MixBytes64(h, tail, tailLen);
 }
 
 }  // namespace GlideWrapper::Hash

@@ -56,6 +56,9 @@ struct SimdKernelTable {
 
   // BGRA <-> RGBA channel swap (safe for src == dst in-place)
   void (*SwapRB32)(const uint32_t* src, uint32_t* dst, size_t count);
+
+  // 128-byte striped 64-bit content hash (bit-exact across Scalar/AVX2/AVX-512)
+  uint64_t (*HashBytes64)(uint64_t seed, const uint8_t* data, size_t len);
 };
 
 // Returns kernel table matching the active runtime SwSimdLevel.

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 
+#include "core/HashUtils.h"
 #include "core/SimdDispatch.h"
 
 namespace GlideWrapper {
@@ -205,6 +207,29 @@ void SwapRB32Scalar(const uint32_t* src, uint32_t* dst, size_t count) {
   }
 }
 
+uint64_t HashBytes64Scalar(uint64_t seed, const uint8_t* data, size_t len) {
+  if (data == nullptr || len < Hash::kSimdHashStripeBytes) {
+    return Hash::MixBytes64(seed, data, data ? len : 0u);
+  }
+  uint64_t acc[16];
+  Hash::InitSimdHashAccumulators(seed, acc);
+  size_t i = 0;
+  for (; i + Hash::kSimdHashStripeBytes <= len;
+       i += Hash::kSimdHashStripeBytes) {
+    uint64_t v[16];
+    std::memcpy(v, data + i, Hash::kSimdHashStripeBytes);
+    for (size_t k = 0; k < 16u; ++k) {
+      const uint64_t prime = ((k & 4u) == 0u)
+                                 ? static_cast<uint64_t>(Hash::kSimdHashPrime1)
+                                 : static_cast<uint64_t>(Hash::kSimdHashPrime2);
+      const uint64_t x = acc[k] ^ v[k];
+      acc[k] = static_cast<uint64_t>(static_cast<uint32_t>(x)) * prime +
+               (x >> 32);
+    }
+  }
+  return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
+}
+
 const SimdKernelTable kScalarKernels = {
     ResolveSsaa2x2RowScalar,     ApplyGammaLutScalar,
     ClearColorMaskedScalar,      ClearColorTBufferRowScalar,
@@ -212,7 +237,7 @@ const SimdKernelTable kScalarKernels = {
     ClearStencilTBufferRowScalar, ConvertRgb565ToBgra32Scalar,
     ConvertArgb1555ToBgra32Scalar, ConvertArgb4444ToBgra32Scalar,
     ConvertBgra32ToRgb565Scalar, DecodeP8ToBgra32Scalar,
-    SwapRB32Scalar,
+    SwapRB32Scalar,              HashBytes64Scalar,
 };
 
 }  // namespace

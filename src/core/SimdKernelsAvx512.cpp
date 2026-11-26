@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "core/HashUtils.h"
+
 namespace GlideWrapper {
 
 namespace {
@@ -416,6 +418,32 @@ void SwapRB32Avx512(const uint32_t* src, uint32_t* dst, size_t count) {
   }
 }
 
+uint64_t HashBytes64Avx512(uint64_t seed, const uint8_t* data, size_t len) {
+  if (data == nullptr || len < Hash::kSimdHashStripeBytes) {
+    return Hash::MixBytes64(seed, data, data ? len : 0u);
+  }
+  uint64_t acc[16];
+  Hash::InitSimdHashAccumulators(seed, acc);
+  const uint64_t primes[8] = {
+      Hash::kSimdHashPrime1, Hash::kSimdHashPrime1, Hash::kSimdHashPrime1,
+      Hash::kSimdHashPrime1, Hash::kSimdHashPrime2, Hash::kSimdHashPrime2,
+      Hash::kSimdHashPrime2, Hash::kSimdHashPrime2};
+  const __m512i mp = _mm512_loadu_si512(primes);
+  __m512i z0 = _mm512_loadu_si512(acc + 0);
+  __m512i z1 = _mm512_loadu_si512(acc + 8);
+  size_t i = 0;
+  for (; i + Hash::kSimdHashStripeBytes <= len;
+       i += Hash::kSimdHashStripeBytes) {
+    const __m512i x0 = _mm512_xor_si512(z0, _mm512_loadu_si512(data + i + 0));
+    const __m512i x1 = _mm512_xor_si512(z1, _mm512_loadu_si512(data + i + 64));
+    z0 = _mm512_add_epi64(_mm512_mul_epu32(x0, mp), _mm512_srli_epi64(x0, 32));
+    z1 = _mm512_add_epi64(_mm512_mul_epu32(x1, mp), _mm512_srli_epi64(x1, 32));
+  }
+  _mm512_storeu_si512(acc + 0, z0);
+  _mm512_storeu_si512(acc + 8, z1);
+  return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
+}
+
 const SimdKernelTable kAvx512Kernels = {
     ResolveSsaa2x2RowAvx512,     ApplyGammaLutAvx512,
     ClearColorMaskedAvx512,      ClearColorTBufferRowAvx512,
@@ -423,7 +451,7 @@ const SimdKernelTable kAvx512Kernels = {
     ClearStencilTBufferRowAvx512, ConvertRgb565ToBgra32Avx512,
     ConvertArgb1555ToBgra32Avx512, ConvertArgb4444ToBgra32Avx512,
     ConvertBgra32ToRgb565Avx512, DecodeP8ToBgra32Avx512,
-    SwapRB32Avx512,
+    SwapRB32Avx512,              HashBytes64Avx512,
 };
 
 }  // namespace
