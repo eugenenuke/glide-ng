@@ -358,7 +358,7 @@ uniform float uAlphaTestRef;
 // Milestone 8: Fogging Uniforms
 uniform int uFogMode;
 uniform vec4 uFogColor;
-uniform float uFogTable[64];
+uniform highp uvec4 uFogTable[4];
 
 // Depth Buffer Mode Uniform for Clipping
 uniform highp int uDepthBufferMode;
@@ -371,24 +371,14 @@ uniform uint uStippleMode;
 uniform uint uStipplePattern;
 uniform vec2 uViewportSize;
 
-const float s_tableIndexToW[64] = float[](
-    1.000000,      1.142857,      1.333333,      1.600000, 
-    2.000000,      2.285714,      2.666667,      3.200000, 
-    4.000000,      4.571429,      5.333333,      6.400000, 
-    8.000000,      9.142858,     10.666667,     12.800000, 
-    16.000000,     18.285715,     21.333334,     25.600000, 
-    32.000000,     36.571430,     42.666668,     51.200001, 
-    64.000000,     73.142860,     85.333336,    102.400002, 
-    128.000000,    146.285721,    170.666672,    204.800003, 
-    256.000000,    292.571442,    341.333344,    409.600006, 
-    512.000000,    585.142883,    682.666687,    819.200012, 
-    1024.000000,   1170.285767,   1365.333374,   1638.400024, 
-    2048.000000,   2340.571533,   2730.666748,   3276.800049, 
-    4096.000000,   4681.143066,   5461.333496,   6553.600098, 
-    8192.000000,   9362.286133,  10922.666992,  13107.200195, 
-    16384.000000,  18724.572266,  21845.333984,  26214.400391, 
-    32768.000000,  37449.144531,  43690.667969,  52428.800781
-);
+highp uint fetchFogWord(int wIdx) {
+    highp uvec4 v = (wIdx < 8)
+        ? ((wIdx < 4) ? uFogTable[0] : uFogTable[1])
+        : ((wIdx < 12) ? uFogTable[2] : uFogTable[3]);
+    int lane = wIdx & 3;
+    return (lane < 2) ? ((lane == 0) ? v.x : v.y)
+                      : ((lane == 2) ? v.z : v.w);
+}
 
 bool IsColorInRange(vec3 color, vec3 minColor, vec3 maxColor, uint rangeMode) {
     bool rangeEnabled = ((rangeMode >> 28u) & 1u) == 1u;
@@ -939,39 +929,34 @@ void main() {
         float f = 0.0;
         if (fogSource == 4) { // UNIFIED_FOG_WITH_ITERATED_ALPHA
             f = fragColor.a; // Raw interpolated vertex alpha
-        } else { // Table-based fog
-            float eyeW;
-            if (fogSource == 1) { // UNIFIED_FOG_WITH_TABLE_ON_FOGCOORD
-                // Authentic 3dfx GR_PARAM_FOG_EXT supplies reciprocal 1/W_fog.
-                eyeW = 1.0 / max(fragFogCoord, 1e-6);
-            } else { // UNIFIED_FOG_WITH_TABLE_ON_W
-                eyeW = 1.0 / max(fragOOW, 1e-6);
+        } else { // Table-based fog (O(1) IEEE-754 mantissa index + packed uvec4[4])
+            float rawOow = (fogSource == 1) ? fragFogCoord : fragOOW;
+            float clampedOow = clamp(rawOow, 1.9073486e-5, 1.0);
+            highp uint bits = floatBitsToUint(clampedOow);
+            int expVal = int((bits >> 23u) & 0xFFu);
+            int sub2 = int((bits >> 21u) & 3u);
+            int rawIdx = ((126 - expVal) << 2) + (3 - sub2);
+            float mant = uintBitsToFloat((bits & 0x007FFFFFu) | 0x3F800000u);
+            float s4 = float(4 + sub2);
+            float t = clamp(s4 * ((s4 + 1.0) / (4.0 * mant) - 1.0), 0.0, 1.0);
+            int idx = clamp(rawIdx, 0, 62);
+            if (rawIdx < 0) {
+                t = 0.0;
+            } else if (rawIdx >= 63) {
+                t = 1.0;
             }
-            if (eyeW < 1.0) eyeW = 1.0;
-
-            // O(1) unrolled logarithmic binary search
-            int idx = 0;
-            if (eyeW >= s_tableIndexToW[32]) idx += 32;
-            if (eyeW >= s_tableIndexToW[idx + 16]) idx += 16;
-            if (eyeW >= s_tableIndexToW[idx + 8]) idx += 8;
-            if (eyeW >= s_tableIndexToW[idx + 4]) idx += 4;
-            if (eyeW >= s_tableIndexToW[idx + 2]) idx += 2;
-            if (eyeW >= s_tableIndexToW[idx + 1]) idx += 1;
-
-            idx = min(idx, 62);
-
-            float w0 = s_tableIndexToW[idx];
-            float w1 = s_tableIndexToW[idx + 1];
-            float f0 = uFogTable[idx];
-            float f1 = uFogTable[idx + 1];
-
-            float t = 0.0;
-            if (w1 > w0) {
-                t = (eyeW - w0) / (w1 - w0);
+            int wIdx0 = idx >> 2;
+            int bPos0 = idx & 3;
+            highp uint word0 = fetchFogWord(wIdx0);
+            float f0 = float((word0 >> uint(bPos0 * 8)) & 0xFFu);
+            float f1;
+            if (bPos0 < 3) {
+                f1 = float((word0 >> uint((bPos0 + 1) * 8)) & 0xFFu);
+            } else {
+                highp uint word1 = fetchFogWord(wIdx0 + 1);
+                f1 = float(word1 & 0xFFu);
             }
-            t = clamp(t, 0.0, 1.0);
-
-            f = mix(f0, f1, t);
+            f = mix(f0, f1, t) * (1.0 / 255.0);
         }
 
         // Extract FOGMODE flags
@@ -1409,11 +1394,15 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   if (dirtyMask & kGlesDirtyFogTable) {
-    float glesFogTable[64];
-    for (int i = 0; i < 64; ++i) {
-      glesFogTable[i] = m_fogTable[i] / 255.0f;
+    GLuint packed[16];
+    for (int i = 0; i < 16; ++i) {
+      const int base = i * 4;
+      packed[i] = static_cast<GLuint>(m_fogTable[base]) |
+                  (static_cast<GLuint>(m_fogTable[base + 1]) << 8) |
+                  (static_cast<GLuint>(m_fogTable[base + 2]) << 16) |
+                  (static_cast<GLuint>(m_fogTable[base + 3]) << 24);
     }
-    glUniform1fv(u.uFogTable, 64, glesFogTable);
+    glUniform4uiv(u.uFogTable, 4, packed);
   }
 
   if (dirtyMask & kGlesDirtyTexChromakey) {

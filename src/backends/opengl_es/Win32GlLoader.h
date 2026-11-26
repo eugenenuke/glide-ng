@@ -125,6 +125,7 @@
   X(PFNGLUNIFORM3IPROC, glUniform3i)                                   \
   X(PFNGLUNIFORM4FPROC, glUniform4f)                                   \
   X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                 \
+  X(PFNGLUNIFORM4UIVPROC, glUniform4uiv)                               \
   X(PFNGLUSEPROGRAMPROC, glUseProgram)                                 \
   X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)
 
@@ -251,6 +252,7 @@ bool LoadCoreFunctions();
 #define glUniform3i               ::GlideWrapper::Win32Gl::pfn_glUniform3i
 #define glUniform4f               ::GlideWrapper::Win32Gl::pfn_glUniform4f
 #define glUniform4fv              ::GlideWrapper::Win32Gl::pfn_glUniform4fv
+#define glUniform4uiv             ::GlideWrapper::Win32Gl::pfn_glUniform4uiv
 #define glUseProgram              ::GlideWrapper::Win32Gl::pfn_glUseProgram
 #define glVertexAttribPointer     ::GlideWrapper::Win32Gl::pfn_glVertexAttribPointer
 
