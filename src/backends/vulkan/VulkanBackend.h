@@ -919,8 +919,23 @@ class VulkanBackend : public GlideStateTracker {
   bool EnsureGammaResolvedTargets_Locked();
   void DestroyGammaPresentResources_Locked();
   bool EnsureGammaLutTexture_Locked();
+  bool UploadGammaLutAndBindDescriptors_Locked(uint32_t activeIdx);
   bool ApplyGammaToGuestImage_Locked(uint32_t activeIdx,
                                      vk::Image& outResolvedImage);
+
+  // Optional Hyllian CRT swapchain presentation pass (reuses Gamma descriptors)
+  bool InitCrtPresentPipeline_Locked();
+  bool CreateCrtSwapchainFramebuffers_Locked();
+  void DestroyCrtSwapchainFramebuffers_Locked();
+  void DestroyCrtPresentResources_Locked();
+  bool RenderCrtToSwapchain_Locked(uint32_t activeIdx, uint32_t imageIdx,
+                                   const PresentRect& dst);
+
+  vk::Format m_crtPresentPipelineFormat{vk::Format::eUndefined};
+  vk::UniqueRenderPass m_crtPresentRenderPass;
+  std::vector<vk::UniqueFramebuffer> m_crtFramebuffers;
+  vk::UniquePipelineLayout m_crtPresentPipelineLayout;
+  vk::UniquePipeline m_crtPresentPipeline;
 
   float m_gammaCorrectionValue{1.0f};
   bool m_gammaLutDirty{true};

@@ -1165,6 +1165,13 @@ bool SoftwareBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
             "Attaching software execution window ("
                 << width << "x" << height
                 << "), Windowed=" << (windowed ? "Yes" : "No"));
+  if (!m_config.forceNoWindow && m_config.crtShader != CrtShaderMode::Off) {
+    GLIDE_LOG(INFO, "Software",
+              "CRT shader preset '"
+                  << CrtShaderModeToString(m_config.crtShader)
+                  << "' requires a GPU backend (vulkan or opengl_es); using "
+                     "standard CPU presentation.");
+  }
 
 #ifdef _OPENMP
   if (getenv("OMP_NUM_THREADS") == nullptr) {

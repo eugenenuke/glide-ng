@@ -1348,6 +1348,28 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     ::unsetenv("GLIDE_NG_CONFIG");
     ::unsetenv("GLIDE_NG_CRT_SHADER");
     std::remove(tmpIni.c_str());
+
+    // Headless presentation smoke check with CRT shader preset enabled.
+    const char* savedCrt = ::getenv("GLIDE_NG_CRT_SHADER");
+    const std::string savedCrtStr = savedCrt ? savedCrt : "";
+    const bool hadCrt = (savedCrt != nullptr);
+    ::setenv("GLIDE_NG_CRT_SHADER", "vga", 1);
+    grGlideInit();
+    GrContext_t ctx = grSstWinOpen(
+        0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, GR_COLORFORMAT_ARGB,
+        GR_ORIGIN_UPPER_LEFT, 2, 1);
+    CHECK(ctx != 0);
+    if (ctx != 0) {
+      grBufferClear(0xFF102030u, 0, 0);
+      grBufferSwap(1);
+      grSstWinClose(ctx);
+    }
+    grGlideShutdown();
+    if (hadCrt) {
+      ::setenv("GLIDE_NG_CRT_SHADER", savedCrtStr.c_str(), 1);
+    } else {
+      ::unsetenv("GLIDE_NG_CRT_SHADER");
+    }
   }
 
 }

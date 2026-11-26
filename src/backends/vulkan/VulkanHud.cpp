@@ -4,11 +4,13 @@
 #include <array>
 #include <cstring>
 
+#include "core/CrtPresets.h"
 #include "core/Logger.h"
 #include "core/Telemetry.h"
 
 #include "hud_frag.spv.h"
 #include "hud_vert.spv.h"
+#include "present_crt_frag.spv.h"
 #include "present_gamma_frag.spv.h"
 
 namespace GlideWrapper {
@@ -872,28 +874,23 @@ bool VulkanBackend::EnsureGammaLutTexture_Locked() {
   }
 }
 
-bool VulkanBackend::ApplyGammaToGuestImage_Locked(uint32_t activeIdx,
-                                                  vk::Image& outResolvedImage) {
-  if (!m_useGammaLut || !m_device || !m_commandBuffer ||
-      m_headlessWidth == 0 || m_headlessHeight == 0 ||
-      !m_headlessImages[activeIdx] || !m_headlessImageViews[activeIdx]) {
-    return false;
-  }
-
-  if (!EnsureGammaResolvedTargets_Locked() || !EnsureGammaLutTexture_Locked()) {
+bool VulkanBackend::UploadGammaLutAndBindDescriptors_Locked(
+    uint32_t activeIdx) {
+  if (!m_device || !m_commandBuffer || !m_headlessImageViews[activeIdx] ||
+      !m_gammaSrcSampler || !m_gammaLutSampler ||
+      !EnsureGammaLutTexture_Locked()) {
     return false;
   }
 
   const uint32_t slot = m_currentFrameSlot;
-  if (!m_gammaPresentPipeline || !m_gammaPresentRenderPass ||
-      !m_gammaResolvedFramebuffers[slot] || !m_gammaResolvedImages[slot]) {
-    return false;
-  }
-
   vk::ImageSubresourceRange colorRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0,
                                        1);
 
-  if (m_gammaLutDirty) {
+  // Always transition m_gammaLutImage into eShaderReadOnlyOptimal on first use
+  // (even if m_useGammaLut is false) so Vulkan descriptors never reference an
+  // image in eUndefined layout.
+  if (m_gammaLutDirty ||
+      m_gammaLutImageLayout != vk::ImageLayout::eShaderReadOnlyOptimal) {
     auto* lutBytes = static_cast<uint8_t*>(m_gammaLutStagingMaps[slot]);
     for (int i = 0; i < 256; ++i) {
       lutBytes[i * 4 + 0] = m_lutR[i];
@@ -970,6 +967,30 @@ bool VulkanBackend::ApplyGammaToGuestImage_Locked(uint32_t activeIdx,
                                    writes.data(), 0, nullptr);
     m_gammaPresentBoundSrcView[slot] = srcView;
   }
+  return true;
+}
+
+bool VulkanBackend::ApplyGammaToGuestImage_Locked(uint32_t activeIdx,
+                                                  vk::Image& outResolvedImage) {
+  if (!m_useGammaLut || !m_device || !m_commandBuffer ||
+      m_headlessWidth == 0 || m_headlessHeight == 0 ||
+      !m_headlessImages[activeIdx] || !m_headlessImageViews[activeIdx]) {
+    return false;
+  }
+
+  if (!EnsureGammaResolvedTargets_Locked() ||
+      !UploadGammaLutAndBindDescriptors_Locked(activeIdx)) {
+    return false;
+  }
+
+  const uint32_t slot = m_currentFrameSlot;
+  if (!m_gammaPresentPipeline || !m_gammaPresentRenderPass ||
+      !m_gammaResolvedFramebuffers[slot] || !m_gammaResolvedImages[slot]) {
+    return false;
+  }
+
+  vk::ImageSubresourceRange colorRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0,
+                                       1);
 
   // Transition offscreen guest framebuffer for fragment sampling
   TransitionImageLayout(*m_commandBuffer, m_headlessImages[activeIdx].get(),
@@ -1009,6 +1030,302 @@ bool VulkanBackend::ApplyGammaToGuestImage_Locked(uint32_t activeIdx,
                         vk::ImageLayout::eColorAttachmentOptimal, colorRange);
 
   outResolvedImage = m_gammaResolvedImages[slot].get();
+  return true;
+}
+
+// =============================================================================
+// Optional Hyllian CRT Presentation Pass (Swapchain Target)
+// =============================================================================
+
+bool VulkanBackend::InitCrtPresentPipeline_Locked() {
+  if (!m_device || m_swapchainImageFormat == vk::Format::eUndefined) {
+    return false;
+  }
+  if (!InitGammaPresentPipeline_Locked()) {
+    return false;
+  }
+
+  try {
+    if (!m_crtPresentPipelineLayout) {
+      vk::PushConstantRange pushRange{};
+      pushRange.stageFlags = vk::ShaderStageFlagBits::eVertex |
+                             vk::ShaderStageFlagBits::eFragment;
+      pushRange.offset = 0;
+      pushRange.size = sizeof(float) * 20;  // 5 x vec4 = 80 bytes
+
+      vk::DescriptorSetLayout setLayout = m_gammaPresentDescSetLayout.get();
+      vk::PipelineLayoutCreateInfo plInfo{};
+      plInfo.setLayoutCount = 1;
+      plInfo.pSetLayouts = &setLayout;
+      plInfo.pushConstantRangeCount = 1;
+      plInfo.pPushConstantRanges = &pushRange;
+      m_crtPresentPipelineLayout =
+          m_device->createPipelineLayoutUnique(plInfo);
+    }
+
+    if (m_crtPresentPipeline && m_crtPresentRenderPass &&
+        m_crtPresentPipelineFormat == m_swapchainImageFormat) {
+      return true;
+    }
+
+    m_crtPresentPipeline.reset();
+    m_crtPresentRenderPass.reset();
+
+    // Clears full swapchain image to opaque black (for letterbox/pillarbox
+    // bars) and finishes in eTransferDstOptimal so the existing HUD overlay
+    // pass or fallback eTransferDstOptimal -> ePresentSrcKHR transition runs
+    // unchanged.
+    vk::AttachmentDescription colorAtt(
+        {}, m_swapchainImageFormat, vk::SampleCountFlagBits::e1,
+        vk::AttachmentLoadOp::eClear, vk::AttachmentStoreOp::eStore,
+        vk::AttachmentLoadOp::eDontCare, vk::AttachmentStoreOp::eDontCare,
+        vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal);
+    vk::AttachmentReference colorRef(0,
+                                     vk::ImageLayout::eColorAttachmentOptimal);
+    vk::SubpassDescription subpass({}, vk::PipelineBindPoint::eGraphics, 0,
+                                   nullptr, 1, &colorRef);
+
+    std::array<vk::SubpassDependency, 2> deps{};
+    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+    deps[0].dstSubpass = 0;
+    deps[0].srcStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                           vk::PipelineStageFlagBits::eTransfer;
+    deps[0].dstStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+    deps[0].srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite |
+                            vk::AccessFlagBits::eTransferWrite;
+    deps[0].dstAccessMask = vk::AccessFlagBits::eColorAttachmentWrite;
+
+    deps[1].srcSubpass = 0;
+    deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+    deps[1].srcStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+    deps[1].dstStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                           vk::PipelineStageFlagBits::eTransfer;
+    deps[1].srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite;
+    deps[1].dstAccessMask = vk::AccessFlagBits::eColorAttachmentRead |
+                            vk::AccessFlagBits::eColorAttachmentWrite |
+                            vk::AccessFlagBits::eTransferRead;
+
+    vk::RenderPassCreateInfo rpInfo({}, 1, &colorAtt, 1, &subpass,
+                                    static_cast<uint32_t>(deps.size()),
+                                    deps.data());
+    m_crtPresentRenderPass = m_device->createRenderPassUnique(rpInfo);
+
+    vk::UniqueShaderModule vertMod = m_device->createShaderModuleUnique(
+        vk::ShaderModuleCreateInfo({}, hud_vert_spv_size, hud_vert_spv));
+    vk::UniqueShaderModule fragMod =
+        m_device->createShaderModuleUnique(vk::ShaderModuleCreateInfo(
+            {}, present_crt_frag_spv_size, present_crt_frag_spv));
+
+    std::array<vk::PipelineShaderStageCreateInfo, 2> stages = {
+        vk::PipelineShaderStageCreateInfo({}, vk::ShaderStageFlagBits::eVertex,
+                                          vertMod.get(), "main"),
+        vk::PipelineShaderStageCreateInfo(
+            {}, vk::ShaderStageFlagBits::eFragment, fragMod.get(), "main"),
+    };
+
+    vk::PipelineVertexInputStateCreateInfo vertexInput{};
+    vk::PipelineInputAssemblyStateCreateInfo inputAsm(
+        {}, vk::PrimitiveTopology::eTriangleStrip, VK_FALSE);
+
+    vk::PipelineViewportStateCreateInfo viewportState({}, 1, nullptr, 1,
+                                                      nullptr);
+    std::array<vk::DynamicState, 2> dynStates = {vk::DynamicState::eViewport,
+                                                 vk::DynamicState::eScissor};
+    vk::PipelineDynamicStateCreateInfo dynamicState(
+        {}, static_cast<uint32_t>(dynStates.size()), dynStates.data());
+
+    vk::PipelineRasterizationStateCreateInfo raster{};
+    raster.polygonMode = vk::PolygonMode::eFill;
+    raster.cullMode = vk::CullModeFlagBits::eNone;
+    raster.frontFace = vk::FrontFace::eClockwise;
+    raster.lineWidth = 1.0f;
+
+    vk::PipelineMultisampleStateCreateInfo multisample{};
+    multisample.rasterizationSamples = vk::SampleCountFlagBits::e1;
+
+    vk::PipelineColorBlendAttachmentState blendAtt{};
+    blendAtt.blendEnable = VK_FALSE;
+    blendAtt.colorWriteMask =
+        vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+        vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA;
+
+    vk::PipelineColorBlendStateCreateInfo colorBlend{};
+    colorBlend.attachmentCount = 1;
+    colorBlend.pAttachments = &blendAtt;
+
+    vk::GraphicsPipelineCreateInfo pipeInfo{};
+    pipeInfo.stageCount = static_cast<uint32_t>(stages.size());
+    pipeInfo.pStages = stages.data();
+    pipeInfo.pVertexInputState = &vertexInput;
+    pipeInfo.pInputAssemblyState = &inputAsm;
+    pipeInfo.pViewportState = &viewportState;
+    pipeInfo.pRasterizationState = &raster;
+    pipeInfo.pMultisampleState = &multisample;
+    pipeInfo.pColorBlendState = &colorBlend;
+    pipeInfo.pDynamicState = &dynamicState;
+    pipeInfo.layout = m_crtPresentPipelineLayout.get();
+    pipeInfo.renderPass = m_crtPresentRenderPass.get();
+    pipeInfo.subpass = 0;
+
+    auto res = m_device->createGraphicsPipelineUnique(
+        m_vkPipelineCache ? m_vkPipelineCache.get() : vk::PipelineCache{},
+        pipeInfo);
+    if (res.result != vk::Result::eSuccess) {
+      GLIDE_LOG(WARN, "Vulkan",
+                "Failed to create Vulkan CRT presentation pipeline: "
+                    << vk::to_string(res.result));
+      return false;
+    }
+    m_crtPresentPipeline = std::move(res.value);
+    m_crtPresentPipelineFormat = m_swapchainImageFormat;
+    return true;
+  } catch (const std::exception& e) {
+    GLIDE_LOG(WARN, "Vulkan",
+              "Failed to initialize Vulkan CRT presentation pipeline: "
+                  << e.what());
+    return false;
+  }
+}
+
+bool VulkanBackend::CreateCrtSwapchainFramebuffers_Locked() {
+  m_crtFramebuffers.clear();
+  if (m_config.crtShader == CrtShaderMode::Off ||
+      m_swapchainImageViews.empty() || m_swapchainExtent.width == 0 ||
+      m_swapchainExtent.height == 0) {
+    return false;
+  }
+  if (!InitCrtPresentPipeline_Locked()) {
+    return false;
+  }
+  try {
+    m_crtFramebuffers.reserve(m_swapchainImageViews.size());
+    for (const auto& view : m_swapchainImageViews) {
+      vk::ImageView att = view.get();
+      vk::FramebufferCreateInfo fbInfo({}, m_crtPresentRenderPass.get(), 1,
+                                       &att, m_swapchainExtent.width,
+                                       m_swapchainExtent.height, 1);
+      m_crtFramebuffers.push_back(m_device->createFramebufferUnique(fbInfo));
+    }
+    return true;
+  } catch (const std::exception& e) {
+    GLIDE_LOG(WARN, "Vulkan",
+              "Failed to create Vulkan CRT framebuffers: " << e.what());
+    m_crtFramebuffers.clear();
+    return false;
+  }
+}
+
+void VulkanBackend::DestroyCrtSwapchainFramebuffers_Locked() {
+  m_crtFramebuffers.clear();
+}
+
+void VulkanBackend::DestroyCrtPresentResources_Locked() {
+  m_crtFramebuffers.clear();
+  m_crtPresentPipeline.reset();
+  m_crtPresentPipelineLayout.reset();
+  m_crtPresentRenderPass.reset();
+  m_crtPresentPipelineFormat = vk::Format::eUndefined;
+}
+
+bool VulkanBackend::RenderCrtToSwapchain_Locked(uint32_t activeIdx,
+                                                uint32_t imageIdx,
+                                                const PresentRect& dst) {
+  CrtShaderParams crtParams{};
+  if (!ResolveCrtUniforms(m_config.crtShader, m_headlessWidth, m_headlessHeight,
+                          dst.width, dst.height, crtParams)) {
+    return false;
+  }
+  if (!m_device || !m_commandBuffer || !m_headlessImages[activeIdx] ||
+      !m_headlessImageViews[activeIdx] || m_swapchainExtent.width == 0 ||
+      m_swapchainExtent.height == 0) {
+    return false;
+  }
+
+  if (m_crtFramebuffers.empty() ||
+      m_crtPresentPipelineFormat != m_swapchainImageFormat) {
+    if (!CreateCrtSwapchainFramebuffers_Locked()) {
+      return false;
+    }
+  }
+  if (!m_crtPresentPipeline || !m_crtPresentRenderPass ||
+      imageIdx >= m_crtFramebuffers.size()) {
+    return false;
+  }
+  if (!UploadGammaLutAndBindDescriptors_Locked(activeIdx)) {
+    return false;
+  }
+
+  struct CrtPushData {
+    float rectNdc[4];
+    float dims[4];
+    float beam[4];
+    float maskGamma[4];
+    float flags[4];
+  };
+  static_assert(sizeof(CrtPushData) == 80, "CrtPushData must match GLSL block");
+
+  CrtPushData pc{};
+  pc.rectNdc[0] = -1.0f;
+  pc.rectNdc[1] = -1.0f;
+  pc.rectNdc[2] = 1.0f;
+  pc.rectNdc[3] = 1.0f;
+  pc.dims[0] = static_cast<float>(m_headlessWidth);
+  pc.dims[1] = static_cast<float>(m_headlessHeight);
+  pc.dims[2] = static_cast<float>(dst.x);
+  pc.dims[3] = static_cast<float>(dst.y);
+  pc.beam[0] = crtParams.scanlinesStrength;
+  pc.beam[1] = crtParams.beamMinWidth;
+  pc.beam[2] = crtParams.beamMaxWidth;
+  pc.beam[3] = crtParams.colorBoost;
+  pc.maskGamma[0] = crtParams.phosphorLayout;
+  pc.maskGamma[1] = crtParams.maskIntensity;
+  pc.maskGamma[2] = crtParams.inputGamma;
+  pc.maskGamma[3] = crtParams.outputGamma;
+  pc.flags[0] = m_useGammaLut ? 1.0f : 0.0f;
+  pc.flags[1] = crtParams.antiRinging;
+  pc.flags[2] = crtParams.sharpnessHack;
+  pc.flags[3] = crtParams.hfilterProfile;
+
+  vk::ImageSubresourceRange colorRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0,
+                                       1);
+  TransitionImageLayout(*m_commandBuffer, m_headlessImages[activeIdx].get(),
+                        vk::ImageLayout::eColorAttachmentOptimal,
+                        vk::ImageLayout::eShaderReadOnlyOptimal, colorRange);
+
+  vk::ClearValue blackClear{};
+  blackClear.color =
+      vk::ClearColorValue(std::array<float, 4>{0.0f, 0.0f, 0.0f, 1.0f});
+
+  vk::RenderPassBeginInfo rpBegin{};
+  rpBegin.renderPass = m_crtPresentRenderPass.get();
+  rpBegin.framebuffer = m_crtFramebuffers[imageIdx].get();
+  rpBegin.renderArea = vk::Rect2D({0, 0}, m_swapchainExtent);
+  rpBegin.clearValueCount = 1;
+  rpBegin.pClearValues = &blackClear;
+
+  m_commandBuffer->beginRenderPass(rpBegin, vk::SubpassContents::eInline);
+  m_commandBuffer->bindPipeline(vk::PipelineBindPoint::eGraphics,
+                                m_crtPresentPipeline.get());
+  m_commandBuffer->bindDescriptorSets(
+      vk::PipelineBindPoint::eGraphics, m_crtPresentPipelineLayout.get(), 0, 1,
+      &m_gammaPresentDescSets[m_currentFrameSlot], 0, nullptr);
+
+  vk::Viewport vp(static_cast<float>(dst.x), static_cast<float>(dst.y),
+                  static_cast<float>(dst.width), static_cast<float>(dst.height),
+                  0.0f, 1.0f);
+  vk::Rect2D sc({dst.x, dst.y}, {dst.width, dst.height});
+  m_commandBuffer->setViewport(0, 1, &vp);
+  m_commandBuffer->setScissor(0, 1, &sc);
+  m_commandBuffer->pushConstants(
+      m_crtPresentPipelineLayout.get(),
+      vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0,
+      sizeof(pc), &pc);
+  m_commandBuffer->draw(4, 1, 0, 0);
+  m_commandBuffer->endRenderPass();
+
+  TransitionImageLayout(*m_commandBuffer, m_headlessImages[activeIdx].get(),
+                        vk::ImageLayout::eShaderReadOnlyOptimal,
+                        vk::ImageLayout::eColorAttachmentOptimal, colorRange);
   return true;
 }
 

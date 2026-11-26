@@ -41,6 +41,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/CrtPresets.h"
 #include "core/GpuSelection.h"
 #include "core/Logger.h"
 #include "core/SimdKernels.h"
@@ -737,22 +738,6 @@ void OpenGLESBackend::PresentToWindowSurface(uint32_t hostW, uint32_t hostH) {
   glBindSampler(0, 0);
   glBindSampler(1, 0);
 
-  glUseProgram(m_glProgram);
-  if (m_uUseGammaLutLoc != -1) {
-    glUniform1i(m_uUseGammaLutLoc, m_useGammaLut ? 1 : 0);
-  }
-  if (m_uPreserveAlphaLoc != -1) {
-    glUniform1i(m_uPreserveAlphaLoc, 0);
-  }
-  if (m_uDiscardZeroAlphaLoc != -1) {
-    glUniform1i(m_uDiscardZeroAlphaLoc, 0);
-  }
-  if (m_uFlipYLoc != -1) {
-    // Offscreen FBOs are stored top-down (row 0 = top); flip Y when presenting
-    // onto the bottom-up OpenGL ES default window surface.
-    glUniform1i(m_uFlipYLoc, 1);
-  }
-
   UploadGammaLutIfDirty_Locked();
 
   glActiveTexture(GL_TEXTURE0);
@@ -762,7 +747,61 @@ void OpenGLESBackend::PresentToWindowSurface(uint32_t hostW, uint32_t hostH) {
   glBindTexture(GL_TEXTURE_2D, m_glGammaLutTex);
 
   glBindVertexArray(m_glVAO);
-  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+  CrtShaderParams crtParams{};
+  const bool useCrt =
+      ResolveCrtUniforms(m_config.crtShader, m_headlessWidth, m_headlessHeight,
+                         dst.width, dst.height, crtParams) &&
+      EnsureCrtProgram_Locked();
+
+  if (useCrt) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindSampler(0, m_glCrtSampler);
+    glUseProgram(m_glCrtProgram);
+    if (m_uCrtFlipYLoc != -1) {
+      glUniform1i(m_uCrtFlipYLoc, 1);
+    }
+    if (m_uCrtDimsLoc != -1) {
+      glUniform4f(m_uCrtDimsLoc, static_cast<float>(m_headlessWidth),
+                  static_cast<float>(m_headlessHeight),
+                  static_cast<float>(dst.x), static_cast<float>(glY));
+    }
+    if (m_uCrtBeamLoc != -1) {
+      glUniform4f(m_uCrtBeamLoc, crtParams.scanlinesStrength,
+                  crtParams.beamMinWidth, crtParams.beamMaxWidth,
+                  crtParams.colorBoost);
+    }
+    if (m_uCrtMaskGammaLoc != -1) {
+      glUniform4f(m_uCrtMaskGammaLoc, crtParams.phosphorLayout,
+                  crtParams.maskIntensity, crtParams.inputGamma,
+                  crtParams.outputGamma);
+    }
+    if (m_uCrtFlagsLoc != -1) {
+      glUniform4f(m_uCrtFlagsLoc, m_useGammaLut ? 1.0f : 0.0f,
+                  crtParams.antiRinging, crtParams.sharpnessHack,
+                  crtParams.hfilterProfile);
+    }
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindSampler(0, 0);
+    glUseProgram(m_glProgram);
+  } else {
+    glUseProgram(m_glProgram);
+    if (m_uUseGammaLutLoc != -1) {
+      glUniform1i(m_uUseGammaLutLoc, m_useGammaLut ? 1 : 0);
+    }
+    if (m_uPreserveAlphaLoc != -1) {
+      glUniform1i(m_uPreserveAlphaLoc, 0);
+    }
+    if (m_uDiscardZeroAlphaLoc != -1) {
+      glUniform1i(m_uDiscardZeroAlphaLoc, 0);
+    }
+    if (m_uFlipYLoc != -1) {
+      // Offscreen FBOs are stored top-down (row 0 = top); flip Y when
+      // presenting onto the bottom-up OpenGL ES default window surface.
+      glUniform1i(m_uFlipYLoc, 1);
+    }
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  }
 
   if (m_hudOverlay.IsEnabled()) {
     m_hudOverlay.Update(TelemetryManager::GetInstance().GetLastFrameMetrics());
@@ -1037,6 +1076,81 @@ void* OpenGLESBackend::GetLfbWritePtr() {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_initialized || !m_windowAttached) return nullptr;
   return m_lfbStaging.GetWritePtr(m_activeRenderBuffer);
+}
+
+bool OpenGLESBackend::EnsureCrtProgram_Locked() {
+  if (m_glCrtProgram != 0 && m_glCrtSampler != 0) return true;
+  if (m_glCrtCompileFailed) return false;
+
+  auto compile = [](GLenum type, const char* src) -> GLuint {
+    const std::string adapted = AdaptGlslSourceForPlatform(src);
+    const char* ptr = adapted.c_str();
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &ptr, nullptr);
+    glCompileShader(s);
+    GLint ok = 0;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+      char log[512];
+      glGetShaderInfoLog(s, sizeof(log), nullptr, log);
+      GLIDE_LOG(WARN, "GLES", "CRT shader compile failed: " << log);
+      glDeleteShader(s);
+      return 0;
+    }
+    return s;
+  };
+
+  if (m_glCrtProgram == 0) {
+    GLuint vs = compile(GL_VERTEX_SHADER, vsSource);
+    GLuint fs = compile(GL_FRAGMENT_SHADER, crtFsSource);
+    if (!vs || !fs) {
+      if (vs) glDeleteShader(vs);
+      if (fs) glDeleteShader(fs);
+      m_glCrtCompileFailed = true;
+      return false;
+    }
+
+    m_glCrtProgram = glCreateProgram();
+    glAttachShader(m_glCrtProgram, vs);
+    glAttachShader(m_glCrtProgram, fs);
+    glLinkProgram(m_glCrtProgram);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+
+    GLint linked = 0;
+    glGetProgramiv(m_glCrtProgram, GL_LINK_STATUS, &linked);
+    if (!linked) {
+      char log[512];
+      glGetProgramInfoLog(m_glCrtProgram, sizeof(log), nullptr, log);
+      GLIDE_LOG(WARN, "GLES", "CRT shader program link failed: " << log);
+      glDeleteProgram(m_glCrtProgram);
+      m_glCrtProgram = 0;
+      m_glCrtCompileFailed = true;
+      return false;
+    }
+
+    glUseProgram(m_glCrtProgram);
+    const GLint uTexLoc = glGetUniformLocation(m_glCrtProgram, "uTex");
+    if (uTexLoc != -1) glUniform1i(uTexLoc, 0);
+    const GLint uLutLoc = glGetUniformLocation(m_glCrtProgram, "uGammaLut");
+    if (uLutLoc != -1) glUniform1i(uLutLoc, 1);
+    glUseProgram(0);
+
+    m_uCrtFlipYLoc = glGetUniformLocation(m_glCrtProgram, "uFlipY");
+    m_uCrtDimsLoc = glGetUniformLocation(m_glCrtProgram, "uDims");
+    m_uCrtBeamLoc = glGetUniformLocation(m_glCrtProgram, "uBeam");
+    m_uCrtMaskGammaLoc = glGetUniformLocation(m_glCrtProgram, "uMaskGamma");
+    m_uCrtFlagsLoc = glGetUniformLocation(m_glCrtProgram, "uFlags");
+  }
+
+  if (m_glCrtSampler == 0) {
+    glGenSamplers(1, &m_glCrtSampler);
+    glSamplerParameteri(m_glCrtSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(m_glCrtSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glSamplerParameteri(m_glCrtSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(m_glCrtSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  }
+  return m_glCrtProgram != 0 && m_glCrtSampler != 0;
 }
 
 bool OpenGLESBackend::InitLfbDepthProgram_Locked() {
@@ -3084,10 +3198,24 @@ void OpenGLESBackend::DestroyGLContext() {
       glDeleteProgram(m_glProgram);
       m_glProgram = 0;
     }
+    if (m_glCrtSampler) {
+      glDeleteSamplers(1, &m_glCrtSampler);
+      m_glCrtSampler = 0;
+    }
+    if (m_glCrtProgram) {
+      glDeleteProgram(m_glCrtProgram);
+      m_glCrtProgram = 0;
+    }
+    m_glCrtCompileFailed = false;
     m_uUseGammaLutLoc = -1;
     m_uPreserveAlphaLoc = -1;
     m_uDiscardZeroAlphaLoc = -1;
     m_uFlipYLoc = -1;
+    m_uCrtFlipYLoc = -1;
+    m_uCrtDimsLoc = -1;
+    m_uCrtBeamLoc = -1;
+    m_uCrtMaskGammaLoc = -1;
+    m_uCrtFlagsLoc = -1;
     if (m_glLfbDepthProgram) {
       glDeleteProgram(m_glLfbDepthProgram);
       m_glLfbDepthProgram = 0;
@@ -3179,10 +3307,18 @@ void OpenGLESBackend::DestroyGLContext() {
     m_glVBO = 0;
     m_glVAO = 0;
     m_glProgram = 0;
+    m_glCrtProgram = 0;
+    m_glCrtSampler = 0;
+    m_glCrtCompileFailed = false;
     m_uUseGammaLutLoc = -1;
     m_uPreserveAlphaLoc = -1;
     m_uDiscardZeroAlphaLoc = -1;
     m_uFlipYLoc = -1;
+    m_uCrtFlipYLoc = -1;
+    m_uCrtDimsLoc = -1;
+    m_uCrtBeamLoc = -1;
+    m_uCrtMaskGammaLoc = -1;
+    m_uCrtFlagsLoc = -1;
     m_sharedDepthRenderbuffer = 0;
     m_sharedDepthTexture = 0;
     m_depthReadFbo = 0;

@@ -422,6 +422,17 @@ class OpenGLESBackend : public GlideStateTracker {
   int m_uDiscardZeroAlphaLoc{-1};
   int m_uFlipYLoc{-1};
 
+  // Optional Hyllian CRT Presentation Shader Resources
+  bool EnsureCrtProgram_Locked();
+  uint32_t m_glCrtProgram{0};
+  uint32_t m_glCrtSampler{0};
+  bool m_glCrtCompileFailed{false};
+  int m_uCrtFlipYLoc{-1};
+  int m_uCrtDimsLoc{-1};
+  int m_uCrtBeamLoc{-1};
+  int m_uCrtMaskGammaLoc{-1};
+  int m_uCrtFlagsLoc{-1};
+
   // On-screen HUD Overlay Resources
   HudOverlay m_hudOverlay;
   uint32_t m_glHudTex{0};

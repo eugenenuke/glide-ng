@@ -19,6 +19,7 @@ namespace GlideWrapper {
 
 extern const char* vsSource;
 extern const char* fsSource;
+extern const char* crtFsSource;
 
 // Adapts `#version 300 es` shaders to `#version 330 core` on Desktop OpenGL
 // (Win32 WGL), while leaving them untouched on native OpenGL ES 3.2 (Linux).

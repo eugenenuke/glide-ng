@@ -111,6 +111,7 @@ compile_shader("${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vulkan/shaders/hud.frag
 compile_shader("${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vulkan/shaders/lfb_depth.frag" "lfb_depth_frag_spv" "lfb_depth_frag.spv.h")
 compile_shader("${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vulkan/shaders/msaa_depth_resolve.frag" "msaa_depth_resolve_frag_spv" "msaa_depth_resolve_frag.spv.h")
 compile_shader("${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vulkan/shaders/present_gamma.frag" "present_gamma_frag_spv" "present_gamma_frag.spv.h")
+compile_shader("${CMAKE_CURRENT_SOURCE_DIR}/src/backends/vulkan/shaders/present_crt.frag" "present_crt_frag_spv" "present_crt_frag.spv.h")
 
 # Create a custom target for all shaders
 add_custom_target(CompileShaders DEPENDS ${GENERATED_SHADER_HEADERS})

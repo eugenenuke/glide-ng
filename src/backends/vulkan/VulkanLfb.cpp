@@ -710,45 +710,49 @@ void VulkanBackend::PresentFrontBuffer_Locked() {
       m_headlessWidth, m_headlessHeight, m_swapchainExtent.width,
       m_swapchainExtent.height, /*preserveAspect=*/true);
 
-  vk::Image presentSrc = m_headlessImages[kFrontIdx].get();
-  TransitionImageLayout(*m_commandBuffer, m_swapchainImages[imageIdx],
-                        vk::ImageLayout::eUndefined,
-                        vk::ImageLayout::eTransferDstOptimal, colorRange);
-  TransitionImageLayout(*m_commandBuffer, presentSrc,
-                        vk::ImageLayout::eColorAttachmentOptimal,
-                        vk::ImageLayout::eTransferSrcOptimal, colorRange);
-  if (dst.x > 0 || dst.y > 0 || dst.width < m_swapchainExtent.width ||
-      dst.height < m_swapchainExtent.height) {
-    vk::ClearColorValue blackClear(std::array<float, 4>{0.f, 0.f, 0.f, 1.f});
-    m_commandBuffer->clearColorImage(m_swapchainImages[imageIdx],
-                                     vk::ImageLayout::eTransferDstOptimal,
-                                     &blackClear, 1, &colorRange);
+  const bool crtRendered =
+      RenderCrtToSwapchain_Locked(kFrontIdx, imageIdx, dst);
+  if (!crtRendered) {
+    vk::Image presentSrc = m_headlessImages[kFrontIdx].get();
+    TransitionImageLayout(*m_commandBuffer, m_swapchainImages[imageIdx],
+                          vk::ImageLayout::eUndefined,
+                          vk::ImageLayout::eTransferDstOptimal, colorRange);
+    TransitionImageLayout(*m_commandBuffer, presentSrc,
+                          vk::ImageLayout::eColorAttachmentOptimal,
+                          vk::ImageLayout::eTransferSrcOptimal, colorRange);
+    if (dst.x > 0 || dst.y > 0 || dst.width < m_swapchainExtent.width ||
+        dst.height < m_swapchainExtent.height) {
+      vk::ClearColorValue blackClear(std::array<float, 4>{0.f, 0.f, 0.f, 1.f});
+      m_commandBuffer->clearColorImage(m_swapchainImages[imageIdx],
+                                       vk::ImageLayout::eTransferDstOptimal,
+                                       &blackClear, 1, &colorRange);
+    }
+    if (dst.width > 0 && dst.height > 0) {
+      vk::ImageBlit blitRegion;
+      blitRegion.srcSubresource =
+          vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+      blitRegion.srcOffsets[0] = vk::Offset3D(0, 0, 0);
+      blitRegion.srcOffsets[1] = vk::Offset3D(
+          static_cast<int32_t>(m_headlessWidth),
+          static_cast<int32_t>(m_headlessHeight), 1);
+      blitRegion.dstSubresource =
+          vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+      blitRegion.dstOffsets[0] = vk::Offset3D(dst.x, dst.y, 0);
+      blitRegion.dstOffsets[1] =
+          vk::Offset3D(dst.x + static_cast<int32_t>(dst.width),
+                       dst.y + static_cast<int32_t>(dst.height), 1);
+      const vk::Filter presentFilter =
+          (m_config.presentationFilter == 1) ? vk::Filter::eLinear
+                                             : vk::Filter::eNearest;
+      m_commandBuffer->blitImage(
+          presentSrc, vk::ImageLayout::eTransferSrcOptimal,
+          m_swapchainImages[imageIdx], vk::ImageLayout::eTransferDstOptimal, 1,
+          &blitRegion, presentFilter);
+    }
+    TransitionImageLayout(*m_commandBuffer, presentSrc,
+                          vk::ImageLayout::eTransferSrcOptimal,
+                          vk::ImageLayout::eColorAttachmentOptimal, colorRange);
   }
-  if (dst.width > 0 && dst.height > 0) {
-    vk::ImageBlit blitRegion;
-    blitRegion.srcSubresource =
-        vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
-    blitRegion.srcOffsets[0] = vk::Offset3D(0, 0, 0);
-    blitRegion.srcOffsets[1] = vk::Offset3D(
-        static_cast<int32_t>(m_headlessWidth),
-        static_cast<int32_t>(m_headlessHeight), 1);
-    blitRegion.dstSubresource =
-        vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
-    blitRegion.dstOffsets[0] = vk::Offset3D(dst.x, dst.y, 0);
-    blitRegion.dstOffsets[1] =
-        vk::Offset3D(dst.x + static_cast<int32_t>(dst.width),
-                     dst.y + static_cast<int32_t>(dst.height), 1);
-    const vk::Filter presentFilter =
-        (m_config.presentationFilter == 1) ? vk::Filter::eLinear
-                                           : vk::Filter::eNearest;
-    m_commandBuffer->blitImage(
-        presentSrc, vk::ImageLayout::eTransferSrcOptimal,
-        m_swapchainImages[imageIdx], vk::ImageLayout::eTransferDstOptimal, 1,
-        &blitRegion, presentFilter);
-  }
-  TransitionImageLayout(*m_commandBuffer, presentSrc,
-                        vk::ImageLayout::eTransferSrcOptimal,
-                        vk::ImageLayout::eColorAttachmentOptimal, colorRange);
   TransitionImageLayout(*m_commandBuffer, m_swapchainImages[imageIdx],
                         vk::ImageLayout::eTransferDstOptimal,
                         vk::ImageLayout::ePresentSrcKHR, colorRange);

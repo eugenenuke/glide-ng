@@ -398,6 +398,7 @@ void VulkanBackend::Shutdown() {
   }
   DetachWindow_Locked(lock);
   DestroyHudResources_Locked();
+  DestroyCrtPresentResources_Locked();
   DestroyGammaPresentResources_Locked();
   DestroyLfbOverlayResources_Locked();
   DestroyMsaaCopyResources_Locked();
@@ -441,6 +442,8 @@ void VulkanBackend::Shutdown() {
   }
 
   // 4. Explicitly destroy all device-owned image resources (Double-Buffered)
+  m_gammaPresentBoundSrcView[0] = vk::ImageView{};
+  m_gammaPresentBoundSrcView[1] = vk::ImageView{};
   for (int i = 0; i < 2; ++i) {
     m_singleSampleFramebuffers[i].reset();
     m_headlessFramebuffers[i].reset();
@@ -882,6 +885,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
               "skipping WSI swapchain/surface destruction to avoid UAF.");
     m_detachedDeadWaylandWsi = true;
     DestroyHudSwapchainFramebuffers_Locked();
+    DestroyCrtSwapchainFramebuffers_Locked();
     for (int i = 0; i < 2; ++i) {
       if (m_imageAvailableSemaphores[i]) m_imageAvailableSemaphores[i].reset();
     }
@@ -890,6 +894,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
     m_swapchainImages.clear();
     (void)m_swapchain.release();
     DestroyHudResources_Locked();
+    DestroyCrtPresentResources_Locked();
     DestroyGammaPresentResources_Locked();
     DestroyLfbOverlayResources_Locked();
     DestroyMsaaCopyResources_Locked();
@@ -904,6 +909,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   } else {
     DestroySwapchain_Locked();
     DestroyHudResources_Locked();
+    DestroyCrtPresentResources_Locked();
     DestroyGammaPresentResources_Locked();
     DestroyLfbOverlayResources_Locked();
     DestroyMsaaCopyResources_Locked();
@@ -939,6 +945,8 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
     m_headlessPixelMemories[i].reset();
   }
   m_lfbStaging.Release();
+  m_gammaPresentBoundSrcView[0] = vk::ImageView{};
+  m_gammaPresentBoundSrcView[1] = vk::ImageView{};
   for (int i = 0; i < 2; ++i) {
     m_singleSampleFramebuffers[i].reset();
     m_headlessFramebuffers[i].reset();
@@ -1497,6 +1505,9 @@ bool VulkanBackend::CreateSwapchain(uint32_t width, uint32_t height) {
     if (m_hudOverlay.IsEnabled()) {
       CreateHudSwapchainFramebuffers_Locked();
     }
+    if (m_config.crtShader != CrtShaderMode::Off) {
+      CreateCrtSwapchainFramebuffers_Locked();
+    }
 
     GLIDE_LOG(INFO, "Vulkan",
               "Vulkan Swapchain and " << m_swapchainImageViews.size()
@@ -1518,6 +1529,7 @@ void VulkanBackend::DestroySwapchain_Locked() {
     m_device->waitIdle();
   }
   DestroyHudSwapchainFramebuffers_Locked();
+  DestroyCrtSwapchainFramebuffers_Locked();
   for (int i = 0; i < 2; ++i) {
     if (m_imageAvailableSemaphores[i]) m_imageAvailableSemaphores[i].reset();
   }
@@ -2132,85 +2144,93 @@ bool VulkanBackend::SwapBuffers() {
         m_headlessWidth, m_headlessHeight, m_swapchainExtent.width,
         m_swapchainExtent.height, /*preserveAspect=*/true);
 
-    // Apply silicon-faithful 256-entry RAMDAC Gamma LUT at guest resolution
-    // first (e.g. 640x480), then upscale to the swapchain via vkCmdBlitImage.
-    vk::Image presentSrcImage = m_headlessImages[activeIdx].get();
-    bool gammaApplied = false;
-    if (m_useGammaLut &&
-        ApplyGammaToGuestImage_Locked(activeIdx, presentSrcImage)) {
-      gammaApplied = true;
-    }
+    // Optional Hyllian CRT swapchain presentation pass (combines RAMDAC Gamma
+    // LUT + CRT scanlines/phosphor mask + black bars and leaves the swapchain
+    // image in eTransferDstOptimal for the downstream HUD overlay pass).
+    const bool crtRendered =
+        RenderCrtToSwapchain_Locked(activeIdx, imageIdx, dst);
 
-    // Transition swapchain image to TransferDstOptimal
-    TransitionImageLayout(*m_commandBuffer, m_swapchainImages[imageIdx],
-                          vk::ImageLayout::eUndefined,
-                          vk::ImageLayout::eTransferDstOptimal, colorRange);
+    if (!crtRendered) {
+      // Apply silicon-faithful 256-entry RAMDAC Gamma LUT at guest resolution
+      // first (e.g. 640x480), then upscale to the swapchain via vkCmdBlitImage.
+      vk::Image presentSrcImage = m_headlessImages[activeIdx].get();
+      bool gammaApplied = false;
+      if (m_useGammaLut &&
+          ApplyGammaToGuestImage_Locked(activeIdx, presentSrcImage)) {
+        gammaApplied = true;
+      }
 
-    // Transition offscreen source image to TransferSrcOptimal (when gamma was
-    // applied, m_gammaResolvedImages[slot] already ended its render pass in
-    // eTransferSrcOptimal).
-    if (!gammaApplied) {
-      TransitionImageLayout(*m_commandBuffer, presentSrcImage,
-                            vk::ImageLayout::eColorAttachmentOptimal,
-                            vk::ImageLayout::eTransferSrcOptimal, colorRange);
-    }
+      // Transition swapchain image to TransferDstOptimal
+      TransitionImageLayout(*m_commandBuffer, m_swapchainImages[imageIdx],
+                            vk::ImageLayout::eUndefined,
+                            vk::ImageLayout::eTransferDstOptimal, colorRange);
 
-    const bool needsBars =
-        (dst.x > 0 || dst.y > 0 || dst.width < m_swapchainExtent.width ||
-         dst.height < m_swapchainExtent.height);
-    if (needsBars) {
-      vk::ClearColorValue blackClear(
-          std::array<float, 4>{0.0f, 0.0f, 0.0f, 1.0f});
-      m_commandBuffer->clearColorImage(m_swapchainImages[imageIdx],
-                                       vk::ImageLayout::eTransferDstOptimal,
-                                       &blackClear, 1, &colorRange);
+      // Transition offscreen source image to TransferSrcOptimal (when gamma was
+      // applied, m_gammaResolvedImages[slot] already ended its render pass in
+      // eTransferSrcOptimal).
+      if (!gammaApplied) {
+        TransitionImageLayout(*m_commandBuffer, presentSrcImage,
+                              vk::ImageLayout::eColorAttachmentOptimal,
+                              vk::ImageLayout::eTransferSrcOptimal, colorRange);
+      }
 
-      vk::ImageMemoryBarrier clearToBlitBarrier;
-      clearToBlitBarrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-      clearToBlitBarrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
-      clearToBlitBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-      clearToBlitBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-      clearToBlitBarrier.image = m_swapchainImages[imageIdx];
-      clearToBlitBarrier.subresourceRange = colorRange;
-      clearToBlitBarrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
-      clearToBlitBarrier.dstAccessMask = vk::AccessFlagBits::eTransferWrite;
-      m_commandBuffer->pipelineBarrier(
-          vk::PipelineStageFlagBits::eTransfer,
-          vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 0, nullptr, 1,
-          &clearToBlitBarrier);
-    }
+      const bool needsBars =
+          (dst.x > 0 || dst.y > 0 || dst.width < m_swapchainExtent.width ||
+           dst.height < m_swapchainExtent.height);
+      if (needsBars) {
+        vk::ClearColorValue blackClear(
+            std::array<float, 4>{0.0f, 0.0f, 0.0f, 1.0f});
+        m_commandBuffer->clearColorImage(m_swapchainImages[imageIdx],
+                                         vk::ImageLayout::eTransferDstOptimal,
+                                         &blackClear, 1, &colorRange);
 
-    // Blit offscreen guest framebuffer into the centered destination rect
-    if (dst.width > 0 && dst.height > 0) {
-      vk::ImageBlit blitRegion;
-      blitRegion.srcSubresource =
-          vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
-      blitRegion.srcOffsets[0] = vk::Offset3D(0, 0, 0);
-      blitRegion.srcOffsets[1] =
-          vk::Offset3D(static_cast<int32_t>(m_headlessWidth),
-                       static_cast<int32_t>(m_headlessHeight), 1);
-      blitRegion.dstSubresource =
-          vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
-      blitRegion.dstOffsets[0] = vk::Offset3D(dst.x, dst.y, 0);
-      blitRegion.dstOffsets[1] =
-          vk::Offset3D(dst.x + static_cast<int32_t>(dst.width),
-                       dst.y + static_cast<int32_t>(dst.height), 1);
+        vk::ImageMemoryBarrier clearToBlitBarrier;
+        clearToBlitBarrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        clearToBlitBarrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+        clearToBlitBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        clearToBlitBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        clearToBlitBarrier.image = m_swapchainImages[imageIdx];
+        clearToBlitBarrier.subresourceRange = colorRange;
+        clearToBlitBarrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+        clearToBlitBarrier.dstAccessMask = vk::AccessFlagBits::eTransferWrite;
+        m_commandBuffer->pipelineBarrier(
+            vk::PipelineStageFlagBits::eTransfer,
+            vk::PipelineStageFlagBits::eTransfer, {}, 0, nullptr, 0, nullptr, 1,
+            &clearToBlitBarrier);
+      }
 
-      const vk::Filter presentFilter =
-          (m_config.presentationFilter == 1) ? vk::Filter::eLinear
-                                             : vk::Filter::eNearest;
-      m_commandBuffer->blitImage(
-          presentSrcImage, vk::ImageLayout::eTransferSrcOptimal,
-          m_swapchainImages[imageIdx], vk::ImageLayout::eTransferDstOptimal, 1,
-          &blitRegion, presentFilter);
-    }
+      // Blit offscreen guest framebuffer into the centered destination rect
+      if (dst.width > 0 && dst.height > 0) {
+        vk::ImageBlit blitRegion;
+        blitRegion.srcSubresource =
+            vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+        blitRegion.srcOffsets[0] = vk::Offset3D(0, 0, 0);
+        blitRegion.srcOffsets[1] =
+            vk::Offset3D(static_cast<int32_t>(m_headlessWidth),
+                         static_cast<int32_t>(m_headlessHeight), 1);
+        blitRegion.dstSubresource =
+            vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+        blitRegion.dstOffsets[0] = vk::Offset3D(dst.x, dst.y, 0);
+        blitRegion.dstOffsets[1] =
+            vk::Offset3D(dst.x + static_cast<int32_t>(dst.width),
+                         dst.y + static_cast<int32_t>(dst.height), 1);
 
-    // Transition offscreen guest framebuffer back to ColorAttachmentOptimal
-    if (!gammaApplied) {
-      TransitionImageLayout(*m_commandBuffer, presentSrcImage,
-                            vk::ImageLayout::eTransferSrcOptimal,
-                            vk::ImageLayout::eColorAttachmentOptimal,
-                            colorRange);
+        const vk::Filter presentFilter =
+            (m_config.presentationFilter == 1) ? vk::Filter::eLinear
+                                               : vk::Filter::eNearest;
+        m_commandBuffer->blitImage(
+            presentSrcImage, vk::ImageLayout::eTransferSrcOptimal,
+            m_swapchainImages[imageIdx], vk::ImageLayout::eTransferDstOptimal, 1,
+            &blitRegion, presentFilter);
+      }
+
+      // Transition offscreen guest framebuffer back to ColorAttachmentOptimal
+      if (!gammaApplied) {
+        TransitionImageLayout(*m_commandBuffer, presentSrcImage,
+                              vk::ImageLayout::eTransferSrcOptimal,
+                              vk::ImageLayout::eColorAttachmentOptimal,
+                              colorRange);
+      }
     }
 
     // Render M3 post-scene HUD directly onto the swapchain image (when
