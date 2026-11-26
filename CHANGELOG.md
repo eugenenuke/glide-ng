@@ -10,6 +10,9 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+### Changed
+- **DOSBox Glide Launcher Config Alignment (`tools/glide-dosbox/configs/`, `lib/profiles.sh`)**: Added `dosbox-x-og.conf` (`lfb = full_noaux`) so `dbx-og` matches `dosbox-svn-og.conf`'s OpenGLide aux-buffer safeguard, removed no-op `lfb` / `splash` keys from `dosbox-x-sw.conf`, and removed redundant `output = opengl` defaults from `dosbox-x-sw.conf` and `dosbox-staging.conf`.
+
 ---
 
 ## [0.9.2] - 2026-11-25

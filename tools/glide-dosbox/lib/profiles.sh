@@ -158,7 +158,7 @@ resolve_runtime_profile() {
       ;;
     dbx:og)
       BIN="$DOSBOX_X"
-      BASE_CONF="${TOOL_DIR}/configs/dosbox-x.conf"
+      BASE_CONF="${TOOL_DIR}/configs/dosbox-x-og.conf"
       OVL_DIR="${OG_OVL_DIR:-$GNG_OVL_DIR}"
       WRAPPER_ENV=(SDL_VIDEODRIVER="${DBX_SDL_VIDEODRIVER:-x11}")
       [[ -n "$OG_LIBS" ]] && WRAPPER_ENV+=(LD_LIBRARY_PATH="${OG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")

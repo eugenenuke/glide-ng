@@ -432,13 +432,38 @@ assert_contains "$OUT" "${LAUNCHER_DIR}/configs/dosbox-svn-og.conf" "og selects 
 grep -qE '^[[:space:]]*lfb[[:space:]]*=[[:space:]]*full_noaux$' "${LAUNCHER_DIR}/configs/dosbox-svn-og.conf" || fail "dosbox-svn-og.conf missing lfb = full_noaux"
 pass
 
-# DOSBox-X configs enable dynamic core FPU for pure-DOS 3D performance.
+# DOSBox-X configs enable dynamic core FPU for pure-DOS 3D performance and keep lfb/no-op keys clean.
+OUT="$("${GAME_DIR}/run.sh" dbx --dry-run 2>/dev/null)"
+assert_contains "$OUT" "${LAUNCHER_DIR}/configs/dosbox-x.conf" "dbx selects dosbox-x.conf"
+grep -qE '^[[:space:]]*lfb[[:space:]]*=[[:space:]]*full$' "${LAUNCHER_DIR}/configs/dosbox-x.conf" || fail "dosbox-x.conf missing lfb = full"
+pass
 grep -qE '^[[:space:]]*use dynamic core with fpu[[:space:]]*=[[:space:]]*true$' "${LAUNCHER_DIR}/configs/dosbox-x.conf" \
   || fail "dosbox-x.conf missing use dynamic core with fpu = true"
 pass
+
+OUT="$("${GAME_DIR}/run.sh" dbx-og --dry-run 2>/dev/null)"
+assert_contains "$OUT" "${LAUNCHER_DIR}/configs/dosbox-x-og.conf" "dbx-og selects dosbox-x-og.conf"
+OUT="$("${GAME_DIR}/run.sh" og --emu=dbx --dry-run 2>/dev/null)"
+assert_contains "$OUT" "${LAUNCHER_DIR}/configs/dosbox-x-og.conf" "og --emu=dbx selects dosbox-x-og.conf"
+grep -qE '^[[:space:]]*lfb[[:space:]]*=[[:space:]]*full_noaux$' "${LAUNCHER_DIR}/configs/dosbox-x-og.conf" || fail "dosbox-x-og.conf missing lfb = full_noaux"
+pass
+grep -qE '^[[:space:]]*use dynamic core with fpu[[:space:]]*=[[:space:]]*true$' "${LAUNCHER_DIR}/configs/dosbox-x-og.conf" \
+  || fail "dosbox-x-og.conf missing use dynamic core with fpu = true"
+pass
+
 grep -qE '^[[:space:]]*use dynamic core with fpu[[:space:]]*=[[:space:]]*true$' "${LAUNCHER_DIR}/configs/dosbox-x-sw.conf" \
   || fail "dosbox-x-sw.conf missing use dynamic core with fpu = true"
 pass
+if grep -qE '^[[:space:]]*(output|lfb|splash)[[:space:]]*=' "${LAUNCHER_DIR}/configs/dosbox-x-sw.conf"; then
+  fail "dosbox-x-sw.conf should not contain redundant output or no-op lfb/splash keys"
+else
+  pass
+fi
+if grep -qE '^[[:space:]]*output[[:space:]]*=' "${LAUNCHER_DIR}/configs/dosbox-staging.conf"; then
+  fail "dosbox-staging.conf should not contain redundant output key"
+else
+  pass
+fi
 
 # Validate every catalog game.sh preset (syntax, PII hygiene, init --catalog, --dry-run, --list-variants, doctor).
 FAKE_CATALOG_CUE="${TMP_ROOT}/fake_catalog.cue"
