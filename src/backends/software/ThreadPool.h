@@ -38,6 +38,7 @@ class ThreadPool {
         m_chunkSize(1),
         m_activeWorkers(0),
         m_completedThreads(0),
+        m_mainWaiting(false),
         m_shutdown(false) {
 #if defined(_WIN32)
     InitializeSRWLock(&m_endSrwLock);
@@ -127,12 +128,18 @@ class ThreadPool {
     // Publish all task state before bumping any active worker's generation.
     std::atomic_thread_fence(std::memory_order_release);
 
+    // Pass 1: publish generation bumps to all active workers first so spinning
+    // workers start work immediately without waiting behind futex wakes.
     for (size_t i = 0; i < activeWorkers; ++i) {
       WorkerSlot& slot = m_slots[i];
       const uint32_t nextGen =
           slot.generation.load(std::memory_order_relaxed) + 1u;
       // Dekker seq_cst pair with WorkerLoop sleeping.store(true, seq_cst).
       slot.generation.store(nextGen, std::memory_order_seq_cst);
+    }
+    // Pass 2: wake only workers that entered sleep on their slot.
+    for (size_t i = 0; i < activeWorkers; ++i) {
+      WorkerSlot& slot = m_slots[i];
       if (slot.sleeping.load(std::memory_order_seq_cst)) {
 #if defined(_WIN32)
         AcquireSRWLockExclusive(&slot.srwLock);
@@ -172,17 +179,21 @@ class ThreadPool {
 
 #if defined(_WIN32)
     AcquireSRWLockExclusive(&m_endSrwLock);
-    while (m_completedThreads.load(std::memory_order_acquire) != activeWorkers &&
-           !m_shutdown.load(std::memory_order_relaxed)) {
+    m_mainWaiting.store(true, std::memory_order_seq_cst);
+    while (m_completedThreads.load(std::memory_order_seq_cst) != activeWorkers &&
+           !m_shutdown.load(std::memory_order_seq_cst)) {
       SleepConditionVariableSRW(&m_cvEnd, &m_endSrwLock, INFINITE, 0);
     }
+    m_mainWaiting.store(false, std::memory_order_relaxed);
     ReleaseSRWLockExclusive(&m_endSrwLock);
 #else
     std::unique_lock<std::mutex> lock(m_endMutex);
+    m_mainWaiting.store(true, std::memory_order_seq_cst);
     m_cvEnd.wait(lock, [this, activeWorkers]() {
-      return m_completedThreads.load(std::memory_order_acquire) == activeWorkers ||
-             m_shutdown.load(std::memory_order_relaxed);
+      return m_completedThreads.load(std::memory_order_seq_cst) == activeWorkers ||
+             m_shutdown.load(std::memory_order_seq_cst);
     });
+    m_mainWaiting.store(false, std::memory_order_relaxed);
 #endif
   }
 
@@ -307,10 +318,11 @@ class ThreadPool {
         }
       }
 
-      // Mark completion
-      size_t completed =
-          m_completedThreads.fetch_add(1, std::memory_order_acq_rel) + 1;
-      if (completed == activeWorkers) {
+      // Mark completion; signal end-barrier only when main thread entered wait.
+      const size_t completed =
+          m_completedThreads.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+      if (completed == activeWorkers &&
+          m_mainWaiting.load(std::memory_order_seq_cst)) {
 #if defined(_WIN32)
         AcquireSRWLockExclusive(&m_endSrwLock);
         ReleaseSRWLockExclusive(&m_endSrwLock);
@@ -339,6 +351,7 @@ class ThreadPool {
   int m_chunkSize{1};
   size_t m_activeWorkers{0};
   alignas(64) std::atomic<size_t> m_completedThreads{0};
+  alignas(64) std::atomic<bool> m_mainWaiting{false};
   std::atomic<bool> m_shutdown{false};
   const std::function<void(int)>* m_taskFunc{nullptr};
 };
