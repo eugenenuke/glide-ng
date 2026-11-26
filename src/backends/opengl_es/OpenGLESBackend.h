@@ -369,6 +369,7 @@ class OpenGLESBackend : public GlideStateTracker {
     uint32_t internalFormat{0};
     uint64_t dataHash{0};
     size_t gpuByteSize{0};
+    bool swizzledBgra{false};
   };
   struct GlesTexContentKey {
     uint64_t dataHash{0};

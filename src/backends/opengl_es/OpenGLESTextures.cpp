@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "core/Logger.h"
-#include "core/SimdKernels.h"
 #include "core/Telemetry.h"
 #include "core/TextureManager.h"
 
@@ -16,6 +15,15 @@ namespace {
 constexpr GLenum kGlCompressedRgbaS3tcDxt1Ext = 0x83F1u;
 constexpr GLenum kGlCompressedRgbaS3tcDxt3Ext = 0x83F2u;
 constexpr GLenum kGlCompressedRgbaS3tcDxt5Ext = 0x83F3u;
+
+void ApplyGlesTextureSwizzle(bool& currentSwizzledBgra, bool wantSwizzledBgra) {
+  if (currentSwizzledBgra == wantSwizzledBgra) return;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R,
+                  wantSwizzledBgra ? GL_BLUE : GL_RED);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B,
+                  wantSwizzledBgra ? GL_RED : GL_BLUE);
+  currentSwizzledBgra = wantSwizzledBgra;
+}
 
 bool ResolveGlesBcnFormat(uint32_t glideFormat, GLenum& outFormat,
                          uint32_t& outBlockBytes) {
@@ -422,6 +430,7 @@ void OpenGLESBackend::UploadTexture_Locked(uint32_t tmu, uint32_t startAddress,
   }
 
   if (useCompressed) {
+    ApplyGlesTextureSwizzle(glesTex->swizzledBgra, false);
     for (uint32_t i = 0; i < mipCount; ++i) {
       const uint32_t w = std::max(1u, baseW >> i);
       const uint32_t h = std::max(1u, baseH >> i);
@@ -450,34 +459,36 @@ void OpenGLESBackend::UploadTexture_Locked(uint32_t tmu, uint32_t startAddress,
       }
     }
   } else {
+    // TextureManager stores BGRA8 bytes on little-endian hosts (matching
+    // Vulkan B8G8R8A8). Swap R/B in texture hardware rather than on CPU.
+    ApplyGlesTextureSwizzle(glesTex->swizzledBgra, true);
     for (size_t i = 0; i < tex.swizzledMipLevels.size(); ++i) {
       uint32_t w = std::max(1u, baseW >> i);
       uint32_t h = std::max(1u, baseH >> i);
       const auto& levelVec = tex.swizzledMipLevels[i];
       const size_t expectedPixels = static_cast<size_t>(w) * h;
-      const size_t copyCount = std::min(expectedPixels, levelVec.size());
-      const uint32_t* pixels = levelVec.data();
-
-      // Swizzle BGRA from TextureManager to RGBA into persistent scratch buffer;
-      // defensively zero-fill any missing texels to prevent OOB reads.
-      if (m_texUploadScratch.size() < expectedPixels) {
-        m_texUploadScratch.resize(expectedPixels);
-      }
-      uint32_t* dst = m_texUploadScratch.data();
-      GetSimdKernels().SwapRB32(pixels, dst, copyCount);
-      if (copyCount < expectedPixels) {
-        std::memset(dst + copyCount, 0,
-                    (expectedPixels - copyCount) * sizeof(uint32_t));
+      const void* uploadPtr = levelVec.data();
+      if (__builtin_expect(levelVec.size() < expectedPixels, 0)) {
+        if (m_texUploadScratch.size() < expectedPixels) {
+          m_texUploadScratch.resize(expectedPixels);
+        }
+        uint32_t* dst = m_texUploadScratch.data();
+        if (!levelVec.empty()) {
+          std::memcpy(dst, levelVec.data(), levelVec.size() * sizeof(uint32_t));
+        }
+        std::memset(dst + levelVec.size(), 0,
+                    (expectedPixels - levelVec.size()) * sizeof(uint32_t));
+        uploadPtr = dst;
       }
 
       if (canSubImage) {
         glTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(i), 0, 0,
                         static_cast<GLsizei>(w), static_cast<GLsizei>(h),
-                        GL_RGBA, GL_UNSIGNED_BYTE, dst);
+                        GL_RGBA, GL_UNSIGNED_BYTE, uploadPtr);
       } else {
         glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(i), GL_RGBA,
                      static_cast<GLsizei>(w), static_cast<GLsizei>(h), 0,
-                     GL_RGBA, GL_UNSIGNED_BYTE, dst);
+                     GL_RGBA, GL_UNSIGNED_BYTE, uploadPtr);
       }
 
       GLIDE_LOG(DEBUG, "GLES",
@@ -545,8 +556,9 @@ void OpenGLESBackend::UploadTexturePartial(uint32_t tmu, uint32_t startAddress,
   }
   std::shared_ptr<GlesTexture> glesTex = it->second;
   const GLuint texId = static_cast<GLuint>(glesTex->id);
-  if (glesTex->internalFormat != static_cast<uint32_t>(GL_RGBA) &&
-      glesTex->internalFormat != static_cast<uint32_t>(GL_RGBA8)) {
+  if ((glesTex->internalFormat != static_cast<uint32_t>(GL_RGBA) &&
+       glesTex->internalFormat != static_cast<uint32_t>(GL_RGBA8)) ||
+      !glesTex->swizzledBgra) {
     UploadTexture_Locked(tmu, startAddress, tex);
     return;
   }
@@ -596,20 +608,12 @@ void OpenGLESBackend::UploadTexturePartial(uint32_t tmu, uint32_t startAddress,
     m_cachedBoundTex[0] = texId;
   }
 
-  // Swizzle only the modified sub-image rows into persistent scratch buffer
+  // Upload modified sub-image rows directly; GL_TEXTURE_SWIZZLE handles BGRA->RGBA.
   const uint32_t* pixels = tex.swizzledMipLevels[lodLevel].data();
-  const size_t subPixels = static_cast<size_t>(w) * numRows;
-  if (m_texUploadScratch.size() < subPixels) {
-    m_texUploadScratch.resize(subPixels);
-  }
-  uint32_t* dst = m_texUploadScratch.data();
-  GetSimdKernels().SwapRB32(pixels + startPixelIndex, dst, subPixels);
-
-  // Upload using glTexSubImage2D
   glTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(lodLevel), 0,
                   static_cast<GLint>(startRow), static_cast<GLsizei>(w),
                   static_cast<GLsizei>(numRows), GL_RGBA, GL_UNSIGNED_BYTE,
-                  dst);
+                  pixels + startPixelIndex);
 
   const uint64_t newHash =
       CalculateVirtualTextureHash(tex, glesTex->mipLevels);
@@ -856,6 +860,15 @@ bool OpenGLESBackend::CommitGpuTextureBuffer(
     glesTex->internalFormat = static_cast<uint32_t>(GL_RGBA8);
     glesTex->gpuByteSize = EstimateGlesTextureBytes(
         baseWidth, baseHeight, totalMipLevels, false, 0u);
+  }
+  // RTT blits RGBA8 directly from the offscreen FBO, so reset any prior
+  // BGRA swizzle if this address/texture was previously CPU-uploaded.
+  if (glesTex->swizzledBgra) {
+    if (!needsAlloc) {
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, texId);
+    }
+    ApplyGlesTextureSwizzle(glesTex->swizzledBgra, false);
   }
 
   if (m_rttCommitFbo == 0) {

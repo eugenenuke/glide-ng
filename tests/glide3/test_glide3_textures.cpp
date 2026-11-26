@@ -2229,5 +2229,132 @@ TEST_CASE("Rasterizer: MSAA Centroid Interpolation, Gradients & Top-Left Scanlin
   }
   }
 
+  SECTION("BGRA texture upload, partial update, and RTT address reuse RGB parity") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kAddr = 0x1000u;
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    reg.GetConfig() = cfg;
+    REQUIRE(bm.EstablishBackend(cfg));
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    REQUIRE(be->AttachWindow(nullptr, kW, kH, false));
+
+    auto setupTexDrawState = [be]() {
+      be->SetPixelFormat(0u);  // ARGB (0xAARRGGBB)
+      be->SetSstOrigin(0u);
+      be->SetClipWindow(0u, 0u, kW, kH);
+      be->SetDepthState(0u, 7u, false, 0);
+      be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+      be->SetAlphaTestState(7u, 0u);
+      be->SetColorCombineExt(0u);
+      be->SetTexCombinerMode(0u, 1u, 0u, 1u, 0u, false, false);
+      be->SetCombinerMode(3u, 8u, 2u, 1u, false, 3u, 8u, 2u, 1u, false);
+      be->SetTexMipMapMode(0u, 0u, false);
+      be->SetTexLodBias(0u, 0.0f);
+    };
+
+    auto drawTexturedQuad = [be]() {
+      auto makeV = [](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        mv.tex = {s, t, 0.0f, 0.0f};
+        mv.tmu_oow = {1.0f, 1.0f};
+        return mv;
+      };
+      be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+      ModernVertex vTL = makeV(0.0f, 0.0f, 0.0f, 0.0f);
+      ModernVertex vTR = makeV(64.0f, 0.0f, 256.0f, 0.0f);
+      ModernVertex vBR = makeV(64.0f, 64.0f, 256.0f, 256.0f);
+      ModernVertex vBL = makeV(0.0f, 64.0f, 0.0f, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+    };
+
+    auto readPixel = [be](uint32_t x, uint32_t y) -> uint32_t {
+      uint32_t px = 0u;
+      REQUIRE(be->ReadLFB(1u, x, y, 1u, 1u, 4u, &px));
+      return px;
+    };
+
+    auto checkRgb = [](const char* label, const char* backend, uint32_t px,
+                       int expR, int expG, int expB) {
+      INFO(label << " (" << backend << ") px=0x" << std::hex << px);
+      const int r = static_cast<int>((px >> 16) & 0xFFu);
+      const int g = static_cast<int>((px >> 8) & 0xFFu);
+      const int b = static_cast<int>(px & 0xFFu);
+      CHECK(std::abs(r - expR) <= 12);
+      CHECK(std::abs(g - expG) <= 12);
+      CHECK(std::abs(b - expB) <= 12);
+    };
+
+    // A. Full UploadTexture with asymmetric orange-red BGRA8 (R=240, G=20, B=40)
+    VirtualTexture tex{};
+    tex.startAddress = kAddr;
+    tex.format = 0x12u;  // GR_TEXFMT_ARGB_8888
+    tex.baseWidth = 16u;
+    tex.baseHeight = 16u;
+    tex.swizzledMipLevels.emplace_back(16u * 16u, 0xFFF01428u);
+    tex.rawDataHash = 0x1122334455667788ULL;
+
+    setupTexDrawState();
+    be->UploadTexture(0u, kAddr, tex);
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawTexturedQuad();
+    checkRgb("full-upload", beName, readPixel(32u, 32u), 240, 20, 40);
+
+    // B. UploadTexturePartial updating rows 8..16 to blue (R=30, G=50, B=230)
+    std::fill(tex.swizzledMipLevels[0].begin() + 8u * 16u,
+              tex.swizzledMipLevels[0].end(), 0xFF1E32E6u);
+    tex.rawDataHash = 0x2233445566778899ULL;
+    be->UploadTexturePartial(0u, kAddr, tex, 0u, 8u, 16u);
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawTexturedQuad();
+    checkRgb("partial-top", beName, readPixel(32u, 16u), 240, 20, 40);
+    checkRgb("partial-bot", beName, readPixel(32u, 48u), 30, 50, 230);
+
+    // C. GPU TEXTUREBUFFER reuse at same startAddress (must clear BGRA swizzle)
+    if (be->BeginGpuTextureBufferMode()) {
+      be->ClearBuffer(0xFFE86414u, 255u, 1.0f, 3u);  // R=232, G=100, B=20
+      REQUIRE(be->CommitGpuTextureBuffer(0u, kAddr, 16u, 16u, 0u, 1u, 16u, 16u,
+                                         0u));
+      be->EndGpuTextureBufferMode();
+      be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+      drawTexturedQuad();
+      checkRgb("rtt-reuse", beName, readPixel(32u, 32u), 232, 100, 20);
+    }
+
+    // D. Re-upload CPU BGRA texture to the same address (must re-enable swizzle)
+    VirtualTexture tex2{};
+    tex2.startAddress = kAddr;
+    tex2.format = 0x12u;
+    tex2.baseWidth = 16u;
+    tex2.baseHeight = 16u;
+    tex2.swizzledMipLevels.emplace_back(16u * 16u, 0xFF1E32E6u);  // R=30,G=50,B=230
+    tex2.rawDataHash = 0x33445566778899AAULL;
+    be->UploadTexture(0u, kAddr, tex2);
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawTexturedQuad();
+    checkRgb("post-rtt-cpu-upload", beName, readPixel(32u, 32u), 30, 50, 230);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+    reg.GetConfig() = savedCfg;
+  }
+  }
+
 }
 
