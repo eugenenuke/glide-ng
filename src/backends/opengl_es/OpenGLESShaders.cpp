@@ -743,9 +743,11 @@ void main() {
     // Guard non-positive W (respect per-TMU oow when GR_STWHINT_W_DIFF_TMU* is
     // active). Authentic 3dfx silicon never discards fragOOW > 1.0 in W-buffer
     // mode; W <= 1.0 saturates to nearest depth (0.0) in gl_FragDepth below.
+#ifdef USE_WBUFFER_DEPTH
     if (uDepthBufferMode == 2 && fragOOW <= 0.0) {
         discard;
     }
+#endif
     if ((tmu0Active && divW0 <= 0.0) || (tmu1Active && divW1 <= 0.0)) {
         discard;
     }
@@ -1050,6 +1052,7 @@ void main() {
         col.b = float(b | (b >> 5)) / 255.0;
     }
 
+#ifdef USE_WBUFFER_DEPTH
     // True W-Buffering Depth Write
     if (uDepthBufferMode == 5) { // Internal COMPARE_TO_BIAS Pass 1: constant bias depth
         gl_FragDepth = clamp(uDepthBias, 0.0, 1.0);
@@ -1064,6 +1067,7 @@ void main() {
     } else {
         gl_FragDepth = gl_FragCoord.z;
     }
+#endif
 
     outColor = col;
 #ifdef GL_EXT_blend_func_extended
@@ -1073,134 +1077,155 @@ void main() {
 )";
 
 bool OpenGLESBackend::CreateGeomShaders() {
-  auto compileShader = [](GLenum type, const char* src) -> GLuint {
-    const std::string adapted = AdaptGlslSourceForPlatform(src);
+  auto compileShader = [](GLenum type, const char* src,
+                          const char* extraDefines = nullptr) -> GLuint {
+    const std::string adapted = AdaptGlslSourceForPlatform(src, extraDefines);
     const char* adaptedPtr = adapted.c_str();
     GLuint s = glCreateShader(type);
     glShaderSource(s, 1, &adaptedPtr, nullptr);
     glCompileShader(s);
-    GLint status;
+    GLint status = 0;
     glGetShaderiv(s, GL_COMPILE_STATUS, &status);
     if (!status) {
       char log[512];
       glGetShaderInfoLog(s, 512, nullptr, log);
       GLIDE_LOG(CRITICAL, "GLES",
                 "Geometry Shader compilation failure: " << log);
+      glDeleteShader(s);
+      return 0;
     }
     return s;
   };
 
+  auto linkVariant = [](GLuint vs, GLuint fs, const char* label) -> GLuint {
+    if (!vs || !fs) return 0;
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    GLint linkStatus = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &linkStatus);
+    if (!linkStatus) {
+      char log[512];
+      glGetProgramInfoLog(prog, 512, nullptr, log);
+      GLIDE_LOG(CRITICAL, "GLES",
+                "Geometry Program (" << label << ") linking failure: " << log);
+      glDeleteProgram(prog);
+      return 0;
+    }
+    return prog;
+  };
+
+  auto queryUniforms = [](GLuint prog, GeomProgramUniforms& u) {
+    u.uSstOrigin = glGetUniformLocation(prog, "uSstOrigin");
+    u.uViewportSize = glGetUniformLocation(prog, "uViewportSize");
+    u.uDepthClipOverride = glGetUniformLocation(prog, "uDepthClipOverride");
+    u.uDepthBufferMode = glGetUniformLocation(prog, "uDepthBufferMode");
+    u.uConstantColor = glGetUniformLocation(prog, "uConstantColor");
+    u.uChromakeyEnabled = glGetUniformLocation(prog, "uChromakeyEnabled");
+    u.uChromakeyValue = glGetUniformLocation(prog, "uChromakeyValue");
+    u.uChromakeyRangeEnabled =
+        glGetUniformLocation(prog, "uChromakeyRangeEnabled");
+    u.uChromakeyRangeMin = glGetUniformLocation(prog, "uChromakeyRangeMin");
+    u.uChromakeyRangeMax = glGetUniformLocation(prog, "uChromakeyRangeMax");
+    u.uChromakeyRangeExclusive =
+        glGetUniformLocation(prog, "uChromakeyRangeExclusive");
+    u.uChromakeyRangeUnion = glGetUniformLocation(prog, "uChromakeyRangeUnion");
+    u.uColorFunc = glGetUniformLocation(prog, "uColorFunc");
+    u.uColorFactor = glGetUniformLocation(prog, "uColorFactor");
+    u.uColorLocal = glGetUniformLocation(prog, "uColorLocal");
+    u.uColorOther = glGetUniformLocation(prog, "uColorOther");
+    u.uColorInvert = glGetUniformLocation(prog, "uColorInvert");
+    u.uAlphaFunc = glGetUniformLocation(prog, "uAlphaFunc");
+    u.uAlphaFactor = glGetUniformLocation(prog, "uAlphaFactor");
+    u.uAlphaLocal = glGetUniformLocation(prog, "uAlphaLocal");
+    u.uAlphaOther = glGetUniformLocation(prog, "uAlphaOther");
+    u.uAlphaInvert = glGetUniformLocation(prog, "uAlphaInvert");
+    u.uTextureEnabled = glGetUniformLocation(prog, "uTextureEnabled");
+    u.uTexture0 = glGetUniformLocation(prog, "uTexture0");
+    u.uTexture1 = glGetUniformLocation(prog, "uTexture1");
+    u.uUseTmuOow = glGetUniformLocation(prog, "uUseTmuOow");
+    u.uTexRgbFunc = glGetUniformLocation(prog, "uTexRgbFunc");
+    u.uTexRgbFactor = glGetUniformLocation(prog, "uTexRgbFactor");
+    u.uTexAlphaFunc = glGetUniformLocation(prog, "uTexAlphaFunc");
+    u.uTexAlphaFactor = glGetUniformLocation(prog, "uTexAlphaFactor");
+    u.uTexRgbInvert = glGetUniformLocation(prog, "uTexRgbInvert");
+    u.uTexAlphaInvert = glGetUniformLocation(prog, "uTexAlphaInvert");
+    u.uExtCombine = glGetUniformLocation(prog, "uExtCombine");
+    u.uTmuConstantColor = glGetUniformLocation(prog, "uTmuConstantColor");
+    u.uAlphaTestOp = glGetUniformLocation(prog, "uAlphaTestOp");
+    u.uAlphaTestRef = glGetUniformLocation(prog, "uAlphaTestRef");
+    u.uDepthBias = glGetUniformLocation(prog, "uDepthBias");
+    u.uFogMode = glGetUniformLocation(prog, "uFogMode");
+    u.uFogColor = glGetUniformLocation(prog, "uFogColor");
+    u.uFogTable = glGetUniformLocation(prog, "uFogTable");
+    u.uTexChromaEnabled = glGetUniformLocation(prog, "uTexChromaEnabled");
+    u.uTexChromaRangeMode = glGetUniformLocation(prog, "uTexChromaRangeMode");
+    u.uTexChromaMin = glGetUniformLocation(prog, "uTexChromaMin");
+    u.uTexChromaMax = glGetUniformLocation(prog, "uTexChromaMax");
+    u.uTexLodBias = glGetUniformLocation(prog, "uTexLodBias");
+    u.uTexSampleLodBias = glGetUniformLocation(prog, "uTexSampleLodBias");
+    u.uTexDetailBias = glGetUniformLocation(prog, "uTexDetailBias");
+    u.uTexDetailScale = glGetUniformLocation(prog, "uTexDetailScale");
+    u.uTexDetailMax = glGetUniformLocation(prog, "uTexDetailMax");
+    u.uDepthNear = glGetUniformLocation(prog, "uDepthNear");
+    u.uDepthFar = glGetUniformLocation(prog, "uDepthFar");
+    u.uDitherMode = glGetUniformLocation(prog, "uDitherMode");
+    u.uStippleMode = glGetUniformLocation(prog, "uStippleMode");
+    u.uStipplePattern = glGetUniformLocation(prog, "uStipplePattern");
+
+    if (u.uSstOrigin == -1 || u.uViewportSize == -1 || u.uColorFunc == -1 ||
+        u.uAlphaFunc == -1 || u.uTextureEnabled == -1) {
+      GLIDE_LOG(CRITICAL, "GLES",
+                "Critical uniform location query failed! Some uniforms could "
+                "not be resolved.");
+    }
+  };
+
   GLuint vs = compileShader(GL_VERTEX_SHADER, geomVsSource);
-  GLuint fs = compileShader(GL_FRAGMENT_SHADER, geomFsSource);
+  GLuint fsEarlyZ = compileShader(GL_FRAGMENT_SHADER, geomFsSource, nullptr);
+  GLuint fsWBuf = compileShader(GL_FRAGMENT_SHADER, geomFsSource,
+                                "#define USE_WBUFFER_DEPTH 1");
 
-  m_geomProgram = glCreateProgram();
-  glAttachShader(m_geomProgram, vs);
-  glAttachShader(m_geomProgram, fs);
-  glLinkProgram(m_geomProgram);
+  m_geomPrograms[kGeomProgEarlyZ] = linkVariant(vs, fsEarlyZ, "EarlyZ");
+  m_geomPrograms[kGeomProgWBuf] = linkVariant(vs, fsWBuf, "WBuffer");
 
-  glDeleteShader(vs);
-  glDeleteShader(fs);
+  if (vs) glDeleteShader(vs);
+  if (fsEarlyZ) glDeleteShader(fsEarlyZ);
+  if (fsWBuf) glDeleteShader(fsWBuf);
 
-  GLint linkStatus;
-  glGetProgramiv(m_geomProgram, GL_LINK_STATUS, &linkStatus);
-  if (!linkStatus) {
-    char log[512];
-    glGetProgramInfoLog(m_geomProgram, 512, nullptr, log);
-    GLIDE_LOG(CRITICAL, "GLES", "Geometry Program linking failure: " << log);
+  if (m_geomPrograms[kGeomProgEarlyZ] == 0 ||
+      m_geomPrograms[kGeomProgWBuf] == 0) {
+    for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+      if (m_geomPrograms[i] != 0) {
+        glDeleteProgram(m_geomPrograms[i]);
+        m_geomPrograms[i] = 0;
+      }
+      m_geomUniforms[i] = {};
+    }
     return false;
   }
 
-  // Resolve and cache all uniform locations once
-  m_uSstOriginLoc = glGetUniformLocation(m_geomProgram, "uSstOrigin");
-  m_uViewportSizeLoc = glGetUniformLocation(m_geomProgram, "uViewportSize");
-  m_uDepthClipOverrideLoc =
-      glGetUniformLocation(m_geomProgram, "uDepthClipOverride");
-  m_uDepthBufferModeLoc =
-      glGetUniformLocation(m_geomProgram, "uDepthBufferMode");
-  m_uConstantColorLoc = glGetUniformLocation(m_geomProgram, "uConstantColor");
-  m_uChromakeyEnabledLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyEnabled");
-  m_uChromakeyValueLoc = glGetUniformLocation(m_geomProgram, "uChromakeyValue");
-  m_uChromakeyRangeEnabledLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyRangeEnabled");
-  m_uChromakeyRangeMinLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyRangeMin");
-  m_uChromakeyRangeMaxLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyRangeMax");
-  m_uChromakeyRangeExclusiveLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyRangeExclusive");
-  m_uChromakeyRangeUnionLoc =
-      glGetUniformLocation(m_geomProgram, "uChromakeyRangeUnion");
-  m_uColorFuncLoc = glGetUniformLocation(m_geomProgram, "uColorFunc");
-  m_uColorFactorLoc = glGetUniformLocation(m_geomProgram, "uColorFactor");
-  m_uColorLocalLoc = glGetUniformLocation(m_geomProgram, "uColorLocal");
-  m_uColorOtherLoc = glGetUniformLocation(m_geomProgram, "uColorOther");
-  m_uColorInvertLoc = glGetUniformLocation(m_geomProgram, "uColorInvert");
-  m_uAlphaFuncLoc = glGetUniformLocation(m_geomProgram, "uAlphaFunc");
-  m_uAlphaFactorLoc = glGetUniformLocation(m_geomProgram, "uAlphaFactor");
-  m_uAlphaLocalLoc = glGetUniformLocation(m_geomProgram, "uAlphaLocal");
-  m_uAlphaOtherLoc = glGetUniformLocation(m_geomProgram, "uAlphaOther");
-  m_uAlphaInvertLoc = glGetUniformLocation(m_geomProgram, "uAlphaInvert");
-  m_uTextureEnabledLoc = glGetUniformLocation(m_geomProgram, "uTextureEnabled");
-  m_uTexture0Loc = glGetUniformLocation(m_geomProgram, "uTexture0");
-  m_uTexture1Loc = glGetUniformLocation(m_geomProgram, "uTexture1");
-  m_uUseTmuOowLoc = glGetUniformLocation(m_geomProgram, "uUseTmuOow");
-  m_uTexRgbFuncLoc = glGetUniformLocation(m_geomProgram, "uTexRgbFunc");
-  m_uTexRgbFactorLoc = glGetUniformLocation(m_geomProgram, "uTexRgbFactor");
-  m_uTexAlphaFuncLoc = glGetUniformLocation(m_geomProgram, "uTexAlphaFunc");
-  m_uTexAlphaFactorLoc = glGetUniformLocation(m_geomProgram, "uTexAlphaFactor");
-  m_uTexRgbInvertLoc = glGetUniformLocation(m_geomProgram, "uTexRgbInvert");
-  m_uTexAlphaInvertLoc = glGetUniformLocation(m_geomProgram, "uTexAlphaInvert");
-  m_uExtCombineLoc = glGetUniformLocation(m_geomProgram, "uExtCombine");
-  m_uTmuConstantColorLoc =
-      glGetUniformLocation(m_geomProgram, "uTmuConstantColor");
-  m_uAlphaTestOpLoc = glGetUniformLocation(m_geomProgram, "uAlphaTestOp");
-  m_uAlphaTestRefLoc = glGetUniformLocation(m_geomProgram, "uAlphaTestRef");
-  m_uDepthBiasLoc = glGetUniformLocation(m_geomProgram, "uDepthBias");
-  m_uFogModeLoc = glGetUniformLocation(m_geomProgram, "uFogMode");
-  m_uFogColorLoc = glGetUniformLocation(m_geomProgram, "uFogColor");
-  m_uFogTableLoc = glGetUniformLocation(m_geomProgram, "uFogTable");
-  m_uTexChromaEnabledLoc =
-      glGetUniformLocation(m_geomProgram, "uTexChromaEnabled");
-  m_uTexChromaRangeModeLoc =
-      glGetUniformLocation(m_geomProgram, "uTexChromaRangeMode");
-  m_uTexChromaMinLoc = glGetUniformLocation(m_geomProgram, "uTexChromaMin");
-  m_uTexChromaMaxLoc = glGetUniformLocation(m_geomProgram, "uTexChromaMax");
-  m_uTexLodBiasLoc = glGetUniformLocation(m_geomProgram, "uTexLodBias");
-  m_uTexSampleLodBiasLoc =
-      glGetUniformLocation(m_geomProgram, "uTexSampleLodBias");
-  m_uTexDetailBiasLoc = glGetUniformLocation(m_geomProgram, "uTexDetailBias");
-  m_uTexDetailScaleLoc =
-      glGetUniformLocation(m_geomProgram, "uTexDetailScale");
-  m_uTexDetailMaxLoc = glGetUniformLocation(m_geomProgram, "uTexDetailMax");
-  m_uDepthNearLoc = glGetUniformLocation(m_geomProgram, "uDepthNear");
-  m_uDepthFarLoc = glGetUniformLocation(m_geomProgram, "uDepthFar");
-  m_uDitherModeLoc = glGetUniformLocation(m_geomProgram, "uDitherMode");
-  m_uStippleModeLoc = glGetUniformLocation(m_geomProgram, "uStippleMode");
-  m_uStipplePatternLoc = glGetUniformLocation(m_geomProgram, "uStipplePattern");
-
-  // Log critical uniform location failure
-  if (m_uSstOriginLoc == -1 || m_uViewportSizeLoc == -1 ||
-      m_uColorFuncLoc == -1 || m_uAlphaFuncLoc == -1 ||
-      m_uTextureEnabledLoc == -1) {
-    GLIDE_LOG(CRITICAL, "GLES",
-              "Critical uniform location query failed! Some uniforms could not "
-              "be resolved.");
+  for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+    queryUniforms(m_geomPrograms[i], m_geomUniforms[i]);
+    m_glesProgDirtyMask[i] = kGlesDirtyAll;
+    m_cachedUniformTexEnabled[i][0] = -1;
+    m_cachedUniformTexEnabled[i][1] = -1;
   }
 
   m_glesDirtyMask = kGlesDirtyAll;
-  m_cachedUniformTexEnabled[0] = -1;
-  m_cachedUniformTexEnabled[1] = -1;
   InvalidateGlBindingCache();
 
   checkGLError("CreateGeomShaders");
   return true;
 }
 
-void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
+void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
+  const GeomProgramUniforms& u = m_geomUniforms[progIdx];
+
   if (dirtyMask & kGlesDirtyViewportAndOrigin) {
-    glUniform1i(m_uSstOriginLoc, (int)m_sstOrigin);
-    glUniform2f(m_uViewportSizeLoc, (float)m_headlessWidth,
+    glUniform1i(u.uSstOrigin, (int)m_sstOrigin);
+    glUniform2f(u.uViewportSize, (float)m_headlessWidth,
                 (float)m_headlessHeight);
   }
 
@@ -1213,33 +1238,33 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
                              // stack garbage clipping in text overlays, but only
                              // if depth writes are disabled OR if it's 2D
                              // geometry!)
-    glUniform1i(m_uDepthClipOverrideLoc, depthClipOverride ? 1 : 0);
-    GLint dbgLoc = m_uDepthBufferModeLoc;
-    GLIDE_LOG(DEBUG, "GLES",
-              "Uploading uDepthBufferMode. Location: " << dbgLoc << ", Value: "
-                                                       << m_depthMode);
-    glUniform1i(dbgLoc, m_depthMode);
-    glUniform1f(m_uDepthBiasLoc,
-                static_cast<float>(m_depthBiasLevel) / 65535.0f);
+    glUniform1i(u.uDepthClipOverride, depthClipOverride ? 1 : 0);
+    if (u.uDepthBufferMode != -1) {
+      glUniform1i(u.uDepthBufferMode, m_depthMode);
+    }
+    if (u.uDepthBias != -1) {
+      glUniform1f(u.uDepthBias,
+                  static_cast<float>(m_depthBiasLevel) / 65535.0f);
+    }
   }
 
   if (dirtyMask & kGlesDirtyConstantColor) {
     float cr = 0.0f, cg = 0.0f, cb = 0.0f, ca = 1.0f;
     UnpackGrColorNorm(m_constantColor, m_pixelFormatOverride, cr, cg, cb, ca);
-    glUniform4f(m_uConstantColorLoc, cr, cg, cb, ca);
+    glUniform4f(u.uConstantColor, cr, cg, cb, ca);
   }
 
   if (dirtyMask & kGlesDirtyChromakey) {
     // Upload Chromakey State Uniforms
-    glUniform1i(m_uChromakeyEnabledLoc, (int)m_chromakeyMode);
+    glUniform1i(u.uChromakeyEnabled, (int)m_chromakeyMode);
     float chR = 0.0f, chG = 0.0f, chB = 0.0f, chA = 0.0f;
     UnpackGrColorNorm(m_chromakeyValue, m_pixelFormatOverride, chR, chG, chB,
                       chA);
-    glUniform4f(m_uChromakeyValueLoc, chR, chG, chB, chA);
+    glUniform4f(u.uChromakeyValue, chR, chG, chB, chA);
 
     // Upload Chromakey Range Uniforms
     bool rangeEnabled = ((m_chromakeyRangeMode >> 28) & 1) != 0;
-    glUniform1i(m_uChromakeyRangeEnabledLoc, rangeEnabled ? 1 : 0);
+    glUniform1i(u.uChromakeyRangeEnabled, rangeEnabled ? 1 : 0);
 
     float rMin = 0.0f, gMin = 0.0f, bMin = 0.0f, aMinUnused = 0.0f;
     float rMax = 0.0f, gMax = 0.0f, bMax = 0.0f, aMaxUnused = 0.0f;
@@ -1247,40 +1272,32 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
                       bMin, aMinUnused);
     UnpackGrColorNorm(m_chromakeyRangeMax, m_pixelFormatOverride, rMax, gMax,
                       bMax, aMaxUnused);
-    GLIDE_LOG(DEBUG, "GLES",
-              "ChromaRangeMin: R=" << rMin << ", G=" << gMin << ", B=" << bMin);
-    GLIDE_LOG(DEBUG, "GLES",
-              "ChromaRangeMax: R=" << rMax << ", G=" << gMax << ", B=" << bMax);
-    GLIDE_LOG(
-        DEBUG, "GLES",
-        "ChromaRangeMode: 0x" << std::hex << m_chromakeyRangeMode << std::dec);
-    GLIDE_LOG(DEBUG, "GLES", "PixelFormatOverride: " << m_pixelFormatOverride);
 
-    glUniform3f(m_uChromakeyRangeMinLoc, rMin, gMin, bMin);
-    glUniform3f(m_uChromakeyRangeMaxLoc, rMax, gMax, bMax);
+    glUniform3f(u.uChromakeyRangeMin, rMin, gMin, bMin);
+    glUniform3f(u.uChromakeyRangeMax, rMax, gMax, bMax);
 
     int blueExcl = ((m_chromakeyRangeMode >> 24) & 1);
     int greenExcl = ((m_chromakeyRangeMode >> 25) & 1);
     int redExcl = ((m_chromakeyRangeMode >> 26) & 1);
-    glUniform3i(m_uChromakeyRangeExclusiveLoc, redExcl, greenExcl, blueExcl);
+    glUniform3i(u.uChromakeyRangeExclusive, redExcl, greenExcl, blueExcl);
 
     int unionMode = ((m_chromakeyRangeMode >> 27) & 1);
-    glUniform1i(m_uChromakeyRangeUnionLoc, unionMode);
+    glUniform1i(u.uChromakeyRangeUnion, unionMode);
   }
 
   if (dirtyMask & kGlesDirtyColorCombiner) {
     // Upload Combiner State Uniforms
-    glUniform1i(m_uColorFuncLoc, (int)m_colorCombinerFunc);
-    glUniform1i(m_uColorFactorLoc, (int)m_colorCombinerFactor);
-    glUniform1i(m_uColorLocalLoc, (int)m_colorCombinerLocal);
-    glUniform1i(m_uColorOtherLoc, (int)m_colorCombinerOther);
-    glUniform1i(m_uColorInvertLoc, m_colorCombinerInvert ? 1 : 0);
+    glUniform1i(u.uColorFunc, (int)m_colorCombinerFunc);
+    glUniform1i(u.uColorFactor, (int)m_colorCombinerFactor);
+    glUniform1i(u.uColorLocal, (int)m_colorCombinerLocal);
+    glUniform1i(u.uColorOther, (int)m_colorCombinerOther);
+    glUniform1i(u.uColorInvert, m_colorCombinerInvert ? 1 : 0);
 
-    glUniform1i(m_uAlphaFuncLoc, (int)m_alphaCombinerFunc);
-    glUniform1i(m_uAlphaFactorLoc, (int)m_alphaCombinerFactor);
-    glUniform1i(m_uAlphaLocalLoc, (int)m_alphaCombinerLocal);
-    glUniform1i(m_uAlphaOtherLoc, (int)m_alphaCombinerOther);
-    glUniform1i(m_uAlphaInvertLoc, m_alphaCombinerInvert ? 1 : 0);
+    glUniform1i(u.uAlphaFunc, (int)m_alphaCombinerFunc);
+    glUniform1i(u.uAlphaFactor, (int)m_alphaCombinerFactor);
+    glUniform1i(u.uAlphaLocal, (int)m_alphaCombinerLocal);
+    glUniform1i(u.uAlphaOther, (int)m_alphaCombinerOther);
+    glUniform1i(u.uAlphaInvert, m_alphaCombinerInvert ? 1 : 0);
   }
 
   constexpr uint32_t kTexEnableDeps =
@@ -1292,17 +1309,17 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
     const int texEnabled[2] = {
         (combinerReadsTex && m_boundTexAddress[0] != kUnboundTexAddress) ? 1 : 0,
         (combinerReadsTex && m_boundTexAddress[1] != kUnboundTexAddress) ? 1 : 0};
-    if (texEnabled[0] != m_cachedUniformTexEnabled[0] ||
-        texEnabled[1] != m_cachedUniformTexEnabled[1]) {
-      glUniform1iv(m_uTextureEnabledLoc, 2, texEnabled);
-      m_cachedUniformTexEnabled[0] = texEnabled[0];
-      m_cachedUniformTexEnabled[1] = texEnabled[1];
+    if (texEnabled[0] != m_cachedUniformTexEnabled[progIdx][0] ||
+        texEnabled[1] != m_cachedUniformTexEnabled[progIdx][1]) {
+      glUniform1iv(u.uTextureEnabled, 2, texEnabled);
+      m_cachedUniformTexEnabled[progIdx][0] = texEnabled[0];
+      m_cachedUniformTexEnabled[progIdx][1] = texEnabled[1];
     }
   }
 
   if (dirtyMask & kGlesDirtyTexLodBias) {
     float lodBias[2] = {m_texLodBias[0], m_texLodBias[1]};
-    glUniform1fv(m_uTexLodBiasLoc, 2, lodBias);
+    glUniform1fv(u.uTexLodBias, 2, lodBias);
   }
 
   if (dirtyMask &
@@ -1320,8 +1337,8 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
             ((m_texMipMapMode[1] == 1 && !m_texLodBlend[1])
                  ? (127.0f / 256.0f)
                  : 0.0f)};
-    if (m_uTexSampleLodBiasLoc != -1) {
-      glUniform1fv(m_uTexSampleLodBiasLoc, 2, sampleLodBias);
+    if (u.uTexSampleLodBias != -1) {
+      glUniform1fv(u.uTexSampleLodBias, 2, sampleLodBias);
     }
   }
 
@@ -1331,26 +1348,26 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
     int detailScale[2] = {static_cast<int>(m_texDetailScale[0]),
                           static_cast<int>(m_texDetailScale[1])};
     float detailMax[2] = {m_texDetailMax[0], m_texDetailMax[1]};
-    if (m_uTexDetailBiasLoc != -1) {
-      glUniform1iv(m_uTexDetailBiasLoc, 2, detailBias);
+    if (u.uTexDetailBias != -1) {
+      glUniform1iv(u.uTexDetailBias, 2, detailBias);
     }
-    if (m_uTexDetailScaleLoc != -1) {
-      glUniform1iv(m_uTexDetailScaleLoc, 2, detailScale);
+    if (u.uTexDetailScale != -1) {
+      glUniform1iv(u.uTexDetailScale, 2, detailScale);
     }
-    if (m_uTexDetailMaxLoc != -1) {
-      glUniform1fv(m_uTexDetailMaxLoc, 2, detailMax);
+    if (u.uTexDetailMax != -1) {
+      glUniform1fv(u.uTexDetailMax, 2, detailMax);
     }
   }
 
   if (dirtyMask & kGlesDirtySamplerUnits) {
-    glUniform1i(m_uTexture0Loc, 0);  // Always texture unit 0 for TMU0
-    glUniform1i(m_uTexture1Loc, 1);  // Always texture unit 1 for TMU1
+    glUniform1i(u.uTexture0, 0);  // Always texture unit 0 for TMU0
+    glUniform1i(u.uTexture1, 1);  // Always texture unit 1 for TMU1
   }
 
   if (dirtyMask & kGlesDirtyStwHint) {
     int useTmuOow[2] = {(m_stwHintMask & 0x2) ? 1 : 0,
                         (m_stwHintMask & 0x8) ? 1 : 0};
-    glUniform1iv(m_uUseTmuOowLoc, 2, useTmuOow);
+    glUniform1iv(u.uUseTmuOow, 2, useTmuOow);
   }
 
   if (dirtyMask & kGlesDirtyTexCombiner) {
@@ -1368,27 +1385,27 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
     int alphaInverts[2] = {m_texCombinerAlphaInvert[0] ? 1 : 0,
                            m_texCombinerAlphaInvert[1] ? 1 : 0};
 
-    glUniform1iv(m_uTexRgbFuncLoc, 2, rgbFuncs);
-    glUniform1iv(m_uTexRgbFactorLoc, 2, rgbFactors);
-    glUniform1iv(m_uTexAlphaFuncLoc, 2, alphaFuncs);
-    glUniform1iv(m_uTexAlphaFactorLoc, 2, alphaFactors);
-    glUniform1iv(m_uTexRgbInvertLoc, 2, rgbInverts);
-    glUniform1iv(m_uTexAlphaInvertLoc, 2, alphaInverts);
+    glUniform1iv(u.uTexRgbFunc, 2, rgbFuncs);
+    glUniform1iv(u.uTexRgbFactor, 2, rgbFactors);
+    glUniform1iv(u.uTexAlphaFunc, 2, alphaFuncs);
+    glUniform1iv(u.uTexAlphaFactor, 2, alphaFactors);
+    glUniform1iv(u.uTexRgbInvert, 2, rgbInverts);
+    glUniform1iv(u.uTexAlphaInvert, 2, alphaInverts);
   }
 
   if (dirtyMask & kGlesDirtyAlphaTest) {
-    glUniform1i(m_uAlphaTestOpLoc, (int)m_alphaTestOp);
-    glUniform1f(m_uAlphaTestRefLoc, (float)m_alphaTestRefVal / 255.0f);
+    glUniform1i(u.uAlphaTestOp, (int)m_alphaTestOp);
+    glUniform1f(u.uAlphaTestRef, (float)m_alphaTestRefVal / 255.0f);
   }
 
   if (dirtyMask & kGlesDirtyFogModeAndColor) {
     // Milestone 8: Fogging State
-    glUniform1i(m_uFogModeLoc, (int)m_fogMode);
+    glUniform1i(u.uFogMode, (int)m_fogMode);
 
     float fogR = 0.0f, fogG = 0.0f, fogB = 0.0f, fogAUnused = 1.0f;
     UnpackGrColorNorm(m_fogColor, m_pixelFormatOverride, fogR, fogG, fogB,
                       fogAUnused);
-    glUniform4f(m_uFogColorLoc, fogR, fogG, fogB, 1.0f);
+    glUniform4f(u.uFogColor, fogR, fogG, fogB, 1.0f);
   }
 
   if (dirtyMask & kGlesDirtyFogTable) {
@@ -1396,7 +1413,7 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
     for (int i = 0; i < 64; ++i) {
       glesFogTable[i] = m_fogTable[i] / 255.0f;
     }
-    glUniform1fv(m_uFogTableLoc, 64, glesFogTable);
+    glUniform1fv(u.uFogTable, 64, glesFogTable);
   }
 
   if (dirtyMask & kGlesDirtyTexChromakey) {
@@ -1428,31 +1445,31 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
       maxColor[i * 4 + 3] = aMax;
     }
 
-    glUniform1uiv(m_uTexChromaEnabledLoc, 2, enabled);
-    glUniform1uiv(m_uTexChromaRangeModeLoc, 2, rangeMode);
-    glUniform4fv(m_uTexChromaMinLoc, 2, minColor);
-    glUniform4fv(m_uTexChromaMaxLoc, 2, maxColor);
+    glUniform1uiv(u.uTexChromaEnabled, 2, enabled);
+    glUniform1uiv(u.uTexChromaRangeMode, 2, rangeMode);
+    glUniform4fv(u.uTexChromaMin, 2, minColor);
+    glUniform4fv(u.uTexChromaMax, 2, maxColor);
   }
 
   if (dirtyMask & kGlesDirtyDepthRange) {
-    glUniform1f(m_uDepthNearLoc, m_depthNear);
-    glUniform1f(m_uDepthFarLoc, m_depthFar);
+    if (u.uDepthNear != -1) glUniform1f(u.uDepthNear, m_depthNear);
+    if (u.uDepthFar != -1) glUniform1f(u.uDepthFar, m_depthFar);
   }
 
   if (dirtyMask & kGlesDirtyDitherStipple) {
-    glUniform1ui(m_uDitherModeLoc, m_ditherMode);
-    glUniform1ui(m_uStippleModeLoc, m_stippleMode);
-    glUniform1ui(m_uStipplePatternLoc, m_stipplePattern);
+    glUniform1ui(u.uDitherMode, m_ditherMode);
+    glUniform1ui(u.uStippleMode, m_stippleMode);
+    glUniform1ui(u.uStipplePattern, m_stipplePattern);
   }
 
   if (dirtyMask & kGlesDirtyExtCombine) {
-    if (m_uExtCombineLoc != -1) {
+    if (u.uExtCombine != -1) {
       const GLuint ext[6] = {m_extColorCombine,       m_extAlphaCombine,
                              m_extTexColorCombine[0], m_extTexAlphaCombine[0],
                              m_extTexColorCombine[1], m_extTexAlphaCombine[1]};
-      glUniform1uiv(m_uExtCombineLoc, 6, ext);
+      glUniform1uiv(u.uExtCombine, 6, ext);
     }
-    if (m_uTmuConstantColorLoc != -1) {
+    if (u.uTmuConstantColor != -1) {
       float tc[8];
       for (int i = 0; i < 2; ++i) {
         float r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
@@ -1463,7 +1480,7 @@ void OpenGLESBackend::PopulateUniforms(uint32_t dirtyMask) {
         tc[i * 4 + 2] = b;
         tc[i * 4 + 3] = a;
       }
-      glUniform4fv(m_uTmuConstantColorLoc, 2, tc);
+      glUniform4fv(u.uTmuConstantColor, 2, tc);
     }
   }
 }

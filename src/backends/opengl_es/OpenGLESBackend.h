@@ -178,7 +178,7 @@ class OpenGLESBackend : public GlideStateTracker {
   void ApplyScissorGLES_Locked();
   void SyncCullStateGLES_Locked();
   void ApplySampleMaskGLES_Locked();
-  void PopulateUniforms(uint32_t dirtyMask);
+  void PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask);
   void InvalidateGlBindingCache();
   uint32_t GetActiveGpuSlot() const {
     return (m_activeRenderBuffer == 0) ? 1u : 0u;
@@ -224,7 +224,19 @@ class OpenGLESBackend : public GlideStateTracker {
     kGlesDirtyTexLodBias        = 1u << 25,
     kGlesDirtyAll               = 0xFFFFFFFFu,
   };
+  enum GeomProgramVariant : uint32_t {
+    kGeomProgEarlyZ = 0,  // No gl_FragDepth writes (depthMode 0=Disable, 1=ZBuffer)
+    kGeomProgWBuf   = 1,  // USE_WBUFFER_DEPTH (depthMode 2=WBuffer, 3/4=COMPARE_TO_BIAS)
+    kGeomProgCount  = 2,
+  };
+  static constexpr uint32_t SelectGeomProgramVariant(uint32_t depthMode) noexcept {
+    return (depthMode == 2u || depthMode == 3u || depthMode == 4u)
+               ? kGeomProgWBuf
+               : kGeomProgEarlyZ;
+  }
+
   uint32_t m_glesDirtyMask{kGlesDirtyAll};
+  uint32_t m_glesProgDirtyMask[kGeomProgCount]{kGlesDirtyAll, kGlesDirtyAll};
 
   // Sentinel for uninitialized / invalidated cached GL object bindings.
   static constexpr uint32_t kInvalidGlHandle = 0xFFFFFFFFu;
@@ -239,7 +251,7 @@ class OpenGLESBackend : public GlideStateTracker {
   uint32_t m_cachedBoundSampler[2]{kInvalidGlHandle, kInvalidGlHandle};
   uint32_t m_cachedActiveTexUnit{kInvalidGlHandle};
   bool m_cachedViewportValid{false};
-  int m_cachedUniformTexEnabled[2]{-1, -1};
+  int m_cachedUniformTexEnabled[kGeomProgCount][2]{{-1, -1}, {-1, -1}};
   void* m_headlessFrameFences[2]{nullptr, nullptr};  // GLsync
   uint32_t m_headlessFenceSlot{0u};
   bool m_geomVboNeedsOrphan{false};
@@ -322,7 +334,7 @@ class OpenGLESBackend : public GlideStateTracker {
   bool CreateGeomShaders();
   bool CreateGeomBuffers();
 
-  uint32_t m_geomProgram{0};  // GLuint
+  uint32_t m_geomPrograms[kGeomProgCount]{0, 0};  // GLuint (EarlyZ, WBuf)
   uint32_t m_geomVAO{0};      // GLuint
   uint32_t m_geomVBO{0};      // GLuint
   uint32_t m_geomVBOOffset{0};
@@ -471,61 +483,64 @@ class OpenGLESBackend : public GlideStateTracker {
   };
   void OnFrontBufferFlushTimer();
 
-  // Cached Uniform Locations for geomProgram
-  int m_uSstOriginLoc{-1};
-  int m_uDepthNearLoc{-1};
-  int m_uDepthFarLoc{-1};
-  int m_uDitherModeLoc{-1};
-  int m_uStippleModeLoc{-1};
-  int m_uStipplePatternLoc{-1};
-  int m_uViewportSizeLoc{-1};
-  int m_uDepthClipOverrideLoc{-1};
-  int m_uDepthBufferModeLoc{-1};
-  int m_uConstantColorLoc{-1};
-  int m_uChromakeyEnabledLoc{-1};
-  int m_uChromakeyValueLoc{-1};
-  int m_uChromakeyRangeEnabledLoc{-1};
-  int m_uChromakeyRangeMinLoc{-1};
-  int m_uChromakeyRangeMaxLoc{-1};
-  int m_uChromakeyRangeExclusiveLoc{-1};
-  int m_uChromakeyRangeUnionLoc{-1};
-  int m_uColorFuncLoc{-1};
-  int m_uColorFactorLoc{-1};
-  int m_uColorLocalLoc{-1};
-  int m_uColorOtherLoc{-1};
-  int m_uColorInvertLoc{-1};
-  int m_uAlphaFuncLoc{-1};
-  int m_uAlphaFactorLoc{-1};
-  int m_uAlphaLocalLoc{-1};
-  int m_uAlphaOtherLoc{-1};
-  int m_uAlphaInvertLoc{-1};
-  int m_uTextureEnabledLoc{-1};
-  int m_uTexture0Loc{-1};
-  int m_uTexture1Loc{-1};
-  int m_uUseTmuOowLoc{-1};
-  int m_uAlphaTestOpLoc{-1};
-  int m_uAlphaTestRefLoc{-1};
-  int m_uDepthBiasLoc{-1};
-  int m_uFogModeLoc{-1};
-  int m_uFogColorLoc{-1};
-  int m_uFogTableLoc{-1};
-  int m_uTexChromaEnabledLoc{-1};
-  int m_uTexChromaRangeModeLoc{-1};
-  int m_uTexChromaMinLoc{-1};
-  int m_uTexChromaMaxLoc{-1};
-  int m_uTexLodBiasLoc{-1};
-  int m_uTexSampleLodBiasLoc{-1};
-  int m_uTexDetailBiasLoc{-1};
-  int m_uTexDetailScaleLoc{-1};
-  int m_uTexDetailMaxLoc{-1};
-  int m_uTexRgbFuncLoc{-1};
-  int m_uTexRgbFactorLoc{-1};
-  int m_uTexAlphaFuncLoc{-1};
-  int m_uTexAlphaFactorLoc{-1};
-  int m_uTexRgbInvertLoc{-1};
-  int m_uTexAlphaInvertLoc{-1};
-  int m_uExtCombineLoc{-1};
-  int m_uTmuConstantColorLoc{-1};
+  // Cached Uniform Locations per geometry shader variant (Early-Z vs W-buffer)
+  struct GeomProgramUniforms {
+    int uSstOrigin{-1};
+    int uDepthNear{-1};
+    int uDepthFar{-1};
+    int uDitherMode{-1};
+    int uStippleMode{-1};
+    int uStipplePattern{-1};
+    int uViewportSize{-1};
+    int uDepthClipOverride{-1};
+    int uDepthBufferMode{-1};
+    int uConstantColor{-1};
+    int uChromakeyEnabled{-1};
+    int uChromakeyValue{-1};
+    int uChromakeyRangeEnabled{-1};
+    int uChromakeyRangeMin{-1};
+    int uChromakeyRangeMax{-1};
+    int uChromakeyRangeExclusive{-1};
+    int uChromakeyRangeUnion{-1};
+    int uColorFunc{-1};
+    int uColorFactor{-1};
+    int uColorLocal{-1};
+    int uColorOther{-1};
+    int uColorInvert{-1};
+    int uAlphaFunc{-1};
+    int uAlphaFactor{-1};
+    int uAlphaLocal{-1};
+    int uAlphaOther{-1};
+    int uAlphaInvert{-1};
+    int uTextureEnabled{-1};
+    int uTexture0{-1};
+    int uTexture1{-1};
+    int uUseTmuOow{-1};
+    int uAlphaTestOp{-1};
+    int uAlphaTestRef{-1};
+    int uDepthBias{-1};
+    int uFogMode{-1};
+    int uFogColor{-1};
+    int uFogTable{-1};
+    int uTexChromaEnabled{-1};
+    int uTexChromaRangeMode{-1};
+    int uTexChromaMin{-1};
+    int uTexChromaMax{-1};
+    int uTexLodBias{-1};
+    int uTexSampleLodBias{-1};
+    int uTexDetailBias{-1};
+    int uTexDetailScale{-1};
+    int uTexDetailMax{-1};
+    int uTexRgbFunc{-1};
+    int uTexRgbFactor{-1};
+    int uTexAlphaFunc{-1};
+    int uTexAlphaFactor{-1};
+    int uTexRgbInvert{-1};
+    int uTexAlphaInvert{-1};
+    int uExtCombine{-1};
+    int uTmuConstantColor{-1};
+  };
+  GeomProgramUniforms m_geomUniforms[kGeomProgCount]{};
   uint32_t m_glesSamplers[2]{0, 0};  // GLuint sampler objects for TMU0/1
   std::atomic<bool> m_passthruSuspended{false};
 

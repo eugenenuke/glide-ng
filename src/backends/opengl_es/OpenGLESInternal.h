@@ -23,7 +23,9 @@ extern const char* crtFsSource;
 
 // Adapts `#version 300 es` shaders to `#version 330 core` on Desktop OpenGL
 // (Win32 WGL), while leaving them untouched on native OpenGL ES 3.2 (Linux).
-inline std::string AdaptGlslSourceForPlatform(const char* es3Source) {
+// Optional @p extraDefines are injected right after the `#version` line.
+inline std::string AdaptGlslSourceForPlatform(
+    const char* es3Source, const char* extraDefines = nullptr) {
   std::string out(es3Source ? es3Source : "");
 #if defined(_WIN32)
   const std::string esVer = "#version 300 es";
@@ -45,6 +47,12 @@ inline std::string AdaptGlslSourceForPlatform(const char* es3Source) {
     ifdefPos += 5;
   }
 #endif
+  if (extraDefines && *extraDefines) {
+    const size_t nl = out.find('\n');
+    if (nl != std::string::npos) {
+      out.insert(nl, std::string("\n") + extraDefines);
+    }
+  }
   return out;
 }
 

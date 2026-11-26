@@ -634,5 +634,121 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
   reg.GetConfig() = savedCfg;
   }
 
+  SECTION("Mixed Depth Modes: Early-Z Z-Buffer <-> W-Buffer <-> Depth-Off Program Switching") {
+    void* handle = OpenGlide3Handle();
+    REQUIRE(handle != nullptr);
+
+    using InitFn = void (FX_CALL*)();
+    using ShutdownFn = void (FX_CALL*)();
+    using SelectFn = void (FX_CALL*)(FxU32);
+    using WinOpenFn = GrContext_t (FX_CALL*)(FxU32, GrScreenResolution_t, GrScreenRefresh_t, GrColorFormat_t, GrOriginLocation_t, int, int);
+    using WinCloseFn = FxBool (FX_CALL*)(GrContext_t);
+    using VertexLayoutFn = void (FX_CALL*)(FxU32, FxI32, FxU32);
+    using ClearFn = void (FX_CALL*)(GrColor_t, GrAlpha_t, FxU32);
+    using DepthModeFn = void (FX_CALL*)(GrDepthBufferMode_t);
+    using DepthFuncFn = void (FX_CALL*)(GrCmpFnc_t);
+    using DepthMaskFn = void (FX_CALL*)(FxBool);
+    using DepthBiasFn = void (FX_CALL*)(FxI32);
+    using ColorCombineFn = void (FX_CALL*)(GrCombineFunction_t, GrCombineFactor_t, GrCombineLocal_t, GrCombineOther_t, FxBool);
+    using AlphaCombineFn = void (FX_CALL*)(GrCombineFunction_t, GrCombineFactor_t, GrCombineLocal_t, GrCombineOther_t, FxBool);
+    using ConstColorFn = void (FX_CALL*)(GrColor_t);
+    using DrawTriFn = void (FX_CALL*)(const void*, const void*, const void*);
+    using ReadRegionFn = FxBool (FX_CALL*)(GrBuffer_t, FxU32, FxU32, FxU32, FxU32, FxU32, void*);
+
+    auto init = reinterpret_cast<InitFn>(dlsym(handle, "grGlideInit"));
+    auto shutdown = reinterpret_cast<ShutdownFn>(dlsym(handle, "grGlideShutdown"));
+    auto select = reinterpret_cast<SelectFn>(dlsym(handle, "grSstSelect"));
+    auto winOpen = reinterpret_cast<WinOpenFn>(dlsym(handle, "grSstWinOpen"));
+    auto winClose = reinterpret_cast<WinCloseFn>(dlsym(handle, "grSstWinClose"));
+    auto vlayout = reinterpret_cast<VertexLayoutFn>(dlsym(handle, "grVertexLayout"));
+    auto bufClear = reinterpret_cast<ClearFn>(dlsym(handle, "grBufferClear"));
+    auto depthMode = reinterpret_cast<DepthModeFn>(dlsym(handle, "grDepthBufferMode"));
+    auto depthFunc = reinterpret_cast<DepthFuncFn>(dlsym(handle, "grDepthBufferFunction"));
+    auto depthMask = reinterpret_cast<DepthMaskFn>(dlsym(handle, "grDepthMask"));
+    auto depthBias = reinterpret_cast<DepthBiasFn>(dlsym(handle, "grDepthBiasLevel"));
+    auto colorCombine = reinterpret_cast<ColorCombineFn>(dlsym(handle, "grColorCombine"));
+    auto alphaCombine = reinterpret_cast<AlphaCombineFn>(dlsym(handle, "grAlphaCombine"));
+    auto constColor = reinterpret_cast<ConstColorFn>(dlsym(handle, "grConstantColorValue"));
+    auto drawTri = reinterpret_cast<DrawTriFn>(dlsym(handle, "grDrawTriangle"));
+    auto readRegion = reinterpret_cast<ReadRegionFn>(dlsym(handle, "grLfbReadRegion"));
+
+    struct Vtx {
+      float x, y, ooz, oow;
+    };
+
+    init();
+    select(0);
+    GrContext_t ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                              GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+    REQUIRE(ctx != 0);
+
+    vlayout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
+    vlayout(GR_PARAM_Z, 8, GR_PARAM_ENABLE);
+    vlayout(GR_PARAM_Q, 12, GR_PARAM_ENABLE);
+    colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    alphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+    auto drawRect = [&](float x0, float y0, float x1, float y1, float ooz, float oow) {
+      Vtx a{x0, y0, ooz, oow}, b{x1, y0, ooz, oow}, c{x1, y1, ooz, oow}, d{x0, y1, ooz, oow};
+      drawTri(&a, &b, &c);
+      drawTri(&a, &c, &d);
+    };
+
+    bufClear(0xFF000000u, 0, 0xFFFFu);
+
+    // 1. Z-buffer (Early-Z program): draw near RED, then occluded far BLUE.
+    depthMode(GR_DEPTHBUFFER_ZBUFFER);
+    depthFunc(GR_CMP_LESS);
+    depthMask(FXTRUE);
+    depthBias(0);
+    constColor(0xFFFF0000u);  // RED
+    drawRect(40.0f, 40.0f, 160.0f, 160.0f, 0.25f * 65535.0f, 1.0f);
+    constColor(0xFF0000FFu);  // BLUE (behind RED -> must be rejected)
+    drawRect(40.0f, 40.0f, 160.0f, 160.0f, 0.75f * 65535.0f, 1.0f);
+
+    // 2. Switch to W-buffer (WBuf program) WITHOUT changing constant color!
+    //    Verifies combiner/constant color state propagates cleanly across programs.
+    depthMode(GR_DEPTHBUFFER_WBUFFER);
+    drawRect(220.0f, 40.0f, 340.0f, 160.0f, 0.5f * 65535.0f, 1.0f / 50.0f);
+
+    //    Test W-buffer occlusion with near GREEN over far BLUE at (280, 100).
+    constColor(0xFF00FF00u);  // GREEN
+    drawRect(220.0f, 40.0f, 340.0f, 160.0f, 0.5f * 65535.0f, 1.0f / 10.0f);
+    constColor(0xFFFF0000u);  // RED behind GREEN (must be rejected)
+    drawRect(220.0f, 40.0f, 340.0f, 160.0f, 0.5f * 65535.0f, 1.0f / 200.0f);
+
+    // 3. Switch back to Z-buffer (Early-Z program) and verify GREEN stays intact.
+    depthMode(GR_DEPTHBUFFER_ZBUFFER);
+    drawRect(400.0f, 40.0f, 520.0f, 160.0f, 0.5f * 65535.0f, 1.0f);  // RED at 460,100
+    depthMode(GR_DEPTHBUFFER_DISABLE);
+    constColor(0xFFFFFFFFu);  // WHITE depth-off overlay at (560, 100)
+    drawRect(540.0f, 40.0f, 600.0f, 160.0f, 0.0f, 1.0f);
+
+    auto rgb565R = [](uint16_t p) -> uint32_t { return ((p >> 11) & 0x1Fu) << 3; };
+    auto rgb565G = [](uint16_t p) -> uint32_t { return ((p >> 5) & 0x3Fu) << 2; };
+    auto rgb565B = [](uint16_t p) -> uint32_t { return (p & 0x1Fu) << 3; };
+
+    uint16_t pZ = 0, pW = 0, pZ2 = 0, pOff = 0;
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 100, 100, 1, 1, 2, &pZ) == FXTRUE);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 280, 100, 1, 1, 2, &pW) == FXTRUE);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 460, 100, 1, 1, 2, &pZ2) == FXTRUE);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 570, 100, 1, 1, 2, &pOff) == FXTRUE);
+
+    CHECK(rgb565R(pZ) > 220u);
+    CHECK(rgb565B(pZ) < 20u);
+    CHECK(rgb565G(pW) > 220u);
+    CHECK(rgb565R(pW) < 20u);
+    CHECK(rgb565R(pZ2) > 220u);
+    CHECK(rgb565G(pZ2) < 20u);
+    CHECK(rgb565R(pOff) > 220u);
+    CHECK(rgb565G(pOff) > 220u);
+    CHECK(rgb565B(pOff) > 220u);
+
+    winClose(ctx);
+    shutdown();
+  }
+
 }
 

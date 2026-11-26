@@ -195,7 +195,7 @@ void OpenGLESBackend::DrawMaskedClearQuadGLES_Locked(
     bool doColorClear, bool doDepthClear, bool doStencilClear,
     uint32_t sampleMask) {
   const uint32_t slot = GetActiveGpuSlot();
-  if (m_msaaFBOs[slot] == 0 || m_geomProgram == 0) return;
+  if (m_msaaFBOs[slot] == 0 || m_geomPrograms[kGeomProgEarlyZ] == 0) return;
 
   if (m_singleSampleColorDirty[slot]) {
     CopySingleToMsaa_Locked(slot);
@@ -269,31 +269,32 @@ void OpenGLESBackend::DrawMaskedClearQuadGLES_Locked(
     glSampleMaski(0, static_cast<GLbitfield>(sampleMask));
   }
 
-  glUseProgram(m_geomProgram);
-  glUniform1i(m_uSstOriginLoc, 0);
-  glUniform2f(m_uViewportSizeLoc, w, h);
-  glUniform1i(m_uDepthClipOverrideLoc, doDepthClear ? 0 : 1);
-  glUniform1i(m_uDepthBufferModeLoc, doDepthClear ? 1 : 0);
-  glUniform1f(m_uDepthBiasLoc, 0.0f);
-  glUniform1i(m_uColorFuncLoc, 1);
-  glUniform1i(m_uColorLocalLoc, 0);
-  glUniform1i(m_uColorInvertLoc, 0);
-  glUniform1i(m_uAlphaFuncLoc, 1);
-  glUniform1i(m_uAlphaLocalLoc, 0);
-  glUniform1i(m_uAlphaInvertLoc, 0);
-  if (m_uExtCombineLoc != -1) {
+  const auto& u = m_geomUniforms[kGeomProgEarlyZ];
+  glUseProgram(m_geomPrograms[kGeomProgEarlyZ]);
+  glUniform1i(u.uSstOrigin, 0);
+  glUniform2f(u.uViewportSize, w, h);
+  glUniform1i(u.uDepthClipOverride, doDepthClear ? 0 : 1);
+  if (u.uDepthBufferMode != -1) glUniform1i(u.uDepthBufferMode, doDepthClear ? 1 : 0);
+  if (u.uDepthBias != -1) glUniform1f(u.uDepthBias, 0.0f);
+  glUniform1i(u.uColorFunc, 1);
+  glUniform1i(u.uColorLocal, 0);
+  glUniform1i(u.uColorInvert, 0);
+  glUniform1i(u.uAlphaFunc, 1);
+  glUniform1i(u.uAlphaLocal, 0);
+  glUniform1i(u.uAlphaInvert, 0);
+  if (u.uExtCombine != -1) {
     const GLuint zeroExt[6] = {0u, 0u, 0u, 0u, 0u, 0u};
-    glUniform1uiv(m_uExtCombineLoc, 6, zeroExt);
+    glUniform1uiv(u.uExtCombine, 6, zeroExt);
   }
   const int zeroTex[2] = {0, 0};
-  glUniform1iv(m_uTextureEnabledLoc, 2, zeroTex);
-  glUniform1i(m_uChromakeyEnabledLoc, 0);
-  glUniform1i(m_uAlphaTestOpLoc, 7);
-  glUniform1i(m_uFogModeLoc, 0);
-  glUniform1f(m_uDepthNearLoc, 0.0f);
-  glUniform1f(m_uDepthFarLoc, 1.0f);
-  glUniform1ui(m_uDitherModeLoc, 0u);
-  glUniform1ui(m_uStippleModeLoc, 0u);
+  glUniform1iv(u.uTextureEnabled, 2, zeroTex);
+  glUniform1i(u.uChromakeyEnabled, 0);
+  glUniform1i(u.uAlphaTestOp, 7);
+  glUniform1i(u.uFogMode, 0);
+  if (u.uDepthNear != -1) glUniform1f(u.uDepthNear, 0.0f);
+  if (u.uDepthFar != -1) glUniform1f(u.uDepthFar, 1.0f);
+  glUniform1ui(u.uDitherMode, 0u);
+  glUniform1ui(u.uStippleMode, 0u);
 
   glBindVertexArray(m_geomVAO);
   glDrawArrays(GL_TRIANGLES, static_cast<GLint>(firstVertex), 6);
@@ -311,8 +312,11 @@ void OpenGLESBackend::DrawMaskedClearQuadGLES_Locked(
   }
 
   m_glesDirtyMask = kGlesDirtyAll;
-  m_cachedUniformTexEnabled[0] = -1;
-  m_cachedUniformTexEnabled[1] = -1;
+  for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+    m_glesProgDirtyMask[i] = kGlesDirtyAll;
+    m_cachedUniformTexEnabled[i][0] = -1;
+    m_cachedUniformTexEnabled[i][1] = -1;
+  }
   InvalidateGlBindingCache();
 }
 
@@ -947,10 +951,13 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     m_cachedViewportValid = true;
   }
 
-  // Bind geometry shader program only when changed
-  if (m_cachedBoundProgram != m_geomProgram) {
-    glUseProgram(m_geomProgram);
-    m_cachedBoundProgram = m_geomProgram;
+  // Select Early-Z (depthMode 0/1) or W-buffer/COMPARE_TO_BIAS (2/3/4) program
+  // and bind only when changed.
+  const uint32_t progIdx = SelectGeomProgramVariant(m_depthMode);
+  const uint32_t activeProg = m_geomPrograms[progIdx];
+  if (m_cachedBoundProgram != activeProg) {
+    glUseProgram(activeProg);
+    m_cachedBoundProgram = activeProg;
   }
 
   // Bind active textures and samplers to their texture units only when changed
@@ -977,13 +984,17 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
   }
 
   // Fine-grained lazy state synchronization (only touch dirty GL state &
-  // uniforms)
+  // uniforms; program-scoped dirty mask ensures inactive shader variants stay
+  // synchronized across Early-Z <-> W-buffer transitions).
   if (m_is2DGeometry != m_batchIs2DGeometry) {
     m_is2DGeometry = m_batchIs2DGeometry;
     m_glesDirtyMask |= kGlesDirtyDepth;
   }
   if (m_glesDirtyMask != 0) {
     const uint32_t dirty = m_glesDirtyMask;
+    m_glesProgDirtyMask[0] |= dirty;
+    m_glesProgDirtyMask[1] |= dirty;
+
     if (dirty & kGlesDirtyDepth) SyncDepthState();
     if (dirty & kGlesDirtyStencil) SyncStencilStateGLES_Locked();
     if (dirty & kGlesDirtyBlend) ApplyBlendingGLES();
@@ -991,8 +1002,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     if (dirty & kGlesDirtyCull) SyncCullStateGLES_Locked();
     if (dirty & kGlesDirtyColorMask) ApplyColorMaskGLES();
     if (dirty & kGlesDirtySampleMask) ApplySampleMaskGLES_Locked();
-
-    PopulateUniforms(dirty);
 
     // Configure active texture samplers only when that TMU's sampler changed
     for (uint32_t tmu = 0; tmu < 2; ++tmu) {
@@ -1039,6 +1048,10 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     m_glesDirtyMask = 0;
     m_stateCacheDirty = false;
   }
+  if (m_glesProgDirtyMask[progIdx] != 0) {
+    PopulateUniforms(progIdx, m_glesProgDirtyMask[progIdx]);
+    m_glesProgDirtyMask[progIdx] = 0;
+  }
 
   // Bind geometry VAO only when changed
   if (m_cachedBoundVao != m_geomVAO) {
@@ -1077,6 +1090,7 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
         static_cast<uint16_t>(m_depthBiasLevel), m_depthMode, m_depthNear,
         m_depthFar);
     // Pass 1: probe biasNorm against existing depth buffer -> stamp bit 0x80
+    const auto& u = m_geomUniforms[progIdx];
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     glDepthMask(GL_FALSE);
     glEnable(GL_DEPTH_TEST);
@@ -1085,8 +1099,8 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     glStencilMask(0x80u);
     glStencilFunc(GL_ALWAYS, 0x80, 0x80u);
     glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-    if (m_uDepthBufferModeLoc != -1) glUniform1i(m_uDepthBufferModeLoc, 5);
-    if (m_uDepthBiasLoc != -1) glUniform1f(m_uDepthBiasLoc, biasNorm);
+    if (u.uDepthBufferMode != -1) glUniform1i(u.uDepthBufferMode, 5);
+    if (u.uDepthBias != -1) glUniform1f(u.uDepthBias, biasNorm);
     glDrawArrays(mode, firstVertex, vertexCount);
 
     // Pass 2: draw color + true Z/W depth where bit 0x80 is set, clearing it
@@ -1095,11 +1109,11 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     glDepthMask(m_depthMask ? GL_TRUE : GL_FALSE);
     glStencilFunc(GL_EQUAL, 0x80, 0x80u);
     glStencilOp(GL_KEEP, GL_KEEP, GL_ZERO);
-    if (m_uDepthBufferModeLoc != -1) {
-      glUniform1i(m_uDepthBufferModeLoc, static_cast<GLint>(m_depthMode));
+    if (u.uDepthBufferMode != -1) {
+      glUniform1i(u.uDepthBufferMode, static_cast<GLint>(m_depthMode));
     }
-    if (m_uDepthBiasLoc != -1) {
-      glUniform1f(m_uDepthBiasLoc,
+    if (u.uDepthBias != -1) {
+      glUniform1f(u.uDepthBias,
                   static_cast<float>(m_depthBiasLevel) / 65535.0f);
     }
     glDrawArrays(mode, firstVertex, vertexCount);

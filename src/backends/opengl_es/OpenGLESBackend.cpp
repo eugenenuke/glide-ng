@@ -246,8 +246,11 @@ void OpenGLESBackend::ResetState_Locked() {
   m_batchPrimitiveMode = BatchPrimitiveMode::None;
   m_batchIs2DGeometry = false;
   m_glesDirtyMask = kGlesDirtyAll;
-  m_cachedUniformTexEnabled[0] = -1;
-  m_cachedUniformTexEnabled[1] = -1;
+  for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+    m_glesProgDirtyMask[i] = kGlesDirtyAll;
+    m_cachedUniformTexEnabled[i][0] = -1;
+    m_cachedUniformTexEnabled[i][1] = -1;
+  }
   InvalidateGlBindingCache();
 }
 
@@ -3287,9 +3290,15 @@ void OpenGLESBackend::DestroyGLContext() {
       glDeleteVertexArrays(1, &m_geomVAO);
       m_geomVAO = 0;
     }
-    if (m_geomProgram) {
-      glDeleteProgram(m_geomProgram);
-      m_geomProgram = 0;
+    for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+      if (m_geomPrograms[i]) {
+        glDeleteProgram(m_geomPrograms[i]);
+        m_geomPrograms[i] = 0;
+      }
+      m_geomUniforms[i] = {};
+      m_glesProgDirtyMask[i] = kGlesDirtyAll;
+      m_cachedUniformTexEnabled[i][0] = -1;
+      m_cachedUniformTexEnabled[i][1] = -1;
     }
   } else {
     ClearAllGlesTextures_Locked(/*deleteGlObjects=*/false);
@@ -3338,7 +3347,13 @@ void OpenGLESBackend::DestroyGLContext() {
     m_rttSaveHeight = 0;
     m_geomVBO = 0;
     m_geomVAO = 0;
-    m_geomProgram = 0;
+    for (uint32_t i = 0; i < kGeomProgCount; ++i) {
+      m_geomPrograms[i] = 0;
+      m_geomUniforms[i] = {};
+      m_glesProgDirtyMask[i] = kGlesDirtyAll;
+      m_cachedUniformTexEnabled[i][0] = -1;
+      m_cachedUniformTexEnabled[i][1] = -1;
+    }
   }
   m_msaaColorDirty[0] = m_msaaColorDirty[1] = false;
   m_singleSampleColorDirty[0] = m_singleSampleColorDirty[1] = false;
