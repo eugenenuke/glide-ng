@@ -946,10 +946,10 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
   // Dual-TMU combiner gating checks (Voodoo2): stale TMU1 must be skipped when
   // TMU0 does not read OTHER, and reactivated when TMU0 reads OTHER again.
   {
-    const char* prevModel = std::getenv("GLIDE_NG_MODEL");
+    const char* prevModel = std::getenv("GLIDE_NG_CARD_MODEL");
     std::string savedModel = prevModel ? prevModel : "";
     const bool hadPrevModel = (prevModel != nullptr);
-    ::setenv("GLIDE_NG_MODEL", "voodoo2", 1);
+    ::setenv("GLIDE_NG_CARD_MODEL", "voodoo2", 1);
 
     int testedDualTmuBackends = 0;
     for (const char* backendName : {"software", "vulkan", "opengl_es"}) {
@@ -1102,9 +1102,9 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
     CHECK(testedDualTmuBackends >= 1);
 
     if (hadPrevModel) {
-      ::setenv("GLIDE_NG_MODEL", savedModel.c_str(), 1);
+      ::setenv("GLIDE_NG_CARD_MODEL", savedModel.c_str(), 1);
     } else {
-      ::unsetenv("GLIDE_NG_MODEL");
+      ::unsetenv("GLIDE_NG_CARD_MODEL");
     }
   }
 
