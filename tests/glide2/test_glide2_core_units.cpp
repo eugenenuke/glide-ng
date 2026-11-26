@@ -866,7 +866,7 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     CHECK(GlideWrapper::kRgbaByteBroadcast * 0xCDu == 0xCDCDCDCDu);
   }
 
-  SECTION("CpuLfbStaging::WritePixelsRegion extended blend factors & OMP guard") {
+  SECTION("CpuLfbStaging::WritePixelsRegion extended blend factors & large-block parity") {
     using namespace GlideWrapper;
     auto checkClose = [](uint32_t actual, uint32_t expected) {
       for (int shift : {16, 8, 0}) {
@@ -898,8 +898,10 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
       checkClose(fb[kW * kH - 1u], 0xFF80621Fu);
     }
 
-    // 2. Large block (> 64000 px) under (0, 15) matches small strip identically.
-    {
+    // 2. Large block (> 64000 px) under (0, 15) matches small strip identically
+    // for both allowParallel=false (GPU default) and allowParallel=true (Software).
+    for (bool allowParallel : {false, true}) {
+      CAPTURE(allowParallel);
       constexpr uint32_t kW = 640u;
       constexpr uint32_t kH = 120u;  // 76800 px (> 64000 OMP threshold)
       std::vector<uint32_t> fb(kW * kH, 0xFF80C040u);
@@ -911,11 +913,35 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
 
       const uint32_t mod = CpuLfbStaging::WritePixelsRegion(
           fb.data(), kW, kH, 0, 0, kW, kH, static_cast<int32_t>(kW * 2u), 0u,
-          src.data(), nullptr, cfg, 1u);
+          src.data(), nullptr, cfg, 1u, allowParallel);
       CHECK(mod == kW * kH);
       checkClose(fb[0], 0xFF80621Fu);
       checkClose(fb[kW * (kH / 2u) + 320u], 0xFF80621Fu);
       checkClose(fb[kW * kH - 1u], 0xFF80621Fu);
+    }
+
+    // 2b. Full 640x480 RGB565 fast-path (!pixelPipeline) matches single-pixel reference.
+    for (bool allowParallel : {false, true}) {
+      CAPTURE(allowParallel);
+      constexpr uint32_t kW = 640u;
+      constexpr uint32_t kH = 480u;
+      uint32_t refPx = 0u;
+      uint16_t sample565 = 0xFC0Fu;
+      LfbPipelineConfig cfg{};
+      cfg.pixelPipeline = false;
+      CHECK(CpuLfbStaging::WritePixelsRegion(&refPx, 1u, 1u, 0u, 0u, 1u, 1u, 2,
+                                             0u, &sample565, nullptr, cfg,
+                                             1u, allowParallel) == 1u);
+
+      std::vector<uint32_t> fb(static_cast<size_t>(kW) * kH, 0u);
+      std::vector<uint16_t> src(static_cast<size_t>(kW) * kH, sample565);
+      const uint32_t mod = CpuLfbStaging::WritePixelsRegion(
+          fb.data(), kW, kH, 0u, 0u, kW, kH, static_cast<int32_t>(kW * 2u),
+          0u, src.data(), nullptr, cfg, 1u, allowParallel);
+      CHECK(mod == kW * kH);
+      CHECK(fb[0] == refPx);
+      CHECK(fb[static_cast<size_t>(kW) * (kH / 2u) + 321u] == refPx);
+      CHECK(fb[static_cast<size_t>(kW) * kH - 1u] == refPx);
     }
 
     // 3. (GR_BLEND_ALPHA_SATURATE=15, GR_BLEND_ZERO=0): min(srcA, 1 - dstA) * srcRGB

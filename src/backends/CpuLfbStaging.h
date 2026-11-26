@@ -211,7 +211,8 @@ class CpuLfbStaging {
                                     uint32_t srcFmt, const void* srcData,
                                     const void* refData,
                                     const LfbPipelineConfig& config,
-                                    uint32_t pixelFormatOverride);
+                                    uint32_t pixelFormatOverride,
+                                    bool allowParallel = false);
 
  private:
   struct PendingColorClear {

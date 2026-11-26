@@ -526,7 +526,8 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
 
     modifiedCount = CpuLfbStaging::WritePixelsRegion(
         resolved, guestW, guestH, dstX, dstY, srcWidth, srcHeight, srcStride,
-        srcFmt, srcData, refData, config, m_pixelFormatOverride);
+        srcFmt, srcData, refData, config, m_pixelFormatOverride,
+        /*allowParallel=*/true);
 
     if (modifiedCount > 0) {
       for (uint32_t y = ry0; y < ry1; ++y) {
@@ -553,7 +554,7 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
     modifiedCount = CpuLfbStaging::WritePixelsRegion(
         pixels, m_headlessWidth, m_headlessHeight, dstX, dstY, srcWidth,
         srcHeight, srcStride, srcFmt, srcData, refData, config,
-        m_pixelFormatOverride);
+        m_pixelFormatOverride, /*allowParallel=*/true);
   }
 
   const bool wrotePixel = (modifiedCount > 0);
