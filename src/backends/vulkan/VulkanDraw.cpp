@@ -45,8 +45,7 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
                                      << clipRect.extent.height << ")");
 
   if (clearMask & 1) {
-    const uint32_t logicalSlot = (m_activeRenderBuffer == 0) ? 0u : 1u;
-    m_lfbReadCacheValid[logicalSlot] = false;
+    InvalidateLfbReadCache_Locked((m_activeRenderBuffer == 0) ? 0u : 1u);
   }
   if (clearMask & 2) {
     m_auxDepthShadowValid = false;
@@ -894,7 +893,7 @@ void VulkanBackend::FlushBatch(bool fromStateFlush) {
 
   // Invalidate cached CPU LFB readback for the target buffer whenever 3D
   // geometry executes on it (zero overhead inside normal rendering loops).
-  m_lfbReadCacheValid[(m_activeRenderBuffer == 0) ? 0u : 1u] = false;
+  InvalidateLfbReadCache_Locked((m_activeRenderBuffer == 0) ? 0u : 1u);
   if (m_depthMode != 0 && m_depthMask) {
     m_auxDepthShadowValid = false;
     if (m_msaaSamples > 1) {

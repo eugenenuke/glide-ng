@@ -1931,6 +1931,99 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
     }
   }
 
+  SECTION("VulkanBackend zero-copy GPU staging LFB read cache & materialization hazards") {
+    GlideWrapper::WrapperConfig config;
+    config.backend = "vulkan";
+    config.forceNoWindow = true;
+    config.maxFps = 0.0;
+
+    GlideWrapper::VulkanBackend backend;
+    if (backend.Initialize(config) && backend.AttachWindow(nullptr, 64, 64, true)) {
+      backend.SetPixelFormat(0u);  // Canonical ARGB (0xAARRGGBB)
+      const uint32_t kFrontColor = 0x001080E0u;
+      const uint32_t kBackColor = 0x00E02040u;
+
+      // 1. Clear BACK + ReadLFB(BACK) + overlay WriteLFB(BACK) keeps full CPU
+      // staging unallocated when host-cached staging is available.
+      backend.SetRenderBuffer(1u);
+      backend.ClearBuffer(kBackColor, 0xFFu, 1.0f, 0x3u);
+      uint32_t backPx = 0u;
+      REQUIRE(backend.ReadLFB(1u, 4u, 4u, 1u, 1u, 4u, &backPx));
+      CHECK((backPx & 0x00FFFFFFu) == kBackColor);
+      const uint16_t green565 = 0x07E0u;
+      REQUIRE(backend.WriteLFB(1u, 8u, 8u, 1u, 1u, 2, 0u, &green565));
+      if (backend.IsHeadlessPixelStagingCached()) {
+        CHECK_FALSE(backend.HasAllocatedFullCpuLfbStaging());
+      }
+      uint32_t ovPx = 0u;
+      REQUIRE(backend.ReadLFB(1u, 8u, 8u, 1u, 1u, 4u, &ovPx));
+      CHECK(((ovPx >> 8) & 0xFFu) >= 250u);
+
+      // 2. FRONT clear + BACK clear -> ReadLFB(BACK) -> ReadLFB(FRONT)
+      // forces materialization of BACK before reusing the GPU staging slot.
+      backend.DetachWindow();
+      REQUIRE(backend.AttachWindow(nullptr, 64, 64, true));
+      backend.SetPixelFormat(0u);
+      backend.SetRenderBuffer(0u);
+      backend.ClearBuffer(kFrontColor, 0xFFu, 1.0f, 0x3u);
+      backend.SetRenderBuffer(1u);
+      backend.ClearBuffer(kBackColor, 0xFFu, 1.0f, 0x3u);
+
+      uint32_t b1 = 0u, f1 = 0u, b2 = 0u, f2 = 0u;
+      REQUIRE(backend.ReadLFB(1u, 2u, 2u, 1u, 1u, 4u, &b1));
+      REQUIRE(backend.ReadLFB(0u, 2u, 2u, 1u, 1u, 4u, &f1));
+      REQUIRE(backend.ReadLFB(1u, 2u, 2u, 1u, 1u, 4u, &b2));
+      REQUIRE(backend.ReadLFB(0u, 2u, 2u, 1u, 1u, 4u, &f2));
+      CHECK((b1 & 0x00FFFFFFu) == kBackColor);
+      CHECK((f1 & 0x00FFFFFFu) == kFrontColor);
+      CHECK((b2 & 0x00FFFFFFu) == kBackColor);
+      CHECK((f2 & 0x00FFFFFFu) == kFrontColor);
+
+      // 3. AUXBUFFER readback materializes any live zero-copy color read cache
+      // before reusing m_headlessPixelBuffers[slot].
+      backend.DetachWindow();
+      REQUIRE(backend.AttachWindow(nullptr, 64, 64, true));
+      backend.SetPixelFormat(0u);
+      backend.SetRenderBuffer(1u);
+      backend.ClearBuffer(kBackColor, 0xFFu, 0.25f, 0x3u);
+      uint32_t preAux = 0u, postAux = 0u;
+      uint16_t auxDepth = 0u;
+      REQUIRE(backend.ReadLFB(1u, 5u, 5u, 1u, 1u, 4u, &preAux));
+      REQUIRE(backend.ReadLFB(2u, 5u, 5u, 1u, 1u, 2u, &auxDepth));
+      REQUIRE(backend.ReadLFB(1u, 5u, 5u, 1u, 1u, 4u, &postAux));
+      CHECK((preAux & 0x00FFFFFFu) == kBackColor);
+      CHECK((postAux & 0x00FFFFFFu) == kBackColor);
+
+      // 4. Exotic blend WriteLFB materializes BACK zero-copy cache into CPU
+      // staging before CPU blending and flushing via SwapBuffers.
+      backend.DetachWindow();
+      REQUIRE(backend.AttachWindow(nullptr, 64, 64, true));
+      backend.SetPixelFormat(0u);
+      backend.SetRenderBuffer(1u);
+      backend.ClearBuffer(0x00808080u, 0xFFu, 1.0f, 0x3u);
+      uint32_t beforeExotic = 0u;
+      REQUIRE(backend.ReadLFB(1u, 12u, 12u, 1u, 1u, 4u, &beforeExotic));
+      CHECK((beforeExotic & 0x00FFFFFFu) == 0x00808080u);
+
+      GlideWrapper::LfbPipelineConfig exoticCfg{};
+      exoticCfg.pixelPipeline = true;
+      exoticCfg.rgbSrcBlend = 8u;  // GR_BLEND_SAME_COLOR_EXT -> src * src
+      exoticCfg.rgbDstBlend = 0u;  // GR_BLEND_ZERO
+      const uint16_t mid565 = 0x8410u;  // ~(131, 130, 131) -> sq/255 ~(67, 66, 67)
+      REQUIRE(backend.WriteLFB(1u, 12u, 12u, 1u, 1u, 2, 0u, &mid565, nullptr,
+                               exoticCfg));
+      REQUIRE(backend.SwapBuffers());
+      uint32_t afterExotic = 0u;
+      REQUIRE(backend.ReadLFB(0u, 12u, 12u, 1u, 1u, 4u, &afterExotic));
+      CHECK(std::abs(static_cast<int>((afterExotic >> 16) & 0xFFu) - 67) <= 2);
+      CHECK(std::abs(static_cast<int>((afterExotic >> 8) & 0xFFu) - 66) <= 2);
+      CHECK(std::abs(static_cast<int>(afterExotic & 0xFFu) - 67) <= 2);
+
+      backend.DetachWindow();
+      backend.Shutdown();
+    }
+  }
+
   SECTION("OpenGLESBackend allocates zero CPU LFB staging until LFB is touched") {
     GlideWrapper::WrapperConfig config;
     config.backend = "opengl_es";

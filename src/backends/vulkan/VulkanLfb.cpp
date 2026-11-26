@@ -19,6 +19,10 @@ namespace GlideWrapper {
 void* VulkanBackend::GetLfbWritePtr() {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_initialized || !m_windowAttached) return nullptr;
+  MaterializeGpuStagingSlot_Locked(0);
+  MaterializeGpuStagingSlot_Locked(1);
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   return m_lfbStaging.GetWritePtr(m_activeRenderBuffer);
 }
 
@@ -356,9 +360,32 @@ void VulkanBackend::DestroyLfbOverlayResources_Locked() {
   m_auxDepthShadow16.shrink_to_fit();
   m_auxDepthShadowValid = false;
   m_msaaDepthDirty = false;
-  m_lfbReadCacheValid[0] = false;
-  m_lfbReadCacheValid[1] = false;
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   m_frontPacer.ClearPending();
+}
+
+void VulkanBackend::InvalidateLfbReadCache_Locked(uint32_t logicalSlot) {
+  const uint32_t slot = (logicalSlot == 0u) ? 0u : 1u;
+  m_lfbReadCacheValid[slot] = false;
+  m_lfbReadCacheGpuSlot[slot] = -1;
+}
+
+void VulkanBackend::MaterializeGpuStagingSlot_Locked(uint32_t gpuSlot) {
+  for (uint32_t lb = 0; lb < 2; ++lb) {
+    if (m_lfbReadCacheValid[lb] &&
+        m_lfbReadCacheGpuSlot[lb] == static_cast<int8_t>(gpuSlot)) {
+      if (m_gpuStagingMaps[gpuSlot]) {
+        if (void* readDst = m_lfbStaging.PrepareBufferForGpuReadback(lb)) {
+          GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+          std::memcpy(readDst, m_gpuStagingMaps[gpuSlot],
+                      static_cast<size_t>(m_headlessWidth) * m_headlessHeight *
+                          4);
+        }
+      }
+      m_lfbReadCacheGpuSlot[lb] = -1;
+    }
+  }
 }
 
 bool VulkanBackend::InitLfbDepthPipeline_Locked(bool msaa) {
@@ -846,7 +873,8 @@ void VulkanBackend::OnFrontBufferFlushTimer() {
   PresentFrontBuffer_Locked();
 }
 
-void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer) {
+void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer,
+                                                bool requireCpuBuffer) {
   // Ensure any pending 3D draws or LFB writes have landed on the GPU image.
   if (m_batchedVertexCount > 0) {
     FlushBatch();
@@ -854,6 +882,12 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer) {
   if (m_lfbStaging.IsDirty()) {
     FlushLFBToGPU_Locked();
   }
+
+  const uint32_t logicalSlot = (buffer == 0u) ? 0u : 1u;
+  InvalidateLfbReadCache_Locked(logicalSlot);
+  // Preserve any other buffer's zero-copy read cache living in this GPU slot
+  // before overwriting m_headlessPixelBuffers[m_currentFrameSlot].
+  MaterializeGpuStagingSlot_Locked(m_currentFrameSlot);
 
   const uint32_t readIdx = (buffer == 0) ? 1u : 0u;
 
@@ -901,16 +935,22 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer) {
     SubmitMidFrameAndWaitIdle_Locked(false);
   }
 
-  void* readDst = m_lfbStaging.PrepareBufferForGpuReadback(buffer);
-  if (m_gpuStagingMaps[m_currentFrameSlot] && readDst) {
-    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+  if (m_gpuStagingMaps[m_currentFrameSlot]) {
     if (!m_headlessPixelCoherent[m_currentFrameSlot]) {
       vk::MappedMemoryRange memRange(
           m_headlessPixelMemories[m_currentFrameSlot].get(), 0, VK_WHOLE_SIZE);
       m_device->invalidateMappedMemoryRanges(memRange);
     }
-    std::memcpy(readDst, m_gpuStagingMaps[m_currentFrameSlot],
-                static_cast<size_t>(m_headlessWidth) * m_headlessHeight * 4);
+    if (!requireCpuBuffer && m_headlessPixelCached[m_currentFrameSlot]) {
+      m_lfbStaging.DiscardLazyClear(buffer);
+      m_lfbReadCacheGpuSlot[logicalSlot] =
+          static_cast<int8_t>(m_currentFrameSlot);
+    } else if (void* readDst = m_lfbStaging.PrepareBufferForGpuReadback(buffer)) {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+      std::memcpy(readDst, m_gpuStagingMaps[m_currentFrameSlot],
+                  static_cast<size_t>(m_headlessWidth) * m_headlessHeight * 4);
+      m_lfbReadCacheGpuSlot[logicalSlot] = -1;
+    }
   }
 
   m_commandBuffer->reset({});
@@ -970,8 +1010,12 @@ bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
     }
     if (!m_lfbReadCacheValid[logicalSlot] &&
         !m_lfbStaging.IsFullBufferDirty(buffer)) {
-      ReadbackGpuToStaging_Locked(buffer);
+      ReadbackGpuToStaging_Locked(buffer, /*requireCpuBuffer=*/true);
       m_lfbReadCacheValid[logicalSlot] = true;
+    } else if (m_lfbReadCacheValid[logicalSlot] &&
+               m_lfbReadCacheGpuSlot[logicalSlot] >= 0) {
+      MaterializeGpuStagingSlot_Locked(
+          static_cast<uint32_t>(m_lfbReadCacheGpuSlot[logicalSlot]));
     }
     {
       GLIDE_LFB_STAGE_SCOPE(LfbSubStage::WriteStage);
@@ -1243,6 +1287,7 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
   }
 
   const uint32_t slot = m_currentFrameSlot;
+  MaterializeGpuStagingSlot_Locked(slot);
   vk::ImageSubresourceRange dsRange(DepthStencilAspectMask(), 0, 1, 0, 1);
   TransitionImageLayout(*m_commandBuffer, m_depthImage.get(),
                         vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1361,14 +1406,22 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
   const uint32_t logicalSlot = (buffer == 0u) ? 0u : 1u;
   if (!m_lfbReadCacheValid[logicalSlot]) {
-    ReadbackGpuToStaging_Locked(buffer);
+    ReadbackGpuToStaging_Locked(buffer, /*requireCpuBuffer=*/false);
     m_lfbReadCacheValid[logicalSlot] = true;
   }
 
   {
     GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
-    if (!m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
-                                            srcHeight, dstStride, dstData)) {
+    const int8_t gpuSlot = m_lfbReadCacheGpuSlot[logicalSlot];
+    const bool readOk =
+        (gpuSlot >= 0 && m_gpuStagingMaps[gpuSlot])
+            ? m_lfbStaging.ReadRegionFromExternalWithOverlay(
+                  buffer,
+                  static_cast<const uint32_t*>(m_gpuStagingMaps[gpuSlot]), srcX,
+                  srcY, srcWidth, srcHeight, dstStride, dstData)
+            : m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
+                                                 srcHeight, dstStride, dstData);
+    if (!readOk) {
       return false;
     }
 
@@ -1610,6 +1663,8 @@ void VulkanBackend::FlushLFBToGPU_Locked() {
 
     // 1. Full CPU buffer upload path (direct GetLfbWritePtr or exotic blend).
     if (m_lfbStaging.IsFullBufferDirty(buf)) {
+      InvalidateLfbReadCache_Locked(buf);
+      MaterializeGpuStagingSlot_Locked(m_currentFrameSlot);
       const void* srcCpuData = m_lfbStaging.PrepareBufferForGpuUpload(buf);
       if (srcCpuData) {
         if (m_clearColorPending[targetGpuIdx] ||
@@ -1684,7 +1739,7 @@ void VulkanBackend::FlushLFBToGPU_Locked() {
                                    overlayMode);
       }
       m_lfbStaging.ClearOverlay(buf);
-      m_lfbReadCacheValid[buf] = false;
+      InvalidateLfbReadCache_Locked(buf);
     }
   }
 }

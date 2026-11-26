@@ -436,9 +436,13 @@ void VulkanBackend::Shutdown() {
   // 3. Explicitly destroy all device-owned buffers and memories
   m_vertexBuffer.reset();
   m_vertexBufferMemory.reset();
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   for (int i = 0; i < 2; ++i) {
     m_headlessPixelBuffers[i].reset();
     m_headlessPixelMemories[i].reset();
+    m_headlessPixelCached[i] = false;
+    m_headlessPixelCoherent[i] = true;
   }
 
   // 4. Explicitly destroy all device-owned image resources (Double-Buffered)
@@ -561,8 +565,8 @@ void VulkanBackend::ResetState_Locked() {
   GlideStateTracker::ResetState_Locked();
   m_gammaLutDirty = true;
   m_lfbStaging.ResetPendingAndDirty();
-  m_lfbReadCacheValid[0] = false;
-  m_lfbReadCacheValid[1] = false;
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   m_auxDepthShadowValid = false;
   m_msaaDepthDirty = false;
   m_frontPacer.Reset();
@@ -955,6 +959,8 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   m_vertexBufferMemory.reset();
   m_vertexBuffer.reset();
 
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   for (uint32_t i = 0; i < 2; ++i) {
     if (m_gpuStagingMaps[i]) {
       m_device->unmapMemory(m_headlessPixelMemories[i].get());
@@ -962,6 +968,8 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
     }
     m_headlessPixelBuffers[i].reset();
     m_headlessPixelMemories[i].reset();
+    m_headlessPixelCached[i] = false;
+    m_headlessPixelCoherent[i] = true;
   }
   m_lfbStaging.Release();
   m_gammaPresentBoundSrcView[0] = vk::ImageView{};
@@ -2421,6 +2429,7 @@ bool VulkanBackend::SwapBuffers() {
   // Swap CPU LFB staging indices for double-buffering (zero-cost when unused)
   m_lfbStaging.SwapBuffers();
   std::swap(m_lfbReadCacheValid[0], m_lfbReadCacheValid[1]);
+  std::swap(m_lfbReadCacheGpuSlot[0], m_lfbReadCacheGpuSlot[1]);
   m_frontPacer.OnSwapBuffers(std::chrono::steady_clock::now());
   m_frontFlushTimer.Clear();
 
@@ -3014,6 +3023,7 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
     bool isCached = false;
     uint32_t bufTypeIndex = FindHostReadbackMemoryType(
         bufReqs.memoryTypeBits, m_headlessPixelCoherent[i], isCached);
+    m_headlessPixelCached[i] = isCached;
     if (i == 0) {
       GLIDE_LOG(DEBUG, "Vulkan",
                 "Headless LFB staging buffer memoryType="
@@ -3047,6 +3057,8 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
 
   // Configure lazily-allocated CPU LFB staging (0 bytes until LFB is touched)
   m_lfbStaging.Configure(width, height, /*allocateEagerly=*/false);
+  InvalidateLfbReadCache_Locked(0);
+  InvalidateLfbReadCache_Locked(1);
   m_activeRenderBuffer = 1;  // GR_BUFFER_BACKBUFFER
 
   return true;

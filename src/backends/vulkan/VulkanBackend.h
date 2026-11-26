@@ -376,6 +376,9 @@ class VulkanBackend : public GlideStateTracker {
   bool HasAllocatedFullCpuLfbStaging() const {
     return m_lfbStaging.IsFullStagingAllocated();
   }
+  bool IsHeadlessPixelStagingCached() const {
+    return m_headlessPixelCached[0] && m_headlessPixelCached[1];
+  }
   uint64_t GetTexturePoolReuseCount() const { return m_texturePoolReuses; }
   uint64_t GetTextureContentCacheHitCount() const {
     return m_textureContentCacheHits;
@@ -623,6 +626,7 @@ class VulkanBackend : public GlideStateTracker {
   vk::UniqueBuffer m_headlessPixelBuffers[2];
   vk::UniqueDeviceMemory m_headlessPixelMemories[2];
   bool m_headlessPixelCoherent[2]{true, true};
+  bool m_headlessPixelCached[2]{false, false};
 
   // Native surface / child window host (Headless, StandaloneSDL2, X11Child,
   // WaylandSubsurface)
@@ -871,7 +875,10 @@ class VulkanBackend : public GlideStateTracker {
       CpuLfbStaging::OverlayBlendMode mode =
           CpuLfbStaging::OverlayBlendMode::AlphaOver);
   void DestroyLfbOverlayResources_Locked();
-  void ReadbackGpuToStaging_Locked(uint32_t buffer);
+  void InvalidateLfbReadCache_Locked(uint32_t logicalSlot);
+  void MaterializeGpuStagingSlot_Locked(uint32_t gpuSlot);
+  void ReadbackGpuToStaging_Locked(uint32_t buffer,
+                                   bool requireCpuBuffer = false);
   void CompositeLfbOverlay_Locked(uint32_t buffer, uint32_t targetGpuIdx,
                                   const uint32_t* pixels, uint32_t width,
                                   uint32_t height,
@@ -901,6 +908,7 @@ class VulkanBackend : public GlideStateTracker {
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
   void OnFrontBufferFlushTimer();
   bool m_lfbReadCacheValid[2]{false, false};
+  int8_t m_lfbReadCacheGpuSlot[2]{-1, -1};
   FrontBufferPacer m_frontPacer{};
   std::vector<uint32_t> m_auxDepthScratch;
   std::vector<uint16_t> m_auxDepthShadow16;
