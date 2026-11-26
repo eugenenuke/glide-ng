@@ -52,8 +52,9 @@ When working from [docs/ROADMAP.md](docs/ROADMAP.md) or any milestone tracker:
 
 ### Policy B: Controllable, Bisectable Commits
 - **One logical unit = one isolated git commit.** Never mix unrelated cleanups with rendering/windowing changes.
+- **Sequential performance fixes:** Land independent performance optimizations one by one in separate commits, each paired with a focused confirmation benchmark.
 - Every commit must compile cleanly (`cmake --build build -j$(nproc)`, zero `-Werror` warnings across Linux, Win32 MinGW, and optional DOS Watcom) and must not regress the Catch2 test baseline.
-- Prefer `git revert` / `git bisect` over layering speculative workarounds when a regression appears.
+- **Local checkpoints & explicit push gate:** Create a local checkpoint commit or branch before attempting any speculative fix. **Never run `git push`** unless the developer explicitly asks to push. Prefer `git revert` / `git bisect` over layering speculative workarounds when a regression appears.
 
 ### Policy C: Catch2 TDD Mandate
 - Every bug fix, config parser change, state addition, or math/geometry helper **must** be accompanied by a Catch2 unit test under [tests/glide211/](tests/glide211/), [tests/glide2/](tests/glide2/), or [tests/glide3/](tests/glide3/).
@@ -61,6 +62,7 @@ When working from [docs/ROADMAP.md](docs/ROADMAP.md) or any milestone tracker:
 
 ### Policy D: Local Third-Party Directories (`vendor/` and `ext_tests/`)
 - **NEVER** edit, stage, or commit files inside git-ignored `vendor/` (which holds local games, toolchains, and optional reference clones under `vendor/refs/`) or `ext_tests/`.
+- **Read-only upstream lookup:** When diagnosing DOSBox-SVN, DOSBox-X, DOSBox-Staging, or OpenGLide behavior, inspect local clones under `vendor/refs/` read-only (when present) rather than guessing upstream internals.
 - Always point external DOSBox/Wine runs to freshly built outputs under `build/lib/` or `build_release/win32/bin/`.
 
 ### Policy E: Platform, WSI & Public-Repo Safety Rules
@@ -95,7 +97,8 @@ Load the relevant skill under `.agents/skills/` before modifying files in its do
 
 For non-trivial changes, follow this disciplined loop:
 1. **Plan & Scope**: Confirm the exact milestone/task in [docs/ROADMAP.md](docs/ROADMAP.md) and keep edits strictly within scope.
-2. **Implement**: Load relevant domain skill(s), write minimal clean C++20, and add/update Catch2 unit tests.
-3. **Self-Audit**: Check DRYness, state serialization symmetry (`grGlideGetState`/`SetState`), resource ownership/teardown order, and compiler warnings (`-Wall -Wextra -Wpedantic -Werror`).
-4. **Verify**: Build cleanly and run automated tests (`ctest` / `Glide211WrapperTests` / `Glide2xWrapperTests` / `Glide3xWrapperTests` / `glide_envtest`).
-5. **Commit & Hand Off**: Create isolated commits, mark tasks `[~] IMPLEMENTED — AWAITING USER VERIFICATION` in [docs/ROADMAP.md](docs/ROADMAP.md), and provide exact manual test commands for developer sign-off.
+2. **Diagnose with Data First**: For bugs and performance regressions, collect wrapper telemetry/traces (`GLIDE_NG_PERF_LOG`, `GLIDE_NG_LOG_LEVEL=TRACE`, `GLIDE_NG_LOG_CATEGORIES`, `GLIDE_NG_TRACE_FRAMES`, or `glide-dosbox --debug=...`) before theorizing. Treat guessing as a last resort preceded by a checkpoint commit or branch.
+3. **Implement**: Load relevant domain skill(s), write minimal clean C++20, and add/update Catch2 unit tests.
+4. **Self-Audit**: Check DRYness, named/commented constants (no unexplained magic numbers such as hash multipliers or raw bitmasks), third-party license notices (`THIRD_PARTY_NOTICES.md` + SPDX headers when porting external code/shaders), state serialization symmetry (`grGlideGetState`/`SetState`), resource ownership/teardown order, and compiler warnings (`-Wall -Wextra -Wpedantic -Werror`).
+5. **Verify**: Build cleanly and run automated tests (`ctest` / `Glide211WrapperTests` / `Glide2xWrapperTests` / `Glide3xWrapperTests` / `glide_envtest`) plus focused confirmation benchmarks for performance fixes.
+6. **Commit & Hand Off**: Update `CHANGELOG.md` under `## [Unreleased]` for user-visible features, bug fixes, tooling updates, and perf improvements; create isolated local commits; mark tasks `[~] IMPLEMENTED — AWAITING USER VERIFICATION` in [docs/ROADMAP.md](docs/ROADMAP.md); and provide exact manual test commands for developer sign-off.

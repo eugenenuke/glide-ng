@@ -85,6 +85,8 @@ GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan GLIDE_NG_CARD_MODEL=voodoo5 \
 ### Performance Telemetry & Multi-GPU Benchmarking
 - **Periodic / Per-Frame Perf Telemetry (`GLIDE_NG_PERF_LOG`):** Set `GLIDE_NG_PERF_LOG=1` for periodic `[PERF]` breakdown summaries or `GLIDE_NG_PERF_LOG=/tmp/perf.csv` for per-frame CSV output. Never collect benchmarks with `GLIDE_NG_LOG_LEVEL=DEBUG` (OpenGL ES runs `checkGLError()` on hot calls only when debug logging is enabled).
 - **Adapter / ICD & Shader Rebuild Control:** Use `GLIDE_NG_GPU=default|discrete|integrated|llvmpipe|name:<substr>` to pick the active GPU/adapter, `__EGL_VENDOR_LIBRARY_FILENAMES` to pin an EGL vendor ICD (e.g. discrete vs. Mesa integrated GPU) in Linux multi-GPU setups, and `glslangValidator` (checked automatically by CMake) when modifying Vulkan GLSL shaders.
+- **Cross-Backend Anomaly Triage:** When benchmarking across `vulkan`, `opengl_es`, and `software`, compare `Avg ms`, `P50 ms`, and `P99 ms` (using default adaptive warmup or explicit `--warmup <N>`). Flag and investigate any scene where a GPU backend is on par with or slower than `software`, or where `vulkan` and `opengl_es` diverge sharply on the same adapter.
+- **Isolated Perf Validation:** Reproduce DOSBox/game bottlenecks as focused native `glide_bench` scenes where practical, capture a baseline, and confirm each optimization sequentially with a targeted single-scene benchmark (`--scene <name>`) before moving to the next fix.
 
 ## 4. Running Standalone Demos, DOSBox & Wine
 

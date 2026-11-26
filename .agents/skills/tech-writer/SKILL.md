@@ -46,6 +46,8 @@ Never copy numbers, defaults, CLI flags, INI keys, or symbol counts from older d
 - **ABI exports**: Verify exact counts via `src/glide211/glide.def`, `src/glide2/glide2x.def`, `src/glide3/glide3x.def`, and `nm -D --defined-only build/lib/libglide*.so` (`libglide.so`, `libglide2x.so`, `libglide3x.so`).
 - **Version strings & release flow**: Verify against root [`VERSION`](../../../VERSION), [`tools/gen_version_header.cmake`](../../../tools/gen_version_header.cmake), and [`scripts/bump_version.sh`](../../../scripts/bump_version.sh).
 - **Commands**: Only include build, test, Wine, or DOSBox commands that match current CMake targets and binary names.
+- **Comparisons & forks**: When comparing against other wrappers or emulators, explicitly distinguish upstream releases from community/patched forks, and explain the concrete visual or gameplay ramification of each technical limitation rather than listing bare API flags.
+- **Catalog game cards**: Record observed native game-engine frame-rate caps (e.g., 30 FPS locks) alongside recommended wrapper settings so testers do not mistake engine caps for wrapper bottlenecks.
 
 ---
 
