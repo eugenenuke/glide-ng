@@ -598,12 +598,15 @@ void VulkanBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
       dest[2] = c;
     } else {
       const float h = static_cast<float>(m_headlessHeight);
-      dest[0] = a;
-      dest[0].pos[1] = h - a.pos[1];
-      dest[1] = b;
-      dest[1].pos[1] = h - b.pos[1];
-      dest[2] = c;
-      dest[2].pos[1] = h - c.pos[1];
+      ModernVertex va = a;
+      ModernVertex vb = b;
+      ModernVertex vc = c;
+      va.pos[1] = h - a.pos[1];
+      vb.pos[1] = h - b.pos[1];
+      vc.pos[1] = h - c.pos[1];
+      dest[0] = va;
+      dest[1] = vb;
+      dest[2] = vc;
     }
     m_batchedVertexCount += 3;
     m_vertexBufferOffset += 3 * sizeof(ModernVertex);

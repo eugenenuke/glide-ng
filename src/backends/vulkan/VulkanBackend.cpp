@@ -637,9 +637,27 @@ bool VulkanBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
     m_vertexBuffer = m_device->createBufferUnique(bufferInfo);
 
     auto memReqs = m_device->getBufferMemoryRequirements(m_vertexBuffer.get());
-    uint32_t typeIndex = FindMemoryType(
-        memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible |
-                                    vk::MemoryPropertyFlagBits::eHostCoherent);
+    const auto cachedCoherentFlags =
+        vk::MemoryPropertyFlagBits::eHostVisible |
+        vk::MemoryPropertyFlagBits::eHostCoherent |
+        vk::MemoryPropertyFlagBits::eHostCached;
+    const auto memProps = m_physicalDevice.getMemoryProperties();
+    uint32_t typeIndex = UINT32_MAX;
+    bool vtxCached = false;
+    for (uint32_t i = 0; i < memProps.memoryTypeCount; ++i) {
+      if ((memReqs.memoryTypeBits & (1u << i)) &&
+          (memProps.memoryTypes[i].propertyFlags & cachedCoherentFlags) ==
+              cachedCoherentFlags) {
+        typeIndex = i;
+        vtxCached = true;
+        break;
+      }
+    }
+    if (typeIndex == UINT32_MAX) {
+      typeIndex = FindMemoryType(
+          memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible |
+                                      vk::MemoryPropertyFlagBits::eHostCoherent);
+    }
     vk::MemoryAllocateInfo allocInfo(memReqs.size, typeIndex);
 
     m_vertexBufferMemory = m_device->allocateMemoryUnique(allocInfo);
@@ -660,8 +678,9 @@ bool VulkanBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
     GLIDE_LOG(
         INFO, "Vulkan",
         "Allocated " << (m_vertexBufferSize / (1024 * 1024))
-                     << "MB host-visible dynamic ring vertex buffer and reset "
-                        "batching state.");
+                     << "MB host-visible dynamic ring vertex buffer (memoryType="
+                     << typeIndex << ", cached=" << (vtxCached ? "yes" : "no")
+                     << ") and reset batching state.");
   } catch (const std::exception& e) {
     GLIDE_LOG(CRITICAL, "Vulkan",
               "Failed to allocate Vulkan vertex buffer: " << e.what());
