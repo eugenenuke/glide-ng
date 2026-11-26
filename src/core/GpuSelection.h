@@ -188,4 +188,65 @@ inline bool ValidateGlesRendererForGpuPreference(const char* rendererRaw,
   return true;
 }
 
+struct EglDeviceCandidate {
+  std::string renderer;    // EGL_RENDERER_EXT (may be empty on stubs)
+  std::string drmNode;     // EGL_DRM_DEVICE_FILE_EXT (may be empty)
+  std::string extensions;  // EGL_EXTENSIONS device string
+  bool isSoftware{false};  // EGL_MESA_device_software or software renderer name
+  bool usable{true};       // false for stub devices with empty renderer && !isSoftware
+};
+
+inline int SelectEglDeviceCandidate(
+    const std::vector<EglDeviceCandidate>& candidates, GpuPreference preference,
+    const std::string& nameMatch) {
+  if (preference == GpuPreference::Default) {
+    int firstUsable = -1;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      const auto& c = candidates[i];
+      if (!c.usable) continue;
+      if (firstUsable < 0) firstUsable = static_cast<int>(i);
+      if (!c.isSoftware && !IsSoftwareGlRenderer(c.renderer.c_str())) {
+        return static_cast<int>(i);
+      }
+    }
+    return firstUsable;
+  }
+
+  for (size_t i = 0; i < candidates.size(); ++i) {
+    const auto& c = candidates[i];
+    if (!c.usable) continue;
+    const bool isSw =
+        c.isSoftware || IsSoftwareGlRenderer(c.renderer.c_str());
+    switch (preference) {
+      case GpuPreference::Default:
+        break;
+      case GpuPreference::LlvmPipe:
+        if (isSw) return static_cast<int>(i);
+        break;
+      case GpuPreference::Integrated:
+        if (!isSw &&
+            ClassifyExplicitGlHardwareKind(c.renderer, "") ==
+                VulkanDeviceKind::IntegratedGpu) {
+          return static_cast<int>(i);
+        }
+        break;
+      case GpuPreference::Discrete:
+        if (!isSw &&
+            ClassifyExplicitGlHardwareKind(c.renderer, "") ==
+                VulkanDeviceKind::DiscreteGpu) {
+          return static_cast<int>(i);
+        }
+        break;
+      case GpuPreference::NameMatch:
+        if (!nameMatch.empty() &&
+            (ContainsAsciiCaseInsensitive(c.renderer, nameMatch) ||
+             ContainsAsciiCaseInsensitive(c.drmNode, nameMatch))) {
+          return static_cast<int>(i);
+        }
+        break;
+    }
+  }
+  return -1;
+}
+
 }  // namespace GlideWrapper

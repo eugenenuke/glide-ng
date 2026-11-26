@@ -58,6 +58,15 @@
 #ifndef EGL_PLATFORM_SURFACELESS_MESA
 #define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
 #endif
+#ifndef EGL_PLATFORM_DEVICE_EXT
+#define EGL_PLATFORM_DEVICE_EXT 0x313F
+#endif
+#ifndef EGL_DRM_DEVICE_FILE_EXT
+#define EGL_DRM_DEVICE_FILE_EXT 0x3233
+#endif
+#ifndef EGL_RENDERER_EXT
+#define EGL_RENDERER_EXT 0x335F
+#endif
 #endif
 
 namespace GlideWrapper {
@@ -2464,8 +2473,70 @@ bool OpenGLESBackend::CreateDirectEglContext() {
   };
 
   if (mode == NativeSurfaceHost::Mode::Headless) {
-    eglDpy = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,
-                                EGL_DEFAULT_DISPLAY);
+    if (m_config.gpuPreference != GpuPreference::Default) {
+      using GlideEglDeviceExt = void*;
+      using PfnEglQueryDevicesExt =
+          EGLBoolean (*)(EGLint, GlideEglDeviceExt*, EGLint*);
+      using PfnEglQueryDeviceStringExt =
+          const char* (*)(GlideEglDeviceExt, EGLint);
+      auto queryDevices = reinterpret_cast<PfnEglQueryDevicesExt>(
+          eglGetProcAddress("eglQueryDevicesEXT"));
+      auto queryDeviceString = reinterpret_cast<PfnEglQueryDeviceStringExt>(
+          eglGetProcAddress("eglQueryDeviceStringEXT"));
+      if (queryDevices && queryDeviceString) {
+        EGLint numDevices = 0;
+        if (queryDevices(0, nullptr, &numDevices) && numDevices > 0) {
+          std::vector<GlideEglDeviceExt> devices(
+              static_cast<size_t>(numDevices), nullptr);
+          if (queryDevices(numDevices, devices.data(), &numDevices) &&
+              numDevices > 0) {
+            devices.resize(static_cast<size_t>(numDevices));
+            std::vector<EglDeviceCandidate> candidates;
+            candidates.reserve(devices.size());
+            for (GlideEglDeviceExt dev : devices) {
+              EglDeviceCandidate cand;
+              const char* extRaw = queryDeviceString(dev, EGL_EXTENSIONS);
+              (void)eglGetError();
+              const char* drmRaw =
+                  queryDeviceString(dev, EGL_DRM_DEVICE_FILE_EXT);
+              (void)eglGetError();
+              const char* rendRaw = queryDeviceString(dev, EGL_RENDERER_EXT);
+              (void)eglGetError();
+              cand.extensions = extRaw ? extRaw : "";
+              cand.drmNode = drmRaw ? drmRaw : "";
+              cand.renderer = rendRaw ? rendRaw : "";
+              cand.isSoftware =
+                  ContainsAsciiCaseInsensitive(cand.extensions,
+                                               "EGL_MESA_device_software") ||
+                  IsSoftwareGlRenderer(cand.renderer.c_str());
+              cand.usable = cand.isSoftware || !cand.renderer.empty();
+              candidates.push_back(std::move(cand));
+            }
+            const int chosenIdx = SelectEglDeviceCandidate(
+                candidates, m_config.gpuPreference, m_config.gpuNameMatch);
+            if (chosenIdx >= 0) {
+              const auto& chosen = candidates[static_cast<size_t>(chosenIdx)];
+              eglDpy = getPlatformDisplay(
+                  EGL_PLATFORM_DEVICE_EXT,
+                  devices[static_cast<size_t>(chosenIdx)]);
+              if (eglDpy != EGL_NO_DISPLAY) {
+                GLIDE_LOG(
+                    INFO, "GLES",
+                    "Headless EGL selected device["
+                        << chosenIdx << "] renderer='"
+                        << (chosen.renderer.empty() ? "(software)"
+                                                    : chosen.renderer)
+                        << "' drm='" << chosen.drmNode << "'.");
+              }
+            }
+          }
+        }
+      }
+    }
+    if (eglDpy == EGL_NO_DISPLAY) {
+      eglDpy = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,
+                                  EGL_DEFAULT_DISPLAY);
+    }
     if (eglDpy == EGL_NO_DISPLAY) {
       eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     }

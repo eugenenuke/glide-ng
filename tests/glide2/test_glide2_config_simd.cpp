@@ -759,6 +759,32 @@ TEST_CASE("Core: GPU Preference Selection & Safe Software Fallback",
         GpuPreference::NameMatch, "GeForce", reason));
   }
 
+  SECTION("Headless EGL device candidate selection honors explicit GPU preferences") {
+    const std::vector<GlideWrapper::EglDeviceCandidate> devices{
+        {"NVIDIA GeForce RTX 4070 Laptop GPU", "/dev/dri/card1",
+         "EGL_NV_device_cuda", false, true},
+        {"AMD Radeon 610M (radeonsi, raphael_mendocino)", "/dev/dri/card2",
+         "EGL_MESA_device_drm", false, true},
+        {"", "/dev/dri/card1", "EGL_MESA_device_drm", false, false},
+        {"", "", "EGL_MESA_device_software", true, true},
+    };
+
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::Default, "") == 0);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::Discrete, "") == 0);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::Integrated, "") == 1);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::LlvmPipe, "") == 3);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::NameMatch, "610M") == 1);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::NameMatch, "/dev/dri/card2") == 1);
+    CHECK(GlideWrapper::SelectEglDeviceCandidate(
+              devices, GpuPreference::NameMatch, "nonexistent") == -1);
+  }
+
   SECTION("Vulkan and GLES fall back cleanly to Software when requested GPU is absent") {
     struct ScopedFallbackEnv {
       std::vector<std::string> keys{"GLIDE_NG_HEADLESS", "GLIDE_NG_BACKEND",
