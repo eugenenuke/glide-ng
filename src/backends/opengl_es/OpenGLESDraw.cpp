@@ -326,8 +326,7 @@ void OpenGLESBackend::DrawMaskedClearQuadGLES_Locked(
   m_glesDirtyMask = kGlesDirtyAll;
   for (uint32_t i = 0; i < kGeomProgCount; ++i) {
     m_glesProgDirtyMask[i] = kGlesDirtyAll;
-    m_cachedUniformTexEnabled[i][0] = -1;
-    m_cachedUniformTexEnabled[i][1] = -1;
+    m_cachedUniforms[i].Reset();
   }
   InvalidateGlBindingCache();
 }
@@ -841,43 +840,35 @@ void OpenGLESBackend::DrawTriangleList(const ModernVertex* verts,
 
 void OpenGLESBackend::SyncDepthState() {
   if (m_depthMode != 0) {  // GR_DEPTHBUFFER_DISABLE is 0
-    glEnable(GL_DEPTH_TEST);
-
-    GLenum glDepthFuncVal = GL_LESS;
-    switch (m_depthCompareOp) {
-      case 0:
-        glDepthFuncVal = GL_NEVER;
-        break;
-      case 1:
-        glDepthFuncVal = GL_LESS;
-        break;
-      case 2:
-        glDepthFuncVal = GL_EQUAL;
-        break;
-      case 3:
-        glDepthFuncVal = GL_LEQUAL;
-        break;
-      case 4:
-        glDepthFuncVal = GL_GREATER;
-        break;
-      case 5:
-        glDepthFuncVal = GL_NOTEQUAL;
-        break;
-      case 6:
-        glDepthFuncVal = GL_GEQUAL;
-        break;
-      case 7:
-        glDepthFuncVal = GL_ALWAYS;
-        break;
-      default:
-        break;
+    if (m_cachedDepthTestEnabled != 1) {
+      glEnable(GL_DEPTH_TEST);
+      m_cachedDepthTestEnabled = 1;
     }
-    glDepthFunc(glDepthFuncVal);
-    glDepthMask(m_depthMask ? GL_TRUE : GL_FALSE);
+
+    static constexpr GLenum kDepthFuncs[8] = {
+        GL_NEVER,   GL_LESS,     GL_EQUAL,  GL_LEQUAL,
+        GL_GREATER, GL_NOTEQUAL, GL_GEQUAL, GL_ALWAYS};
+    const GLenum glDepthFuncVal =
+        (m_depthCompareOp < 8u) ? kDepthFuncs[m_depthCompareOp] : GL_LESS;
+    if (m_cachedDepthFunc != static_cast<uint32_t>(glDepthFuncVal)) {
+      glDepthFunc(glDepthFuncVal);
+      m_cachedDepthFunc = static_cast<uint32_t>(glDepthFuncVal);
+    }
+    const int8_t maskVal = m_depthMask ? 1 : 0;
+    if (m_cachedDepthMask != maskVal) {
+      glDepthMask(m_depthMask ? GL_TRUE : GL_FALSE);
+      m_cachedDepthMask = maskVal;
+    }
   } else {
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);  // Explicitly disable depth writes when depth test
-                            // is disabled!
+    if (m_cachedDepthTestEnabled != 0) {
+      glDisable(GL_DEPTH_TEST);
+      m_cachedDepthTestEnabled = 0;
+    }
+    if (m_cachedDepthMask != 0) {
+      glDepthMask(GL_FALSE);  // Explicitly disable depth writes when depth test
+                              // is disabled!
+      m_cachedDepthMask = 0;
+    }
   }
 }
 
@@ -994,15 +985,45 @@ void OpenGLESBackend::ApplyBlendingGLES() {
   if (m_rgbSrcBlend == 4 && m_rgbDstBlend == 0 && m_rgbBlendOp == 0 &&
       m_alphaSrcBlend == 4 && m_alphaDstBlend == 0 &&
       m_alphaBlendOp == 0) {  // GR_BLEND_ONE & GR_BLEND_ZERO & ADD (disabled)
-    glDisable(GL_BLEND);
+    if (m_cachedBlendEnabled != 0) {
+      glDisable(GL_BLEND);
+      m_cachedBlendEnabled = 0;
+    }
   } else {
-    glEnable(GL_BLEND);
-    glBlendEquationSeparate(MapBlendOpGLES(m_rgbBlendOp),
-                            MapBlendOpGLES(m_alphaBlendOp));
-    glBlendFuncSeparate(MapBlendFactorGLES(m_rgbSrcBlend, false, false),
-                        MapBlendFactorGLES(m_rgbDstBlend, true, false),
-                        MapBlendFactorGLES(m_alphaSrcBlend, false, true),
-                        MapBlendFactorGLES(m_alphaDstBlend, true, true));
+    if (m_cachedBlendEnabled != 1) {
+      glEnable(GL_BLEND);
+      m_cachedBlendEnabled = 1;
+    }
+    const uint32_t eqRgb =
+        static_cast<uint32_t>(MapBlendOpGLES(m_rgbBlendOp));
+    const uint32_t eqAlpha =
+        static_cast<uint32_t>(MapBlendOpGLES(m_alphaBlendOp));
+    if (m_cachedBlendEqRgb != eqRgb || m_cachedBlendEqAlpha != eqAlpha) {
+      glBlendEquationSeparate(static_cast<GLenum>(eqRgb),
+                              static_cast<GLenum>(eqAlpha));
+      m_cachedBlendEqRgb = eqRgb;
+      m_cachedBlendEqAlpha = eqAlpha;
+    }
+    const uint32_t srcRgb =
+        static_cast<uint32_t>(MapBlendFactorGLES(m_rgbSrcBlend, false, false));
+    const uint32_t dstRgb =
+        static_cast<uint32_t>(MapBlendFactorGLES(m_rgbDstBlend, true, false));
+    const uint32_t srcAlpha =
+        static_cast<uint32_t>(MapBlendFactorGLES(m_alphaSrcBlend, false, true));
+    const uint32_t dstAlpha =
+        static_cast<uint32_t>(MapBlendFactorGLES(m_alphaDstBlend, true, true));
+    if (m_cachedBlendSrcRgb != srcRgb || m_cachedBlendDstRgb != dstRgb ||
+        m_cachedBlendSrcAlpha != srcAlpha ||
+        m_cachedBlendDstAlpha != dstAlpha) {
+      glBlendFuncSeparate(static_cast<GLenum>(srcRgb),
+                          static_cast<GLenum>(dstRgb),
+                          static_cast<GLenum>(srcAlpha),
+                          static_cast<GLenum>(dstAlpha));
+      m_cachedBlendSrcRgb = srcRgb;
+      m_cachedBlendDstRgb = dstRgb;
+      m_cachedBlendSrcAlpha = srcAlpha;
+      m_cachedBlendDstAlpha = dstAlpha;
+    }
   }
 }
 
@@ -1244,7 +1265,13 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     }
     glDrawArrays(mode, firstVertex, vertexCount);
 
-    // Restore normal depth/stencil pipeline state lazily via dirty mask
+    // Pass 1/2 bypassed the GL depth and uniform caches; invalidate before
+    // restoring normal depth state so cached shadows stay coherent.
+    m_cachedDepthTestEnabled = -1;
+    m_cachedDepthFunc = kInvalidGlHandle;
+    m_cachedDepthMask = -1;
+    m_cachedUniforms[progIdx].depthBufferMode = 0xFFFFFFFFu;
+    m_cachedUniforms[progIdx].depthBiasValid = false;
     SyncDepthState();
     SyncStencilStateGLES_Locked();
     m_glesDirtyMask |= kGlesDirtyDepth | kGlesDirtyStencil | kGlesDirtyColorMask;

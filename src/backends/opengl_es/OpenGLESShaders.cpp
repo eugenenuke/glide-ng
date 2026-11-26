@@ -1194,8 +1194,7 @@ bool OpenGLESBackend::CreateGeomShaders() {
   for (uint32_t i = 0; i < kGeomProgCount; ++i) {
     queryUniforms(m_geomPrograms[i], m_geomUniforms[i]);
     m_glesProgDirtyMask[i] = kGlesDirtyAll;
-    m_cachedUniformTexEnabled[i][0] = -1;
-    m_cachedUniformTexEnabled[i][1] = -1;
+    m_cachedUniforms[i].Reset();
   }
 
   m_glesDirtyMask = kGlesDirtyAll;
@@ -1207,6 +1206,7 @@ bool OpenGLESBackend::CreateGeomShaders() {
 
 void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   const GeomProgramUniforms& u = m_geomUniforms[progIdx];
+  CachedGeomUniforms& c = m_cachedUniforms[progIdx];
 
   if (dirtyMask & kGlesDirtyViewportAndOrigin) {
     glUniform1i(u.uSstOrigin, (int)m_sstOrigin);
@@ -1215,21 +1215,30 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   if (dirtyMask & kGlesDirtyDepth) {
-    bool depthClipOverride =
-        (m_depthMode == 0) ||
-        (m_depthCompareOp == 7 &&
-         (!m_depthMask ||
-          m_is2DGeometry));  // 7 = GR_CMP_ALWAYS (prevents uninitialized ooz
-                             // stack garbage clipping in text overlays, but only
-                             // if depth writes are disabled OR if it's 2D
-                             // geometry!)
-    glUniform1i(u.uDepthClipOverride, depthClipOverride ? 1 : 0);
-    if (u.uDepthBufferMode != -1) {
-      glUniform1i(u.uDepthBufferMode, m_depthMode);
+    const int depthClipOverride =
+        ((m_depthMode == 0) ||
+         (m_depthCompareOp == 7 &&
+          (!m_depthMask ||
+           m_is2DGeometry)))  // 7 = GR_CMP_ALWAYS (prevents uninitialized ooz
+                              // stack garbage clipping in text overlays, but only
+                              // if depth writes are disabled OR if it's 2D
+                              // geometry!)
+            ? 1
+            : 0;
+    if (c.depthClipOverride != depthClipOverride) {
+      glUniform1i(u.uDepthClipOverride, depthClipOverride);
+      c.depthClipOverride = depthClipOverride;
     }
-    if (u.uDepthBias != -1) {
+    if (u.uDepthBufferMode != -1 && c.depthBufferMode != m_depthMode) {
+      glUniform1i(u.uDepthBufferMode, static_cast<GLint>(m_depthMode));
+      c.depthBufferMode = m_depthMode;
+    }
+    if (u.uDepthBias != -1 &&
+        (!c.depthBiasValid || c.depthBiasLevel != m_depthBiasLevel)) {
       glUniform1f(u.uDepthBias,
                   static_cast<float>(m_depthBiasLevel) / 65535.0f);
+      c.depthBiasLevel = m_depthBiasLevel;
+      c.depthBiasValid = true;
     }
   }
 
@@ -1239,9 +1248,15 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
     glUniform4f(u.uConstantColor, cr, cg, cb, ca);
   }
 
+  if (dirtyMask & (kGlesDirtyChromakeyMode | kGlesDirtyChromakey)) {
+    if (c.chromakeyMode != m_chromakeyMode) {
+      glUniform1i(u.uChromakeyEnabled, static_cast<GLint>(m_chromakeyMode));
+      c.chromakeyMode = m_chromakeyMode;
+    }
+  }
+
   if (dirtyMask & kGlesDirtyChromakey) {
-    // Upload Chromakey State Uniforms
-    glUniform1i(u.uChromakeyEnabled, (int)m_chromakeyMode);
+    // Upload Chromakey Value and Range Uniforms
     float chR = 0.0f, chG = 0.0f, chB = 0.0f, chA = 0.0f;
     UnpackGrColorNorm(m_chromakeyValue, m_pixelFormatOverride, chR, chG, chB,
                       chA);
@@ -1271,32 +1286,64 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   if (dirtyMask & kGlesDirtyColorCombiner) {
-    // Upload Combiner State Uniforms
-    glUniform1i(u.uColorFunc, (int)m_colorCombinerFunc);
-    glUniform1i(u.uColorFactor, (int)m_colorCombinerFactor);
-    glUniform1i(u.uColorLocal, (int)m_colorCombinerLocal);
-    glUniform1i(u.uColorOther, (int)m_colorCombinerOther);
-    glUniform1i(u.uColorInvert, m_colorCombinerInvert ? 1 : 0);
+    if (c.colorFunc != m_colorCombinerFunc) {
+      glUniform1i(u.uColorFunc, static_cast<GLint>(m_colorCombinerFunc));
+      c.colorFunc = m_colorCombinerFunc;
+    }
+    if (c.colorFactor != m_colorCombinerFactor) {
+      glUniform1i(u.uColorFactor, static_cast<GLint>(m_colorCombinerFactor));
+      c.colorFactor = m_colorCombinerFactor;
+    }
+    if (c.colorLocal != m_colorCombinerLocal) {
+      glUniform1i(u.uColorLocal, static_cast<GLint>(m_colorCombinerLocal));
+      c.colorLocal = m_colorCombinerLocal;
+    }
+    if (c.colorOther != m_colorCombinerOther) {
+      glUniform1i(u.uColorOther, static_cast<GLint>(m_colorCombinerOther));
+      c.colorOther = m_colorCombinerOther;
+    }
+    const int cInv = m_colorCombinerInvert ? 1 : 0;
+    if (c.colorInvert != cInv) {
+      glUniform1i(u.uColorInvert, cInv);
+      c.colorInvert = cInv;
+    }
 
-    glUniform1i(u.uAlphaFunc, (int)m_alphaCombinerFunc);
-    glUniform1i(u.uAlphaFactor, (int)m_alphaCombinerFactor);
-    glUniform1i(u.uAlphaLocal, (int)m_alphaCombinerLocal);
-    glUniform1i(u.uAlphaOther, (int)m_alphaCombinerOther);
-    glUniform1i(u.uAlphaInvert, m_alphaCombinerInvert ? 1 : 0);
+    if (c.alphaFunc != m_alphaCombinerFunc) {
+      glUniform1i(u.uAlphaFunc, static_cast<GLint>(m_alphaCombinerFunc));
+      c.alphaFunc = m_alphaCombinerFunc;
+    }
+    if (c.alphaFactor != m_alphaCombinerFactor) {
+      glUniform1i(u.uAlphaFactor, static_cast<GLint>(m_alphaCombinerFactor));
+      c.alphaFactor = m_alphaCombinerFactor;
+    }
+    if (c.alphaLocal != m_alphaCombinerLocal) {
+      glUniform1i(u.uAlphaLocal, static_cast<GLint>(m_alphaCombinerLocal));
+      c.alphaLocal = m_alphaCombinerLocal;
+    }
+    if (c.alphaOther != m_alphaCombinerOther) {
+      glUniform1i(u.uAlphaOther, static_cast<GLint>(m_alphaCombinerOther));
+      c.alphaOther = m_alphaCombinerOther;
+    }
+    const int aInv = m_alphaCombinerInvert ? 1 : 0;
+    if (c.alphaInvert != aInv) {
+      glUniform1i(u.uAlphaInvert, aInv);
+      c.alphaInvert = aInv;
+    }
   }
 
   constexpr uint32_t kTexEnableDeps =
       kGlesDirtyTexBinding | kGlesDirtyTexCombiner | kGlesDirtyColorCombiner |
-      kGlesDirtyExtCombine | kGlesDirtyChromakey | kGlesDirtyTexChromakey |
-      kGlesDirtyAlphaTest | kGlesDirtyBlend | kGlesDirtyColorMask;
+      kGlesDirtyExtCombine | kGlesDirtyChromakey | kGlesDirtyChromakeyMode |
+      kGlesDirtyTexChromakey | kGlesDirtyAlphaTest | kGlesDirtyBlend |
+      kGlesDirtyColorMask;
   if (dirtyMask & kTexEnableDeps) {
     const int texEnabled[2] = {IsTmuActive_Locked(0u) ? 1 : 0,
                                IsTmuActive_Locked(1u) ? 1 : 0};
-    if (texEnabled[0] != m_cachedUniformTexEnabled[progIdx][0] ||
-        texEnabled[1] != m_cachedUniformTexEnabled[progIdx][1]) {
+    if (texEnabled[0] != c.texEnabled[0] ||
+        texEnabled[1] != c.texEnabled[1]) {
       glUniform1iv(u.uTextureEnabled, 2, texEnabled);
-      m_cachedUniformTexEnabled[progIdx][0] = texEnabled[0];
-      m_cachedUniformTexEnabled[progIdx][1] = texEnabled[1];
+      c.texEnabled[0] = texEnabled[0];
+      c.texEnabled[1] = texEnabled[1];
     }
   }
 
@@ -1305,8 +1352,7 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
     glUniform1fv(u.uTexLodBias, 2, lodBias);
   }
 
-  if (dirtyMask &
-      (kGlesDirtyTexLodBias | kGlesDirtyTexSampler0 | kGlesDirtyTexSampler1)) {
+  if (dirtyMask & (kGlesDirtyTexLodBias | kGlesDirtyTexMipMap)) {
     // Authentic 3dfx GR_MIPMAP_NEAREST truncates (floors) LOD rather than
     // rounding like GL_*_MIPMAP_NEAREST; keep uTexLodBias untouched for the
     // LOD_FRACTION combiner factor and offset only textureGrad sampling by
@@ -1320,8 +1366,13 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
             ((m_texMipMapMode[1] == 1 && !m_texLodBlend[1])
                  ? (127.0f / 256.0f)
                  : 0.0f)};
-    if (u.uTexSampleLodBias != -1) {
+    if (u.uTexSampleLodBias != -1 &&
+        (!c.sampleLodBiasValid || sampleLodBias[0] != c.sampleLodBias[0] ||
+         sampleLodBias[1] != c.sampleLodBias[1])) {
       glUniform1fv(u.uTexSampleLodBias, 2, sampleLodBias);
+      c.sampleLodBias[0] = sampleLodBias[0];
+      c.sampleLodBias[1] = sampleLodBias[1];
+      c.sampleLodBiasValid = true;
     }
   }
 

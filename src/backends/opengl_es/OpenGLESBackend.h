@@ -223,6 +223,8 @@ class OpenGLESBackend : public GlideStateTracker {
     kGlesDirtyStencil           = 1u << 23,
     kGlesDirtyExtCombine        = 1u << 24,
     kGlesDirtyTexLodBias        = 1u << 25,
+    kGlesDirtyChromakeyMode     = 1u << 26,
+    kGlesDirtyTexMipMap         = 1u << 27,
     kGlesDirtyAll               = 0xFFFFFFFFu,
   };
   enum GeomProgramVariant : uint32_t {
@@ -242,8 +244,33 @@ class OpenGLESBackend : public GlideStateTracker {
   // Sentinel for uninitialized / invalidated cached GL object bindings.
   static constexpr uint32_t kInvalidGlHandle = 0xFFFFFFFFu;
 
-  // Cached GL object bindings to avoid redundant bind/unbind churn across
-  // consecutive FlushBatch calls within a frame.
+  // Per-program shadowed uniform values to avoid redundant glUniform* uploads
+  // across rapid Glide state changes.
+  struct CachedGeomUniforms {
+    int texEnabled[2]{-1, -1};
+    int depthClipOverride{-1};
+    uint32_t depthBufferMode{0xFFFFFFFFu};
+    int32_t depthBiasLevel{0x7FFFFFFF};
+    bool depthBiasValid{false};
+    uint32_t chromakeyMode{0xFFFFFFFFu};
+    uint32_t colorFunc{0xFFFFFFFFu};
+    uint32_t colorFactor{0xFFFFFFFFu};
+    uint32_t colorLocal{0xFFFFFFFFu};
+    uint32_t colorOther{0xFFFFFFFFu};
+    int colorInvert{-1};
+    uint32_t alphaFunc{0xFFFFFFFFu};
+    uint32_t alphaFactor{0xFFFFFFFFu};
+    uint32_t alphaLocal{0xFFFFFFFFu};
+    uint32_t alphaOther{0xFFFFFFFFu};
+    int alphaInvert{-1};
+    bool sampleLodBiasValid{false};
+    float sampleLodBias[2]{0.0f, 0.0f};
+
+    void Reset() noexcept { *this = CachedGeomUniforms{}; }
+  };
+
+  // Cached GL object bindings and fixed-function depth/blend state to avoid
+  // redundant GL calls across consecutive FlushBatch calls within a frame.
   uint32_t m_cachedBoundFbo{kInvalidGlHandle};
   uint32_t m_cachedBoundProgram{kInvalidGlHandle};
   uint32_t m_cachedBoundVao{kInvalidGlHandle};
@@ -252,7 +279,17 @@ class OpenGLESBackend : public GlideStateTracker {
   uint32_t m_cachedBoundSampler[2]{kInvalidGlHandle, kInvalidGlHandle};
   uint32_t m_cachedActiveTexUnit{kInvalidGlHandle};
   bool m_cachedViewportValid{false};
-  int m_cachedUniformTexEnabled[kGeomProgCount][2]{{-1, -1}, {-1, -1}};
+  int8_t m_cachedDepthTestEnabled{-1};
+  uint32_t m_cachedDepthFunc{kInvalidGlHandle};
+  int8_t m_cachedDepthMask{-1};
+  int8_t m_cachedBlendEnabled{-1};
+  uint32_t m_cachedBlendEqRgb{kInvalidGlHandle};
+  uint32_t m_cachedBlendEqAlpha{kInvalidGlHandle};
+  uint32_t m_cachedBlendSrcRgb{kInvalidGlHandle};
+  uint32_t m_cachedBlendDstRgb{kInvalidGlHandle};
+  uint32_t m_cachedBlendSrcAlpha{kInvalidGlHandle};
+  uint32_t m_cachedBlendDstAlpha{kInvalidGlHandle};
+  CachedGeomUniforms m_cachedUniforms[kGeomProgCount]{};
   void* m_headlessFrameFences[2]{nullptr, nullptr};  // GLsync
   uint32_t m_headlessFenceSlot{0u};
   bool m_geomVboNeedsOrphan{false};

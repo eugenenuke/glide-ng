@@ -717,8 +717,8 @@ void OpenGLESBackend::SetTexMipMapMode(uint32_t tmu, uint32_t mode,
   }
   FlushBatch(true);
   GlideStateTracker::SetTexMipMapMode_Locked(tmu, mode, lodBlend);
-  m_glesDirtyMask |=
-      (tmu == 0 ? kGlesDirtyTexSampler0 : kGlesDirtyTexSampler1);
+  m_glesDirtyMask |= kGlesDirtyTexMipMap |
+                     (tmu == 0 ? kGlesDirtyTexSampler0 : kGlesDirtyTexSampler1);
 }
 
 bool OpenGLESBackend::BeginGpuTextureBufferMode() {

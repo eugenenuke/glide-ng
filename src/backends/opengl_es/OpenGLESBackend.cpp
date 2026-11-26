@@ -225,6 +225,16 @@ void OpenGLESBackend::InvalidateGlBindingCache() {
   m_cachedBoundSampler[1] = kInvalidGlHandle;
   m_cachedActiveTexUnit = kInvalidGlHandle;
   m_cachedViewportValid = false;
+  m_cachedDepthTestEnabled = -1;
+  m_cachedDepthFunc = kInvalidGlHandle;
+  m_cachedDepthMask = -1;
+  m_cachedBlendEnabled = -1;
+  m_cachedBlendEqRgb = kInvalidGlHandle;
+  m_cachedBlendEqAlpha = kInvalidGlHandle;
+  m_cachedBlendSrcRgb = kInvalidGlHandle;
+  m_cachedBlendDstRgb = kInvalidGlHandle;
+  m_cachedBlendSrcAlpha = kInvalidGlHandle;
+  m_cachedBlendDstAlpha = kInvalidGlHandle;
 }
 
 void OpenGLESBackend::ResetState_Locked() {
@@ -251,8 +261,7 @@ void OpenGLESBackend::ResetState_Locked() {
   m_glesDirtyMask = kGlesDirtyAll;
   for (uint32_t i = 0; i < kGeomProgCount; ++i) {
     m_glesProgDirtyMask[i] = kGlesDirtyAll;
-    m_cachedUniformTexEnabled[i][0] = -1;
-    m_cachedUniformTexEnabled[i][1] = -1;
+    m_cachedUniforms[i].Reset();
   }
   InvalidateGlBindingCache();
 }
@@ -1065,10 +1074,18 @@ bool OpenGLESBackend::SwapBuffers() {
   std::swap(m_msaaColorDirty[0], m_msaaColorDirty[1]);
   std::swap(m_singleSampleColorDirty[0], m_singleSampleColorDirty[1]);
 
+  // Invalidate cached GL state BEFORE restoring frame N+1 state so
+  // SyncDepthState / ApplyBlendingGLES re-apply unconditionally and warm the
+  // cache for the next frame's first draw.
+  InvalidateGlBindingCache();
+
   // Bind the new active drawing FBO and restore guest rasterizer state
-  glBindFramebuffer(GL_FRAMEBUFFER, GetActiveGpuFbo());
+  const uint32_t nextFbo = GetActiveGpuFbo();
+  glBindFramebuffer(GL_FRAMEBUFFER, nextFbo);
   glViewport(0, 0, static_cast<GLsizei>(m_headlessWidth),
              static_cast<GLsizei>(m_headlessHeight));
+  m_cachedBoundFbo = nextFbo;
+  m_cachedViewportValid = true;
   glEnable(GL_SCISSOR_TEST);
   ApplyScissorGLES_Locked();
   ApplyColorMaskGLES();
@@ -1077,11 +1094,6 @@ bool OpenGLESBackend::SwapBuffers() {
   SyncCullStateGLES_Locked();
   ApplyBlendingGLES();
   ApplySampleMaskGLES_Locked();
-
-  // Invalidate cached GL object bindings for next frame's first draw
-  // (m_geomProgram uniforms persist in our private EGL/GL context across
-  // frames, so no full 43-uniform re-upload is needed).
-  InvalidateGlBindingCache();
 
   // Re-verify real EGL/WGL/SDL context state once on the next frame in case a
   // host emulator (e.g. DOSBox-X output=opengl) switches contexts between frames.
@@ -3382,8 +3394,7 @@ void OpenGLESBackend::DestroyGLContext() {
       }
       m_geomUniforms[i] = {};
       m_glesProgDirtyMask[i] = kGlesDirtyAll;
-      m_cachedUniformTexEnabled[i][0] = -1;
-      m_cachedUniformTexEnabled[i][1] = -1;
+      m_cachedUniforms[i].Reset();
     }
   } else {
     ClearAllGlesTextures_Locked(/*deleteGlObjects=*/false);
@@ -3436,8 +3447,7 @@ void OpenGLESBackend::DestroyGLContext() {
       m_geomPrograms[i] = 0;
       m_geomUniforms[i] = {};
       m_glesProgDirtyMask[i] = kGlesDirtyAll;
-      m_cachedUniformTexEnabled[i][0] = -1;
-      m_cachedUniformTexEnabled[i][1] = -1;
+      m_cachedUniforms[i].Reset();
     }
   }
   m_msaaColorDirty[0] = m_msaaColorDirty[1] = false;
@@ -4000,7 +4010,7 @@ void OpenGLESBackend::SetChromakeyMode(uint32_t mode) {
   if (m_chromakeyMode == mode) return;
   FlushBatch(true);
   GlideStateTracker::SetChromakeyMode_Locked(mode);
-  m_glesDirtyMask |= kGlesDirtyChromakey;
+  m_glesDirtyMask |= kGlesDirtyChromakeyMode;
 }
 
 void OpenGLESBackend::SetChromakeyValue(uint32_t value) {

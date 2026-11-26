@@ -1657,3 +1657,161 @@ TEST_CASE("Glide 3.x: Capabilities, Resolutions, grReset & Card-Version Matrix",
 #endif
 }
 
+TEST_CASE("Glide 3.x: OpenGL ES Uniform & Depth-Blend Cache Coherency",
+          "[Glide3][State][Cache]") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kTexAddr = 0x1000u;
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  int testedBackends = 0;
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    reg.GetConfig() = cfg;
+    if (!bm.EstablishBackend(cfg)) {
+      continue;
+    }
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    if (!be->AttachWindow(nullptr, kW, kH, false)) {
+      bm.ShutdownBackend();
+      continue;
+    }
+    testedBackends++;
+
+    VirtualTexture tex{};
+    tex.startAddress = kTexAddr;
+    tex.format = 0x12u;  // GR_TEXFMT_ARGB_8888
+    tex.baseWidth = 4u;
+    tex.baseHeight = 4u;
+    tex.swizzledMipLevels.emplace_back(16u, 0xFFFF00FFu);  // Solid Magenta
+    tex.rawDataHash = 0x5566778899AABBCCULL;
+    be->UploadTexture(0u, kTexAddr, tex);
+
+    be->SetPixelFormat(0u);  // ARGB
+    be->SetSstOrigin(0u);
+    be->SetClipWindow(0u, 0u, kW, kH);
+    be->SetAlphaTestState(7u, 0u);  // ALWAYS
+    be->SetColorCombineExt(0u);
+    be->SetAlphaCombineExt(0u);
+    be->SetTexMipMapMode(0u, 0u, false);
+    be->SetTexLodBias(0u, 0.0f);
+    be->SetSTWHintState(0u);
+    be->SetChromakeyValue(0xFFFF00FFu);  // Set once before toggling mode
+
+    auto drawQuad = [be](float x0, float y0, float x1, float y1, float z,
+                         float r, float g, float b, float a) {
+      auto makeV = [z, r, g, b, a](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, z, 1.0f};
+        mv.color = {r, g, b, a};
+        mv.tex = {s, t, 0.0f, 0.0f};
+        mv.tmu_oow = {1.0f, 1.0f};
+        return mv;
+      };
+      const ModernVertex vTL = makeV(x0, y0, 0.0f, 0.0f);
+      const ModernVertex vTR = makeV(x1, y0, 256.0f, 0.0f);
+      const ModernVertex vBR = makeV(x1, y1, 256.0f, 256.0f);
+      const ModernVertex vBL = makeV(x0, y1, 0.0f, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+    };
+
+    auto readPx = [be](uint32_t x, uint32_t y) {
+      uint32_t px = 0u;
+      REQUIRE(be->ReadLFB(1u, x, y, 1u, 1u, 4u, &px));
+      return px;
+    };
+
+    // 1. ChromakeyMode toggles without re-calling SetChromakeyValue.
+    be->ClearBuffer(0xFF0000FFu, 255u, 1.0f, 3u);  // Blue background
+    be->SetDepthState(0u, 7u, false, 0);
+    be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+    be->SetCombinerMode(3u, 8u, 2u, 1u, false, 1u, 0u, 0u, 0u, false);
+    be->SetTexCombinerMode(0u, 1u, 0u, 1u, 0u, false, false);
+    be->BindTexture(0u, kTexAddr, 1u, 1u, 0u, 0u);
+
+    be->SetChromakeyMode(1u);
+    drawQuad(0.0f, 0.0f, 16.0f, 64.0f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
+    be->SetChromakeyMode(0u);
+    drawQuad(16.0f, 0.0f, 32.0f, 64.0f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
+    be->SetChromakeyMode(1u);
+    drawQuad(32.0f, 0.0f, 48.0f, 64.0f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
+
+    const uint32_t ckOn1 = readPx(8u, 32u);
+    const uint32_t ckOff = readPx(24u, 32u);
+    const uint32_t ckOn2 = readPx(40u, 32u);
+    INFO(beName << " ckOn1=0x" << std::hex << ckOn1 << " ckOff=0x" << ckOff
+                << " ckOn2=0x" << ckOn2);
+    CHECK((ckOn1 & 0xFFu) >= 230u);
+    CHECK(((ckOn1 >> 16) & 0xFFu) <= 20u);
+    CHECK(((ckOff >> 16) & 0xFFu) >= 230u);
+    CHECK((ckOff & 0xFFu) >= 230u);
+    CHECK(((ckOff >> 8) & 0xFFu) <= 20u);
+    CHECK((ckOn2 & 0xFFu) >= 230u);
+    CHECK(((ckOn2 >> 16) & 0xFFu) <= 20u);
+
+    // 2. Partial combiner field changes, depth/blend cache toggles, and
+    // COMPARE_TO_BIAS -> standard Z-buffer cache coherency.
+    be->SetChromakeyMode(0u);
+    be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+    be->SetDepthState(1u, 1u, true, 0);  // ZBuffer LESS, mask=true
+    be->SetBlendState(4u, 0u, 4u, 0u);   // ONE, ZERO
+    be->SetConstantColor(0xFFFF0000u);   // Red
+    be->SetCombinerMode(1u, 0u, 1u, 0u, false, 1u, 0u, 1u, 0u, false);  // CONSTANT
+    drawQuad(0.0f, 0.0f, 32.0f, 64.0f, 0.5f, 0.0f, 1.0f, 0.0f, 1.0f);
+
+    // Switch ONLY colorLocal from CONSTANT(1) to ITERATED(0) at nearer Z=0.2
+    be->SetCombinerMode(1u, 0u, 0u, 0u, false, 1u, 0u, 1u, 0u, false);  // ITERATED
+    drawQuad(0.0f, 0.0f, 32.0f, 64.0f, 0.2f, 0.0f, 1.0f, 0.0f, 1.0f);
+
+    const uint32_t combPx = readPx(16u, 32u);
+    INFO(beName << " combPx=0x" << std::hex << combPx);
+    CHECK(((combPx >> 8) & 0xFFu) >= 230u);
+    CHECK(((combPx >> 16) & 0xFFu) <= 20u);
+
+    // Toggle alphaLocal to ITERATED(0), depth, & alpha blend at Z=0.1
+    be->SetCombinerMode(1u, 0u, 0u, 0u, false, 1u, 0u, 0u, 0u, false);
+    be->SetDepthState(1u, 1u, false, 0);  // ZBuffer LESS, mask=false
+    be->SetBlendState(1u, 5u, 4u, 0u);    // SRC_ALPHA, 1-SRC_ALPHA
+    drawQuad(0.0f, 32.0f, 32.0f, 64.0f, 0.1f, 1.0f, 0.0f, 0.0f, 0.5f);
+    const uint32_t blendPx = readPx(16u, 48u);
+    INFO(beName << " blendPx=0x" << std::hex << blendPx);
+    CHECK(((blendPx >> 16) & 0xFFu) >= 90u);
+    CHECK(((blendPx >> 8) & 0xFFu) >= 90u);
+
+    // COMPARE_TO_BIAS (depthMode=3, biasLevel=0x1000 < cleared 1.0) followed
+    // directly by standard ZBuffer (depthMode=1) at Z=0.05.
+    be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+    be->SetDepthState(3u, 1u, true, 0x1000);
+    drawQuad(48.0f, 0.0f, 64.0f, 64.0f, 0.2f, 0.0f, 0.0f, 1.0f, 1.0f);  // Blue
+
+    be->SetDepthState(1u, 1u, true, 0);
+    drawQuad(52.0f, 20.0f, 60.0f, 44.0f, 0.05f, 1.0f, 1.0f, 1.0f, 1.0f);  // White
+
+    const uint32_t biasBlue = readPx(50u, 32u);
+    const uint32_t postStdWhite = readPx(56u, 32u);
+    INFO(beName << " biasBlue=0x" << std::hex << biasBlue << " postStdWhite=0x"
+                << postStdWhite);
+    CHECK((biasBlue & 0xFFu) >= 230u);
+    CHECK(((biasBlue >> 16) & 0xFFu) <= 20u);
+    CHECK(((postStdWhite >> 16) & 0xFFu) >= 230u);
+    CHECK(((postStdWhite >> 8) & 0xFFu) >= 230u);
+    CHECK((postStdWhite & 0xFFu) >= 230u);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+    reg.GetConfig() = savedCfg;
+  }
+  CHECK(testedBackends >= 1);
+}
+
