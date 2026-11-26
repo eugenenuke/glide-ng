@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -8,6 +10,8 @@
 #include "backends/GlideStateTracker.h"
 
 namespace GlideWrapper {
+
+class ThreadPool;
 
 /**
  * @brief CPU framebuffer, depth buffer, SSAA resolve buffer, and LFB base
@@ -67,6 +71,11 @@ class SoftwareBackendBase : public GlideStateTracker {
 
  protected:
   void ResetState_Locked() override;
+  virtual ThreadPool* GetParallelPool_Locked() { return nullptr; }
+  void ParallelForRows_Locked(
+      uint32_t rowCount, size_t pixelCount,
+      const std::function<void(uint32_t yStart, uint32_t yEnd)>& rowRangeFunc,
+      size_t maxTotalThreads = 4u);
 
   void* m_headlessPixelMap{nullptr};
   bool m_lfbDirty{false};

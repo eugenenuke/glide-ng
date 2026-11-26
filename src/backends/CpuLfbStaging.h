@@ -14,6 +14,8 @@
 
 namespace GlideWrapper {
 
+class ThreadPool;
+
 template <typename T, std::size_t Alignment = 64>
 struct AlignedAllocator {
   using value_type = T;
@@ -211,7 +213,7 @@ class CpuLfbStaging {
                                     const void* refData,
                                     const LfbPipelineConfig& config,
                                     uint32_t pixelFormatOverride,
-                                    bool allowParallel = false);
+                                    ThreadPool* threadPool = nullptr);
 
  private:
   struct PendingColorClear {

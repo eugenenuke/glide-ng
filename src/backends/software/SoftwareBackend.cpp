@@ -34,10 +34,6 @@
 #include "core/Telemetry.h"
 #include "core/TextureManager.h"
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
-
 #if defined(__unix__) && !defined(__APPLE__) && defined(HAVE_X11)
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -80,7 +76,8 @@ void BlitScaledLetterbox(const uint32_t* srcPixels, uint32_t srcW,
                          uint32_t dstPitchWords, uint32_t surfaceW,
                          uint32_t surfaceH, bool swapRedBlue,
                          bool linearFilter,
-                         std::vector<uint32_t>& xLutScratch) {
+                         std::vector<uint32_t>& xLutScratch,
+                         ThreadPool* threadPool) {
   if (!srcPixels || !dstPixels || srcW == 0 || srcH == 0 || surfaceW == 0 ||
       surfaceH == 0 || dstPitchWords < surfaceW) {
     return;
@@ -112,6 +109,16 @@ void BlitScaledLetterbox(const uint32_t* srcPixels, uint32_t srcW,
     return;
   }
 
+  const auto runBlitRows =
+      [threadPool, dstH](
+          const std::function<void(uint32_t yStart, uint32_t yEnd)>& fn) {
+        if (threadPool && threadPool->GetThreadCount() > 0u && dstH > 240u) {
+          threadPool->ParallelForRows(dstH, fn, 4u);
+        } else {
+          fn(0u, dstH);
+        }
+      };
+
   const bool doBilinear = linearFilter && (dstW != srcW || dstH != srcH);
   if (doBilinear) {
     // Pack (sx0, sx1, fx[0..256]) into xLutScratch (3 words per dst pixel).
@@ -135,76 +142,75 @@ void BlitScaledLetterbox(const uint32_t* srcPixels, uint32_t srcW,
     const float scaleY = static_cast<float>(srcH) / static_cast<float>(dstH);
     const float maxSrcY = static_cast<float>(srcH - 1u);
 
-#ifdef _OPENMP
-#pragma omp parallel for if (dstH > 240)
-#endif
-    for (uint32_t y = 0; y < dstH; ++y) {
-      float fyPos = (static_cast<float>(y) + 0.5f) * scaleY - 0.5f;
-      if (fyPos < 0.0f) fyPos = 0.0f;
-      if (fyPos > maxSrcY) fyPos = maxSrcY;
-      const uint32_t sy0 = static_cast<uint32_t>(fyPos);
-      const uint32_t sy1 = (sy0 + 1u < srcH) ? (sy0 + 1u) : sy0;
-      const uint32_t fy = std::min(
-          static_cast<uint32_t>((fyPos - static_cast<float>(sy0)) * 256.0f +
-                                0.5f),
-          256u);
-      const uint32_t invFy = 256u - fy;
+    runBlitRows([=](uint32_t yStart, uint32_t yEnd) {
+      for (uint32_t y = yStart; y < yEnd; ++y) {
+        float fyPos = (static_cast<float>(y) + 0.5f) * scaleY - 0.5f;
+        if (fyPos < 0.0f) fyPos = 0.0f;
+        if (fyPos > maxSrcY) fyPos = maxSrcY;
+        const uint32_t sy0 = static_cast<uint32_t>(fyPos);
+        const uint32_t sy1 = (sy0 + 1u < srcH) ? (sy0 + 1u) : sy0;
+        const uint32_t fy = std::min(
+            static_cast<uint32_t>((fyPos - static_cast<float>(sy0)) * 256.0f +
+                                  0.5f),
+            256u);
+        const uint32_t invFy = 256u - fy;
 
-      const uint32_t* srcRow0 = srcPixels + static_cast<size_t>(sy0) * srcW;
-      const uint32_t* srcRow1 = srcPixels + static_cast<size_t>(sy1) * srcW;
-      uint32_t* dstRow =
-          dstPixels + static_cast<size_t>(dstY0 + y) * dstPitchWords;
+        const uint32_t* srcRow0 = srcPixels + static_cast<size_t>(sy0) * srcW;
+        const uint32_t* srcRow1 = srcPixels + static_cast<size_t>(sy1) * srcW;
+        uint32_t* dstRow =
+            dstPixels + static_cast<size_t>(dstY0 + y) * dstPitchWords;
 
-      if (dstX0 > 0) {
-        std::fill_n(dstRow, dstX0, kOpaqueBlack);
-      }
-      if (dstX1 < surfaceW) {
-        std::fill_n(dstRow + dstX1, surfaceW - dstX1, kOpaqueBlack);
-      }
+        if (dstX0 > 0) {
+          std::fill_n(dstRow, dstX0, kOpaqueBlack);
+        }
+        if (dstX1 < surfaceW) {
+          std::fill_n(dstRow + dstX1, surfaceW - dstX1, kOpaqueBlack);
+        }
 
-      uint32_t* out = dstRow + dstX0;
-      for (uint32_t x = 0; x < dstW; ++x) {
-        const uint32_t sx0 = xBilinLut[static_cast<size_t>(x) * 3u + 0u];
-        const uint32_t sx1 = xBilinLut[static_cast<size_t>(x) * 3u + 1u];
-        const uint32_t fx = xBilinLut[static_cast<size_t>(x) * 3u + 2u];
-        const uint32_t invFx = 256u - fx;
+        uint32_t* out = dstRow + dstX0;
+        for (uint32_t x = 0; x < dstW; ++x) {
+          const uint32_t sx0 = xBilinLut[static_cast<size_t>(x) * 3u + 0u];
+          const uint32_t sx1 = xBilinLut[static_cast<size_t>(x) * 3u + 1u];
+          const uint32_t fx = xBilinLut[static_cast<size_t>(x) * 3u + 2u];
+          const uint32_t invFx = 256u - fx;
 
-        const uint32_t p00 = srcRow0[sx0];
-        const uint32_t p01 = srcRow0[sx1];
-        const uint32_t p10 = srcRow1[sx0];
-        const uint32_t p11 = srcRow1[sx1];
+          const uint32_t p00 = srcRow0[sx0];
+          const uint32_t p01 = srcRow0[sx1];
+          const uint32_t p10 = srcRow1[sx0];
+          const uint32_t p11 = srcRow1[sx1];
 
-        const uint32_t rb0 =
-            (((p00 & 0x00FF00FFu) * invFx + (p01 & 0x00FF00FFu) * fx +
-              0x00800080u) >>
-             8) &
-            0x00FF00FFu;
-        const uint32_t g0 =
-            (((p00 >> 8) & 0xFFu) * invFx + ((p01 >> 8) & 0xFFu) * fx + 128u) >>
-            8;
+          const uint32_t rb0 =
+              (((p00 & 0x00FF00FFu) * invFx + (p01 & 0x00FF00FFu) * fx +
+                0x00800080u) >>
+               8) &
+              0x00FF00FFu;
+          const uint32_t g0 = (((p00 >> 8) & 0xFFu) * invFx +
+                               ((p01 >> 8) & 0xFFu) * fx + 128u) >>
+                              8;
 
-        const uint32_t rb1 =
-            (((p10 & 0x00FF00FFu) * invFx + (p11 & 0x00FF00FFu) * fx +
-              0x00800080u) >>
-             8) &
-            0x00FF00FFu;
-        const uint32_t g1 =
-            (((p10 >> 8) & 0xFFu) * invFx + ((p11 >> 8) & 0xFFu) * fx + 128u) >>
-            8;
+          const uint32_t rb1 =
+              (((p10 & 0x00FF00FFu) * invFx + (p11 & 0x00FF00FFu) * fx +
+                0x00800080u) >>
+               8) &
+              0x00FF00FFu;
+          const uint32_t g1 = (((p10 >> 8) & 0xFFu) * invFx +
+                               ((p11 >> 8) & 0xFFu) * fx + 128u) >>
+                              8;
 
-        const uint32_t rb =
-            ((rb0 * invFy + rb1 * fy + 0x00800080u) >> 8) & 0x00FF00FFu;
-        const uint32_t g = (g0 * invFy + g1 * fy + 128u) >> 8;
+          const uint32_t rb =
+              ((rb0 * invFy + rb1 * fy + 0x00800080u) >> 8) & 0x00FF00FFu;
+          const uint32_t g = (g0 * invFy + g1 * fy + 128u) >> 8;
 
-        if (!swapRedBlue) {
-          out[x] = kOpaqueBlack | rb | (g << 8);
-        } else {
-          const uint32_t r = (rb >> 16) & 0xFFu;
-          const uint32_t b = rb & 0xFFu;
-          out[x] = kOpaqueBlack | (b << 16) | (g << 8) | r;
+          if (!swapRedBlue) {
+            out[x] = kOpaqueBlack | rb | (g << 8);
+          } else {
+            const uint32_t r = (rb >> 16) & 0xFFu;
+            const uint32_t b = rb & 0xFFu;
+            out[x] = kOpaqueBlack | (b << 16) | (g << 8) | r;
+          }
         }
       }
-    }
+    });
     return;
   }
 
@@ -218,39 +224,38 @@ void BlitScaledLetterbox(const uint32_t* srcPixels, uint32_t srcW,
   }
   const uint32_t* xLut = xLutScratch.data();
 
-#ifdef _OPENMP
-#pragma omp parallel for if (dstH > 240)
-#endif
-  for (uint32_t y = 0; y < dstH; ++y) {
-    uint32_t sy =
-        static_cast<uint32_t>((static_cast<uint64_t>(y) * srcH) / dstH);
-    if (sy >= srcH) sy = srcH - 1;
-    const uint32_t* srcRow = srcPixels + static_cast<size_t>(sy) * srcW;
-    uint32_t* dstRow =
-        dstPixels + static_cast<size_t>(dstY0 + y) * dstPitchWords;
+  runBlitRows([=](uint32_t yStart, uint32_t yEnd) {
+    for (uint32_t y = yStart; y < yEnd; ++y) {
+      uint32_t sy =
+          static_cast<uint32_t>((static_cast<uint64_t>(y) * srcH) / dstH);
+      if (sy >= srcH) sy = srcH - 1;
+      const uint32_t* srcRow = srcPixels + static_cast<size_t>(sy) * srcW;
+      uint32_t* dstRow =
+          dstPixels + static_cast<size_t>(dstY0 + y) * dstPitchWords;
 
-    if (dstX0 > 0) {
-      std::fill_n(dstRow, dstX0, kOpaqueBlack);
-    }
-    if (dstX1 < surfaceW) {
-      std::fill_n(dstRow + dstX1, surfaceW - dstX1, kOpaqueBlack);
-    }
+      if (dstX0 > 0) {
+        std::fill_n(dstRow, dstX0, kOpaqueBlack);
+      }
+      if (dstX1 < surfaceW) {
+        std::fill_n(dstRow + dstX1, surfaceW - dstX1, kOpaqueBlack);
+      }
 
-    uint32_t* out = dstRow + dstX0;
-    if (!swapRedBlue) {
-      for (uint32_t x = 0; x < dstW; ++x) {
-        out[x] = srcRow[xLut[x]] | kOpaqueBlack;
-      }
-    } else {
-      for (uint32_t x = 0; x < dstW; ++x) {
-        const uint32_t px = srcRow[xLut[x]];
-        const uint32_t r = (px >> 16) & 0xFFu;
-        const uint32_t g = (px >> 8) & 0xFFu;
-        const uint32_t b = px & 0xFFu;
-        out[x] = kOpaqueBlack | (b << 16) | (g << 8) | r;
+      uint32_t* out = dstRow + dstX0;
+      if (!swapRedBlue) {
+        for (uint32_t x = 0; x < dstW; ++x) {
+          out[x] = srcRow[xLut[x]] | kOpaqueBlack;
+        }
+      } else {
+        for (uint32_t x = 0; x < dstW; ++x) {
+          const uint32_t px = srcRow[xLut[x]];
+          const uint32_t r = (px >> 16) & 0xFFu;
+          const uint32_t g = (px >> 8) & 0xFFu;
+          const uint32_t b = px & 0xFFu;
+          out[x] = kOpaqueBlack | (b << 16) | (g << 8) | r;
+        }
       }
     }
-  }
+  });
 }
 #endif  // !defined(_WIN32)
 
@@ -502,7 +507,7 @@ struct SoftwareBackend::X11Presenter {
   }
 
   void Present(const uint32_t* srcPixels, uint32_t srcW, uint32_t srcH,
-               uint32_t hostW, uint32_t hostH) {
+               uint32_t hostW, uint32_t hostH, ThreadPool* threadPool) {
     if (!display || !gc || window == 0) return;
     if (!EnsureSize(hostW, hostH) || !image || !image->data) return;
 
@@ -511,7 +516,7 @@ struct SoftwareBackend::X11Presenter {
       BlitScaledLetterbox(
           srcPixels, srcW, srcH, reinterpret_cast<uint32_t*>(image->data),
           static_cast<uint32_t>(image->bytes_per_line / 4), width, height,
-          swapRedBlue, linearFilter, xLutScratch);
+          swapRedBlue, linearFilter, xLutScratch, threadPool);
     } else {
       // Exotic X11 depth/endianness fallback via XPutPixel.
       const PresentRect rect =
@@ -583,7 +588,7 @@ struct SoftwareBackend::X11Presenter {
         BlitScaledLetterbox(
             srcPixels, srcW, srcH, reinterpret_cast<uint32_t*>(image->data),
             static_cast<uint32_t>(image->bytes_per_line / 4), width, height,
-            swapRedBlue, linearFilter, xLutScratch);
+            swapRedBlue, linearFilter, xLutScratch, threadPool);
         ScopedSwX11Trap fallbackTrap;
         XPutImage(display, window, gc, image, 0, 0, 0, 0, width, height);
         XFlush(display);
@@ -741,7 +746,7 @@ struct SoftwareBackend::WaylandShmPresenter {
   }
 
   void Present(const uint32_t* srcPixels, uint32_t srcW, uint32_t srcH,
-               uint32_t hostW, uint32_t hostH) {
+               uint32_t hostW, uint32_t hostH, ThreadPool* threadPool) {
     if (!display || !surface || !shm) return;
     hostW = std::max<uint32_t>(1, hostW);
     hostH = std::max<uint32_t>(1, hostH);
@@ -792,7 +797,7 @@ struct SoftwareBackend::WaylandShmPresenter {
 
     BlitScaledLetterbox(srcPixels, srcW, srcH, target->pixels, target->width,
                         target->width, target->height, /*swapRedBlue=*/false,
-                        linearFilter, xLutScratch);
+                        linearFilter, xLutScratch, threadPool);
 
     target->busy = true;
     wl_surface_attach(surface, target->buffer, 0, 0);
@@ -1173,12 +1178,6 @@ bool SoftwareBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
                      "standard CPU presentation.");
   }
 
-#ifdef _OPENMP
-  if (getenv("OMP_NUM_THREADS") == nullptr) {
-    omp_set_num_threads(4);
-  }
-#endif
-
   const bool explicitSwAa = (m_config.settingSources.count("swAa") > 0);
   const bool explicitMsaa = (m_config.settingSources.count("msaaSamples") > 0);
 
@@ -1399,16 +1398,24 @@ void SoftwareBackend::ResolveFrontBuffer(const uint32_t*& outPixels,
     uint32_t* resolvedData =
         reinterpret_cast<uint32_t*>(m_resolvedBuffer.data());
     std::memcpy(resolvedData, fullSrc, totalPixels * sizeof(uint32_t));
-    constexpr uint32_t kNumChunks = 16u;
-    const size_t chunkSize = (totalPixels + kNumChunks - 1u) / kNumChunks;
-#ifdef _OPENMP
-#pragma omp parallel for if (totalPixels > 64000)
-#endif
-    for (uint32_t c = 0; c < kNumChunks; ++c) {
-      const size_t start = static_cast<size_t>(c) * chunkSize;
-      if (start >= totalPixels) continue;
-      const size_t len = std::min(chunkSize, totalPixels - start);
-      kernels.ApplyGammaLut(resolvedData + start, len, m_lutR, m_lutG, m_lutB);
+    if (m_threadPool && m_threadPool->GetThreadCount() > 0u &&
+        totalPixels > 64000u) {
+      constexpr size_t kMaxGammaThreads = 4u;
+      const size_t chunks =
+          std::min(kMaxGammaThreads, m_threadPool->GetThreadCount() + 1u);
+      const size_t chunkSize = (totalPixels + chunks - 1u) / chunks;
+      m_threadPool->ParallelFor(
+          static_cast<int>(chunks),
+          [resolvedData, chunkSize, totalPixels, &kernels, this](int c) {
+            const size_t start = static_cast<size_t>(c) * chunkSize;
+            if (start >= totalPixels) return;
+            const size_t len = std::min(chunkSize, totalPixels - start);
+            kernels.ApplyGammaLut(resolvedData + start, len, m_lutR, m_lutG,
+                                  m_lutB);
+          },
+          chunks - 1u);
+    } else {
+      kernels.ApplyGammaLut(resolvedData, totalPixels, m_lutR, m_lutG, m_lutB);
     }
     outPixels = resolvedData;
     outW = m_headlessWidth;
@@ -1423,19 +1430,22 @@ void SoftwareBackend::ResolveFrontBuffer(const uint32_t*& outPixels,
       reinterpret_cast<uint32_t*>(m_resolvedBuffer.data());
 
   const uint32_t srcStride = m_headlessWidth;
-#ifdef _OPENMP
-#pragma omp parallel for if (dstH * dstW > 64000)
-#endif
-  for (uint32_t y = 0; y < dstH; ++y) {
-    const uint32_t* sRow0 = fullSrc + static_cast<size_t>(2u * y) * srcStride;
-    const uint32_t* sRow1 =
-        fullSrc + static_cast<size_t>(2u * y + 1u) * srcStride;
-    uint32_t* dRow = resolvedData + static_cast<size_t>(y) * dstW;
-    kernels.ResolveSsaa2x2Row(sRow0, sRow1, dRow, dstW);
-    if (m_useGammaLut) {
-      kernels.ApplyGammaLut(dRow, dstW, m_lutR, m_lutG, m_lutB);
-    }
-  }
+  ParallelForRows_Locked(
+      dstH, static_cast<size_t>(dstH) * dstW,
+      [fullSrc, resolvedData, srcStride, dstW, &kernels,
+       this](uint32_t yStart, uint32_t yEnd) {
+        for (uint32_t y = yStart; y < yEnd; ++y) {
+          const uint32_t* sRow0 =
+              fullSrc + static_cast<size_t>(2u * y) * srcStride;
+          const uint32_t* sRow1 =
+              fullSrc + static_cast<size_t>(2u * y + 1u) * srcStride;
+          uint32_t* dRow = resolvedData + static_cast<size_t>(y) * dstW;
+          kernels.ResolveSsaa2x2Row(sRow0, sRow1, dRow, dstW);
+          if (m_useGammaLut) {
+            kernels.ApplyGammaLut(dRow, dstW, m_lutR, m_lutG, m_lutB);
+          }
+        }
+      });
 
   outPixels = resolvedData;
   outW = dstW;
@@ -1516,7 +1526,8 @@ void SoftwareBackend::PresentFrame(const uint32_t* srcPixels, uint32_t srcW,
 #if defined(__unix__) && !defined(__APPLE__) && defined(HAVE_X11)
   if (mode == NativeSurfaceHost::Mode::X11Child && m_x11Presenter) {
     GLIDE_PROFILE_SCOPE("Software::X11Present");
-    m_x11Presenter->Present(srcPixels, srcW, srcH, hostW, hostH);
+    m_x11Presenter->Present(srcPixels, srcW, srcH, hostW, hostH,
+                            m_threadPool.get());
     return;
   }
 #endif
@@ -1524,7 +1535,8 @@ void SoftwareBackend::PresentFrame(const uint32_t* srcPixels, uint32_t srcW,
 #if defined(__unix__) && !defined(__APPLE__) && defined(HAVE_WAYLAND)
   if (mode == NativeSurfaceHost::Mode::WaylandSubsurface && m_wlShmPresenter) {
     GLIDE_PROFILE_SCOPE("Software::WaylandShmPresent");
-    m_wlShmPresenter->Present(srcPixels, srcW, srcH, hostW, hostH);
+    m_wlShmPresenter->Present(srcPixels, srcW, srcH, hostW, hostH,
+                              m_threadPool.get());
     return;
   }
 #endif

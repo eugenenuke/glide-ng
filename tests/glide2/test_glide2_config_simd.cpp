@@ -502,7 +502,7 @@ TEST_CASE("Software: Multi-Threaded Tile Scaling", "[Software][Scaling]") {
   // Save and restore environment variables to prevent test contamination
   EnvRestorer restorerBackend("GLIDE_NG_BACKEND");
   EnvRestorer restorerLogLevel("GLIDE_NG_LOG_LEVEL");
-  EnvRestorer restorerThreads("GLIDE_NUM_THREADS");
+  EnvRestorer restorerThreads("GLIDE_NG_SW_THREADS");
 
   // Force software backend and disable logs during sweep
   ::setenv("GLIDE_NG_BACKEND", "software", 1);
@@ -554,7 +554,7 @@ TEST_CASE("Software: Multi-Threaded Tile Scaling", "[Software][Scaling]") {
   std::vector<int> threadCounts = {1, 2, 4, 8, 12, 16, 24};
 
   for (int threads : threadCounts) {
-    ::setenv("GLIDE_NUM_THREADS", std::to_string(threads).c_str(), 1);
+    ::setenv("GLIDE_NG_SW_THREADS", std::to_string(threads).c_str(), 1);
 
     glideInit();
     sstSelect(0);

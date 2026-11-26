@@ -80,6 +80,7 @@ class SoftwareBackend : public SoftwareBackendBase {
                uint32_t srcHeight, uint32_t dstStride, void* dstData) override;
 
  protected:
+  ThreadPool* GetParallelPool_Locked() override { return m_threadPool.get(); }
   void FlushBins_Locked() override;
 
  private:

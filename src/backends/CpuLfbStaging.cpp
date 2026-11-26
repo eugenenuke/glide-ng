@@ -5,12 +5,9 @@
 #include <cstring>
 
 #include "backends/GlideStateTracker.h"
+#include "backends/software/ThreadPool.h"
 #include "core/Logger.h"
 #include "core/SimdKernels.h"
-
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 namespace GlideWrapper {
 
@@ -699,15 +696,55 @@ void RunWriteLFBParallel(uint32_t srcHeight, uint32_t dstX, uint32_t dstY,
                          uint32_t pixelFormatOverride, uint32_t* pixels,
                          const uint8_t* inBytes, const uint8_t* refBytes,
                          int32_t srcStride, const LfbPipelineConfig& config,
-                         uint32_t& modifiedCount, bool allowParallel) {
-#ifdef _OPENMP
-#pragma omp parallel for reduction(+ : modifiedCount) \
-    if (allowParallel && static_cast<size_t>(srcHeight) * srcWidth > 64000u)
-#else
-  (void)allowParallel;
-#endif
-  for (uint32_t y = 0; y < srcHeight; ++y) {
-    uint32_t rowModifiedCount = 0;
+                         uint32_t& modifiedCount, ThreadPool* threadPool) {
+  constexpr size_t kParallelPixelThreshold = 64000u;
+  constexpr size_t kMaxWriteLfbThreads = 4u;
+  if (threadPool && threadPool->GetThreadCount() > 0u && srcHeight > 1u &&
+      static_cast<size_t>(srcHeight) * srcWidth > kParallelPixelThreshold) {
+    const size_t bands = std::min(
+        kMaxWriteLfbThreads,
+        std::min(threadPool->GetThreadCount() + 1u,
+                 static_cast<size_t>(srcHeight)));
+    struct alignas(64) BandCounter {
+      uint32_t count{0u};
+    };
+    std::array<BandCounter, kMaxWriteLfbThreads> bandCounts{};
+    threadPool->ParallelFor(
+        static_cast<int>(bands),
+        [srcHeight, bands, dstX, dstY, srcWidth, fbWidth, fbHeight,
+         pixelFormatOverride, pixels, inBytes, refBytes, srcStride, &config,
+         &bandCounts](int bandIdx) {
+          const uint32_t yStart = static_cast<uint32_t>(
+              (static_cast<uint64_t>(srcHeight) *
+               static_cast<uint64_t>(bandIdx)) /
+              bands);
+          const uint32_t yEnd = static_cast<uint32_t>(
+              (static_cast<uint64_t>(srcHeight) *
+               static_cast<uint64_t>(bandIdx + 1)) /
+              bands);
+          uint32_t localModified = 0u;
+          for (uint32_t y = yStart; y < yEnd; ++y) {
+            uint32_t rowModifiedCount = 0u;
+            LfbRowProcessor<SrcFmt, ChromakeyEnabled, BlendEnabled,
+                            HasRefData>::ProcessRow(y, dstX, dstY, srcWidth,
+                                                    fbWidth, fbHeight,
+                                                    pixelFormatOverride, pixels,
+                                                    inBytes, refBytes,
+                                                    srcStride, config,
+                                                    rowModifiedCount);
+            localModified += rowModifiedCount;
+          }
+          bandCounts[static_cast<size_t>(bandIdx)].count = localModified;
+        },
+        bands - 1u);
+    for (size_t b = 0u; b < bands; ++b) {
+      modifiedCount += bandCounts[b].count;
+    }
+    return;
+  }
+
+  for (uint32_t y = 0u; y < srcHeight; ++y) {
+    uint32_t rowModifiedCount = 0u;
     LfbRowProcessor<SrcFmt, ChromakeyEnabled, BlendEnabled,
                     HasRefData>::ProcessRow(y, dstX, dstY, srcWidth, fbWidth,
                                             fbHeight, pixelFormatOverride,
@@ -1255,7 +1292,7 @@ uint32_t CpuLfbStaging::WritePixelsRegion(
     uint32_t dstY, uint32_t srcWidth, uint32_t srcHeight, int32_t srcStride,
     uint32_t srcFmt, const void* srcData, const void* refData,
     const LfbPipelineConfig& config, uint32_t pixelFormatOverride,
-    bool allowParallel) {
+    ThreadPool* threadPool) {
   uint32_t modifiedCount = 0;
   const auto* inBytes = reinterpret_cast<const uint8_t*>(srcData);
   const auto* refBytes = reinterpret_cast<const uint8_t*>(refData);
@@ -1272,24 +1309,24 @@ uint32_t CpuLfbStaging::WritePixelsRegion(
           RunWriteLFBParallel<Fmt, true, true, true>(                      \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         } else {                                                           \
           RunWriteLFBParallel<Fmt, true, true, false>(                     \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         }                                                                  \
       } else {                                                             \
         if (hasRefData) {                                                  \
           RunWriteLFBParallel<Fmt, true, false, true>(                     \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         } else {                                                           \
           RunWriteLFBParallel<Fmt, true, false, false>(                    \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         }                                                                  \
       }                                                                    \
     } else {                                                               \
@@ -1298,24 +1335,24 @@ uint32_t CpuLfbStaging::WritePixelsRegion(
           RunWriteLFBParallel<Fmt, false, true, true>(                     \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         } else {                                                           \
           RunWriteLFBParallel<Fmt, false, true, false>(                    \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         }                                                                  \
       } else {                                                             \
         if (hasRefData) {                                                  \
           RunWriteLFBParallel<Fmt, false, false, true>(                    \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         } else {                                                           \
           RunWriteLFBParallel<Fmt, false, false, false>(                   \
               srcHeight, dstX, dstY, srcWidth, width, height,              \
               pixelFormatOverride, pixels, inBytes, refBytes, srcStride,   \
-              config, modifiedCount, allowParallel);                       \
+              config, modifiedCount, threadPool);                          \
         }                                                                  \
       }                                                                    \
     }                                                                      \

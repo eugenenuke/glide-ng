@@ -4,14 +4,26 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "backends/software/ThreadPool.h"
 #include "core/Logger.h"
 #include "core/SimdKernels.h"
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
-
 namespace GlideWrapper {
+
+void SoftwareBackendBase::ParallelForRows_Locked(
+    uint32_t rowCount, size_t pixelCount,
+    const std::function<void(uint32_t yStart, uint32_t yEnd)>& rowRangeFunc,
+    size_t maxTotalThreads) {
+  constexpr size_t kParallelPixelThreshold = 64000u;
+  if (rowCount == 0u) return;
+  ThreadPool* pool = GetParallelPool_Locked();
+  if (pool && pool->GetThreadCount() > 0u && rowCount > 1u &&
+      pixelCount > kParallelPixelThreshold) {
+    pool->ParallelForRows(rowCount, rowRangeFunc, maxTotalThreads);
+    return;
+  }
+  rowRangeFunc(0u, rowCount);
+}
 
 void SoftwareBackendBase::ResetState() {
   std::lock_guard<std::mutex> lock(m_mutex);
@@ -104,25 +116,33 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
       const auto& kernels = GetSimdKernels();
       const uint32_t stride = m_headlessWidth;
 
+      const uint32_t rowCount = (y1 > y0) ? (y1 - y0) : 0u;
+      const size_t pixelCount = static_cast<size_t>(rowCount) * spanW;
       if (isTbufMasked) {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-        for (uint32_t y = y0; y < y1; ++y) {
-          const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
-          if (rowMask == 0u) continue;
-          uint32_t* row = pixels + static_cast<size_t>(y) * stride;
-          kernels.ClearColorTBufferRow(row, x0, x1, clearWord, keepMask,
-                                       maskedClearWord, rowMask);
-        }
+        ParallelForRows_Locked(
+            rowCount, pixelCount,
+            [y0, stride, x0, x1, pixels, &kernels, clearWord, keepMask,
+             maskedClearWord, tbufMask](uint32_t rStart, uint32_t rEnd) {
+              for (uint32_t r = rStart; r < rEnd; ++r) {
+                const uint32_t y = y0 + r;
+                const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
+                if (rowMask == 0u) continue;
+                uint32_t* row = pixels + static_cast<size_t>(y) * stride;
+                kernels.ClearColorTBufferRow(row, x0, x1, clearWord, keepMask,
+                                             maskedClearWord, rowMask);
+              }
+            });
       } else {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-        for (uint32_t y = y0; y < y1; ++y) {
-          uint32_t* row = pixels + static_cast<size_t>(y) * stride + x0;
-          kernels.ClearColorMasked(row, spanW, maskedClearWord, keepMask);
-        }
+        ParallelForRows_Locked(
+            rowCount, pixelCount,
+            [y0, stride, x0, spanW, pixels, &kernels, maskedClearWord,
+             keepMask](uint32_t rStart, uint32_t rEnd) {
+              for (uint32_t r = rStart; r < rEnd; ++r) {
+                const uint32_t y = y0 + r;
+                uint32_t* row = pixels + static_cast<size_t>(y) * stride + x0;
+                kernels.ClearColorMasked(row, spanW, maskedClearWord, keepMask);
+              }
+            });
       }
       GLIDE_LOG(DEBUG, "Rasterizer",
                 "Cleared color buffer rect (" << x0 << "," << y0 << ")-(" << x1
@@ -141,39 +161,49 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
       m_pendingCpuDepthClear = false;
       if (!m_headlessDepthBuffer.empty()) {
         float* depthData = m_headlessDepthBuffer.data();
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(m_headlessHeight) * stride > \
-                             64000)
-#endif
-        for (uint32_t y = 0; y < m_headlessHeight; ++y) {
-          kernels.ClearDepthTBufferRow(
-              depthData + static_cast<size_t>(y) * stride, 0u, stride, z, 3u);
-        }
+        ParallelForRows_Locked(
+            m_headlessHeight, static_cast<size_t>(m_headlessHeight) * stride,
+            [depthData, stride, z, &kernels](uint32_t yStart, uint32_t yEnd) {
+              for (uint32_t y = yStart; y < yEnd; ++y) {
+                kernels.ClearDepthTBufferRow(
+                    depthData + static_cast<size_t>(y) * stride, 0u, stride, z,
+                    3u);
+              }
+            });
         GLIDE_LOG(DEBUG, "Rasterizer", "Cleared depth buffer with value " << z);
       }
     } else {
       MaterializeLazyCpuDepthClear_Locked();
       if (!m_headlessDepthBuffer.empty()) {
         float* depthData = m_headlessDepthBuffer.data();
+        const uint32_t rowCount = (y1 > y0) ? (y1 - y0) : 0u;
+        const size_t pixelCount = static_cast<size_t>(rowCount) * spanW;
         if (isTbufMasked) {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-          for (uint32_t y = y0; y < y1; ++y) {
-            const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
-            if (rowMask == 0u) continue;
-            kernels.ClearDepthTBufferRow(
-                depthData + static_cast<size_t>(y) * stride, x0, x1, z,
-                rowMask);
-          }
+          ParallelForRows_Locked(
+              rowCount, pixelCount,
+              [y0, stride, x0, x1, depthData, z, tbufMask,
+               &kernels](uint32_t rStart, uint32_t rEnd) {
+                for (uint32_t r = rStart; r < rEnd; ++r) {
+                  const uint32_t y = y0 + r;
+                  const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
+                  if (rowMask == 0u) continue;
+                  kernels.ClearDepthTBufferRow(
+                      depthData + static_cast<size_t>(y) * stride, x0, x1, z,
+                      rowMask);
+                }
+              });
         } else {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-          for (uint32_t y = y0; y < y1; ++y) {
-            kernels.ClearDepthTBufferRow(
-                depthData + static_cast<size_t>(y) * stride, x0, x1, z, 3u);
-          }
+          ParallelForRows_Locked(
+              rowCount, pixelCount,
+              [y0, stride, x0, x1, depthData, z,
+               &kernels](uint32_t rStart, uint32_t rEnd) {
+                for (uint32_t r = rStart; r < rEnd; ++r) {
+                  const uint32_t y = y0 + r;
+                  kernels.ClearDepthTBufferRow(
+                      depthData + static_cast<size_t>(y) * stride, x0, x1, z,
+                      3u);
+                }
+              });
         }
         GLIDE_LOG(DEBUG, "Rasterizer",
                   "Cleared depth buffer rect (" << x0 << "," << y0 << ")-("
@@ -196,25 +226,34 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
     const uint32_t stride = m_headlessWidth;
     const auto& kernels = GetSimdKernels();
 
+    const uint32_t rowCount = (y1 > y0) ? (y1 - y0) : 0u;
+    const size_t pixelCount = static_cast<size_t>(rowCount) * spanW;
     if (isTbufMasked) {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-      for (uint32_t y = y0; y < y1; ++y) {
-        const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
-        if (rowMask == 0u) continue;
-        uint8_t* sRow = stencilBuf + static_cast<size_t>(y) * stride;
-        kernels.ClearStencilTBufferRow(sRow, x0, x1, stencil, maskedStencil,
-                                       keepMask, rowMask);
-      }
+      ParallelForRows_Locked(
+          rowCount, pixelCount,
+          [y0, stride, x0, x1, stencilBuf, stencil, maskedStencil, keepMask,
+           tbufMask, &kernels](uint32_t rStart, uint32_t rEnd) {
+            for (uint32_t r = rStart; r < rEnd; ++r) {
+              const uint32_t y = y0 + r;
+              const uint32_t rowMask = (tbufMask >> ((y & 1u) << 1)) & 3u;
+              if (rowMask == 0u) continue;
+              uint8_t* sRow = stencilBuf + static_cast<size_t>(y) * stride;
+              kernels.ClearStencilTBufferRow(sRow, x0, x1, stencil,
+                                             maskedStencil, keepMask, rowMask);
+            }
+          });
     } else {
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(y1 - y0) * spanW > 64000)
-#endif
-      for (uint32_t y = y0; y < y1; ++y) {
-        uint8_t* sRow = stencilBuf + static_cast<size_t>(y) * stride + x0;
-        kernels.ClearStencilMasked(sRow, spanW, maskedStencil, keepMask);
-      }
+      ParallelForRows_Locked(
+          rowCount, pixelCount,
+          [y0, stride, x0, spanW, stencilBuf, maskedStencil, keepMask,
+           &kernels](uint32_t rStart, uint32_t rEnd) {
+            for (uint32_t r = rStart; r < rEnd; ++r) {
+              const uint32_t y = y0 + r;
+              uint8_t* sRow =
+                  stencilBuf + static_cast<size_t>(y) * stride + x0;
+              kernels.ClearStencilMasked(sRow, spanW, maskedStencil, keepMask);
+            }
+          });
     }
   }
 }
@@ -282,14 +321,15 @@ void SoftwareBackendBase::MaterializeLazyCpuClear_Locked(uint32_t bufferSlot) {
       reinterpret_cast<uint32_t*>(m_cpuBuffers[bufferSlot].data());
   const auto& kernels = GetSimdKernels();
   const uint32_t stride = m_headlessWidth;
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(m_headlessHeight) * stride > \
-                             64000)
-#endif
-  for (uint32_t y = 0; y < m_headlessHeight; ++y) {
-    kernels.ClearColorMasked(pixels + static_cast<size_t>(y) * stride, stride,
-                             maskedClearWord, keepMask);
-  }
+  ParallelForRows_Locked(
+      m_headlessHeight, static_cast<size_t>(m_headlessHeight) * stride,
+      [pixels, stride, maskedClearWord, keepMask, &kernels](uint32_t yStart,
+                                                            uint32_t yEnd) {
+        for (uint32_t y = yStart; y < yEnd; ++y) {
+          kernels.ClearColorMasked(pixels + static_cast<size_t>(y) * stride,
+                                   stride, maskedClearWord, keepMask);
+        }
+      });
 }
 
 void SoftwareBackendBase::MaterializeLazyCpuDepthClear_Locked() {
@@ -300,14 +340,14 @@ void SoftwareBackendBase::MaterializeLazyCpuDepthClear_Locked() {
     float* depthData = m_headlessDepthBuffer.data();
     const uint32_t stride = m_headlessWidth;
     const float z = m_pendingCpuDepthValue;
-#ifdef _OPENMP
-#pragma omp parallel for if (static_cast<size_t>(m_headlessHeight) * stride > \
-                             64000)
-#endif
-    for (uint32_t y = 0; y < m_headlessHeight; ++y) {
-      kernels.ClearDepthTBufferRow(depthData + static_cast<size_t>(y) * stride,
-                                   0u, stride, z, 3u);
-    }
+    ParallelForRows_Locked(
+        m_headlessHeight, static_cast<size_t>(m_headlessHeight) * stride,
+        [depthData, stride, z, &kernels](uint32_t yStart, uint32_t yEnd) {
+          for (uint32_t y = yStart; y < yEnd; ++y) {
+            kernels.ClearDepthTBufferRow(
+                depthData + static_cast<size_t>(y) * stride, 0u, stride, z, 3u);
+          }
+        });
   }
 }
 
@@ -381,17 +421,19 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
     const auto& kernels = GetSimdKernels();
     const uint32_t srcStride = m_headlessWidth;
-#ifdef _OPENMP
-#pragma omp parallel for if (nativeHeight * nativeWidth > 64000)
-#endif
-    for (uint32_t y = 0; y < nativeHeight; ++y) {
-      const uint32_t* sRow0 =
-          srcPixels + static_cast<size_t>(2u * y) * srcStride;
-      const uint32_t* sRow1 =
-          srcPixels + static_cast<size_t>(2u * y + 1u) * srcStride;
-      uint32_t* dRow = dstPixels + static_cast<size_t>(y) * nativeWidth;
-      kernels.ResolveSsaa2x2Row(sRow0, sRow1, dRow, nativeWidth);
-    }
+    ParallelForRows_Locked(
+        nativeHeight, static_cast<size_t>(nativeHeight) * nativeWidth,
+        [srcPixels, dstPixels, srcStride, nativeWidth, &kernels](
+            uint32_t yStart, uint32_t yEnd) {
+          for (uint32_t y = yStart; y < yEnd; ++y) {
+            const uint32_t* sRow0 =
+                srcPixels + static_cast<size_t>(2u * y) * srcStride;
+            const uint32_t* sRow1 =
+                srcPixels + static_cast<size_t>(2u * y + 1u) * srcStride;
+            uint32_t* dRow = dstPixels + static_cast<size_t>(y) * nativeWidth;
+            kernels.ResolveSsaa2x2Row(sRow0, sRow1, dRow, nativeWidth);
+          }
+        });
     pixels = dstPixels;
     width = nativeWidth;
     height = nativeHeight;
@@ -527,7 +569,7 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
     modifiedCount = CpuLfbStaging::WritePixelsRegion(
         resolved, guestW, guestH, dstX, dstY, srcWidth, srcHeight, srcStride,
         srcFmt, srcData, refData, config, m_pixelFormatOverride,
-        /*allowParallel=*/true);
+        GetParallelPool_Locked());
 
     if (modifiedCount > 0) {
       for (uint32_t y = ry0; y < ry1; ++y) {
@@ -554,7 +596,7 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
     modifiedCount = CpuLfbStaging::WritePixelsRegion(
         pixels, m_headlessWidth, m_headlessHeight, dstX, dstY, srcWidth,
         srcHeight, srcStride, srcFmt, srcData, refData, config,
-        m_pixelFormatOverride, /*allowParallel=*/true);
+        m_pixelFormatOverride, GetParallelPool_Locked());
   }
 
   const bool wrotePixel = (modifiedCount > 0);

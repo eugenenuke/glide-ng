@@ -49,7 +49,6 @@ if(WIN32)
 else()
     find_package(Vulkan REQUIRED)
     find_package(Catch2 3 QUIET)
-    find_package(OpenMP REQUIRED)
     find_package(SDL2 REQUIRED)
 
     if(UNIX AND NOT APPLE)
