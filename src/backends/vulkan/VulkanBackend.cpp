@@ -524,8 +524,10 @@ void VulkanBackend::Shutdown() {
   // 5. Reset command submission and render pass infrastructure
   // (Double-Buffered)
   m_commandBuffer = nullptr;
+  m_primaryCmdHasTexUploads = false;
   for (int i = 0; i < 2; ++i) {
     m_uploadCmdHasWork[i] = false;
+    m_uploadCmdNeedsReset[i] = false;
     m_uploadCommandBuffers[i].reset();
     m_commandBuffers[i].reset();
     m_commandPools[i].reset();
@@ -877,11 +879,23 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   // 3. Destroy VkSurfaceKHR
   // 4. Detach NativeSurfaceHost (destroys X11 child / wl_subsurface / SDL window)
   if (m_device) {
-    SubmitPendingUploadsAndWaitIdle_Locked();
+    if (m_primaryCmdHasTexUploads) {
+      SubmitMidFrameAndWaitIdle_Locked(/*reopenDrawCmd=*/false);
+    } else {
+      SubmitPendingUploadsAndWaitIdle_Locked();
+    }
     m_device->waitIdle();
+    for (int i = 0; i < 2; ++i) {
+      if (m_commandPools[i]) {
+        m_device->resetCommandPool(m_commandPools[i].get());
+      }
+    }
   }
   m_uploadCmdHasWork[0] = false;
   m_uploadCmdHasWork[1] = false;
+  m_uploadCmdNeedsReset[0] = false;
+  m_uploadCmdNeedsReset[1] = false;
+  m_primaryCmdHasTexUploads = false;
   m_inRenderPass = false;
   m_batchedVertexCount = 0;
   m_vertexBufferOffset = 0;
@@ -893,9 +907,6 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   m_msaaColorDirty[0] = m_msaaColorDirty[1] = false;
   m_singleSampleColorDirty[0] = m_singleSampleColorDirty[1] = false;
   m_activePassIsSingleSample = false;
-  if (m_commandBuffer) {
-    m_commandBuffer->reset({});
-  }
 
   const bool hostWaylandDisconnected =
       (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::WaylandSubsurface &&
@@ -2116,9 +2127,15 @@ bool VulkanBackend::SwapBuffers() {
                 "acquireNextImageKHR failed with Vulkan error: " << e.what());
       Logger::GetInstance().Flush();
       try {
-        SubmitPendingUploadsAndWaitIdle_Locked();
+        if (m_primaryCmdHasTexUploads) {
+          SubmitMidFrameAndWaitIdle_Locked(/*reopenDrawCmd=*/false);
+        } else {
+          SubmitPendingUploadsAndWaitIdle_Locked();
+        }
       } catch (const std::exception&) {
         m_uploadCmdHasWork[m_currentFrameSlot] = false;
+        m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
+        m_primaryCmdHasTexUploads = false;
       }
       ReopenCommandBuffer_Locked();
       return false;
@@ -2126,7 +2143,11 @@ bool VulkanBackend::SwapBuffers() {
 
     if (acquireRes == vk::Result::eErrorOutOfDateKHR ||
         acquireRes == vk::Result::eErrorSurfaceLostKHR) {
-      SubmitPendingUploadsAndWaitIdle_Locked();
+      if (m_primaryCmdHasTexUploads) {
+        SubmitMidFrameAndWaitIdle_Locked(/*reopenDrawCmd=*/false);
+      } else {
+        SubmitPendingUploadsAndWaitIdle_Locked();
+      }
       uint32_t hostW = 0;
       uint32_t hostH = 0;
       {
@@ -2148,6 +2169,7 @@ bool VulkanBackend::SwapBuffers() {
       m_commandBuffer->reset({});
       m_commandBuffer->begin(vk::CommandBufferBeginInfo(
           vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+      m_primaryCmdHasTexUploads = false;
       return true;
     } else if (acquireRes != vk::Result::eSuccess &&
                acquireRes != vk::Result::eSuboptimalKHR) {
@@ -2156,9 +2178,15 @@ bool VulkanBackend::SwapBuffers() {
           "Failed to acquire swapchain image: " << vk::to_string(acquireRes));
       Logger::GetInstance().Flush();
       try {
-        SubmitPendingUploadsAndWaitIdle_Locked();
+        if (m_primaryCmdHasTexUploads) {
+          SubmitMidFrameAndWaitIdle_Locked(/*reopenDrawCmd=*/false);
+        } else {
+          SubmitPendingUploadsAndWaitIdle_Locked();
+        }
       } catch (const std::exception&) {
         m_uploadCmdHasWork[m_currentFrameSlot] = false;
+        m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
+        m_primaryCmdHasTexUploads = false;
       }
       ReopenCommandBuffer_Locked();
       return false;
@@ -2280,8 +2308,10 @@ bool VulkanBackend::SwapBuffers() {
       uploadCmd.end();
       submitCmds[submitCmdCount++] = uploadCmd;
       m_uploadCmdHasWork[m_currentFrameSlot] = false;
+      m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
     }
     submitCmds[submitCmdCount++] = *m_commandBuffer;
+    m_primaryCmdHasTexUploads = false;
 
     (void)m_device->resetFences(1, &m_fences[m_currentFrameSlot].get());
 
@@ -2401,8 +2431,10 @@ bool VulkanBackend::SwapBuffers() {
       uploadCmd.end();
       submitCmds[submitCmdCount++] = uploadCmd;
       m_uploadCmdHasWork[m_currentFrameSlot] = false;
+      m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
     }
     submitCmds[submitCmdCount++] = *m_commandBuffer;
+    m_primaryCmdHasTexUploads = false;
 
     (void)m_device->resetFences(1, &m_fences[m_currentFrameSlot].get());
 
@@ -2423,8 +2455,11 @@ bool VulkanBackend::SwapBuffers() {
     ReclaimRetiredResources_Locked(m_currentFrameSlot);
   }
 
+  m_device->resetCommandPool(m_commandPools[m_currentFrameSlot].get());
+  m_uploadCmdHasWork[m_currentFrameSlot] = false;
+  m_uploadCmdNeedsReset[m_currentFrameSlot] = false;
+  m_primaryCmdHasTexUploads = false;
   m_commandBuffer = &m_commandBuffers[m_currentFrameSlot].get();
-  m_commandBuffer->reset({});
   m_commandBuffer->begin(vk::CommandBufferBeginInfo(
       vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
 
@@ -2816,11 +2851,13 @@ bool VulkanBackend::CreateLogicalDevice() {
     m_commandBuffers[i] = std::move(bufs[0]);
     m_uploadCommandBuffers[i] = std::move(bufs[1]);
     m_uploadCmdHasWork[i] = false;
+    m_uploadCmdNeedsReset[i] = false;
 
     m_fences[i] = m_device->createFenceUnique(fenceInfo);
   }
 
   m_currentFrameSlot = 0;
+  m_primaryCmdHasTexUploads = false;
   m_commandBuffer = &m_commandBuffers[0].get();
 
   // 2.6. Pre-allocate and permanently map persistent Texture Staging Buffer
@@ -3230,7 +3267,10 @@ void VulkanBackend::TransitionImageLayout(vk::CommandBuffer cmd,
 vk::CommandBuffer& VulkanBackend::BeginUploadCommandBuffer_Locked() {
   auto& uploadCmd = m_uploadCommandBuffers[m_currentFrameSlot].get();
   if (!m_uploadCmdHasWork[m_currentFrameSlot]) {
-    uploadCmd.reset({});
+    if (m_uploadCmdNeedsReset[m_currentFrameSlot]) {
+      uploadCmd.reset({});
+      m_uploadCmdNeedsReset[m_currentFrameSlot] = false;
+    }
     uploadCmd.begin(vk::CommandBufferBeginInfo(
         vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
     m_uploadCmdHasWork[m_currentFrameSlot] = true;
@@ -3246,6 +3286,7 @@ void VulkanBackend::SubmitPendingUploadsAndWaitIdle_Locked() {
   m_graphicsQueue.submit(submitInfo, {});
   m_device->waitIdle();
   m_uploadCmdHasWork[m_currentFrameSlot] = false;
+  m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
 }
 
 void VulkanBackend::SubmitMidFrameAndWaitIdle_Locked(bool reopenDrawCmd) {
@@ -3266,19 +3307,23 @@ void VulkanBackend::SubmitMidFrameAndWaitIdle_Locked(bool reopenDrawCmd) {
     m_uploadCmdHasWork[m_currentFrameSlot] = false;
   }
   submitCmds[submitCmdCount++] = *m_commandBuffer;
+  m_primaryCmdHasTexUploads = false;
 
   vk::SubmitInfo submitInfo(0, nullptr, nullptr, submitCmdCount, submitCmds);
   m_graphicsQueue.submit(submitInfo, {});
   m_device->waitIdle();
 
   // The entire GPU queue is now idle across both frame slots; immediately
-  // reclaim retired textures and descriptor sets so mid-frame upload bursts do
-  // not hold pool slots captive until the next SwapBuffers().
+  // reclaim retired textures and descriptor sets and reset the active command
+  // pool in one bulk call so mid-frame upload bursts do not hold pool slots
+  // captive until the next SwapBuffers().
   ReclaimRetiredResources_Locked(0);
   ReclaimRetiredResources_Locked(1);
+  m_device->resetCommandPool(m_commandPools[m_currentFrameSlot].get());
+  m_uploadCmdHasWork[m_currentFrameSlot] = false;
+  m_uploadCmdNeedsReset[m_currentFrameSlot] = false;
 
   if (reopenDrawCmd) {
-    m_commandBuffer->reset({});
     m_commandBuffer->begin(vk::CommandBufferBeginInfo(
         vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
   }
@@ -3333,6 +3378,7 @@ void VulkanBackend::ReopenCommandBuffer_Locked() {
     m_commandBuffer->begin(vk::CommandBufferBeginInfo(
         vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
     m_inRenderPass = false;
+    m_primaryCmdHasTexUploads = false;
   } catch (const std::exception& e) {
     GLIDE_LOG(CRITICAL, "Vulkan",
               "Failed to reopen Vulkan command buffer: " << e.what());

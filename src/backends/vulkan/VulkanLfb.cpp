@@ -793,8 +793,10 @@ void VulkanBackend::PresentFrontBuffer_Locked() {
     uploadCmd.end();
     submitCmds[submitCmdCount++] = uploadCmd;
     m_uploadCmdHasWork[m_currentFrameSlot] = false;
+    m_uploadCmdNeedsReset[m_currentFrameSlot] = true;
   }
   submitCmds[submitCmdCount++] = *m_commandBuffer;
+  m_primaryCmdHasTexUploads = false;
 
   vk::PipelineStageFlags waitStages[] = {
       vk::PipelineStageFlagBits::eTransfer |

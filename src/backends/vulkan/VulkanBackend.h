@@ -581,6 +581,8 @@ class VulkanBackend : public GlideStateTracker {
   vk::UniqueCommandBuffer m_commandBuffers[2];
   vk::UniqueCommandBuffer m_uploadCommandBuffers[2];
   bool m_uploadCmdHasWork[2]{false, false};
+  bool m_uploadCmdNeedsReset[2]{false, false};
+  bool m_primaryCmdHasTexUploads{false};
   vk::CommandBuffer* m_commandBuffer{
       nullptr};  // Non-owning pointer pointing to active command buffer
   vk::UniqueFence

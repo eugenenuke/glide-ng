@@ -587,12 +587,19 @@ void VulkanBackend::UploadTexture_Locked(uint32_t tmu, uint32_t startAddress,
           static_cast<uint32_t>(currentOffset + totalBytes);
     }
 
-    // 5. Record copy commands into the per-frame pre-render upload command
-    //    buffer! Because UploadTexture_Locked is Copy-on-Write (every upload
-    //    targets a fresh or fence-reclaimed VkImage never read by earlier draws
-    //    in this frame), recording here avoids ending/splitting the active
-    //    RenderPass mid-frame.
-    vk::CommandBuffer& uploadCmd = BeginUploadCommandBuffer_Locked();
+    // 5. Record copy commands into the primary command buffer when outside an
+    //    active render pass (coalescing pre-renderpass uploads into a single CB
+    //    submission per frame), or into the pre-render upload command buffer when
+    //    mid-renderpass so we never split an active render pass.
+    const bool recordInPrimaryCmd =
+        m_windowAttached && (m_commandBuffer != nullptr) &&
+        !m_inRenderPass && !useOneShotStaging;
+    vk::CommandBuffer& uploadCmd = recordInPrimaryCmd
+                                       ? *m_commandBuffer
+                                       : BeginUploadCommandBuffer_Locked();
+    if (recordInPrimaryCmd) {
+      m_primaryCmdHasTexUploads = true;
+    }
 
     // Transition entire image to TransferDstOptimal (eUndefined discards any
     // previous contents for pooled images, which we fully overwrite below)
