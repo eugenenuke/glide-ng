@@ -30,6 +30,7 @@
 #include "backends/CpuLfbStaging.h"
 #include "backends/FrontBufferFlushTimer.h"
 #include "backends/GlideStateTracker.h"
+#include "backends/vulkan/VulkanTextureMemoryPool.h"
 #include "core/HashUtils.h"
 #include "core/HudOverlay.h"
 #include "core/NativeSurfaceHost.h"
@@ -129,8 +130,8 @@ inline constexpr uint32_t kCompareToBiasPass1 = 1u << 13u;
 }  // namespace VkPushFlag
 
 struct VulkanTexture {
+  TextureMemoryHandle memory;
   vk::UniqueImage image;
-  vk::UniqueDeviceMemory memory;
   vk::UniqueImageView imageView;
   vk::Format format{vk::Format::eB8G8R8A8Unorm};
   uint32_t width{0};
@@ -380,6 +381,7 @@ class VulkanBackend : public GlideStateTracker {
     return m_headlessPixelCached[0] && m_headlessPixelCached[1];
   }
   uint64_t GetTexturePoolReuseCount() const { return m_texturePoolReuses; }
+  static constexpr size_t GetMaxPooledTextures() { return kMaxPooledTextures; }
   uint64_t GetTextureContentCacheHitCount() const {
     return m_textureContentCacheHits;
   }
@@ -565,6 +567,9 @@ class VulkanBackend : public GlideStateTracker {
   vk::UniqueInstance m_instance;
   vk::PhysicalDevice m_physicalDevice;
   vk::UniqueDevice m_device;
+  // Declared right after m_device so all VulkanTexture members destroy before
+  // the slab pool and m_device on teardown.
+  VulkanTextureMemoryPool m_texMemoryPool;
   vk::Queue m_graphicsQueue;
   uint32_t m_graphicsQueueFamilyIndex{0};
   bool m_depthClampEnabled{false};
@@ -798,13 +803,13 @@ class VulkanBackend : public GlideStateTracker {
                                       bool deferDestruction);
   void RetireTextureAtAddress_Locked(uint32_t tmu, uint32_t startAddress);
   void ReclaimRetiredResources_Locked(uint32_t slot);
-  static constexpr size_t kDescriptorCacheHighWater = 3072;
+  static constexpr size_t kDescriptorCacheHighWater = 4096;
   std::vector<std::shared_ptr<VulkanTexture>> m_retiredTextures[2];
   std::vector<TrackedDescriptorSet> m_retiredDescriptorSets[2];
 
   // Bounded O(1) bucketed free-list + content-addressed cache for zero-alloc
   // VkImage reuse across high-churn paletted workloads and TMU evictions.
-  static constexpr size_t kMaxPooledTextures = 1024;
+  static constexpr size_t kMaxPooledTextures = 2048;
   static constexpr size_t kMaxPooledTextureBytes =
       (sizeof(void*) <= 4) ? (64ull * 1024ull * 1024ull)
                            : (128ull * 1024ull * 1024ull);

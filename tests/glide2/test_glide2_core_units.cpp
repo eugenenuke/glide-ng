@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "backends/CpuLfbStaging.h"
+#include "backends/vulkan/VulkanSubAllocator.h"
 #include "core/BackendManager.h"
 #include "core/IniConfigLoader.h"
 #include "core/LfbManager.h"
@@ -1121,6 +1122,46 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     // Fast emulated PIT clock (5.0s virtual took 2s wall) -> -1 (reported FPS low)
     CHECK(gtool_check_clock_drift(5.0, 2, &ratio) == -1);
     CHECK(ratio == 0.4);
+  }
+
+  SECTION("Vulkan SlabFreeList alignment, splitting, and coalescing") {
+    GlideWrapper::SlabFreeList slab(65536u);
+    CHECK(slab.Capacity() == 65536u);
+    CHECK(slab.UsedBytes() == 0u);
+    CHECK(slab.FreeBytes() == 65536u);
+    CHECK(slab.FreeBlockCount() == 1u);
+    CHECK(slab.LargestFreeBlock() == 65536u);
+
+    uint64_t offA = 999u, offB = 999u, offC = 999u, offD = 999u;
+    REQUIRE(slab.Allocate(1000u, 256u, offA));
+    CHECK(offA == 0u);
+    CHECK(slab.UsedBytes() == 1000u);
+
+    // Alignment 4096 after offset 1000 must leave prefix [1000, 4096) free.
+    REQUIRE(slab.Allocate(4096u, 4096u, offB));
+    CHECK(offB == 4096u);
+    CHECK((offB % 4096u) == 0u);
+    CHECK(slab.UsedBytes() == 5096u);
+
+    // A small 1024-byte aligned-to-256 request should fit inside the prefix
+    // best-fit block [1000, 4096) at aligned offset 1024.
+    REQUIRE(slab.Allocate(1024u, 256u, offC));
+    CHECK(offC == 1024u);
+    CHECK(slab.UsedBytes() == 6120u);
+
+    // Oversized allocation fails cleanly without altering accounting.
+    CHECK_FALSE(slab.Allocate(65536u, 4096u, offD));
+    CHECK_FALSE(slab.Allocate(0u, 256u, offD));
+    CHECK(slab.UsedBytes() == 6120u);
+
+    // Freeing all three in non-allocation order coalesces back to 1 block.
+    CHECK(slab.Free(offB, 4096u));
+    CHECK(slab.Free(offA, 1000u));
+    CHECK(slab.Free(offC, 1024u));
+    CHECK(slab.IsEmpty());
+    CHECK(slab.UsedBytes() == 0u);
+    CHECK(slab.FreeBlockCount() == 1u);
+    CHECK(slab.LargestFreeBlock() == 65536u);
   }
 
 }

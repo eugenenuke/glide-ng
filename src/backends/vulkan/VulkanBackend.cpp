@@ -241,6 +241,7 @@ bool VulkanBackend::Initialize(const WrapperConfig& config) {
   m_msaaSamples = ResolveEffectiveMsaaSamples_Locked();
 
   if (!CreateLogicalDevice()) return false;
+  m_texMemoryPool.Initialize(m_device.get());
 
   // Create descriptor set layout
   std::array<vk::DescriptorSetLayoutBinding, 2> bindings = {
@@ -278,10 +279,10 @@ bool VulkanBackend::Initialize(const WrapperConfig& config) {
         m_device->getImageMemoryRequirements(m_dummyTexture.image.get());
     uint32_t typeIndex = FindMemoryType(
         memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eDeviceLocal);
-    vk::MemoryAllocateInfo allocInfo(memReqs.size, typeIndex);
-    m_dummyTexture.memory = m_device->allocateMemoryUnique(allocInfo);
+    m_dummyTexture.memory = m_texMemoryPool.Allocate(memReqs, typeIndex);
     m_device->bindImageMemory(m_dummyTexture.image.get(),
-                              m_dummyTexture.memory.get(), 0);
+                              m_dummyTexture.memory.memory(),
+                              m_dummyTexture.memory.offset());
 
     // Create staging buffer for 4 bytes
     vk::BufferCreateInfo stagingInfo({}, 4,
@@ -428,6 +429,7 @@ void VulkanBackend::Shutdown() {
   m_dummySampler.reset();
   m_dummyTexture.memory.reset();
   m_dummyTexture.image.reset();
+  m_texMemoryPool.Reset();
   m_dummyDescriptorSet = vk::DescriptorSet{};
   m_descriptorPools.clear();
   m_activeDescriptorPoolIdx = 0;

@@ -263,9 +263,10 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
 
       // Frame 0: upload red texture at addr=0, then overwrite with green so the
       // red VkImage is retired into slot 0's retirement queue. Fill the remaining
-      // idle pool headroom (1023 tiny 4x4 images retired via addr=0x1000) so the
-      // pool reaches kMaxPooledTextures (1024) without prematurely cannibalizing
-      // warm content-keyed entries below capacity.
+      // idle pool headroom (kPoolCap - 1 tiny 4x4 images retired via addr=0x1000)
+      // so the pool reaches kMaxPooledTextures with the 32x32 red texture as the
+      // global LRU victim without prematurely cannibalizing warm content-keyed
+      // entries below capacity.
       auto makeTex4x4 = [](uint32_t argb, uint64_t rawHash) {
         GlideWrapper::VirtualTexture vt;
         vt.baseWidth = 4;
@@ -277,9 +278,11 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
         vt.swizzledMipLevels.emplace_back(4u * 4u, argb);
         return vt;
       };
+      const uint32_t kPoolCap = static_cast<uint32_t>(
+          GlideWrapper::VulkanBackend::GetMaxPooledTextures());
       backend.UploadTexture(0, 0, makeTex(0xFFFF0000u, 0x1111u));
       backend.UploadTexture(0, 0, makeTex(0xFF00FF00u, 0x2222u));
-      for (uint32_t i = 0; i < 1024u; ++i) {
+      for (uint32_t i = 0; i < kPoolCap; ++i) {
         backend.UploadTexture(
             0, 0x1000u,
             makeTex4x4(0xFF000000u | (i & 0xFFFFFFu), 0x70000u + i));
@@ -431,9 +434,12 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
       }
       CHECK(backend.GetTextureContentCacheHitCount() >= hitsBeforeA + 200u);
 
-      // Push idle pool to kMaxPooledTextures (1024) with tiny 4x4 textures,
-      // then verify subsequent uploads reuse >= 200 pooled images without
-      // hitting the old 128 cap.
+      // Push idle pool to kMaxPooledTextures with tiny 4x4 textures, evicting
+      // earlier 32x32 entries so 4x4 entries reach the global LRU tail, then
+      // verify subsequent uploads reuse >= 200 pooled images without hitting the
+      // old 128 cap.
+      const uint32_t kPoolCap = static_cast<uint32_t>(
+          GlideWrapper::VulkanBackend::GetMaxPooledTextures());
       auto makeTex4x4 = [](uint32_t argb, uint64_t rawHash) {
         GlideWrapper::VirtualTexture vt;
         vt.baseWidth = 4;
@@ -445,7 +451,7 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
         vt.swizzledMipLevels.emplace_back(4u * 4u, argb);
         return vt;
       };
-      for (uint32_t i = 0; i < 1024u; ++i) {
+      for (uint32_t i = 0; i <= kPoolCap; ++i) {
         backend.UploadTexture(
             0u, 0u,
             makeTex4x4(0xFF000000u | (i & 0xFFFFFFu), 0xF0000u + i));

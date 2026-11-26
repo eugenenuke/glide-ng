@@ -177,7 +177,10 @@ std::shared_ptr<VulkanTexture> VulkanBackend::TryAcquirePooledTexture_Locked(
 
   // Preserve warm content-addressed VkImages in m_idleContentMap while pool
   // capacity headroom remains, so multi-palette / multi-room working sets
-  // (e.g. Blood shade tables) do not cannibalize their own cache.
+  // (e.g. Blood shade tables or 1024-texture format benchmarks) do not
+  // cannibalize their own cache. Include in-flight retired queues once total
+  // idle+retired reaches kMaxPooledTextures so single-frame churn bursts at
+  // capacity still reuse pooled images smoothly.
   const size_t totalIdleOrRetired = m_poolNodes.size() +
                                     m_retiredTextures[0].size() +
                                     m_retiredTextures[1].size();
@@ -185,9 +188,16 @@ std::shared_ptr<VulkanTexture> VulkanBackend::TryAcquirePooledTexture_Locked(
   const bool poolAtCapacity =
       (totalIdleOrRetired >= kMaxPooledTextures) ||
       (m_texturePoolBytes + estimatedBytes > reuseHighWaterBytes);
-  if (!poolAtCapacity) {
-    auto nit = m_poolNodes.find(id);
-    if (nit == m_poolNodes.end() || nit->second.hasContentKey) {
+  auto nit = m_poolNodes.find(id);
+  if (nit == m_poolNodes.end()) {
+    return nullptr;
+  }
+  if (nit->second.hasContentKey) {
+    // Preserve warm content-addressed VkImages unless the pool is at capacity
+    // AND this entry is itself the global LRU victim (`m_poolLru.back()`), so
+    // active multi-format working sets evict colder entries from earlier scenes
+    // instead of cannibalizing their own bucket.
+    if (!poolAtCapacity || m_poolLru.empty() || m_poolLru.back() != id) {
       return nullptr;
     }
   }
@@ -475,15 +485,16 @@ void VulkanBackend::UploadTexture_Locked(uint32_t tmu, uint32_t startAddress,
               vk::ImageUsageFlagBits::eTransferDst);
       vulkanTex->image = m_device->createImageUnique(imageInfo);
 
-      // Allocate and bind memory
+      // Sub-allocate device-local memory from slab pool (with dedicated
+      // fallback for oversized images) and bind
       auto memReqs =
           m_device->getImageMemoryRequirements(vulkanTex->image.get());
       uint32_t typeIndex = FindMemoryType(
           memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eDeviceLocal);
-      vk::MemoryAllocateInfo allocInfo(memReqs.size, typeIndex);
-      vulkanTex->memory = m_device->allocateMemoryUnique(allocInfo);
-      m_device->bindImageMemory(vulkanTex->image.get(), vulkanTex->memory.get(),
-                                0);
+      vulkanTex->memory = m_texMemoryPool.Allocate(memReqs, typeIndex);
+      m_device->bindImageMemory(vulkanTex->image.get(),
+                                vulkanTex->memory.memory(),
+                                vulkanTex->memory.offset());
 
       // Create Image View
       vk::ImageViewCreateInfo viewInfo(
@@ -1081,10 +1092,10 @@ bool VulkanBackend::CommitGpuTextureBuffer(
             m_device->getImageMemoryRequirements(vulkanTex->image.get());
         const uint32_t typeIndex = FindMemoryType(
             memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eDeviceLocal);
-        vulkanTex->memory = m_device->allocateMemoryUnique(
-            vk::MemoryAllocateInfo(memReqs.size, typeIndex));
+        vulkanTex->memory = m_texMemoryPool.Allocate(memReqs, typeIndex);
         m_device->bindImageMemory(vulkanTex->image.get(),
-                                  vulkanTex->memory.get(), 0);
+                                  vulkanTex->memory.memory(),
+                                  vulkanTex->memory.offset());
         vk::ImageViewCreateInfo viewInfo(
             {}, vulkanTex->image.get(), vk::ImageViewType::e2D, m_colorFormat,
             {}, {vk::ImageAspectFlagBits::eColor, 0, totalMipLevels, 0, 1});
