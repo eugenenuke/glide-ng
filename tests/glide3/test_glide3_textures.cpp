@@ -2356,5 +2356,118 @@ TEST_CASE("Rasterizer: MSAA Centroid Interpolation, Gradients & Top-Left Scanlin
   }
   }
 
+  SECTION("VSA-100 extended TMU0 combiner gates stale TMU1 activation") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kAddr0 = 0x1000u;
+  constexpr uint32_t kAddr1 = 0x2000u;
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    reg.GetConfig() = cfg;
+    REQUIRE(bm.EstablishBackend(cfg));
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    REQUIRE(be->AttachWindow(nullptr, kW, kH, false));
+
+    auto makeSolidTex = [](uint32_t addr, uint32_t bgraPixel, uint64_t hash) {
+      VirtualTexture tex{};
+      tex.startAddress = addr;
+      tex.format = 0x12u;  // GR_TEXFMT_ARGB_8888
+      tex.baseWidth = 8u;
+      tex.baseHeight = 8u;
+      tex.swizzledMipLevels.emplace_back(8u * 8u, bgraPixel);
+      tex.rawDataHash = hash;
+      return tex;
+    };
+
+    const VirtualTexture texRed = makeSolidTex(kAddr0, 0xFFFF0000u, 0xA1ULL);
+    const VirtualTexture texGreen = makeSolidTex(kAddr1, 0xFF00FF00u, 0xB2ULL);
+    be->UploadTexture(0u, kAddr0, texRed);
+    be->UploadTexture(1u, kAddr1, texGreen);
+
+    be->SetPixelFormat(0u);  // ARGB
+    be->SetSstOrigin(0u);
+    be->SetClipWindow(0u, 0u, kW, kH);
+    be->SetDepthState(0u, 7u, false, 0);
+    be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+    be->SetAlphaTestState(7u, 0u);
+    be->SetColorCombineExt(0u);
+    be->SetAlphaCombineExt(0u);
+    be->SetCombinerMode(3u, 8u, 2u, 1u, false, 1u, 0u, 0u, 0u, false);
+    be->SetTexMipMapMode(0u, 0u, false);
+    be->SetTexMipMapMode(1u, 0u, false);
+    be->SetTexLodBias(0u, 0.0f);
+    be->SetTexLodBias(1u, 0.0f);
+    be->BindTexture(0u, kAddr0, 1u, 1u, 0u, 0u);
+    be->BindTexture(1u, kAddr1, 1u, 1u, 0u, 0u);
+    be->SetTexCombinerMode(1u, 1u, 0u, 1u, 0u, false, false);
+    be->SetSTWHintState(0x8u);  // GR_STWHINT_W_DIFF_TMU1
+
+    auto drawQuadWithTmu1Oow = [be](float oow1) {
+      auto makeV = [oow1](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        mv.tex = {s, t, s * oow1, t * oow1};
+        mv.tmu_oow = {1.0f, oow1};
+        return mv;
+      };
+      be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+      ModernVertex vTL = makeV(0.0f, 0.0f, 0.0f, 0.0f);
+      ModernVertex vTR = makeV(64.0f, 0.0f, 256.0f, 0.0f);
+      ModernVertex vBR = makeV(64.0f, 64.0f, 256.0f, 256.0f);
+      ModernVertex vBL = makeV(0.0f, 64.0f, 0.0f, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+    };
+
+    // Ext TMU0 combiner reads ONLY local texture (RGB=0x0B, A=0x0A, C=1):
+    // stale TMU1 must stay gated OFF so tmu_oow.y = 0.0f never discards.
+    constexpr uint32_t kExtLocalColor =
+        0x80000000u | 0x0Bu | (1u << 5u) | (1u << 21u);
+    constexpr uint32_t kExtLocalAlpha =
+        0x80000000u | 0x0Au | (1u << 5u) | (1u << 21u);
+    be->SetTexColorCombineExt(0u, kExtLocalColor);
+    be->SetTexAlphaCombineExt(0u, kExtLocalAlpha);
+    drawQuadWithTmu1Oow(0.0f);
+
+    uint32_t px1 = 0u;
+    REQUIRE(be->ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &px1));
+    INFO(beName << " ext-local px1=0x" << std::hex << px1);
+    CHECK(((px1 >> 16) & 0xFFu) >= 230u);
+    CHECK(((px1 >> 8) & 0xFFu) <= 20u);
+    CHECK((px1 & 0xFFu) <= 20u);
+
+    // Switch ext TMU0 combiner to read OTHER_TEXTURE_RGB (0x0E) without
+    // rebinding TMU1: TMU1 must reactivate cleanly and output solid green.
+    constexpr uint32_t kExtOtherColor =
+        0x80000000u | 0x0Eu | (1u << 5u) | (1u << 21u);
+    be->SetTexColorCombineExt(0u, kExtOtherColor);
+    drawQuadWithTmu1Oow(1.0f);
+
+    uint32_t px2 = 0u;
+    REQUIRE(be->ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &px2));
+    INFO(beName << " ext-other px2=0x" << std::hex << px2);
+    CHECK(((px2 >> 16) & 0xFFu) <= 20u);
+    CHECK(((px2 >> 8) & 0xFFu) >= 230u);
+    CHECK((px2 & 0xFFu) <= 20u);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+    reg.GetConfig() = savedCfg;
+  }
+  }
+
 }
 

@@ -943,6 +943,171 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
   }
   CHECK(testedBackends >= 1);
 
+  // Dual-TMU combiner gating checks (Voodoo2): stale TMU1 must be skipped when
+  // TMU0 does not read OTHER, and reactivated when TMU0 reads OTHER again.
+  {
+    const char* prevModel = std::getenv("GLIDE_NG_MODEL");
+    std::string savedModel = prevModel ? prevModel : "";
+    const bool hadPrevModel = (prevModel != nullptr);
+    ::setenv("GLIDE_NG_MODEL", "voodoo2", 1);
+
+    int testedDualTmuBackends = 0;
+    for (const char* backendName : {"software", "vulkan", "opengl_es"}) {
+      ::setenv("GLIDE_NG_BACKEND", backendName, 1);
+      grGlideInit();
+      grSstSelect(0);
+      if (grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXFALSE) {
+        grGlideShutdown();
+        continue;
+      }
+      if (grTexMaxAddress(GR_TMU1) <= grTexMinAddress(GR_TMU1)) {
+        grSstWinClose();
+        grGlideShutdown();
+        continue;
+      }
+      ++testedDualTmuBackends;
+
+      std::vector<uint16_t> redTex(16 * 16, 0xF800u);     // RGB565 Red
+      std::vector<uint16_t> greenTex(16 * 16, 0x80F0u);   // ARGB4444 Green (~53% A)
+      GrTexInfo tInfo0{};
+      tInfo0.smallLod = GR_LOD_16;
+      tInfo0.largeLod = GR_LOD_16;
+      tInfo0.aspectRatio = GR_ASPECT_1x1;
+      tInfo0.format = GR_TEXFMT_RGB_565;
+      tInfo0.data = redTex.data();
+      GrTexInfo tInfo1 = tInfo0;
+      tInfo1.format = GR_TEXFMT_ARGB_4444;
+      tInfo1.data = greenTex.data();
+
+      const FxU32 addr0 = grTexMinAddress(GR_TMU0);
+      const FxU32 addr1 = grTexMinAddress(GR_TMU1);
+      grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &tInfo0);
+      grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &tInfo1);
+      grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &tInfo0);
+      grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &tInfo1);
+      grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE,
+                   FXFALSE);
+
+      grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+      grCullMode(GR_CULL_DISABLE);
+      grFogMode(GR_FOG_DISABLE);
+      grChromakeyMode(GR_CHROMAKEY_DISABLE);
+      grAlphaTestFunction(GR_CMP_ALWAYS);
+      grColorMask(FXTRUE, FXTRUE);
+      grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                     GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+      grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                     GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+      grConstantColorValue(0xFFFFFFFFu);
+      grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                           GR_BLEND_ZERO);
+      grHints(GR_HINT_STWHINT, GR_STWHINT_W_DIFF_TMU1);
+      grBufferClear(0xFF000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+      auto drawTmuQuad = [](float x0, float y0, float x1, float y1,
+                            float oow1) {
+        auto mk = [oow1](float x, float y, float s, float t) {
+          GrVertex v{};
+          v.x = x;
+          v.y = y;
+          v.oow = 1.0f;
+          v.tmuvtx[0].sow = s;
+          v.tmuvtx[0].tow = t;
+          v.tmuvtx[0].oow = 1.0f;
+          v.tmuvtx[1].sow = s * oow1;
+          v.tmuvtx[1].tow = t * oow1;
+          v.tmuvtx[1].oow = oow1;
+          return v;
+        };
+        GrVertex q[4] = {
+            mk(x0, y0, 0.0f, 0.0f),
+            mk(x1, y0, 255.0f, 0.0f),
+            mk(x1, y1, 255.0f, 255.0f),
+            mk(x0, y1, 0.0f, 255.0f),
+        };
+        grDrawPolygonVertexList(4, q);
+      };
+
+      // 1. TMU0 reads OTHER+LOCAL -> Yellow (Red TMU0 + Green TMU1)
+      grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER_ADD_LOCAL,
+                   GR_COMBINE_FACTOR_ONE, GR_COMBINE_FUNCTION_LOCAL,
+                   GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+      drawTmuQuad(0.0f, 0.0f, 100.0f, 100.0f, 1.0f);
+
+      // 2. TMU0 switches to LOCAL only; stale TMU1 stays bound with
+      //    tmuvtx[1].oow <= 0 -> TMU1 must stay gated OFF -> Solid Red.
+      grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE,
+                   FXFALSE);
+      drawTmuQuad(100.0f, 0.0f, 200.0f, 100.0f, 0.0f);
+      drawTmuQuad(200.0f, 0.0f, 300.0f, 100.0f, -1.0f);
+
+      // 3. Re-enable TMU1 reads via SCALE_OTHER without rebinding grTexSource ->
+      //    Green.
+      grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER,
+                   GR_COMBINE_FACTOR_ONE, GR_COMBINE_FUNCTION_LOCAL,
+                   GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+      drawTmuQuad(300.0f, 0.0f, 400.0f, 100.0f, 1.0f);
+
+      // 4. Function 9 (SCALE_MINUS_LOCAL_ADD_LOCAL) reading FACTOR_OTHER_ALPHA ->
+      //    Red * (1 - 0.533) ~= 119.
+      grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_MINUS_LOCAL_ADD_LOCAL,
+                   GR_COMBINE_FACTOR_OTHER_ALPHA, GR_COMBINE_FUNCTION_LOCAL,
+                   GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+      drawTmuQuad(400.0f, 0.0f, 500.0f, 100.0f, 1.0f);
+
+      grBufferSwap(0);
+      auto readFront = [](uint32_t x, uint32_t y) {
+        uint32_t px = 0u;
+        REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
+                FXTRUE);
+        return px;
+      };
+      const uint32_t pYellow = readFront(50, 50);
+      const uint32_t pZero = readFront(150, 50);
+      const uint32_t pNeg = readFront(250, 50);
+      const uint32_t pGreen = readFront(350, 50);
+      const uint32_t pAtten = readFront(450, 50);
+
+      INFO("Backend=" << backendName << " pYellow=0x" << std::hex << pYellow
+                      << " pZero=0x" << pZero << " pNeg=0x" << pNeg
+                      << " pGreen=0x" << pGreen << " pAtten=0x" << pAtten
+                      << std::dec);
+      CHECK(((pYellow >> 16) & 0xFFu) >= 220u);
+      CHECK(((pYellow >> 8) & 0xFFu) >= 220u);
+      CHECK((pYellow & 0xFFu) <= 30u);
+
+      for (uint32_t p : {pZero, pNeg}) {
+        CHECK(((p >> 16) & 0xFFu) >= 220u);
+        CHECK(((p >> 8) & 0xFFu) <= 30u);
+        CHECK((p & 0xFFu) <= 30u);
+      }
+
+      CHECK(((pGreen >> 16) & 0xFFu) <= 30u);
+      CHECK(((pGreen >> 8) & 0xFFu) >= 220u);
+      CHECK((pGreen & 0xFFu) <= 30u);
+
+      CHECK(((pAtten >> 16) & 0xFFu) >= 90u);
+      CHECK(((pAtten >> 16) & 0xFFu) <= 165u);
+      CHECK(((pAtten >> 8) & 0xFFu) <= 30u);
+      CHECK((pAtten & 0xFFu) <= 30u);
+
+      grHints(GR_HINT_STWHINT, 0);
+      grSstWinClose();
+      grGlideShutdown();
+    }
+    CHECK(testedDualTmuBackends >= 1);
+
+    if (hadPrevModel) {
+      ::setenv("GLIDE_NG_MODEL", savedModel.c_str(), 1);
+    } else {
+      ::unsetenv("GLIDE_NG_MODEL");
+    }
+  }
+
   if (hadPrevBackend) {
     ::setenv("GLIDE_NG_BACKEND", savedBackend.c_str(), 1);
   } else {

@@ -1286,14 +1286,12 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   constexpr uint32_t kTexEnableDeps =
-      kGlesDirtyTexBinding | kGlesDirtyColorCombiner | kGlesDirtyExtCombine |
-      kGlesDirtyChromakey | kGlesDirtyTexChromakey | kGlesDirtyAlphaTest |
-      kGlesDirtyBlend | kGlesDirtyColorMask;
+      kGlesDirtyTexBinding | kGlesDirtyTexCombiner | kGlesDirtyColorCombiner |
+      kGlesDirtyExtCombine | kGlesDirtyChromakey | kGlesDirtyTexChromakey |
+      kGlesDirtyAlphaTest | kGlesDirtyBlend | kGlesDirtyColorMask;
   if (dirtyMask & kTexEnableDeps) {
-    const bool combinerReadsTex = DoesCombinerReadTexture_Locked();
-    const int texEnabled[2] = {
-        (combinerReadsTex && m_boundTexAddress[0] != kUnboundTexAddress) ? 1 : 0,
-        (combinerReadsTex && m_boundTexAddress[1] != kUnboundTexAddress) ? 1 : 0};
+    const int texEnabled[2] = {IsTmuActive_Locked(0u) ? 1 : 0,
+                               IsTmuActive_Locked(1u) ? 1 : 0};
     if (texEnabled[0] != m_cachedUniformTexEnabled[progIdx][0] ||
         texEnabled[1] != m_cachedUniformTexEnabled[progIdx][1]) {
       glUniform1iv(u.uTextureEnabled, 2, texEnabled);

@@ -375,6 +375,48 @@ class GlideStateTracker : public IGraphicsBackend {
           m_alphaCombinerOther == 1u));
     return alphaOtherReadsTex || alphaFactorReadsTex;
   }
+  // Returns true when TMU0's active texture combiner (legacy or VSA-100 ext)
+  // reads the upstream TMU1 `other` output (RGB or alpha).
+  bool DoesTmu0ReadTmu1_Locked() const noexcept {
+    auto extReadsOther = [](uint32_t packed, bool allowRgb) noexcept {
+      const uint32_t srcs[4] = {
+          packed & 0x1Fu,
+          (packed >> 8u) & 0x1Fu,
+          (packed >> 16u) & 0x1Fu,
+          (packed >> 22u) & 0x1Fu,
+      };
+      for (uint32_t s : srcs) {
+        if (s == 0x0Du || (allowRgb && s == 0x0Eu)) return true;
+      }
+      return false;
+    };
+    auto legacyReadsOther = [](uint32_t func, uint32_t factor) noexcept {
+      if (func >= 3u && func <= 8u) return true;
+      return (func == 9u || func == 16u) && (factor == 2u || factor == 10u);
+    };
+
+    const bool rgbReadsTmu1 =
+        ((m_extTexColorCombine[0] & kExtCombineActiveBit) != 0u)
+            ? extReadsOther(m_extTexColorCombine[0], /*allowRgb=*/true)
+            : legacyReadsOther(m_texCombinerRgbFunc[0],
+                               m_texCombinerRgbFactor[0]);
+    if (rgbReadsTmu1) return true;
+
+    return ((m_extTexAlphaCombine[0] & kExtCombineActiveBit) != 0u)
+               ? extReadsOther(m_extTexAlphaCombine[0], /*allowRgb=*/false)
+               : legacyReadsOther(m_texCombinerAlphaFunc[0],
+                                  m_texCombinerAlphaFactor[0]);
+  }
+  bool IsTmuActive_Locked(uint32_t tmu) const noexcept {
+    if (tmu >= 2u || !DoesCombinerReadTexture_Locked() ||
+        m_boundTexAddress[tmu] == kUnboundTexAddress) {
+      return false;
+    }
+    if (tmu == 0u) return true;
+    // Skip stale TMU1 sampling when TMU0 is bound and ignores TMU1 output.
+    return (m_boundTexAddress[0] == kUnboundTexAddress) ||
+           DoesTmu0ReadTmu1_Locked();
+  }
   void SetSstOrigin_Locked(uint32_t origin);
   void SetColorMask_Locked(bool rgb, bool alpha);
   void SetColorMaskExt_Locked(bool r, bool g, bool b, bool a);

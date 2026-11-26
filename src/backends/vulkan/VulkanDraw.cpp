@@ -1187,11 +1187,10 @@ void VulkanBackend::PopulatePushConstants(PushConstants& pcs) {
   pcs.alphaOther = m_alphaCombinerOther;
 
   uint32_t textureEnabled = 0;
-  const bool combinerReadsTex = DoesCombinerReadTexture_Locked();
-  if (combinerReadsTex && m_boundTexAddress[0] != kUnboundTexAddress) {
+  if (IsTmuActive_Locked(0u)) {
     textureEnabled |= (1u << 0);
   }
-  if (combinerReadsTex && m_boundTexAddress[1] != kUnboundTexAddress) {
+  if (IsTmuActive_Locked(1u)) {
     textureEnabled |= (1u << 1);
   }
   if (m_texCombinerRgbInvert[0]) textureEnabled |= (1u << 2);

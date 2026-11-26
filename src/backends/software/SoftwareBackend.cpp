@@ -2139,11 +2139,10 @@ void SoftwareBackend::ResolveActiveState() {
   state.stencilZFailOp = m_stencilZFailOp;
   state.stencilZPassOp = m_stencilZPassOp;
 
-  const bool combinerReadsTex = DoesCombinerReadTexture_Locked();
   state.boundTexAddress[0] =
-      combinerReadsTex ? m_boundTexAddress[0] : kUnboundTexAddress;
+      IsTmuActive_Locked(0u) ? m_boundTexAddress[0] : kUnboundTexAddress;
   state.boundTexAddress[1] =
-      combinerReadsTex ? m_boundTexAddress[1] : kUnboundTexAddress;
+      IsTmuActive_Locked(1u) ? m_boundTexAddress[1] : kUnboundTexAddress;
   auto resolveBoundTex =
       [this](uint32_t tmu,
              uint32_t addr) -> std::shared_ptr<const VirtualTexture> {
