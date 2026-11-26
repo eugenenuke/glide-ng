@@ -1947,6 +1947,7 @@ void SoftwareBackend::BinTriangle(uint32_t cmdIdx, const ModernVertex& a,
   maxY = std::min((float)m_headlessHeight - 1.0f, maxY);
 
   if (minX > maxX || minY > maxY) return;
+  m_binnedPixelArea += 0.5f * (maxX - minX + 1.0f) * (maxY - minY + 1.0f);
 
   int tileMinCol = (int)(minX) >> m_tileShift;
   int tileMaxCol = (int)(maxX) >> m_tileShift;
@@ -2048,6 +2049,25 @@ void SoftwareBackend::RasterizeTile(int tileIdx) {
   }
 }
 
+size_t SoftwareBackend::SelectRasterExtraWorkers(
+    size_t activeTileCount, float estimatedPixelArea,
+    size_t poolWorkerCount) noexcept {
+  constexpr size_t kMinTilesPerWorker = 4u;
+  constexpr float kLightRasterPixelBudget = 393216.0f;  // ~1.25x 640x480 screen; keeps multi-pass on full pool
+  constexpr size_t kLightRasterMaxExtraWorkers = 7u;    // 8 total threads (single CCD)
+
+  if (poolWorkerCount == 0u || activeTileCount < kMinTilesPerWorker) {
+    return 0u;
+  }
+  const size_t tileCappedTotal =
+      std::max<size_t>(1u, activeTileCount / kMinTilesPerWorker);
+  size_t maxExtra = std::min(poolWorkerCount, tileCappedTotal - 1u);
+  if (estimatedPixelArea < kLightRasterPixelBudget) {
+    maxExtra = std::min(maxExtra, kLightRasterMaxExtraWorkers);
+  }
+  return maxExtra;
+}
+
 void SoftwareBackend::FlushBins() {
   std::lock_guard<std::mutex> lock(m_mutex);
   FlushBins_Locked();
@@ -2070,19 +2090,20 @@ void SoftwareBackend::FlushBins_Locked() {
     }
 
     if (!activeTiles.empty()) {
-      // Refined thresholding: only bypass the thread pool if the active tile
-      // count is extremely small (< 4), indicating a tiny screen footprint.
-      // Large triangles (even if few in number, like the Glide Cube) cover many
-      // pixels and benefit immensely from multi-threaded rasterization!
-      if (activeTiles.size() < 4 || m_threadPool->GetThreadCount() == 0) {
+      const size_t maxExtraWorkers = SelectRasterExtraWorkers(
+          activeTiles.size(), m_binnedPixelArea,
+          m_threadPool->GetThreadCount());
+      if (maxExtraWorkers == 0u) {
         for (int tileIdx : activeTiles) {
           RasterizeTile(tileIdx);
         }
       } else {
-        m_threadPool->ParallelFor(static_cast<int>(activeTiles.size()),
-                                  [this, &activeTiles](int taskIdx) {
-                                    RasterizeTile(activeTiles[taskIdx]);
-                                  });
+        m_threadPool->ParallelFor(
+            static_cast<int>(activeTiles.size()),
+            [this, &activeTiles](int taskIdx) {
+              RasterizeTile(activeTiles[taskIdx]);
+            },
+            maxExtraWorkers);
       }
     }
   } else {
@@ -2094,6 +2115,7 @@ void SoftwareBackend::FlushBins_Locked() {
   }
 
   m_binnedCommands.clear();
+  m_binnedPixelArea = 0.0f;
   m_stateCatalog.clear();
   for (auto& tile : m_tiles) {
     tile.commandIndices.clear();

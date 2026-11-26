@@ -692,6 +692,19 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
     CHECK(subset == std::vector<int>{1, 1, 1});
   }
 
+  SECTION("Adaptive raster worker selection") {
+    using GlideWrapper::SoftwareBackend;
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(100u, 300000.0f, 0u) == 0u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(0u, 300000.0f, 31u) == 0u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(3u, 300000.0f, 31u) == 0u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(16u, 16384.0f, 31u) == 3u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(300u, 307200.0f, 31u) == 7u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(300u, 307200.0f, 3u) == 3u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(300u, 474808.0f, 31u) == 31u);
+    CHECK(SoftwareBackend::SelectRasterExtraWorkers(1200u, 1228800.0f, 31u) ==
+          31u);
+  }
+
   SECTION("Mixed Depth Modes: Early-Z Z-Buffer <-> W-Buffer <-> Depth-Off Program Switching") {
     void* handle = OpenGlide3Handle();
     REQUIRE(handle != nullptr);

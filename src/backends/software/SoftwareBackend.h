@@ -48,6 +48,9 @@ class SoftwareBackend : public SoftwareBackendBase {
   bool SwapBuffers() override;
   void PollEvents() override;
   void FlushBins() override;
+  static size_t SelectRasterExtraWorkers(size_t activeTileCount,
+                                         float estimatedPixelArea,
+                                         size_t poolWorkerCount) noexcept;
 
   void ClearBuffer(uint32_t color, uint32_t alpha, float z,
                    uint32_t clearMask) override;
@@ -166,6 +169,7 @@ class SoftwareBackend : public SoftwareBackendBase {
   std::unique_ptr<ThreadPool> m_threadPool;
   uint32_t m_configuredThreads{1};
   std::vector<DrawCommand> m_binnedCommands;
+  float m_binnedPixelArea{0.0f};
   std::vector<RasterizerState> m_stateCatalog;
   std::vector<Tile> m_tiles;
 
