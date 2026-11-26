@@ -2471,3 +2471,136 @@ TEST_CASE("Rasterizer: MSAA Centroid Interpolation, Gradients & Top-Left Scanlin
 
 }
 
+TEST_CASE("Glide 3.x: OpenGL ES Immutable Sampler Cache Switching",
+          "[Glide3][Textures][Sampler]") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kAddr = 0x1000u;
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  int testedBackends = 0;
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    reg.GetConfig() = cfg;
+    if (!bm.EstablishBackend(cfg)) {
+      continue;
+    }
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    if (!be->AttachWindow(nullptr, kW, kH, false)) {
+      bm.ShutdownBackend();
+      continue;
+    }
+    testedBackends++;
+
+    // 2x2 ARGB texture: left column solid Red, right column solid Blue.
+    VirtualTexture tex{};
+    tex.startAddress = kAddr;
+    tex.format = 0x12u;  // GR_TEXFMT_ARGB_8888
+    tex.baseWidth = 2u;
+    tex.baseHeight = 2u;
+    tex.swizzledMipLevels.push_back({
+        0xFFFF0000u,
+        0xFF0000FFu,
+        0xFFFF0000u,
+        0xFF0000FFu,
+    });
+    tex.rawDataHash = 0x1122334455667788ULL;
+    be->UploadTexture(0u, kAddr, tex);
+
+    be->SetPixelFormat(0u);  // ARGB
+    be->SetSstOrigin(0u);
+    be->SetClipWindow(0u, 0u, kW, kH);
+    be->SetDepthState(0u, 7u, false, 0);
+    be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+    be->SetAlphaTestState(7u, 0u);
+    be->SetColorCombineExt(0u);
+    be->SetAlphaCombineExt(0u);
+    be->SetCombinerMode(3u, 8u, 2u, 1u, false, 1u, 0u, 0u, 0u, false);
+    be->SetTexCombinerMode(0u, 1u, 0u, 1u, 0u, false, false);
+    be->SetTexMipMapMode(0u, 0u, false);
+    be->SetTexLodBias(0u, 0.0f);
+    be->SetSTWHintState(0u);
+
+    auto drawSampleQuad = [be](float sMin, float sMax) {
+      auto makeV = [](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        mv.tex = {s, t, 0.0f, 0.0f};
+        mv.tmu_oow = {1.0f, 1.0f};
+        return mv;
+      };
+      be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+      const ModernVertex vTL = makeV(0.0f, 0.0f, sMin, 0.0f);
+      const ModernVertex vTR = makeV(64.0f, 0.0f, sMax, 0.0f);
+      const ModernVertex vBR = makeV(64.0f, 64.0f, sMax, 256.0f);
+      const ModernVertex vBL = makeV(0.0f, 64.0f, sMin, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+    };
+
+    auto readCenter = [be]() {
+      uint32_t px = 0u;
+      REQUIRE(be->ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &px));
+      return px;
+    };
+
+    // 1. Point sampling at exact u = 0.5 boundary (s=128): sharp Red OR Blue.
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawSampleQuad(128.0f, 128.0f);
+    const uint32_t pt1 = readCenter();
+    INFO(beName << " point1=0x" << std::hex << pt1);
+    const bool pt1SharpRed = (((pt1 >> 16) & 0xFFu) >= 230u && (pt1 & 0xFFu) <= 20u);
+    const bool pt1SharpBlue = ((pt1 & 0xFFu) >= 230u && ((pt1 >> 16) & 0xFFu) <= 20u);
+    CHECK((pt1SharpRed || pt1SharpBlue));
+
+    // 2. Immediately switch to Bilinear at u = 0.5 boundary: purple blend.
+    be->BindTexture(0u, kAddr, 1u, 1u, 1u, 1u);
+    drawSampleQuad(128.0f, 128.0f);
+    const uint32_t lin = readCenter();
+    INFO(beName << " bilinear=0x" << std::hex << lin);
+    CHECK(((lin >> 16) & 0xFFu) >= 90u);
+    CHECK((lin & 0xFFu) >= 90u);
+
+    // 3. Switch back to Point (immutable cache hit): sharp output restored.
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawSampleQuad(128.0f, 128.0f);
+    const uint32_t pt2 = readCenter();
+    INFO(beName << " point2=0x" << std::hex << pt2);
+    const bool pt2SharpRed = (((pt2 >> 16) & 0xFFu) >= 230u && (pt2 & 0xFFu) <= 20u);
+    const bool pt2SharpBlue = ((pt2 & 0xFFu) >= 230u && ((pt2 >> 16) & 0xFFu) <= 20u);
+    CHECK((pt2SharpRed || pt2SharpBlue));
+
+    // 4. Clamp (1) vs Wrap (0) at u = 1.1 (s = 281.6): Clamp hits right Blue
+    // texel while Wrap wraps around to left Red texel.
+    be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    drawSampleQuad(281.6f, 281.6f);
+    const uint32_t clamped = readCenter();
+    INFO(beName << " clamp=0x" << std::hex << clamped);
+    CHECK((clamped & 0xFFu) >= 230u);
+    CHECK(((clamped >> 16) & 0xFFu) <= 20u);
+
+    be->BindTexture(0u, kAddr, 0u, 0u, 0u, 0u);
+    drawSampleQuad(281.6f, 281.6f);
+    const uint32_t wrapped = readCenter();
+    INFO(beName << " wrap=0x" << std::hex << wrapped);
+    CHECK(((wrapped >> 16) & 0xFFu) >= 230u);
+    CHECK((wrapped & 0xFFu) <= 20u);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+    reg.GetConfig() = savedCfg;
+  }
+  CHECK(testedBackends >= 1);
+}
+

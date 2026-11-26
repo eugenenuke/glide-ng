@@ -563,7 +563,18 @@ class OpenGLESBackend : public GlideStateTracker {
     int uTmuConstantColor{-1};
   };
   GeomProgramUniforms m_geomUniforms[kGeomProgCount]{};
-  uint32_t m_glesSamplers[2]{0, 0};  // GLuint sampler objects for TMU0/1
+  static constexpr uint32_t kGlesSamplerWrapCount = 3u;
+  static constexpr uint32_t kGlesSamplerMinFilterCount = 6u;
+  static constexpr uint32_t kGlesSamplerMagFilterCount = 2u;
+  static constexpr uint32_t kGlesSamplerCacheSize =
+      kGlesSamplerWrapCount * kGlesSamplerWrapCount *
+      kGlesSamplerMinFilterCount * kGlesSamplerMagFilterCount;  // 108
+  uint32_t m_glesSamplerCache[kGlesSamplerCacheSize]{};
+
+  /// Return an immutable GL sampler object matching TMU's current wrap/filter
+  /// state, creating it on first use so live bound samplers are never mutated.
+  uint32_t GetOrCreateGlesSampler_Locked(uint32_t tmu);
+  void DestroyGlesSamplerCache_Locked(bool deleteGlObjects);
   std::atomic<bool> m_passthruSuspended{false};
 
   FrontBufferFlushTimer m_frontFlushTimer{

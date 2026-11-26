@@ -3221,8 +3221,6 @@ bool OpenGLESBackend::CreateGLContext(void* nativeWindowHandle, uint32_t width,
 
   glBindTexture(GL_TEXTURE_2D, 0);
 
-  glGenSamplers(2, m_glesSamplers);
-
   return true;
 }
 
@@ -3244,10 +3242,7 @@ void OpenGLESBackend::DestroyGLContext() {
     }
     m_headlessFenceSlot = 0u;
 
-    if (m_glesSamplers[0] != 0) {
-      glDeleteSamplers(2, m_glesSamplers);
-      m_glesSamplers[0] = m_glesSamplers[1] = 0;
-    }
+    DestroyGlesSamplerCache_Locked(/*deleteGlObjects=*/true);
     if (m_glGammaLutTex) {
       glDeleteTextures(1, &m_glGammaLutTex);
       m_glGammaLutTex = 0;
@@ -3395,7 +3390,7 @@ void OpenGLESBackend::DestroyGLContext() {
     m_headlessFrameFences[0] = nullptr;
     m_headlessFrameFences[1] = nullptr;
     m_headlessFenceSlot = 0u;
-    m_glesSamplers[0] = m_glesSamplers[1] = 0;
+    DestroyGlesSamplerCache_Locked(/*deleteGlObjects=*/false);
     m_glGammaLutTex = 0;
     m_glHudTex = 0;
     m_hudUploadedRev = 0;

@@ -422,6 +422,81 @@ bool OpenGLESBackend::CreateGeomBuffers() {
   return true;
 }
 
+uint32_t OpenGLESBackend::GetOrCreateGlesSampler_Locked(uint32_t tmu) {
+  if (tmu >= 2u) return 0u;
+
+  static constexpr GLint kWrapModes[kGlesSamplerWrapCount] = {
+      GL_REPEAT, GL_CLAMP_TO_EDGE, GL_MIRRORED_REPEAT};
+  static constexpr GLint kMinFilters[kGlesSamplerMinFilterCount] = {
+      GL_NEAREST,
+      GL_LINEAR,
+      GL_NEAREST_MIPMAP_NEAREST,
+      GL_NEAREST_MIPMAP_LINEAR,
+      GL_LINEAR_MIPMAP_NEAREST,
+      GL_LINEAR_MIPMAP_LINEAR};
+  static constexpr GLint kMagFilters[kGlesSamplerMagFilterCount] = {GL_NEAREST,
+                                                                   GL_LINEAR};
+
+  const uint32_t wrapSIdx =
+      (m_texClampS[tmu] < kGlesSamplerWrapCount) ? m_texClampS[tmu] : 0u;
+  const uint32_t wrapTIdx =
+      (m_texClampT[tmu] < kGlesSamplerWrapCount) ? m_texClampT[tmu] : 0u;
+  const bool linearMin = (m_texMinFilter[tmu] == 1u);
+  uint32_t minIdx = 0u;
+  if (m_texMipMapMode[tmu] == 0u) {
+    minIdx = linearMin ? 1u : 0u;
+  } else {
+    minIdx = 2u + (linearMin ? 2u : 0u) + (m_texLodBlend[tmu] ? 1u : 0u);
+  }
+  const uint32_t magIdx = (m_texMagFilter[tmu] == 1u) ? 1u : 0u;
+
+  const uint32_t key =
+      (((wrapSIdx * kGlesSamplerWrapCount + wrapTIdx) *
+            kGlesSamplerMinFilterCount +
+        minIdx) *
+       kGlesSamplerMagFilterCount) +
+      magIdx;
+
+  uint32_t& cached = m_glesSamplerCache[key];
+  if (cached != 0u) {
+    return cached;
+  }
+
+  // Mutating a live bound GL sampler object triggers GPU TSC/pipeline stalls on
+  // some drivers (e.g. NVIDIA EGL/GLES); keep cached samplers immutable.
+  GLuint sampler = 0u;
+  glGenSamplers(1, &sampler);
+  if (sampler == 0u) {
+    return 0u;
+  }
+  glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, kWrapModes[wrapSIdx]);
+  glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, kWrapModes[wrapTIdx]);
+  glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, kMinFilters[minIdx]);
+  glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, kMagFilters[magIdx]);
+  cached = static_cast<uint32_t>(sampler);
+  return cached;
+}
+
+void OpenGLESBackend::DestroyGlesSamplerCache_Locked(bool deleteGlObjects) {
+  if (deleteGlObjects) {
+    GLuint toDelete[kGlesSamplerCacheSize]{};
+    GLsizei count = 0;
+    for (uint32_t id : m_glesSamplerCache) {
+      if (id != 0u) {
+        toDelete[count++] = static_cast<GLuint>(id);
+      }
+    }
+    if (count > 0) {
+      glDeleteSamplers(count, toDelete);
+    }
+  }
+  for (uint32_t& id : m_glesSamplerCache) {
+    id = 0u;
+  }
+  m_cachedBoundSampler[0] = kInvalidGlHandle;
+  m_cachedBoundSampler[1] = kInvalidGlHandle;
+}
+
 uint32_t OpenGLESBackend::UploadGeomVertices_Locked(const ModernVertex* verts,
                                                     uint32_t vertCount) {
   constexpr uint32_t kStride = static_cast<uint32_t>(sizeof(ModernVertex));
@@ -1070,9 +1145,10 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
           glBindTexture(GL_TEXTURE_2D, texId);
           m_cachedBoundTex[tmu] = texId;
         }
-        if (m_cachedBoundSampler[tmu] != m_glesSamplers[tmu]) {
-          glBindSampler(tmu, m_glesSamplers[tmu]);
-          m_cachedBoundSampler[tmu] = m_glesSamplers[tmu];
+        const uint32_t sampler = GetOrCreateGlesSampler_Locked(tmu);
+        if (sampler != 0u && m_cachedBoundSampler[tmu] != sampler) {
+          glBindSampler(tmu, sampler);
+          m_cachedBoundSampler[tmu] = sampler;
         }
       }
     }
@@ -1097,49 +1173,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     if (dirty & kGlesDirtyCull) SyncCullStateGLES_Locked();
     if (dirty & kGlesDirtyColorMask) ApplyColorMaskGLES();
     if (dirty & kGlesDirtySampleMask) ApplySampleMaskGLES_Locked();
-
-    // Configure active texture samplers only when that TMU's sampler changed
-    for (uint32_t tmu = 0; tmu < 2; ++tmu) {
-      const uint32_t samplerBit =
-          (tmu == 0) ? kGlesDirtyTexSampler0 : kGlesDirtyTexSampler1;
-      if (!(dirty & samplerBit)) continue;
-      if (m_glesSamplers[tmu] != 0u) {
-        GLint wrapS = GL_REPEAT;
-        if (m_texClampS[tmu] == 1) {
-          wrapS = GL_CLAMP_TO_EDGE;
-        } else if (m_texClampS[tmu] == 2) {
-          wrapS = GL_MIRRORED_REPEAT;
-        }
-
-        GLint wrapT = GL_REPEAT;
-        if (m_texClampT[tmu] == 1) {
-          wrapT = GL_CLAMP_TO_EDGE;
-        } else if (m_texClampT[tmu] == 2) {
-          wrapT = GL_MIRRORED_REPEAT;
-        }
-
-        glSamplerParameteri(m_glesSamplers[tmu], GL_TEXTURE_WRAP_S, wrapS);
-        glSamplerParameteri(m_glesSamplers[tmu], GL_TEXTURE_WRAP_T, wrapT);
-
-        GLint minFilter = GL_NEAREST;
-        if (m_texMipMapMode[tmu] == 0) {  // Mipmap Disabled
-          minFilter = (m_texMinFilter[tmu] == 1) ? GL_LINEAR : GL_NEAREST;
-        } else {                           // Mipmap Enabled
-          if (m_texMinFilter[tmu] == 1) {  // Bilinear
-            minFilter = m_texLodBlend[tmu] ? GL_LINEAR_MIPMAP_LINEAR
-                                           : GL_LINEAR_MIPMAP_NEAREST;
-          } else {  // Point
-            minFilter = m_texLodBlend[tmu] ? GL_NEAREST_MIPMAP_LINEAR
-                                           : GL_NEAREST_MIPMAP_NEAREST;
-          }
-        }
-        GLint magFilter = (m_texMagFilter[tmu] == 1) ? GL_LINEAR : GL_NEAREST;
-        glSamplerParameteri(m_glesSamplers[tmu], GL_TEXTURE_MIN_FILTER,
-                            minFilter);
-        glSamplerParameteri(m_glesSamplers[tmu], GL_TEXTURE_MAG_FILTER,
-                            magFilter);
-      }
-    }
     m_glesDirtyMask = 0;
     m_stateCacheDirty = false;
   }
