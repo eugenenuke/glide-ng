@@ -2992,9 +2992,17 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
 
     auto bufReqs =
         m_device->getBufferMemoryRequirements(m_headlessPixelBuffers[i].get());
-    uint32_t bufTypeIndex = FindMemoryType(
-        bufReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible |
-                                    vk::MemoryPropertyFlagBits::eHostCoherent);
+    bool isCached = false;
+    uint32_t bufTypeIndex = FindHostReadbackMemoryType(
+        bufReqs.memoryTypeBits, m_headlessPixelCoherent[i], isCached);
+    if (i == 0) {
+      GLIDE_LOG(DEBUG, "Vulkan",
+                "Headless LFB staging buffer memoryType="
+                    << bufTypeIndex
+                    << " (cached=" << (isCached ? "yes" : "no")
+                    << ", coherent="
+                    << (m_headlessPixelCoherent[i] ? "yes" : "no") << ")");
+    }
     vk::MemoryAllocateInfo bufAlloc(bufReqs.size, bufTypeIndex);
 
     m_headlessPixelMemories[i] = m_device->allocateMemoryUnique(bufAlloc);
@@ -3011,6 +3019,11 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
 
     // Pre-initialize GPU staging buffer to opaque black
     std::memset(m_gpuStagingMaps[i], 0xFF, width * height * 4);
+    if (!m_headlessPixelCoherent[i]) {
+      vk::MappedMemoryRange initRange(m_headlessPixelMemories[i].get(), 0,
+                                      VK_WHOLE_SIZE);
+      m_device->flushMappedMemoryRanges(initRange);
+    }
   }
 
   // Configure lazily-allocated CPU LFB staging (0 bytes until LFB is touched)
@@ -3032,6 +3045,44 @@ uint32_t VulkanBackend::FindMemoryType(uint32_t typeFilter,
   GLIDE_LOG(CRITICAL, "Vulkan",
             "No matching physical memory heap type filter found!");
   return 0;
+}
+
+uint32_t VulkanBackend::FindHostReadbackMemoryType(uint32_t typeFilter,
+                                                   bool& outIsCoherent,
+                                                   bool& outIsCached) {
+  auto memProps = m_physicalDevice.getMemoryProperties();
+  const auto tryFind = [&](vk::MemoryPropertyFlags req,
+                           uint32_t& outIdx) -> bool {
+    for (uint32_t i = 0; i < memProps.memoryTypeCount; ++i) {
+      if ((typeFilter & (1u << i)) &&
+          (memProps.memoryTypes[i].propertyFlags & req) == req) {
+        outIdx = i;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  uint32_t idx = 0;
+  if (tryFind(vk::MemoryPropertyFlagBits::eHostVisible |
+                  vk::MemoryPropertyFlagBits::eHostCoherent |
+                  vk::MemoryPropertyFlagBits::eHostCached,
+              idx)) {
+    outIsCoherent = true;
+    outIsCached = true;
+    return idx;
+  }
+  if (tryFind(vk::MemoryPropertyFlagBits::eHostVisible |
+                  vk::MemoryPropertyFlagBits::eHostCached,
+              idx)) {
+    outIsCoherent = false;
+    outIsCached = true;
+    return idx;
+  }
+  outIsCoherent = true;
+  outIsCached = false;
+  return FindMemoryType(typeFilter, vk::MemoryPropertyFlagBits::eHostVisible |
+                                        vk::MemoryPropertyFlagBits::eHostCoherent);
 }
 
 void VulkanBackend::TransitionImageLayout(vk::CommandBuffer cmd,

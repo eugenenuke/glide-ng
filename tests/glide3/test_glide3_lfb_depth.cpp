@@ -752,3 +752,103 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
 
 }
 
+TEST_CASE("LFB: Multi-frame color readback and writeback coherency",
+          "[Glide3][LFB][Depth]") {
+  void* handle = OpenGlide3Handle();
+  REQUIRE(handle != nullptr);
+
+  using InitFn = void (FX_CALL*)();
+  using ShutdownFn = void (FX_CALL*)();
+  using SelectFn = void (FX_CALL*)(FxU32);
+  using WinOpenFn = GrContext_t (FX_CALL*)(FxU32, GrScreenResolution_t,
+                                           GrScreenRefresh_t, GrColorFormat_t,
+                                           GrOriginLocation_t, int, int);
+  using WinCloseFn = FxBool (FX_CALL*)(GrContext_t);
+  using ClearFn = void (FX_CALL*)(GrColor_t, GrAlpha_t, FxU32);
+  using SwapFn = void (FX_CALL*)(FxU32);
+  using ReadRegionFn = FxBool (FX_CALL*)(GrBuffer_t, FxU32, FxU32, FxU32, FxU32,
+                                         FxU32, void*);
+  using WriteRegionFn = FxBool (FX_CALL*)(GrBuffer_t, FxU32, FxU32,
+                                          GrLfbSrcFmt_t, FxU32, FxU32, FxBool,
+                                          FxI32, void*);
+
+  auto init = reinterpret_cast<InitFn>(dlsym(handle, "grGlideInit"));
+  auto shutdown = reinterpret_cast<ShutdownFn>(dlsym(handle, "grGlideShutdown"));
+  auto select = reinterpret_cast<SelectFn>(dlsym(handle, "grSstSelect"));
+  auto winOpen = reinterpret_cast<WinOpenFn>(dlsym(handle, "grSstWinOpen"));
+  auto winClose = reinterpret_cast<WinCloseFn>(dlsym(handle, "grSstWinClose"));
+  auto bufClear = reinterpret_cast<ClearFn>(dlsym(handle, "grBufferClear"));
+  auto bufSwap = reinterpret_cast<SwapFn>(dlsym(handle, "grBufferSwap"));
+  auto readRegion =
+      reinterpret_cast<ReadRegionFn>(dlsym(handle, "grLfbReadRegion"));
+  auto writeRegion =
+      reinterpret_cast<WriteRegionFn>(dlsym(handle, "grLfbWriteRegion"));
+  REQUIRE(init != nullptr);
+  REQUIRE(shutdown != nullptr);
+  REQUIRE(select != nullptr);
+  REQUIRE(winOpen != nullptr);
+  REQUIRE(winClose != nullptr);
+  REQUIRE(bufClear != nullptr);
+  REQUIRE(bufSwap != nullptr);
+  REQUIRE(readRegion != nullptr);
+  REQUIRE(writeRegion != nullptr);
+
+  init();
+  select(0);
+  GrContext_t ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                            GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+  REQUIRE(ctx != 0);
+
+  auto rgb565R = [](uint16_t p) -> uint32_t { return ((p >> 11) & 0x1Fu) << 3; };
+  auto rgb565G = [](uint16_t p) -> uint32_t { return ((p >> 5) & 0x3Fu) << 2; };
+  auto rgb565B = [](uint16_t p) -> uint32_t { return (p & 0x1Fu) << 3; };
+
+  struct FrameColorExpect {
+    GrColor_t clearColor;
+    uint16_t writePatch565;
+    uint32_t expR, expG, expB;
+    uint32_t patchR, patchG, patchB;
+  };
+  const FrameColorExpect kFrames[4] = {
+      {0xFFFF0000u, 0x07FFu, 240u, 0u, 0u, 0u, 240u, 240u},      // Red -> Cyan
+      {0xFF00FF00u, 0xF81Fu, 0u, 240u, 0u, 240u, 0u, 240u},      // Green -> Magenta
+      {0xFF0000FFu, 0xFFE0u, 0u, 0u, 240u, 240u, 240u, 0u},      // Blue -> Yellow
+      {0xFFFFFF00u, 0xF800u, 240u, 240u, 0u, 240u, 0u, 0u},      // Yellow -> Red
+  };
+
+  std::vector<uint16_t> fullRow(640, 0);
+  uint16_t patchStrip[8]{};
+  for (int frame = 0; frame < 4; ++frame) {
+    const auto& spec = kFrames[frame];
+    bufClear(spec.clearColor, 0, 0xFFFFu);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 0, 120, 640, 1, 640 * 2,
+                       fullRow.data()) == FXTRUE);
+    const uint16_t sample = fullRow[320];
+    auto checkChan = [&](uint32_t got, uint32_t exp) {
+      if (exp > 200u) {
+        CHECK(got > 200u);
+      } else {
+        CHECK(got < 20u);
+      }
+    };
+    checkChan(rgb565R(sample), spec.expR);
+    checkChan(rgb565G(sample), spec.expG);
+    checkChan(rgb565B(sample), spec.expB);
+
+    std::fill_n(patchStrip, 8, spec.writePatch565);
+    REQUIRE(writeRegion(GR_BUFFER_BACKBUFFER, 316, 120, GR_LFB_SRC_FMT_565, 8,
+                        1, FXFALSE, 16, patchStrip) == FXTRUE);
+    uint16_t readBack[8]{};
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 316, 120, 8, 1, 16, readBack) ==
+            FXTRUE);
+    checkChan(rgb565R(readBack[4]), spec.patchR);
+    checkChan(rgb565G(readBack[4]), spec.patchG);
+    checkChan(rgb565B(readBack[4]), spec.patchB);
+
+    bufSwap(0);
+  }
+
+  winClose(ctx);
+  shutdown();
+}
+

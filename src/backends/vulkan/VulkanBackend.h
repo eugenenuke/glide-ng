@@ -524,6 +524,8 @@ class VulkanBackend : public GlideStateTracker {
   void RecreateSwapchain(uint32_t width, uint32_t height);
   uint32_t FindMemoryType(uint32_t typeFilter,
                           vk::MemoryPropertyFlags properties);
+  uint32_t FindHostReadbackMemoryType(uint32_t typeFilter, bool& outIsCoherent,
+                                      bool& outIsCached);
   void TransitionImageLayout(vk::CommandBuffer cmd, vk::Image image,
                              vk::ImageLayout oldLayout,
                              vk::ImageLayout newLayout,
@@ -620,6 +622,7 @@ class VulkanBackend : public GlideStateTracker {
   // Staging buffers to copy GPU image to CPU (Double-Buffered)
   vk::UniqueBuffer m_headlessPixelBuffers[2];
   vk::UniqueDeviceMemory m_headlessPixelMemories[2];
+  bool m_headlessPixelCoherent[2]{true, true};
 
   // Native surface / child window host (Headless, StandaloneSDL2, X11Child,
   // WaylandSubsurface)

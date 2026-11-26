@@ -890,10 +890,21 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer) {
       m_headlessImages[readIdx].get(), vk::ImageLayout::eTransferSrcOptimal,
       m_headlessPixelBuffers[m_currentFrameSlot].get(), 1, &region);
 
+  vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
+                                    vk::AccessFlagBits::eHostRead);
+  m_commandBuffer->pipelineBarrier(
+      vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+      {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
+
   SubmitMidFrameAndWaitIdle_Locked(false);
 
   void* readDst = m_lfbStaging.PrepareBufferForGpuReadback(buffer);
   if (m_gpuStagingMaps[m_currentFrameSlot] && readDst) {
+    if (!m_headlessPixelCoherent[m_currentFrameSlot]) {
+      vk::MappedMemoryRange memRange(
+          m_headlessPixelMemories[m_currentFrameSlot].get(), 0, VK_WHOLE_SIZE);
+      m_device->invalidateMappedMemoryRanges(memRange);
+    }
     std::memcpy(readDst, m_gpuStagingMaps[m_currentFrameSlot],
                 static_cast<size_t>(m_headlessWidth) * m_headlessHeight * 4);
   }
@@ -1242,10 +1253,21 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
       m_depthImage.get(), vk::ImageLayout::eTransferSrcOptimal,
       m_headlessPixelBuffers[slot].get(), 1, &region);
 
+  vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
+                                    vk::AccessFlagBits::eHostRead);
+  m_commandBuffer->pipelineBarrier(
+      vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+      {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
+
   SubmitMidFrameAndWaitIdle_Locked(false);
 
   const void* src = m_gpuStagingMaps[slot];
   if (src) {
+    if (!m_headlessPixelCoherent[slot]) {
+      vk::MappedMemoryRange memRange(m_headlessPixelMemories[slot].get(), 0,
+                                     VK_WHOLE_SIZE);
+      m_device->invalidateMappedMemoryRanges(memRange);
+    }
     const uint32_t depthMode = m_depthMode;
     const float depthNear = m_depthNear;
     const float depthFar = m_depthFar;
@@ -1611,10 +1633,12 @@ void VulkanBackend::FlushLFBToGPU_Locked() {
             vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
         region.imageExtent = vk::Extent3D(m_headlessWidth, m_headlessHeight, 1);
 
-        vk::MappedMemoryRange memRange(
-            m_headlessPixelMemories[m_currentFrameSlot].get(), 0,
-            VK_WHOLE_SIZE);
-        m_device->flushMappedMemoryRanges(memRange);
+        if (!m_headlessPixelCoherent[m_currentFrameSlot]) {
+          vk::MappedMemoryRange memRange(
+              m_headlessPixelMemories[m_currentFrameSlot].get(), 0,
+              VK_WHOLE_SIZE);
+          m_device->flushMappedMemoryRanges(memRange);
+        }
 
         m_commandBuffer->copyBufferToImage(
             m_headlessPixelBuffers[m_currentFrameSlot].get(),
