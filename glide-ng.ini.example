@@ -53,6 +53,9 @@ window_scale = 1
 fullscreen = auto
 # Presentation scaling filter: nearest | linear
 presentation_filter = nearest
+# Optional CRT presentation shader (Hyllian CRT; Vulkan and OpenGL ES / WGL only; no-op on Software):
+#   off | auto | vga | vga-4k | arcade
+crt_shader = off
 # Multisample anti-aliasing samples: 1 | 2 | 4 | 8 | 16
 msaa = 1
 

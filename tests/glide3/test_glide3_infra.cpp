@@ -1255,6 +1255,101 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
   GlideWrapper::EntryCommon::ResetAutoSplashState();
   }
 
+  SECTION("CRT Shader Preset Parsing, Resolution & Env Precedence") {
+    using GlideWrapper::CrtShaderMode;
+    using GlideWrapper::CrtShaderParams;
+    using GlideWrapper::ParseCrtShaderMode;
+    using GlideWrapper::ResolveCrtUniforms;
+
+    CHECK(GlideWrapper::WrapperConfig{}.crtShader == CrtShaderMode::Off);
+
+    CrtShaderMode mode = CrtShaderMode::Auto;
+    CHECK(ParseCrtShaderMode("off", mode));
+    CHECK(mode == CrtShaderMode::Off);
+    CHECK(ParseCrtShaderMode("none", mode));
+    CHECK(mode == CrtShaderMode::Off);
+    CHECK(ParseCrtShaderMode("  AUTO ", mode));
+    CHECK(mode == CrtShaderMode::Auto);
+    CHECK(ParseCrtShaderMode("on", mode));
+    CHECK(mode == CrtShaderMode::Auto);
+    CHECK(ParseCrtShaderMode("vga", mode));
+    CHECK(mode == CrtShaderMode::Vga);
+    CHECK(ParseCrtShaderMode("vga-1440p", mode));
+    CHECK(mode == CrtShaderMode::Vga);
+    CHECK(ParseCrtShaderMode("vga-4k", mode));
+    CHECK(mode == CrtShaderMode::Vga4k);
+    CHECK(ParseCrtShaderMode("4K", mode));
+    CHECK(mode == CrtShaderMode::Vga4k);
+    CHECK(ParseCrtShaderMode("arcade", mode));
+    CHECK(mode == CrtShaderMode::Arcade);
+    CHECK_FALSE(ParseCrtShaderMode("bogus", mode));
+
+    CrtShaderParams p{};
+    CHECK_FALSE(ResolveCrtUniforms(CrtShaderMode::Off, 640, 480, 1920, 1440, p));
+    // Auto falls back below 2x vertical scale (960x720 / 640x480 = 1.5x).
+    CHECK_FALSE(ResolveCrtUniforms(CrtShaderMode::Auto, 640, 480, 960, 720, p));
+
+    // Auto at 1080p height (vScale = 2.25) picks lighter VGA curve.
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Auto, 640, 480, 1440, 1080, p));
+    CHECK(p.phosphorLayout == 2.0f);
+    CHECK(p.scanlinesStrength == 0.70f);
+
+    // Auto at 1440p height (vScale = 3.0) picks vga-1440p curve.
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Auto, 640, 480, 1920, 1440, p));
+    CHECK(p.phosphorLayout == 2.0f);
+    CHECK(p.scanlinesStrength == 0.85f);
+
+    // Auto at 4K height (vScale = 4.5, dstH >= 1800) picks vga-4k curve.
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Auto, 640, 480, 2880, 2160, p));
+    CHECK(p.phosphorLayout == 11.0f);
+    CHECK(p.scanlinesStrength == 0.90f);
+
+    // Arcade picks phosphor layout by destination height.
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Arcade, 640, 480, 1440, 1080, p));
+    CHECK(p.phosphorLayout == 11.0f);
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Arcade, 640, 480, 1920, 1440, p));
+    CHECK(p.phosphorLayout == 14.0f);
+    REQUIRE(ResolveCrtUniforms(CrtShaderMode::Arcade, 640, 480, 2880, 2160, p));
+    CHECK(p.phosphorLayout == 17.0f);
+
+    // INI loading, invalid INI tracking, and GLIDE_NG_CRT_SHADER override.
+    const std::string tmpIni = "/tmp/glide_ng_test_crt_shader.ini";
+    GlideWrapper::IniConfigLoader loader;
+    {
+      std::ofstream out(tmpIni, std::ios::binary);
+      out << "[display]\ncrt_shader = arcade\n";
+    }
+    ::unsetenv("GLIDE_NG_CRT_SHADER");
+    ::setenv("GLIDE_NG_CONFIG", tmpIni.c_str(), 1);
+    {
+      GlideWrapper::WrapperConfig cfgIni;
+      REQUIRE(loader.Load(tmpIni, cfgIni));
+      CHECK(cfgIni.crtShader == CrtShaderMode::Arcade);
+      CHECK(cfgIni.settingSources["crtShader"] == "ini");
+      CHECK(cfgIni.invalidConfigValues.empty());
+
+      ::setenv("GLIDE_NG_CRT_SHADER", "vga-4k", 1);
+      GlideWrapper::WrapperConfig cfgEnv;
+      REQUIRE(loader.Load(tmpIni, cfgEnv));
+      CHECK(cfgEnv.crtShader == CrtShaderMode::Vga4k);
+      CHECK(cfgEnv.settingSources["crtShader"] == "GLIDE_NG_CRT_SHADER");
+      ::unsetenv("GLIDE_NG_CRT_SHADER");
+    }
+    {
+      std::ofstream out(tmpIni, std::ios::binary);
+      out << "[display]\ncrt_shader = bogus\n";
+    }
+    {
+      GlideWrapper::WrapperConfig cfgBad;
+      REQUIRE(loader.Load(tmpIni, cfgBad));
+      CHECK(cfgBad.crtShader == CrtShaderMode::Off);
+      CHECK_FALSE(cfgBad.invalidConfigValues.empty());
+    }
+    ::unsetenv("GLIDE_NG_CONFIG");
+    ::unsetenv("GLIDE_NG_CRT_SHADER");
+    std::remove(tmpIni.c_str());
+  }
+
 }
 
 TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][NativeSurfaceHost]") {

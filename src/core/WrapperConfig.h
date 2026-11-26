@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "core/CrtPresets.h"
+
 namespace GlideWrapper {
 
 // Authoritative Wrapper Project Identity.
@@ -157,6 +159,7 @@ struct WrapperConfig {
     uint32_t windowScale{1};       // 1..8
     bool fullscreen{DefaultFullscreenForPlatform()}; // [display] fullscreen / GLIDE_NG_FULLSCREEN (auto|true|false)
     uint32_t presentationFilter{0}; // 0 = Nearest-Neighbor, 1 = Linear/Bilinear
+    CrtShaderMode crtShader{CrtShaderMode::Off}; // [display] crt_shader / GLIDE_NG_CRT_SHADER
 
     // Logging & diagnostics
     uint32_t logLevel{3};                  // 0=OFF, 1=CRIT, 2=WARN, 3=INFO, 4=DEBUG, 5=TRACE

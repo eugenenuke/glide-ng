@@ -119,6 +119,7 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
       "GLIDE_NG_API_VERSION",
       "GLIDE_NG_MAX_FPS",
       "GLIDE_NG_VSYNC",
+      "GLIDE_NG_CRT_SHADER",
       "GLIDE_NG_SW_SIMD",
       "GLIDE_NG_NO_SPLASH",
       "FX_GLIDE_SWAPINTERVAL",

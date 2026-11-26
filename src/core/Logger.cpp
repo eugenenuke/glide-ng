@@ -429,6 +429,7 @@ void Logger::LogExecutionSummary(const WrapperConfig& config) {
        << "\n  MSAA / Scale / Filter: " << config.msaaSamples << "x / "
        << config.windowScale << "x / "
        << (config.presentationFilter == 1 ? "Linear" : "Nearest")
+       << " / CRT=" << CrtShaderModeToString(config.crtShader)
        << "\n  Splash / Plug Policy : Splash=" << (config.noSplash ? "SUPPRESSED" : "ENABLED")
        << ", Plug=" << (config.shamelessPlugMode < 0 ? "APP" : (config.shamelessPlugMode > 0 ? "FORCED_ON" : "FORCED_OFF"));
     if (config.HasGammaOverride() || !config.useAppGamma ||

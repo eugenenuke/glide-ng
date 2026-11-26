@@ -29,6 +29,7 @@
 #define GLIDE_NG_ENV_FULLSCREEN          "GLIDE_NG_FULLSCREEN"
 #define GLIDE_NG_ENV_MSAA                "GLIDE_NG_MSAA"
 #define GLIDE_NG_ENV_PRESENTATION_FILTER "GLIDE_NG_PRESENTATION_FILTER"
+#define GLIDE_NG_ENV_CRT_SHADER          "GLIDE_NG_CRT_SHADER"
 #define GLIDE_NG_ENV_NO_SPLASH           "GLIDE_NG_NO_SPLASH"
 #define GLIDE_NG_ENV_SHAMELESS_PLUG      "GLIDE_NG_SHAMELESS_PLUG"
 #define GLIDE_NG_ENV_LOG_LEVEL           "GLIDE_NG_LOG_LEVEL"
@@ -117,6 +118,7 @@
   X(FULLSCREEN,          GLIDE_NG_ENV_FULLSCREEN,          "display.fullscreen",       "display")   \
   X(MSAA,                GLIDE_NG_ENV_MSAA,                "display.msaa",             "display")   \
   X(PRESENTATION_FILTER, GLIDE_NG_ENV_PRESENTATION_FILTER, "display.presentation_filter", "display") \
+  X(CRT_SHADER,          GLIDE_NG_ENV_CRT_SHADER,          "display.crt_shader",          "display") \
   X(NO_SPLASH,           GLIDE_NG_ENV_NO_SPLASH,           "glide.no_splash",          "glide")     \
   X(SHAMELESS_PLUG,      GLIDE_NG_ENV_SHAMELESS_PLUG,      "glide.shameless_plug",     "glide")     \
   X(LOG_LEVEL,           GLIDE_NG_ENV_LOG_LEVEL,           "logging.level",            "logging")   \

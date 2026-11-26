@@ -976,6 +976,14 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
                 if (ParsePresentationFilterString(val, outConfig.presentationFilter)) {
                     outConfig.settingSources["presentationFilter"] = "ini";
                 }
+            } else if (SectionMatches(sec, "display") && key == "crt_shader") {
+                handled = true;
+                if (ParseCrtShaderMode(val, outConfig.crtShader)) {
+                    outConfig.settingSources["crtShader"] = "ini";
+                } else {
+                    outConfig.invalidConfigValues.push_back(
+                        "display.crt_shader=" + val + " (expected off|auto|vga|vga-4k|arcade)");
+                }
             }
             // [logging]
             else if ((sec == "logging" && (key == "level" || key == "log_level")) ||
@@ -1735,6 +1743,16 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_PRESENTATION_FILTER)) {
         if (ParsePresentationFilterString(envVal, outConfig.presentationFilter)) {
             outConfig.settingSources["presentationFilter"] = GLIDE_NG_ENV_PRESENTATION_FILTER;
+        }
+    }
+
+    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_CRT_SHADER)) {
+        if (ParseCrtShaderMode(envVal, outConfig.crtShader)) {
+            outConfig.settingSources["crtShader"] = GLIDE_NG_ENV_CRT_SHADER;
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                std::string(GLIDE_NG_ENV_CRT_SHADER) + "=" + envVal +
+                " (expected off|auto|vga|vga-4k|arcade)");
         }
     }
 
