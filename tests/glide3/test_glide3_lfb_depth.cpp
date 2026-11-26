@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -29,6 +31,7 @@
 #include "core/VertexLayout.h"
 #include "core/WrapperConfig.h"
 #include "software/SoftwareBackend.h"
+#include "software/ThreadPool.h"
 #include "common/test_helpers.h"
 
 #ifdef __linux__
@@ -632,6 +635,61 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
   }
   bm.ShutdownBackend();
   reg.GetConfig() = savedCfg;
+  }
+
+  SECTION("Selective per-worker wakeup and ParallelForRows") {
+    GlideWrapper::ThreadPool pool(7);
+    REQUIRE(pool.GetThreadCount() == 7u);
+
+    const std::vector<size_t> caps = {0u, 1u, 3u, 7u, SIZE_MAX};
+    for (const size_t maxExtra : caps) {
+      std::vector<int> counts(128, 0);
+      pool.ParallelFor(
+          static_cast<int>(counts.size()),
+          [&counts](int idx) { ++counts[static_cast<size_t>(idx)]; },
+          maxExtra);
+      for (int count : counts) {
+        CHECK(count == 1);
+      }
+    }
+
+    for (int iter = 0; iter < 200; ++iter) {
+      const size_t maxExtra = caps[static_cast<size_t>(iter) % caps.size()];
+      const int totalTasks = 1 + (iter % 37);
+      std::vector<int> seen(static_cast<size_t>(totalTasks), 0);
+      pool.ParallelFor(
+          totalTasks,
+          [&seen](int idx) { ++seen[static_cast<size_t>(idx)]; },
+          maxExtra);
+      for (int count : seen) {
+        REQUIRE(count == 1);
+      }
+    }
+
+    const std::vector<uint32_t> rowCounts = {0u, 1u, 3u, 17u, 480u, 1080u};
+    for (const uint32_t rows : rowCounts) {
+      std::vector<int> hit(rows, 0);
+      pool.ParallelForRows(
+          rows,
+          [&hit](uint32_t yStart, uint32_t yEnd) {
+            for (uint32_t y = yStart; y < yEnd; ++y) {
+              ++hit[y];
+            }
+          },
+          4u);
+      for (uint32_t y = 0; y < rows; ++y) {
+        CHECK(hit[y] == 1);
+      }
+    }
+
+    // Verify clean teardown when a subset of workers was woken or left dormant.
+    GlideWrapper::ThreadPool partialPool(5);
+    std::vector<int> subset(3, 0);
+    partialPool.ParallelFor(
+        static_cast<int>(subset.size()),
+        [&subset](int idx) { ++subset[static_cast<size_t>(idx)]; },
+        1u);
+    CHECK(subset == std::vector<int>{1, 1, 1});
   }
 
   SECTION("Mixed Depth Modes: Early-Z Z-Buffer <-> W-Buffer <-> Depth-Off Program Switching") {
