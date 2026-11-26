@@ -726,8 +726,198 @@ uint64_t TextureManager::GetActiveTableHash_Locked(const TmuState& state,
   return 0;
 }
 
+void TextureManager::MaterializeRawMipLevels_Locked(VirtualTexture& tex) {
+  if (!tex.sharedRawPayload) return;
+  const RawMipPayload& payload = *tex.sharedRawPayload;
+  if (payload.smallLod < payload.largeLod) {
+    tex.sharedRawPayload.reset();
+    return;
+  }
+
+  const uint32_t numLevels =
+      static_cast<uint32_t>(payload.smallLod - payload.largeLod + 1);
+  const bool isHwBcn = IsHardwareBcnFormat(tex.format);
+  if (isHwBcn) {
+    if (tex.rawCompressedMipLevels.empty()) {
+      tex.rawCompressedMipLevels.resize(numLevels);
+    }
+  } else if (tex.format == 0x5 || tex.format == 0x6) {
+    if (tex.raw8BitMipLevels.empty()) tex.raw8BitMipLevels.resize(numLevels);
+  } else if (tex.format == 0x1) {
+    if (tex.rawYiqMipLevels.empty()) tex.rawYiqMipLevels.resize(numLevels);
+  } else if (tex.format == 0x9) {
+    if (tex.rawAyiqMipLevels.empty()) tex.rawAyiqMipLevels.resize(numLevels);
+  } else if (tex.format == 0xe) {
+    if (tex.rawAp88MipLevels.empty()) tex.rawAp88MipLevels.resize(numLevels);
+  } else {
+    if (tex.rawUncompressedMipLevels.empty()) {
+      tex.rawUncompressedMipLevels.resize(numLevels);
+    }
+  }
+
+  const uint8_t* rawData = payload.bytes.data();
+  const size_t totalBytes = payload.bytes.size();
+  size_t byteOffset = 0;
+  for (int32_t L = payload.largeLod; L <= payload.smallLod; ++L) {
+    uint32_t w = 1u, h = 1u;
+    ComputeLodDimensions(L, payload.aspectRatio, w, h);
+    const uint32_t levelBytes = CalculateLevelByteSize(w, h, payload.format);
+    const size_t avail =
+        (byteOffset < totalBytes)
+            ? std::min<size_t>(levelBytes, totalBytes - byteOffset)
+            : 0u;
+    const uint32_t destIdx = static_cast<uint32_t>(L - payload.largeLod);
+    const size_t texelCount = static_cast<size_t>(w) * h;
+
+    if (isHwBcn && destIdx < tex.rawCompressedMipLevels.size() &&
+        tex.rawCompressedMipLevels[destIdx].empty()) {
+      tex.rawCompressedMipLevels[destIdx].assign(
+          rawData + byteOffset, rawData + byteOffset + avail);
+    } else if ((tex.format == 0x5 || tex.format == 0x6) &&
+               destIdx < tex.raw8BitMipLevels.size() &&
+               tex.raw8BitMipLevels[destIdx].empty()) {
+      tex.raw8BitMipLevels[destIdx].resize(texelCount);
+      if (avail > 0) {
+        std::memcpy(tex.raw8BitMipLevels[destIdx].data(), rawData + byteOffset,
+                    std::min<size_t>(avail, texelCount));
+      }
+    } else if (tex.format == 0x1 && destIdx < tex.rawYiqMipLevels.size() &&
+               tex.rawYiqMipLevels[destIdx].empty()) {
+      tex.rawYiqMipLevels[destIdx].resize(texelCount);
+      if (avail > 0) {
+        std::memcpy(tex.rawYiqMipLevels[destIdx].data(), rawData + byteOffset,
+                    std::min<size_t>(avail, texelCount));
+      }
+    } else if (tex.format == 0x9 && destIdx < tex.rawAyiqMipLevels.size() &&
+               tex.rawAyiqMipLevels[destIdx].empty()) {
+      tex.rawAyiqMipLevels[destIdx].resize(texelCount);
+      if (avail > 0) {
+        std::memcpy(tex.rawAyiqMipLevels[destIdx].data(), rawData + byteOffset,
+                    std::min<size_t>(avail, texelCount * sizeof(uint16_t)));
+      }
+    } else if (tex.format == 0xe && destIdx < tex.rawAp88MipLevels.size() &&
+               tex.rawAp88MipLevels[destIdx].empty()) {
+      tex.rawAp88MipLevels[destIdx].resize(texelCount);
+      if (avail > 0) {
+        std::memcpy(tex.rawAp88MipLevels[destIdx].data(), rawData + byteOffset,
+                    std::min<size_t>(avail, texelCount * sizeof(uint16_t)));
+      }
+    } else if (!isHwBcn && tex.format != 0x5 && tex.format != 0x6 &&
+               tex.format != 0x1 && tex.format != 0x9 && tex.format != 0xe &&
+               destIdx < tex.rawUncompressedMipLevels.size() &&
+               tex.rawUncompressedMipLevels[destIdx].empty()) {
+      tex.rawUncompressedMipLevels[destIdx].assign(
+          rawData + byteOffset, rawData + byteOffset + avail);
+    }
+    byteOffset += levelBytes;
+  }
+
+  tex.sharedRawPayload.reset();
+}
+
+std::shared_ptr<const RawMipPayload>
+TextureManager::AcquireOrCacheRawPayload_Locked(
+    uint64_t rawHash, uint32_t format, uint32_t aspect, int32_t largeLod,
+    int32_t smallLod, const uint8_t* rawData, size_t rawBytes) {
+  const RawMipCacheKey key{rawHash, format, aspect, largeLod, smallLod};
+  auto it = m_rawMipCache.find(key);
+  if (it != m_rawMipCache.end() && it->second.payload &&
+      it->second.payload->bytes.size() == rawBytes) {
+    m_rawMipLru.splice(m_rawMipLru.begin(), m_rawMipLru, it->second.lruIt);
+    return it->second.payload;
+  }
+
+  auto payload = std::make_shared<RawMipPayload>();
+  if (rawData != nullptr && rawBytes > 0u) {
+    payload->bytes.assign(rawData, rawData + rawBytes);
+  }
+  payload->format = format;
+  payload->aspectRatio = aspect;
+  payload->largeLod = largeLod;
+  payload->smallLod = smallLod;
+
+  if (rawBytes <= kMaxRawMipCacheBytes) {
+    if (it != m_rawMipCache.end()) {
+      m_rawMipCacheBytes -=
+          it->second.payload ? it->second.payload->bytes.size() : 0u;
+      m_rawMipLru.erase(it->second.lruIt);
+      m_rawMipCache.erase(it);
+    }
+    while (m_rawMipCache.size() >= kMaxRawMipCacheEntries ||
+           m_rawMipCacheBytes + rawBytes > kMaxRawMipCacheBytes) {
+      if (m_rawMipLru.empty()) break;
+      const RawMipCacheKey victimKey = m_rawMipLru.back();
+      m_rawMipLru.pop_back();
+      auto vit = m_rawMipCache.find(victimKey);
+      if (vit != m_rawMipCache.end()) {
+        m_rawMipCacheBytes -=
+            vit->second.payload ? vit->second.payload->bytes.size() : 0u;
+        m_rawMipCache.erase(vit);
+      }
+    }
+    m_rawMipLru.push_front(key);
+    RawMipCacheNode node;
+    node.key = key;
+    node.payload = payload;
+    node.lruIt = m_rawMipLru.begin();
+    m_rawMipCache.emplace(key, std::move(node));
+    m_rawMipCacheBytes += rawBytes;
+  }
+
+  return payload;
+}
+
+void TextureManager::ClearRawMipCache_Locked() {
+  m_rawMipCache.clear();
+  m_rawMipLru.clear();
+  m_rawMipCacheBytes = 0;
+}
+
+void TextureManager::CollectOverlappingTextures_Locked(
+    const std::map<uint32_t, std::shared_ptr<VirtualTexture>>& textures,
+    uint32_t startAddress, uint32_t newBytes, uint32_t skipAddress,
+    OverlapScanResult& outResult) {
+  auto entryByteSize = [this](const VirtualTexture& e) -> uint64_t {
+    return (e.allocatedByteSize > 0)
+               ? static_cast<uint64_t>(e.allocatedByteSize)
+               : static_cast<uint64_t>(CalculateMemoryRequired(
+                     e.largeLod, e.smallLod, e.aspectRatio, e.format));
+  };
+
+  const uint64_t newRangeStart = static_cast<uint64_t>(startAddress);
+  const uint64_t newRangeEnd = newRangeStart + static_cast<uint64_t>(newBytes);
+
+  auto it = textures.lower_bound(startAddress);
+  if (it != textures.begin()) {
+    auto prev = std::prev(it);
+    if (prev->first < kMultibaseCompositeBase && prev->first != skipAddress) {
+      const uint64_t pSize = entryByteSize(*prev->second);
+      if (static_cast<uint64_t>(prev->first) + pSize > newRangeStart) {
+        it = prev;
+      }
+    }
+  }
+
+  for (; it != textures.end() && it->first < kMultibaseCompositeBase; ++it) {
+    const uint64_t eStart = static_cast<uint64_t>(it->first);
+    if (eStart >= newRangeEnd && it->first != startAddress) {
+      break;
+    }
+    if (it->first == skipAddress) {
+      continue;
+    }
+    const uint64_t eSize = entryByteSize(*it->second);
+    const uint64_t eEnd = eStart + eSize;
+    if (it->first == startAddress ||
+        (eStart < newRangeEnd && newRangeStart < eEnd)) {
+      outResult.Push(it->first, eSize);
+    }
+  }
+}
+
 void TextureManager::ReswizzleTexture_Locked(const TmuState& state,
                                              VirtualTexture& tex) {
+  MaterializeRawMipLevels_Locked(tex);
   if (tex.isPaletted) {
     if (tex.format == 0x5 || tex.format == 0x6) {  // P_8 or P_8_6666
       const size_t nLevels = tex.raw8BitMipLevels.size();
@@ -803,6 +993,7 @@ void TextureManager::ReswizzleTexture_Locked(const TmuState& state,
 }
 
 void TextureManager::EnsureCompressedSwizzled_Locked(VirtualTexture& tex) {
+  MaterializeRawMipLevels_Locked(tex);
   if (!tex.swizzledMipLevels.empty() || tex.rawCompressedMipLevels.empty()) {
     return;
   }
@@ -823,6 +1014,7 @@ void TextureManager::EnsureCompressedSwizzled_Locked(VirtualTexture& tex) {
 }
 
 void TextureManager::EnsureUncompressedSwizzled_Locked(VirtualTexture& tex) {
+  MaterializeRawMipLevels_Locked(tex);
   if (!tex.swizzledMipLevels.empty() || tex.rawUncompressedMipLevels.empty()) {
     return;
   }
@@ -920,7 +1112,8 @@ void TextureManager::EnsureTextureReady_Locked(
       ReswizzleTexture_Locked(*tableStatePtr, *texPtr);
     }
   } else if (texPtr->swizzledMipLevels.empty() &&
-             !texPtr->rawUncompressedMipLevels.empty()) {
+             (texPtr->sharedRawPayload != nullptr ||
+              !texPtr->rawUncompressedMipLevels.empty())) {
     if (texPtr.use_count() > 1) {
       texPtr = std::make_shared<VirtualTexture>(*texPtr);
     }
@@ -928,6 +1121,12 @@ void TextureManager::EnsureTextureReady_Locked(
   }
 
   if (uploadToBackend) {
+    if (texPtr->sharedRawPayload != nullptr) {
+      if (texPtr.use_count() > 1) {
+        texPtr = std::make_shared<VirtualTexture>(*texPtr);
+      }
+      MaterializeRawMipLevels_Locked(*texPtr);
+    }
     const bool hasCpuData = !texPtr->swizzledMipLevels.empty() ||
                             !texPtr->rawCompressedMipLevels.empty();
     const bool tableChanged =
@@ -1073,33 +1272,10 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
 
   // Identify all resident textures in this TMU whose byte range overlaps the
   // incoming texture footprint [startAddress, startAddress + newBytes).
-  const uint64_t newRangeStart = static_cast<uint64_t>(startAddress);
-  const uint64_t newRangeEnd = newRangeStart + static_cast<uint64_t>(newBytes);
-  uint32_t overlapStack[8];
-  size_t overlapStackCount = 0;
-  std::vector<uint32_t> overlapOverflow;
-  uint64_t evictedBytes = 0;
-
-  for (const auto& entry : m_tmus[storeTmu].textures) {
-    if (entry.first >= kMultibaseCompositeBase) continue;
-    const uint64_t eStart = static_cast<uint64_t>(entry.first);
-    const uint64_t eSize =
-        (entry.second->allocatedByteSize > 0)
-            ? static_cast<uint64_t>(entry.second->allocatedByteSize)
-            : static_cast<uint64_t>(CalculateMemoryRequired(
-                  entry.second->largeLod, entry.second->smallLod,
-                  entry.second->aspectRatio, entry.second->format));
-    const uint64_t eEnd = eStart + eSize;
-    if (entry.first == startAddress ||
-        (eStart < newRangeEnd && newRangeStart < eEnd)) {
-      if (overlapStackCount < 8) {
-        overlapStack[overlapStackCount++] = entry.first;
-      } else {
-        overlapOverflow.push_back(entry.first);
-      }
-      evictedBytes += eSize;
-    }
-  }
+  OverlapScanResult overlapResult;
+  CollectOverlappingTextures_Locked(m_tmus[storeTmu].textures, startAddress,
+                                    newBytes, kUnboundTexAddress,
+                                    overlapResult);
 
   // Enforce user-configured TmuMemoryMb silicon ceiling atomically before
   // evicting any existing textures.
@@ -1109,8 +1285,9 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
              static_cast<uint64_t>(m_tmuMemoryLimits[1]))
           : static_cast<uint64_t>(m_tmuMemoryLimits[tmu]);
   const uint64_t currentUsed = m_tmus[storeTmu].allocatedBytes;
-  const uint64_t usedAfterEvict =
-      (currentUsed >= evictedBytes) ? (currentUsed - evictedBytes) : 0ULL;
+  const uint64_t usedAfterEvict = (currentUsed >= overlapResult.evictedBytes)
+                                      ? (currentUsed - overlapResult.evictedBytes)
+                                      : 0ULL;
   if (usedAfterEvict + newBytes > budgetLimit) {
     GLIDE_LOG(CRITICAL, "TextureManager",
               "TMU" << tmu << " silicon budget exceeded!");
@@ -1169,63 +1346,8 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
       tex->allocatedByteSize = newBytes;
       tex->isPaletted = isPalettedFmt;
       tex->isNcc = isNccFmt;
-
-      if (isHwBcn) {
-        tex->rawCompressedMipLevels.resize(numLevels);
-      } else if (format == 0x5 || format == 0x6) {
-        tex->raw8BitMipLevels.resize(numLevels);
-      } else if (format == 0x1) {
-        tex->rawYiqMipLevels.resize(numLevels);
-      } else if (format == 0x9) {
-        tex->rawAyiqMipLevels.resize(numLevels);
-      } else if (format == 0xe) {
-        tex->rawAp88MipLevels.resize(numLevels);
-      } else {
-        tex->rawUncompressedMipLevels.resize(numLevels);
-      }
-
-      const auto* rawData = reinterpret_cast<const uint8_t*>(data);
-      size_t byteOffset = 0;
-      for (int32_t i = start; i <= end; ++i) {
-        uint32_t w = 1, h = 1;
-        ComputeLodDimensions(i, aspect, w, h);
-        const uint32_t levelBytes = CalculateLevelByteSize(w, h, format);
-        const uint32_t destIdx = static_cast<uint32_t>(i - newLarge);
-        const size_t texelCount = static_cast<size_t>(w) * h;
-
-        if (isHwBcn) {
-          tex->rawCompressedMipLevels[destIdx].resize(levelBytes);
-          std::memcpy(tex->rawCompressedMipLevels[destIdx].data(),
-                      rawData + byteOffset, levelBytes);
-        } else if (format == 0x5 || format == 0x6) {
-          tex->raw8BitMipLevels[destIdx].resize(texelCount);
-          std::memcpy(tex->raw8BitMipLevels[destIdx].data(),
-                      rawData + byteOffset,
-                      std::min<size_t>(levelBytes, texelCount));
-        } else if (format == 0x1) {
-          tex->rawYiqMipLevels[destIdx].resize(texelCount);
-          std::memcpy(tex->rawYiqMipLevels[destIdx].data(),
-                      rawData + byteOffset,
-                      std::min<size_t>(levelBytes, texelCount));
-        } else if (format == 0x9) {
-          tex->rawAyiqMipLevels[destIdx].resize(texelCount);
-          std::memcpy(tex->rawAyiqMipLevels[destIdx].data(),
-                      rawData + byteOffset,
-                      std::min<size_t>(levelBytes,
-                                       texelCount * sizeof(uint16_t)));
-        } else if (format == 0xe) {
-          tex->rawAp88MipLevels[destIdx].resize(texelCount);
-          std::memcpy(tex->rawAp88MipLevels[destIdx].data(),
-                      rawData + byteOffset,
-                      std::min<size_t>(levelBytes,
-                                       texelCount * sizeof(uint16_t)));
-        } else {
-          tex->rawUncompressedMipLevels[destIdx].resize(levelBytes);
-          std::memcpy(tex->rawUncompressedMipLevels[destIdx].data(),
-                      rawData + byteOffset, levelBytes);
-        }
-        byteOffset += levelBytes;
-      }
+      tex->sharedRawPayload = AcquireOrCacheRawPayload_Locked(
+          incomingHash, format, aspect, newLarge, newSmall, byteData, rawBytes);
 
       tex->rawDataHash = incomingHash;
       tex->swizzledWithTable = false;
@@ -1236,12 +1358,7 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
       tex->uploadedToBackendPerTmu[1] = (tmu == 1);
       tex->uploadedTableHashPerTmu[tmu] = activeTableHash;
 
-      for (size_t oi = 0; oi < overlapStackCount; ++oi) {
-        m_tmus[storeTmu].textures.erase(overlapStack[oi]);
-      }
-      for (uint32_t addr : overlapOverflow) {
-        m_tmus[storeTmu].textures.erase(addr);
-      }
+      overlapResult.EraseFrom(m_tmus[storeTmu].textures);
       m_tmus[storeTmu].allocatedBytes =
           static_cast<uint32_t>(usedAfterEvict + newBytes);
       m_tmus[storeTmu].textures[startAddress] = std::move(tex);
@@ -1282,6 +1399,12 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
   if (existingToMerge) {
     tex->isPaletted = existingToMerge->isPaletted;
     tex->isNcc = existingToMerge->isNcc;
+    if (existingToMerge->sharedRawPayload != nullptr) {
+      if (existingToMerge.use_count() > 1) {
+        existingToMerge = std::make_shared<VirtualTexture>(*existingToMerge);
+      }
+      MaterializeRawMipLevels_Locked(*existingToMerge);
+    }
     if (!useNativeBcn && existingToMerge->swizzledMipLevels.empty()) {
       if (!existingToMerge->rawCompressedMipLevels.empty()) {
         if (existingToMerge.use_count() > 1) {
@@ -1484,12 +1607,7 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
   tex->uploadedTableHashPerTmu[1] = 0;
 
   // Commit overlapping evictions and insert the new VirtualTexture
-  for (size_t oi = 0; oi < overlapStackCount; ++oi) {
-    m_tmus[storeTmu].textures.erase(overlapStack[oi]);
-  }
-  for (uint32_t addr : overlapOverflow) {
-    m_tmus[storeTmu].textures.erase(addr);
-  }
+  overlapResult.EraseFrom(m_tmus[storeTmu].textures);
   m_tmus[storeTmu].allocatedBytes =
       static_cast<uint32_t>(usedAfterEvict + newBytes);
   m_tmus[storeTmu].textures[startAddress] = tex;
@@ -1595,26 +1713,10 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
     // zero-initialized VirtualTexture sized for [largeLod..thisLod] and evict
     // only previously cached entries whose written footprint overlaps
     // [startAddress, startAddress + writtenBytes).
-    const uint64_t newStart = static_cast<uint64_t>(startAddress);
-    const uint64_t newEnd = newStart + static_cast<uint64_t>(writtenBytes);
-    std::vector<uint32_t> toEvict;
-    uint64_t evictedBytes = 0;
-    for (const auto& entry : m_tmus[storeTmu].textures) {
-      if (entry.first >= kMultibaseCompositeBase) continue;
-      const uint64_t eStart = static_cast<uint64_t>(entry.first);
-      const uint64_t eSize =
-          (entry.second->allocatedByteSize > 0)
-              ? static_cast<uint64_t>(entry.second->allocatedByteSize)
-              : static_cast<uint64_t>(CalculateMemoryRequired(
-                    entry.second->largeLod, entry.second->smallLod,
-                    entry.second->aspectRatio, entry.second->format));
-      const uint64_t eEnd = eStart + eSize;
-      if (entry.first == startAddress ||
-          (eStart < newEnd && newStart < eEnd)) {
-        toEvict.push_back(entry.first);
-        evictedBytes += eSize;
-      }
-    }
+    OverlapScanResult partialEvict;
+    CollectOverlappingTextures_Locked(m_tmus[storeTmu].textures, startAddress,
+                                      writtenBytes, kUnboundTexAddress,
+                                      partialEvict);
     const uint64_t budgetLimit =
         m_umaEnabled.load(std::memory_order_relaxed)
             ? (static_cast<uint64_t>(m_tmuMemoryLimits[0]) +
@@ -1622,16 +1724,16 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
             : static_cast<uint64_t>(m_tmuMemoryLimits[tmu]);
     const uint64_t currentUsed = m_tmus[storeTmu].allocatedBytes;
     const uint64_t usedAfterEvict =
-        (currentUsed >= evictedBytes) ? (currentUsed - evictedBytes) : 0ULL;
+        (currentUsed >= partialEvict.evictedBytes)
+            ? (currentUsed - partialEvict.evictedBytes)
+            : 0ULL;
     if (usedAfterEvict + writtenBytes > budgetLimit) {
       GLIDE_LOG(CRITICAL, "TextureManager",
                 "DownloadMipMapPartial: TMU" << tmu
                                              << " silicon budget exceeded!");
       return false;
     }
-    for (uint32_t addr : toEvict) {
-      m_tmus[storeTmu].textures.erase(addr);
-    }
+    partialEvict.EraseFrom(m_tmus[storeTmu].textures);
 
     tex = std::make_shared<VirtualTexture>();
     tex->startAddress = startAddress;
@@ -1688,6 +1790,7 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
       it->second = std::make_shared<VirtualTexture>(*it->second);
     }
     tex = it->second;
+    MaterializeRawMipLevels_Locked(*tex);
     if (tex->swizzledMipLevels.empty()) {
       if (!tex->rawCompressedMipLevels.empty()) {
         EnsureCompressedSwizzled_Locked(*tex);
@@ -1776,28 +1879,10 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
       tex->uploadedToBackendPerTmu[1] = false;
     }
     if (writtenBytes > tex->allocatedByteSize) {
-      const uint64_t newStart = static_cast<uint64_t>(startAddress);
-      const uint64_t newEnd = newStart + static_cast<uint64_t>(writtenBytes);
-      std::vector<uint32_t> toEvict;
-      uint64_t evictedBytes = 0;
-      for (const auto& entry : m_tmus[storeTmu].textures) {
-        if (entry.first == startAddress ||
-            entry.first >= kMultibaseCompositeBase) {
-          continue;
-        }
-        const uint64_t eStart = static_cast<uint64_t>(entry.first);
-        const uint64_t eSize =
-            (entry.second->allocatedByteSize > 0)
-                ? static_cast<uint64_t>(entry.second->allocatedByteSize)
-                : static_cast<uint64_t>(CalculateMemoryRequired(
-                      entry.second->largeLod, entry.second->smallLod,
-                      entry.second->aspectRatio, entry.second->format));
-        const uint64_t eEnd = eStart + eSize;
-        if (eStart < newEnd && newStart < eEnd) {
-          toEvict.push_back(entry.first);
-          evictedBytes += eSize;
-        }
-      }
+      OverlapScanResult expandEvict;
+      CollectOverlappingTextures_Locked(m_tmus[storeTmu].textures, startAddress,
+                                        writtenBytes, startAddress,
+                                        expandEvict);
       const uint64_t budgetLimit =
           m_umaEnabled.load(std::memory_order_relaxed)
               ? (static_cast<uint64_t>(m_tmuMemoryLimits[0]) +
@@ -1807,17 +1892,16 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
           static_cast<uint64_t>(writtenBytes - tex->allocatedByteSize);
       const uint64_t currentUsed = m_tmus[storeTmu].allocatedBytes;
       const uint64_t usedAfterEvict =
-          (currentUsed >= evictedBytes) ? (currentUsed - evictedBytes) : 0ULL;
+          (currentUsed >= expandEvict.evictedBytes)
+              ? (currentUsed - expandEvict.evictedBytes)
+              : 0ULL;
       if (usedAfterEvict + delta > budgetLimit) {
         GLIDE_LOG(CRITICAL, "TextureManager",
                   "DownloadMipMapPartial: TMU" << tmu
                                                << " silicon budget exceeded!");
         return false;
       }
-      for (uint32_t addr : toEvict) {
-        m_tmus[storeTmu].textures.erase(addr);
-      }
-      // Refresh iterator in case erasing neighbors rehashed the map.
+      expandEvict.EraseFrom(m_tmus[storeTmu].textures);
       it = m_tmus[storeTmu].textures.find(startAddress);
       tex->allocatedByteSize = writtenBytes;
       m_tmus[storeTmu].allocatedBytes =
@@ -2189,7 +2273,11 @@ uint32_t TextureManager::ResolveMultibaseSource(uint32_t tmu,
     auto src = pickCandidate(maxDim, L);
     if (src) {
       if (src->swizzledMipLevels.empty() &&
-          !src->rawCompressedMipLevels.empty()) {
+          (src->sharedRawPayload != nullptr ||
+           !src->rawCompressedMipLevels.empty())) {
+        if (src.use_count() > 1) {
+          src = std::make_shared<VirtualTexture>(*src);
+        }
         EnsureCompressedSwizzled_Locked(*src);
       }
       const uint32_t srcIdx = static_cast<uint32_t>(L - src->largeLod);
@@ -2241,11 +2329,16 @@ VirtualTexture* TextureManager::GetTexture(uint32_t tmu,
   if (it == m_tmus[storeTmu].textures.end()) return nullptr;
   if (it->second->isPaletted || it->second->isNcc ||
       (it->second->swizzledMipLevels.empty() &&
-       !it->second->rawUncompressedMipLevels.empty())) {
+       (it->second->sharedRawPayload != nullptr ||
+        !it->second->rawUncompressedMipLevels.empty()))) {
     EnsureTextureReady_Locked(tmu, it->second, false);
   }
   if (it->second->swizzledMipLevels.empty() &&
-      !it->second->rawCompressedMipLevels.empty()) {
+      (it->second->sharedRawPayload != nullptr ||
+       !it->second->rawCompressedMipLevels.empty())) {
+    if (it->second.use_count() > 1) {
+      it->second = std::make_shared<VirtualTexture>(*it->second);
+    }
     EnsureCompressedSwizzled_Locked(*it->second);
   }
   return it->second.get();
@@ -2260,11 +2353,16 @@ std::shared_ptr<const VirtualTexture> TextureManager::GetTextureSnapshot(
   if (it == m_tmus[storeTmu].textures.end()) return nullptr;
   if (it->second->isPaletted || it->second->isNcc ||
       (it->second->swizzledMipLevels.empty() &&
-       !it->second->rawUncompressedMipLevels.empty())) {
+       (it->second->sharedRawPayload != nullptr ||
+        !it->second->rawUncompressedMipLevels.empty()))) {
     EnsureTextureReady_Locked(tmu, it->second, false);
   }
   if (it->second->swizzledMipLevels.empty() &&
-      !it->second->rawCompressedMipLevels.empty()) {
+      (it->second->sharedRawPayload != nullptr ||
+       !it->second->rawCompressedMipLevels.empty())) {
+    if (it->second.use_count() > 1) {
+      it->second = std::make_shared<VirtualTexture>(*it->second);
+    }
     EnsureCompressedSwizzled_Locked(*it->second);
   }
   return it->second;
@@ -2307,6 +2405,7 @@ void TextureManager::ClearTextures() {
   std::lock_guard<std::mutex> lock(m_mutex);
   s_anyTableDirty.store(false, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(false, std::memory_order_release);
+  ClearRawMipCache_Locked();
   for (int i = 0; i < 2; ++i) {
     m_tmus[i].allocatedBytes = 0;
     m_tmus[i].textures.clear();
@@ -2327,6 +2426,7 @@ void TextureManager::Reset() {
   s_anyTableDirty.store(false, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(false, std::memory_order_release);
   m_skippedCpuDecodeCount.store(0, std::memory_order_relaxed);
+  ClearRawMipCache_Locked();
   for (int i = 0; i < 2; ++i) {
     m_tmus[i].allocatedBytes = 0;
     m_tmus[i].textures.clear();
@@ -2388,31 +2488,16 @@ bool TextureManager::CommitRenderedTexture(
 
   const uint32_t newBytes =
       CalculateMemoryRequired(newLarge, newSmall, aspect, format);
-  const uint64_t newRangeStart = static_cast<uint64_t>(startAddress);
-  const uint64_t newRangeEnd = newRangeStart + static_cast<uint64_t>(newBytes);
-
-  std::vector<uint32_t> overlaps;
-  uint64_t evictedBytes = 0;
-  for (const auto& entry : m_tmus[storeTmu].textures) {
-    if (entry.first >= kMultibaseCompositeBase) continue;
-    const uint64_t eStart = static_cast<uint64_t>(entry.first);
-    const uint64_t eSize =
-        (entry.second->allocatedByteSize > 0)
-            ? static_cast<uint64_t>(entry.second->allocatedByteSize)
-            : static_cast<uint64_t>(CalculateMemoryRequired(
-                  entry.second->largeLod, entry.second->smallLod,
-                  entry.second->aspectRatio, entry.second->format));
-    const uint64_t eEnd = eStart + eSize;
-    if (entry.first == startAddress ||
-        (eStart < newRangeEnd && newRangeStart < eEnd)) {
-      overlaps.push_back(entry.first);
-      evictedBytes += eSize;
-    }
-  }
+  OverlapScanResult overlapResult;
+  CollectOverlappingTextures_Locked(m_tmus[storeTmu].textures, startAddress,
+                                    newBytes, kUnboundTexAddress,
+                                    overlapResult);
 
   const uint64_t currentUsed = m_tmus[storeTmu].allocatedBytes;
   const uint64_t usedAfterEvict =
-      (currentUsed >= evictedBytes) ? (currentUsed - evictedBytes) : 0ULL;
+      (currentUsed >= overlapResult.evictedBytes)
+          ? (currentUsed - overlapResult.evictedBytes)
+          : 0ULL;
 
   auto tex = std::make_shared<VirtualTexture>();
   tex->startAddress = startAddress;
@@ -2431,6 +2516,12 @@ bool TextureManager::CommitRenderedTexture(
   const uint32_t numLevels = static_cast<uint32_t>(newSmall - newLarge + 1);
   tex->swizzledMipLevels.resize(numLevels);
   if (existingToMerge) {
+    if (existingToMerge->sharedRawPayload != nullptr) {
+      if (existingToMerge.use_count() > 1) {
+        existingToMerge = std::make_shared<VirtualTexture>(*existingToMerge);
+      }
+      MaterializeRawMipLevels_Locked(*existingToMerge);
+    }
     if (existingToMerge->swizzledMipLevels.empty()) {
       if (!existingToMerge->rawCompressedMipLevels.empty()) {
         if (existingToMerge.use_count() > 1) {
@@ -2465,9 +2556,7 @@ bool TextureManager::CommitRenderedTexture(
     }
   }
 
-  for (uint32_t addr : overlaps) {
-    m_tmus[storeTmu].textures.erase(addr);
-  }
+  overlapResult.EraseFrom(m_tmus[storeTmu].textures);
   m_tmus[storeTmu].allocatedBytes =
       static_cast<uint32_t>(usedAfterEvict + newBytes);
   m_tmus[storeTmu].textures[startAddress] = tex;
@@ -2550,7 +2639,8 @@ bool TextureManager::CommitGpuRenderedTexture(
       existingToMerge->baseHeight == baseH &&
       existingToMerge->swizzledMipLevels.empty() &&
       existingToMerge->rawCompressedMipLevels.empty() &&
-      existingToMerge->rawUncompressedMipLevels.empty()) {
+      existingToMerge->rawUncompressedMipLevels.empty() &&
+      !existingToMerge->sharedRawPayload) {
     existingToMerge->rawDataHash = 0;
     existingToMerge->uploadedToBackend = true;
     existingToMerge->uploadedToBackendPerTmu[tmu] = true;
@@ -2562,31 +2652,16 @@ bool TextureManager::CommitGpuRenderedTexture(
 
   const uint32_t newBytes =
       CalculateMemoryRequired(newLarge, newSmall, aspect, format);
-  const uint64_t newRangeStart = static_cast<uint64_t>(startAddress);
-  const uint64_t newRangeEnd = newRangeStart + static_cast<uint64_t>(newBytes);
-
-  std::vector<uint32_t> overlaps;
-  uint64_t evictedBytes = 0;
-  for (const auto& entry : m_tmus[storeTmu].textures) {
-    if (entry.first >= kMultibaseCompositeBase) continue;
-    const uint64_t eStart = static_cast<uint64_t>(entry.first);
-    const uint64_t eSize =
-        (entry.second->allocatedByteSize > 0)
-            ? static_cast<uint64_t>(entry.second->allocatedByteSize)
-            : static_cast<uint64_t>(CalculateMemoryRequired(
-                  entry.second->largeLod, entry.second->smallLod,
-                  entry.second->aspectRatio, entry.second->format));
-    const uint64_t eEnd = eStart + eSize;
-    if (entry.first == startAddress ||
-        (eStart < newRangeEnd && newRangeStart < eEnd)) {
-      overlaps.push_back(entry.first);
-      evictedBytes += eSize;
-    }
-  }
+  OverlapScanResult overlapResult;
+  CollectOverlappingTextures_Locked(m_tmus[storeTmu].textures, startAddress,
+                                    newBytes, kUnboundTexAddress,
+                                    overlapResult);
 
   const uint64_t currentUsed = m_tmus[storeTmu].allocatedBytes;
   const uint64_t usedAfterEvict =
-      (currentUsed >= evictedBytes) ? (currentUsed - evictedBytes) : 0ULL;
+      (currentUsed >= overlapResult.evictedBytes)
+          ? (currentUsed - overlapResult.evictedBytes)
+          : 0ULL;
 
   auto tex = std::make_shared<VirtualTexture>();
   tex->startAddress = startAddress;
@@ -2606,9 +2681,7 @@ bool TextureManager::CommitGpuRenderedTexture(
   tex->uploadedToBackendPerTmu[0] = (tmu == 0) || otherTmuCommitted;
   tex->uploadedToBackendPerTmu[1] = (tmu == 1) || otherTmuCommitted;
 
-  for (uint32_t addr : overlaps) {
-    m_tmus[storeTmu].textures.erase(addr);
-  }
+  overlapResult.EraseFrom(m_tmus[storeTmu].textures);
   m_tmus[storeTmu].allocatedBytes =
       static_cast<uint32_t>(usedAfterEvict + newBytes);
   m_tmus[storeTmu].textures[startAddress] = std::move(tex);

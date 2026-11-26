@@ -1164,5 +1164,83 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     CHECK(slab.LargestFreeBlock() == 65536u);
   }
 
+  SECTION("TextureManager shared raw mip cache and O(log N) overlap eviction") {
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    auto& bm = GlideWrapper::BackendManager::GetInstance();
+    struct ScopedTmBackend {
+      GlideWrapper::TextureManager& tmRef;
+      GlideWrapper::BackendManager& bmRef;
+      ~ScopedTmBackend() {
+        tmRef.Reset();
+        bmRef.ShutdownBackend();
+      }
+    } guard{tm, bm};
+
+    tm.Reset();
+    GlideWrapper::WrapperConfig cfg{};
+    cfg.backend = "software";
+    cfg.forceNoWindow = true;
+    cfg.maxFps = 0.0;
+    REQUIRE(bm.EstablishBackend(cfg));
+    REQUIRE(bm.AttachWindowWithFallback(cfg, nullptr, 64u, 64u, true));
+
+    // Use bit-exact A6R6G6B6-representable palette colors (0xFF / 0x00).
+    uint32_t palA[256]{};
+    uint32_t palB[256]{};
+    palA[1] = 0xFFFF0000u;  // Pure Red
+    palA[2] = 0xFF00FF00u;  // Pure Green
+    palB[1] = 0xFF00FFFFu;  // Pure Cyan
+    palB[2] = 0xFF0000FFu;  // Pure Blue
+    REQUIRE(tm.DownloadTable(0u, 2u, palA));  // GR_TEXTABLE_PALETTE
+
+    // Internal LOD 3 = 32x32, aspect 3 = 1x1, format 0x5 = P_8 (1024 bytes).
+    std::vector<uint8_t> p8Idx1(32u * 32u, 1u);
+    std::vector<uint8_t> p8Idx2Row(32u, 2u);
+    constexpr uint32_t kAddrA = 0x10000u;
+    constexpr uint32_t kAddrB = 0x20000u;
+    constexpr uint32_t kAddrC = 0x30000u;
+
+    const uint64_t skippedBefore = tm.GetSkippedCpuDecodeCount();
+    REQUIRE(tm.DownloadMipMap(0u, kAddrA, 3, 3, 3u, 0x5u, p8Idx1.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kAddrB, 3, 3, 3u, 0x5u, p8Idx1.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kAddrC, 3, 3, 3u, 0x5u, p8Idx1.data()));
+    CHECK(tm.GetSkippedCpuDecodeCount() >= skippedBefore + 2u);
+
+    // Swap palette -> lazy materialization on kAddrB + partial overwrite must
+    // leave kAddrC intact with the new palette's index-1 color.
+    REQUIRE(tm.DownloadTable(0u, 2u, palB));
+    REQUIRE(tm.DownloadMipMapPartial(0u, kAddrB, 3, 3, 3u, 0x5u,
+                                     p8Idx2Row.data(), 0, 1));
+    auto* texB = tm.GetTexture(0u, kAddrB);
+    auto* texC = tm.GetTexture(0u, kAddrC);
+    REQUIRE(texB != nullptr);
+    REQUIRE(texC != nullptr);
+    CHECK(texB->swizzledMipLevels[0][0] == 0xFF0000FFu);  // palB[2] Blue
+    CHECK(texC->swizzledMipLevels[0][0] == 0xFF00FFFFu);  // palB[1] Cyan
+
+    // Uncompressed RGB565 (0xau) lazy decode on backend-cache hit + O(log N)
+    // overlap eviction across preceding, interior, trailing, and disjoint keys.
+    std::vector<uint16_t> red565(32u * 32u, 0xF800u);     // 2048 B
+    std::vector<uint16_t> big64x32(64u * 32u, 0x07E0u);   // 4096 B (aspect 2)
+    REQUIRE(tm.DownloadMipMap(0u, 0x40000u, 3, 3, 3u, 0xau, red565.data()));
+    REQUIRE(tm.DownloadMipMap(0u, 0x40800u, 3, 3, 3u, 0xau, red565.data()));
+    REQUIRE(tm.DownloadMipMap(0u, 0x41000u, 3, 3, 3u, 0xau, red565.data()));
+    REQUIRE(tm.DownloadMipMap(0u, 0x42000u, 3, 3, 3u, 0xau, red565.data()));
+
+    // Check lazy uncompressed materialization before overlapping overwrite
+    auto* preOverlap = tm.GetTexture(0u, 0x40800u);
+    REQUIRE(preOverlap != nullptr);
+    CHECK((preOverlap->swizzledMipLevels[0][0] & 0x00FF0000u) == 0x00FF0000u);
+
+    // Interval [0x40400, 0x41400) overlaps 0x40000 (predecessor), 0x40800
+    // (interior), and 0x41000 (trailing), while sparing disjoint 0x42000.
+    REQUIRE(tm.DownloadMipMap(0u, 0x40400u, 2, 2, 2u, 0xau, big64x32.data()));
+    CHECK(tm.GetTexture(0u, 0x40000u) == nullptr);
+    CHECK(tm.GetTexture(0u, 0x40800u) == nullptr);
+    CHECK(tm.GetTexture(0u, 0x41000u) == nullptr);
+    CHECK(tm.GetTexture(0u, 0x40400u) != nullptr);
+    CHECK(tm.GetTexture(0u, 0x42000u) != nullptr);
+  }
+
 }
 

@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,6 +20,14 @@
 #include "core/Logger.h"
 
 namespace GlideWrapper {
+
+struct RawMipPayload {
+  std::vector<uint8_t> bytes;  // Packed raw input mipmap bytes (all levels contiguous)
+  uint32_t format{0};
+  uint32_t aspectRatio{0};
+  int32_t largeLod{0};
+  int32_t smallLod{0};
+};
 
 struct VirtualTexture {
   static constexpr int32_t kNoDeclaredLargeLod =
@@ -52,6 +62,9 @@ struct VirtualTexture {
       rawUncompressedMipLevels;  // Compact raw bytes kept on GPU cache hits
                                  // for non-paletted/non-NCC formats so CPU
                                  // swizzledMipLevels can materialize lazily.
+  // Immutable shared packed raw mip bytes used on TryBindCachedTexture hits to
+  // avoid per-frame vector allocations and memcpy when textures rotate addrs.
+  std::shared_ptr<const RawMipPayload> sharedRawPayload;
 
   bool isPaletted = false;
   bool isNcc = false;
@@ -245,7 +258,9 @@ class TextureManager {
 
   struct TmuState {
     uint32_t allocatedBytes = 0;
-    std::unordered_map<uint32_t, std::shared_ptr<VirtualTexture>> textures;
+    // Ordered map keeps live non-overlapping TMU address intervals sorted so
+    // overlap eviction runs in O(log N + k) via lower_bound(startAddress).
+    std::map<uint32_t, std::shared_ptr<VirtualTexture>> textures;
     uint32_t paletteTable[256]{};
     bool paletteTableLoaded = false;
     uint64_t paletteHash = 0;
@@ -274,6 +289,71 @@ class TextureManager {
     return m_tmus[tmu];
   }
 
+  struct RawMipCacheKey {
+    uint64_t rawHash{0};
+    uint32_t format{0};
+    uint32_t aspectRatio{0};
+    int32_t largeLod{0};
+    int32_t smallLod{0};
+    bool operator==(const RawMipCacheKey&) const = default;
+  };
+
+  struct RawMipCacheKeyHash {
+    size_t operator()(const RawMipCacheKey& k) const noexcept {
+      size_t seed = std::hash<uint64_t>{}(k.rawHash);
+      Hash::HashCombine(seed, std::hash<uint32_t>{}(k.format));
+      Hash::HashCombine(seed, std::hash<uint32_t>{}(k.aspectRatio));
+      Hash::HashCombine(seed, std::hash<int32_t>{}(k.largeLod));
+      Hash::HashCombine(seed, std::hash<int32_t>{}(k.smallLod));
+      return seed;
+    }
+  };
+
+  struct RawMipCacheNode {
+    RawMipCacheKey key;
+    std::shared_ptr<const RawMipPayload> payload;
+    std::list<RawMipCacheKey>::iterator lruIt;
+  };
+
+  struct OverlapScanResult {
+    uint32_t stackAddrs[8]{};
+    size_t stackCount{0};
+    std::vector<uint32_t> overflowAddrs;
+    uint64_t evictedBytes{0};
+
+    void Push(uint32_t addr, uint64_t bytes) {
+      if (stackCount < 8u) {
+        stackAddrs[stackCount++] = addr;
+      } else {
+        overflowAddrs.push_back(addr);
+      }
+      evictedBytes += bytes;
+    }
+
+    template <typename Map>
+    void EraseFrom(Map& m) const {
+      for (size_t i = 0; i < stackCount; ++i) {
+        m.erase(stackAddrs[i]);
+      }
+      for (uint32_t addr : overflowAddrs) {
+        m.erase(addr);
+      }
+    }
+  };
+
+  static constexpr size_t kMaxRawMipCacheEntries = 1024u;
+  static constexpr size_t kMaxRawMipCacheBytes = 32u * 1024u * 1024u;
+
+  static void MaterializeRawMipLevels_Locked(VirtualTexture& tex);
+  std::shared_ptr<const RawMipPayload> AcquireOrCacheRawPayload_Locked(
+      uint64_t rawHash, uint32_t format, uint32_t aspect, int32_t largeLod,
+      int32_t smallLod, const uint8_t* rawData, size_t rawBytes);
+  void ClearRawMipCache_Locked();
+  void CollectOverlappingTextures_Locked(
+      const std::map<uint32_t, std::shared_ptr<VirtualTexture>>& textures,
+      uint32_t startAddress, uint32_t newBytes, uint32_t skipAddress,
+      OverlapScanResult& outResult);
+
   static uint64_t GetActiveTableHash_Locked(const TmuState& state,
                                             const VirtualTexture& tex);
   static void ReswizzleTexture_Locked(const TmuState& state,
@@ -287,6 +367,10 @@ class TextureManager {
   std::mutex m_mutex;
   TmuState m_tmus[2];
   uint32_t m_tmuMemoryLimits[2];
+  std::unordered_map<RawMipCacheKey, RawMipCacheNode, RawMipCacheKeyHash>
+      m_rawMipCache;
+  std::list<RawMipCacheKey> m_rawMipLru;
+  size_t m_rawMipCacheBytes{0};
   std::atomic<bool> m_umaEnabled{false};
   std::atomic<bool> m_tmuTableDirty[2]{false, false};
   inline static std::atomic<bool> s_anyTableDirty{false};
