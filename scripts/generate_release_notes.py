@@ -311,7 +311,7 @@ def main() -> int:
             "",
             "- **Debian / Ubuntu / Mint:**",
             "  ```bash",
-            "  sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 libgomp1 libx11-6 libxext6 libwayland-client0 libwayland-egl1",
+            "  sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 libx11-6 libxext6 libwayland-client0 libwayland-egl1",
             "  ```",
             "- **Arch / CachyOS / EndeavourOS / Manjaro:**",
             "  ```bash",
@@ -319,7 +319,7 @@ def main() -> int:
             "  ```",
             "- **Fedora / Nobara:**",
             "  ```bash",
-            "  sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES libgomp libX11 libXext wayland-libs-client",
+            "  sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES libX11 libXext wayland-libs-client",
             "  ```",
             "",
             "Building from source keeps all system libraries dynamically linked by default (`-DGLIDE_STATIC_CPP_RUNTIME=OFF`). "

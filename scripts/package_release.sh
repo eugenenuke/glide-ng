@@ -326,14 +326,14 @@ the companion \`glide-ng-${VERSION}-runtime.tar.xz\` archive with \`tar -xJf\`.
 MINIMAL LINUX END-USER RUNTIME PACKAGES (no compilers / -dev packages required)
 -------------------------------------------------------------------------------
   Debian / Ubuntu / Mint:
-    sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 libgomp1 \\
+    sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 \\
       libx11-6 libxext6 libwayland-client0 libwayland-egl1
 
   Arch / CachyOS / EndeavourOS / Manjaro:
     sudo pacman -S vulkan-icd-loader sdl2 mesa gcc-libs libx11 libxext wayland
 
   Fedora / Nobara:
-    sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES libgomp \\
+    sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES \\
       libX11 libXext wayland-libs-client
 
   (For 32-bit Win32 games under Wine/Proton, also install a 32-bit Vulkan ICD, e.g.

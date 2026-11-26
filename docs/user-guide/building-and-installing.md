@@ -34,7 +34,7 @@ Only runtime libraries are needed to run pre-built Linux `.so` binaries (**no co
 - **Debian / Ubuntu / Linux Mint / Pop!_OS**:
   ```bash
   sudo apt-get update
-  sudo apt-get install -y libvulkan1 libsdl2-2.0-0 libegl1 libgles2 libgomp1 \
+  sudo apt-get install -y libvulkan1 libsdl2-2.0-0 libegl1 libgles2 \
     libx11-6 libxext6 libwayland-client0 libwayland-egl1
   ```
 - **Arch Linux / CachyOS / EndeavourOS / Manjaro**:
@@ -43,7 +43,7 @@ Only runtime libraries are needed to run pre-built Linux `.so` binaries (**no co
   ```
 - **Fedora / Nobara / RHEL derivatives**:
   ```bash
-  sudo dnf install -y vulkan-loader SDL2 mesa-libEGL mesa-libGLES libgomp \
+  sudo dnf install -y vulkan-loader SDL2 mesa-libEGL mesa-libGLES \
     libX11 libXext wayland-libs-client
   ```
 

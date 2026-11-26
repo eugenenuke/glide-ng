@@ -34,7 +34,7 @@ Activate this skill when analyzing, modifying, or debugging the CPU reference ra
 
 ## 4. SIMD Tiers, Compilation Sharding & Threading
 
-- Tiled software rasterization runs across `ThreadPool.h` / OpenMP with three selectable SIMD tiers (`GLIDE_NG_SW_SIMD=scalar|avx2|avx512|auto`):
+- Tiled software rasterization, clears, LFB writes, SSAA resolves, gamma LUT scanout, and X11/Wayland scaled blits run across the self-contained `ThreadPool.h` (two-pass per-worker `WorkerSlot` wakeup, `ParallelForRows`, cache-isolated lock-free end barrier, and pixel-area adaptive light-raster capping via `SelectRasterExtraWorkers`, with no external threading runtime dependency) and three selectable SIMD tiers (`GLIDE_NG_SW_SIMD=scalar|avx2|avx512|auto`):
   - **Scalar:** `SoftwareRasterizer.cpp` (+ `src/core/SimdKernels.cpp`)
   - **AVX2 + FMA:** `SimdVec.h` + `SoftwareRasterizerSimd.cpp` + `SoftwareRasterizerSimdImpl.inl` + `src/core/SimdKernelsAvx2.cpp` (`-mavx2 -mfma`)
   - **AVX-512:** `SimdVec512.h` + `SoftwareRasterizerAvx512.cpp` + `src/core/SimdKernelsAvx512.cpp` (`-mavx512f -mavx512dq -mavx512bw -mavx512vl`, 16-pixel `4×4` kernel)
