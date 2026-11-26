@@ -1927,6 +1927,77 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
       backend.Shutdown();
     }
   }
+
+  SECTION("OpenGLESBackend persistent-mapped VBO wraps all regions and survives ResetState") {
+    GlideWrapper::WrapperConfig config;
+    config.backend = "opengl_es";
+    config.forceNoWindow = true;
+    config.maxFps = 0.0;
+    config.glesVboSizeMb = 1u;  // 3 regions of ~349 KB (~5,825 verts each)
+
+    GlideWrapper::OpenGLESBackend backend;
+    if (backend.Initialize(config) && backend.AttachWindow(nullptr, 64, 64, true)) {
+      auto configureDrawState = [&backend]() {
+        backend.SetPixelFormat(0u);  // ARGB (0xAARRGGBB)
+        backend.SetSstOrigin(0u);
+        backend.SetClipWindow(0u, 0u, 64u, 64u);
+        backend.SetDepthState(0u, 7u, false, 0);
+        backend.SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+        backend.SetAlphaTestState(7u, 0u);
+        backend.SetColorCombineExt(0u);
+        backend.SetCombinerMode(1u, 0u, 0u, 0u, false, 1u, 0u, 0u, 0u, false);
+      };
+
+      auto makeV = [](float x, float y, float r, float g, float b) {
+        GlideWrapper::ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {r, g, b, 1.0f};
+        return mv;
+      };
+
+      configureDrawState();
+      // Submit >24,000 vertices (>1.4 MB) across multiple batches & frames to
+      // wrap all 3 fenced VBO regions and exercise glFenceSync/glClientWaitSync.
+      for (uint32_t frame = 0u; frame < 3u; ++frame) {
+        backend.ClearBuffer(0xFF000000u, 255u, 1.0f, 0x3u);
+        for (uint32_t batch = 0u; batch < 10u; ++batch) {
+          backend.SetConstantColor(0xFF000000u | (batch * 17u));
+          for (uint32_t t = 0u; t < 280u; ++t) {
+            backend.DrawTriangle(makeV(4.0f, 4.0f, 0.1f, 0.2f, 0.9f),
+                                 makeV(60.0f, 4.0f, 0.1f, 0.2f, 0.9f),
+                                 makeV(60.0f, 60.0f, 0.1f, 0.2f, 0.9f));
+          }
+        }
+        REQUIRE(backend.SwapBuffers());
+      }
+
+      // Exercise ResetState() mid-session (must fence/advance region cleanly).
+      backend.ResetState();
+      configureDrawState();
+      backend.ClearBuffer(0xFF000000u, 255u, 1.0f, 0x3u);
+      // Draw a distinct asymmetric-color quad: R=0.94 (~240), G=0.15 (~38), B=0.25 (~64)
+      auto v0 = makeV(8.0f, 8.0f, 240.0f / 255.0f, 38.0f / 255.0f, 64.0f / 255.0f);
+      auto v1 = makeV(56.0f, 8.0f, 240.0f / 255.0f, 38.0f / 255.0f, 64.0f / 255.0f);
+      auto v2 = makeV(56.0f, 56.0f, 240.0f / 255.0f, 38.0f / 255.0f, 64.0f / 255.0f);
+      auto v3 = makeV(8.0f, 56.0f, 240.0f / 255.0f, 38.0f / 255.0f, 64.0f / 255.0f);
+      backend.DrawTriangle(v0, v1, v2);
+      backend.DrawTriangle(v0, v2, v3);
+
+      uint32_t centerPx = 0u;
+      REQUIRE(backend.ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &centerPx));
+      const uint32_t r = (centerPx >> 16) & 0xFFu;
+      const uint32_t g = (centerPx >> 8) & 0xFFu;
+      const uint32_t b = centerPx & 0xFFu;
+      CHECK(r >= 230u);
+      CHECK(g >= 30u);
+      CHECK(g <= 46u);
+      CHECK(b >= 56u);
+      CHECK(b <= 72u);
+
+      backend.DetachWindow();
+      backend.Shutdown();
+    }
+  }
 }
 
 TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Telemetry][HUD]") {

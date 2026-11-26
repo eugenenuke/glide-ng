@@ -10,6 +10,27 @@
 
 namespace GlideWrapper {
 
+#ifndef GL_MAP_PERSISTENT_BIT
+#define GL_MAP_PERSISTENT_BIT 0x0040
+#endif
+#ifndef GL_MAP_COHERENT_BIT
+#define GL_MAP_COHERENT_BIT 0x0080
+#endif
+
+namespace {
+#if defined(_WIN32)
+using PfnGlBufferStorageProc = PFNGLBUFFERSTORAGEPROC;
+#else
+#ifdef GL_APIENTRY
+using PfnGlBufferStorageProc = void(GL_APIENTRY*)(GLenum, GLsizeiptr,
+                                                  const void*, GLbitfield);
+#else
+using PfnGlBufferStorageProc = void (*)(GLenum, GLsizeiptr, const void*,
+                                        GLbitfield);
+#endif
+#endif
+}  // namespace
+
 void OpenGLESBackend::ClearBuffer(uint32_t color, uint32_t alpha, float z,
                                   uint32_t clearMask) {
   ClearBufferExt(color, alpha, z, 0u, clearMask & ~0x4u);
@@ -223,16 +244,7 @@ void OpenGLESBackend::DrawMaskedClearQuadGLES_Locked(
       makeVert(0.0f, 0.0f), makeVert(w, h),    makeVert(0.0f, h),
   };
 
-  const uint32_t uploadSize = static_cast<uint32_t>(sizeof(quad));
-  glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
-  if (m_geomVBOOffset + uploadSize > m_geomVBOSizeConfigured) {
-    m_geomVBOOffset = 0;
-    glBufferData(GL_ARRAY_BUFFER, m_geomVBOSizeConfigured, nullptr,
-                 GL_DYNAMIC_DRAW);
-  }
-  glBufferSubData(GL_ARRAY_BUFFER, m_geomVBOOffset, uploadSize, quad);
-  const uint32_t firstVertex = m_geomVBOOffset / sizeof(ModernVertex);
-  m_geomVBOOffset += uploadSize;
+  const uint32_t firstVertex = UploadGeomVertices_Locked(quad, 6u);
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_msaaFBOs[slot]);
   glViewport(0, 0, static_cast<GLsizei>(m_headlessWidth),
@@ -327,10 +339,52 @@ bool OpenGLESBackend::CreateGeomBuffers() {
   glBindVertexArray(m_geomVAO);
   glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
 
-  // Allocate configurable dynamic ring buffer
-  glBufferData(GL_ARRAY_BUFFER, m_geomVBOSizeConfigured, nullptr,
-               GL_DYNAMIC_DRAW);
-  m_geomVboNeedsOrphan = false;
+  m_geomVBOMappedPtr = nullptr;
+  m_geomVBORegion = 0u;
+  m_geomVBOOffset = 0u;
+
+  if (m_pfnBufferStorage != nullptr) {
+    constexpr uint32_t kStride = static_cast<uint32_t>(sizeof(ModernVertex));
+    const uint32_t regionBytes =
+        ((m_geomVBOSizeConfigured / kGeomVboRegions) / kStride) * kStride;
+    const uint32_t totalBytes = regionBytes * kGeomVboRegions;
+    if (regionBytes >= kStride * 64u) {
+      PfnGlBufferStorageProc pfnStorage = nullptr;
+      std::memcpy(&pfnStorage, &m_pfnBufferStorage, sizeof(pfnStorage));
+      constexpr GLbitfield kPersistFlags =
+          GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+      pfnStorage(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(totalBytes), nullptr,
+                 kPersistFlags);
+      void* mapped = glMapBufferRange(GL_ARRAY_BUFFER, 0,
+                                      static_cast<GLsizeiptr>(totalBytes),
+                                      kPersistFlags);
+      if (mapped != nullptr) {
+        m_geomVBOMappedPtr = static_cast<uint8_t*>(mapped);
+        m_geomVBORegionSize = regionBytes;
+        m_geomVBORegionEnd = regionBytes;
+        m_geomVboNeedsOrphan = false;
+        GLIDE_LOG(INFO, "GLES",
+                  "Using persistent-mapped coherent Geometry VBO ("
+                      << kGeomVboRegions << " x " << (regionBytes / 1024u)
+                      << " KB regions).");
+      } else {
+        // Immutable buffer storage failed to map; recreate mutable VBO.
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glDeleteBuffers(1, &m_geomVBO);
+        glGenBuffers(1, &m_geomVBO);
+        glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
+      }
+    }
+  }
+
+  if (m_geomVBOMappedPtr == nullptr) {
+    // Fallback dynamic ring buffer when persistent mapping is unavailable.
+    m_geomVBORegionSize = m_geomVBOSizeConfigured;
+    m_geomVBORegionEnd = m_geomVBOSizeConfigured;
+    glBufferData(GL_ARRAY_BUFFER, m_geomVBOSizeConfigured, nullptr,
+                 GL_DYNAMIC_DRAW);
+    m_geomVboNeedsOrphan = false;
+  }
 
   // Map ModernVertex attributes:
   // Location 0: inPos (pos) -> vec4 (16 bytes)
@@ -368,6 +422,65 @@ bool OpenGLESBackend::CreateGeomBuffers() {
   return true;
 }
 
+uint32_t OpenGLESBackend::UploadGeomVertices_Locked(const ModernVertex* verts,
+                                                    uint32_t vertCount) {
+  constexpr uint32_t kStride = static_cast<uint32_t>(sizeof(ModernVertex));
+  const uint32_t uploadSize = vertCount * kStride;
+
+  if (m_geomVBOMappedPtr != nullptr) {
+    if (m_geomVboNeedsOrphan || m_geomVBOOffset + uploadSize > GetGeomVboActiveEnd()) {
+      if (m_geomVboRegionFences[m_geomVBORegion] != nullptr) {
+        glDeleteSync(static_cast<GLsync>(m_geomVboRegionFences[m_geomVBORegion]));
+      }
+      m_geomVboRegionFences[m_geomVBORegion] =
+          static_cast<void*>(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0u));
+
+      m_geomVBORegion = (m_geomVBORegion + 1u) % kGeomVboRegions;
+      if (m_geomVboRegionFences[m_geomVBORegion] != nullptr) {
+        constexpr GLuint64 kTimeoutNs = 1000000000ULL;
+        GLsync sync = static_cast<GLsync>(m_geomVboRegionFences[m_geomVBORegion]);
+        GLenum waitRes =
+            glClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, kTimeoutNs);
+        while (waitRes == GL_TIMEOUT_EXPIRED) {
+          waitRes = glClientWaitSync(sync, 0u, kTimeoutNs);
+        }
+        glDeleteSync(sync);
+        m_geomVboRegionFences[m_geomVBORegion] = nullptr;
+      }
+
+      m_geomVBOOffset = m_geomVBORegion * GetGeomVboRegionSize();
+      m_geomVBORegionEnd = m_geomVBOOffset + GetGeomVboRegionSize();
+      m_geomVboNeedsOrphan = false;
+    }
+
+    std::memcpy(m_geomVBOMappedPtr + m_geomVBOOffset, verts, uploadSize);
+    const uint32_t firstVertex = m_geomVBOOffset / kStride;
+    m_geomVBOOffset += uploadSize;
+    return firstVertex;
+  }
+
+  if (m_cachedBoundVbo != m_geomVBO) {
+    glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
+    m_cachedBoundVbo = m_geomVBO;
+  }
+
+  if (m_geomVboNeedsOrphan ||
+      m_geomVBOOffset + uploadSize > m_geomVBOSizeConfigured) {
+    GLIDE_LOG(DEBUG, "GLES",
+              "Dynamic Geometry VBO ring buffer wrap-around & orphaning! "
+              "Offset reset to 0.");
+    m_geomVBOOffset = 0u;
+    m_geomVboNeedsOrphan = false;
+    glBufferData(GL_ARRAY_BUFFER, m_geomVBOSizeConfigured, nullptr,
+                 GL_DYNAMIC_DRAW);
+  }
+
+  glBufferSubData(GL_ARRAY_BUFFER, m_geomVBOOffset, uploadSize, verts);
+  const uint32_t firstVertex = m_geomVBOOffset / kStride;
+  m_geomVBOOffset += uploadSize;
+  return firstVertex;
+}
+
 void OpenGLESBackend::DrawPoint(const ModernVertex& pt) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (__builtin_expect(!m_initialized || !m_windowAttached, 0)) return;
@@ -384,7 +497,7 @@ void OpenGLESBackend::DrawPoint(const ModernVertex& pt) {
                             m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (m_batchVertices.size() + 1) * sizeof(ModernVertex) >
-       m_geomVBOSizeConfigured);
+       GetGeomVboActiveEnd());
 
   if (primitiveMismatch || projectionChanged || capacityReached) {
     FlushBatch(primitiveMismatch || projectionChanged);
@@ -419,7 +532,7 @@ void OpenGLESBackend::DrawLine(const ModernVertex& v0, const ModernVertex& v1) {
                             m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (m_batchVertices.size() + 2) * sizeof(ModernVertex) >
-       m_geomVBOSizeConfigured);
+       GetGeomVboActiveEnd());
 
   if (primitiveMismatch || projectionChanged || capacityReached) {
     FlushBatch(primitiveMismatch || projectionChanged);
@@ -450,7 +563,7 @@ void OpenGLESBackend::DrawTriangle_Locked(const ModernVertex& a,
           m_batchPrimitiveMode == BatchPrimitiveMode::Triangles &&
               m_batchIs2DGeometry == incomingIs2D &&
               m_geomVBOOffset + (curVerts + 3) * sizeof(ModernVertex) <=
-                  m_geomVBOSizeConfigured,
+                  GetGeomVboActiveEnd(),
           1)) {
     m_batchVertices.push_back(a);
     m_batchVertices.push_back(b);
@@ -465,7 +578,7 @@ void OpenGLESBackend::DrawTriangle_Locked(const ModernVertex& a,
                             m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (curVerts + 3) * sizeof(ModernVertex) >
-       m_geomVBOSizeConfigured);
+       GetGeomVboActiveEnd());
 
   if (primitiveMismatch || projectionChanged || capacityReached) {
     FlushBatch(primitiveMismatch || projectionChanged);
@@ -536,14 +649,15 @@ void OpenGLESBackend::DrawTriangleFan(const ModernVertex* verts,
         m_batchIs2DGeometry = uniformIs2D;
       }
 
+      const size_t activeEnd = GetGeomVboActiveEnd();
       const size_t curBytes =
           m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
       size_t roomVerts = 0u;
-      if (curBytes + 3u * sizeof(ModernVertex) <= m_geomVBOSizeConfigured) {
-        roomVerts = (m_geomVBOSizeConfigured - curBytes) / sizeof(ModernVertex);
+      if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
+        roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
       } else if (m_batchVertices.empty()) {
-        // FlushBatch orphans & wraps m_geomVBOOffset = 0 when upload exceeds end
-        roomVerts = m_geomVBOSizeConfigured / sizeof(ModernVertex);
+        // FlushBatch rotates region / orphans when upload exceeds active end.
+        roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
       } else {
         FlushBatch(false);
         continue;
@@ -618,13 +732,14 @@ void OpenGLESBackend::DrawTriangleList(const ModernVertex* verts,
         m_batchIs2DGeometry = uniformIs2D;
       }
 
+      const size_t activeEnd = GetGeomVboActiveEnd();
       const size_t curBytes =
           m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
       size_t roomVerts = 0u;
-      if (curBytes + 3u * sizeof(ModernVertex) <= m_geomVBOSizeConfigured) {
-        roomVerts = (m_geomVBOSizeConfigured - curBytes) / sizeof(ModernVertex);
+      if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
+        roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
       } else if (m_batchVertices.empty()) {
-        roomVerts = m_geomVBOSizeConfigured / sizeof(ModernVertex);
+        roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
       } else {
         FlushBatch(false);
         continue;
@@ -916,29 +1031,9 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     }
   }
 
-  uint32_t uploadSize = m_batchVertices.size() * sizeof(ModernVertex);
-
-  // Bind dynamic VBO once and keep bound across consecutive batches
-  if (m_cachedBoundVbo != m_geomVBO) {
-    glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
-    m_cachedBoundVbo = m_geomVBO;
-  }
-
-  // Handle VBO ring buffer wrapping and orphaning
-  if (m_geomVboNeedsOrphan ||
-      m_geomVBOOffset + uploadSize > m_geomVBOSizeConfigured) {
-    GLIDE_LOG(DEBUG, "GLES",
-              "Dynamic Geometry VBO ring buffer wrap-around & orphaning! "
-              "Offset reset to 0.");
-    m_geomVBOOffset = 0;
-    m_geomVboNeedsOrphan = false;
-    glBufferData(GL_ARRAY_BUFFER, m_geomVBOSizeConfigured, nullptr,
-                 GL_DYNAMIC_DRAW);
-  }
-
-  // Upload the entire accumulated vertex array in a single contiguous transfer
-  glBufferSubData(GL_ARRAY_BUFFER, m_geomVBOOffset, uploadSize,
-                  m_batchVertices.data());
+  const uint32_t vertexCount = static_cast<uint32_t>(m_batchVertices.size());
+  const uint32_t firstVertex =
+      UploadGeomVertices_Locked(m_batchVertices.data(), vertexCount);
 
   // Bind active offscreen headless FBO and configure viewport only when changed
   const uint32_t activeFbo = GetActiveGpuFbo();
@@ -1058,7 +1153,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     glBindVertexArray(m_geomVAO);
     m_cachedBoundVao = m_geomVAO;
   }
-  uint32_t firstVertex = m_geomVBOOffset / sizeof(ModernVertex);
 
   // Dispatch a single glDrawArrays call for the batch
   GLenum mode = GL_TRIANGLES;
@@ -1077,7 +1171,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     }
   }
 
-  uint32_t vertexCount = m_batchVertices.size();
   if (m_depthMode == 3u || m_depthMode == 4u) {
     // Two-pass GR_DEPTHBUFFER_{Z,W}BUFFER_COMPARE_TO_BIAS via depth/stencil
     // bit 0x80 (works identically on 1x and MSAA GL_DEPTH24_STENCIL8!).
@@ -1140,9 +1233,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
   if (m_batchPrimitiveMode == BatchPrimitiveMode::Triangles) {
     GLIDE_INCREMENT_TRIANGLES_DRAWN(vertexCount / 3);
   }
-
-  // Advance ring buffer offset
-  m_geomVBOOffset += uploadSize;
 
   // Clear CPU-side accumulated vertices and reset batch mode
   m_batchVertices.clear();

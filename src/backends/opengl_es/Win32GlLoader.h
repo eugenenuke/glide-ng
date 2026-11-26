@@ -109,6 +109,7 @@
   X(PFNGLGETSTRINGIPROC, glGetStringi)                                 \
   X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)                 \
   X(PFNGLLINKPROGRAMPROC, glLinkProgram)                               \
+  X(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange)                         \
   X(PFNGLRENDERBUFFERSTORAGEPROC, glRenderbufferStorage)               \
   X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample) \
   X(PFNGLSAMPLEMASKIPROC, glSampleMaski)                               \
@@ -126,6 +127,7 @@
   X(PFNGLUNIFORM4FPROC, glUniform4f)                                   \
   X(PFNGLUNIFORM4FVPROC, glUniform4fv)                                 \
   X(PFNGLUNIFORM4UIVPROC, glUniform4uiv)                               \
+  X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer)                               \
   X(PFNGLUSEPROGRAMPROC, glUseProgram)                                 \
   X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)
 
@@ -236,6 +238,7 @@ bool LoadCoreFunctions();
 #define glGetStringi              ::GlideWrapper::Win32Gl::pfn_glGetStringi
 #define glGetUniformLocation      ::GlideWrapper::Win32Gl::pfn_glGetUniformLocation
 #define glLinkProgram             ::GlideWrapper::Win32Gl::pfn_glLinkProgram
+#define glMapBufferRange          ::GlideWrapper::Win32Gl::pfn_glMapBufferRange
 #define glRenderbufferStorage     ::GlideWrapper::Win32Gl::pfn_glRenderbufferStorage
 #define glRenderbufferStorageMultisample ::GlideWrapper::Win32Gl::pfn_glRenderbufferStorageMultisample
 #define glSampleMaski             ::GlideWrapper::Win32Gl::pfn_glSampleMaski
@@ -253,6 +256,7 @@ bool LoadCoreFunctions();
 #define glUniform4f               ::GlideWrapper::Win32Gl::pfn_glUniform4f
 #define glUniform4fv              ::GlideWrapper::Win32Gl::pfn_glUniform4fv
 #define glUniform4uiv             ::GlideWrapper::Win32Gl::pfn_glUniform4uiv
+#define glUnmapBuffer             ::GlideWrapper::Win32Gl::pfn_glUnmapBuffer
 #define glUseProgram              ::GlideWrapper::Win32Gl::pfn_glUseProgram
 #define glVertexAttribPointer     ::GlideWrapper::Win32Gl::pfn_glVertexAttribPointer
 

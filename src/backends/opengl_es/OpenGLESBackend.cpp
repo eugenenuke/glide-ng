@@ -236,7 +236,10 @@ void OpenGLESBackend::ResetState_Locked() {
   m_msaaDepthDirty = false;
   m_frontPacer.Reset();
   m_frontFlushTimer.Clear();
-  m_geomVBOOffset = 0;
+  m_contextBoundValid = false;
+  if (m_geomVBOMappedPtr == nullptr) {
+    m_geomVBOOffset = 0;
+  }
   m_geomVboNeedsOrphan = true;
   m_is2DGeometry = true;
   m_gammaCorrectionValue = 1.0f;
@@ -294,23 +297,67 @@ bool OpenGLESBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
 #endif
 
   // Probe GL_EXT_texture_compression_s3tc for native BC1/BC2/BC3 (DXT1/3/5)
-  // hardware texture upload without CPU block decoding.
+  // hardware texture upload and buffer_storage for persistent-mapped VBOs.
   m_supportsS3tc = false;
+  m_pfnBufferStorage = nullptr;
   {
+    bool hasBufferStorageExt = false;
+#if defined(_WIN32)
+    GLint glMajor = 3, glMinor = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &glMajor);
+    glGetIntegerv(GL_MINOR_VERSION, &glMinor);
+    hasBufferStorageExt = (glMajor > 4) || (glMajor == 4 && glMinor >= 4);
+#endif
     GLint numExts = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &numExts);
     for (GLint i = 0; i < numExts; ++i) {
       const char* ext =
           reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, i));
-      if (ext && std::strcmp(ext, "GL_EXT_texture_compression_s3tc") == 0) {
+      if (!ext) continue;
+      if (std::strcmp(ext, "GL_EXT_texture_compression_s3tc") == 0) {
         m_supportsS3tc = true;
-        break;
       }
+#if defined(_WIN32)
+      else if (std::strcmp(ext, "GL_ARB_buffer_storage") == 0) {
+        hasBufferStorageExt = true;
+      }
+#else
+      else if (std::strcmp(ext, "GL_EXT_buffer_storage") == 0) {
+        hasBufferStorageExt = true;
+      }
+#endif
     }
     if (m_supportsS3tc) {
       GLIDE_LOG(INFO, "GLES",
                 "GL_EXT_texture_compression_s3tc detected; enabling native "
                 "BC1/BC2/BC3 (DXT1/DXT3/DXT5) hardware texture upload.");
+    }
+    if (hasBufferStorageExt) {
+#if defined(_WIN32)
+      PROC proc = wglGetProcAddress("glBufferStorage");
+      const uintptr_t addr = reinterpret_cast<uintptr_t>(proc);
+      if (addr != 0 && addr != 1 && addr != 2 && addr != 3 &&
+          addr != static_cast<uintptr_t>(-1)) {
+        std::memcpy(&m_pfnBufferStorage, &proc, sizeof(m_pfnBufferStorage));
+      }
+#elif defined(__unix__) && !defined(__APPLE__) && defined(HAVE_EGL)
+      if (m_useDirectEgl) {
+        auto proc = eglGetProcAddress("glBufferStorageEXT");
+        if (proc) {
+          std::memcpy(&m_pfnBufferStorage, &proc, sizeof(m_pfnBufferStorage));
+        }
+      } else {
+        void* proc = SDL_GL_GetProcAddress("glBufferStorageEXT");
+        if (proc) {
+          m_pfnBufferStorage = proc;
+        }
+      }
+#else
+      void* proc = SDL_GL_GetProcAddress("glBufferStorageEXT");
+      if (proc) {
+        m_pfnBufferStorage = proc;
+      }
+#endif
     }
   }
 
@@ -553,6 +600,7 @@ bool OpenGLESBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
 void OpenGLESBackend::SetPassthruMode(bool show3dfx) {
   std::unique_lock<std::mutex> lock(m_mutex);
   if (!show3dfx) {
+    m_contextBoundValid = false;
     const bool wasSuspended =
         m_passthruSuspended.exchange(true, std::memory_order_relaxed);
     // Unbind the WGL context before yielding to Win32 GDI menus / modal dialogs
@@ -585,6 +633,7 @@ void OpenGLESBackend::SetPassthruMode(bool show3dfx) {
   // WM_ACTIVATEAPP(TRUE) (e.g. Pandemonium!) wake before reaching SwapBuffers.
   uint32_t hostW = 0;
   uint32_t hostH = 0;
+  m_contextBoundValid = false;
   lock.unlock();
   m_surfaceHost.NotifyWin32PassthruReclaimed();
   m_surfaceHost.SyncBounds(hostW, hostH);
@@ -609,6 +658,7 @@ void OpenGLESBackend::ReleaseThreadContext() {
 }
 
 void OpenGLESBackend::ReleaseWglContextOnCurrentThread_Locked() {
+  m_contextBoundValid = false;
 #if defined(_WIN32)
   if (m_useWgl && m_wglContext) {
     HGLRC ctx = static_cast<HGLRC>(m_wglContext);
@@ -620,6 +670,7 @@ void OpenGLESBackend::ReleaseWglContextOnCurrentThread_Locked() {
 }
 
 void OpenGLESBackend::RebindWglHdc_Locked(bool rebindCurrent) {
+  m_contextBoundValid = false;
 #if defined(_WIN32)
   if (!m_useWgl || !m_wglTargetHwnd || !m_wglContext || m_wglDummyHwnd) {
     return;
@@ -642,6 +693,8 @@ void OpenGLESBackend::RebindWglHdc_Locked(bool rebindCurrent) {
                   "WGL re-bind after host HWND mutation failed: err="
                       << GetLastError());
       } else {
+        m_contextBoundThread = std::this_thread::get_id();
+        m_contextBoundValid = true;
         GLIDE_LOG(INFO, "GLES",
                   "Re-bound Win32 WGL HDC after host HWND surface "
                   "mutation.");
@@ -910,6 +963,7 @@ bool OpenGLESBackend::SwapBuffers() {
     uint32_t hostH = 0;
     bool resized = false;
     {
+      m_contextBoundValid = false;
       lock.unlock();
       resized = m_surfaceHost.SyncBounds(hostW, hostH);
       lock.lock();
@@ -1028,6 +1082,10 @@ bool OpenGLESBackend::SwapBuffers() {
   // (m_geomProgram uniforms persist in our private EGL/GL context across
   // frames, so no full 43-uniform re-upload is needed).
   InvalidateGlBindingCache();
+
+  // Re-verify real EGL/WGL/SDL context state once on the next frame in case a
+  // host emulator (e.g. DOSBox-X output=opengl) switches contexts between frames.
+  m_contextBoundValid = false;
 
   // Restore any foreign host EGL context so host OpenGL rendering (e.g.
   // DOSBox-X output=opengl on Wayland) runs cleanly between Glide frames.
@@ -1345,6 +1403,7 @@ bool OpenGLESBackend::WriteAuxDepthLFB_Locked(
 }
 
 void OpenGLESBackend::ReleaseFrontPresentContext_Locked() {
+  m_contextBoundValid = false;
   if (m_useWgl) {
     ReleaseWglContextOnCurrentThread_Locked();
     return;
@@ -2185,6 +2244,7 @@ void OpenGLESBackend::SaveCurrentHostEglContext() {
 
 void OpenGLESBackend::RestoreHostContextIfSaved(bool hostParentAlive,
                                                 bool syncGlxErrors) {
+  m_contextBoundValid = false;
   InvalidateGlBindingCache();
   (void)hostParentAlive;
   (void)syncGlxErrors;
@@ -2269,12 +2329,20 @@ void OpenGLESBackend::RestoreHostContextIfSaved(bool hostParentAlive,
 }
 
 bool OpenGLESBackend::EnsureContextCurrent() {
+  const std::thread::id curTid = std::this_thread::get_id();
+  if (__builtin_expect(m_contextBoundValid && m_contextBoundThread == curTid,
+                       1)) {
+    return true;
+  }
+
   if (m_useWgl) {
 #if defined(_WIN32)
     if (!m_wglHdc || !m_wglContext) return false;
     HDC hdc = static_cast<HDC>(m_wglHdc);
     HGLRC ctx = static_cast<HGLRC>(m_wglContext);
     if (wglGetCurrentContext() == ctx && wglGetCurrentDC() == hdc) {
+      m_contextBoundThread = curTid;
+      m_contextBoundValid = true;
       return true;
     }
     if (!wglMakeCurrent(hdc, ctx)) {
@@ -2288,6 +2356,8 @@ bool OpenGLESBackend::EnsureContextCurrent() {
       return false;
     }
     m_makeCurrentFailCount = 0;
+    m_contextBoundThread = curTid;
+    m_contextBoundValid = true;
     return true;
 #else
     return false;
@@ -2306,6 +2376,8 @@ bool OpenGLESBackend::EnsureContextCurrent() {
     if (curApi == EGL_OPENGL_ES_API && curCtx == ctx &&
         eglGetCurrentDisplay() == dpy &&
         eglGetCurrentSurface(EGL_DRAW) == surf) {
+      m_contextBoundThread = curTid;
+      m_contextBoundValid = true;
       return true;
     }
     SaveCurrentHostEglContext();
@@ -2316,6 +2388,8 @@ bool OpenGLESBackend::EnsureContextCurrent() {
                                             << std::dec);
       return false;
     }
+    m_contextBoundThread = curTid;
+    m_contextBoundValid = true;
     return true;
 #else
     return false;
@@ -2325,6 +2399,8 @@ bool OpenGLESBackend::EnsureContextCurrent() {
 #if !defined(_WIN32)
   if (m_sdlGlContext && m_surfaceHost.GetSDLWindow()) {
     if (SDL_GL_GetCurrentContext() == m_sdlGlContext) {
+      m_contextBoundThread = curTid;
+      m_contextBoundValid = true;
       return true;
     }
     if (SDL_GL_MakeCurrent(m_surfaceHost.GetSDLWindow(), m_sdlGlContext) < 0) {
@@ -2332,6 +2408,8 @@ bool OpenGLESBackend::EnsureContextCurrent() {
                 "SDL_GL_MakeCurrent failed: " << SDL_GetError());
       return false;
     }
+    m_contextBoundThread = curTid;
+    m_contextBoundValid = true;
     return true;
   }
 #endif
@@ -3282,7 +3360,19 @@ void OpenGLESBackend::DestroyGLContext() {
     }
     m_rttSaveWidth = 0;
     m_rttSaveHeight = 0;
+    for (uint32_t i = 0; i < kGeomVboRegions; ++i) {
+      if (m_geomVboRegionFences[i] != nullptr) {
+        glDeleteSync(static_cast<GLsync>(m_geomVboRegionFences[i]));
+        m_geomVboRegionFences[i] = nullptr;
+      }
+    }
     if (m_geomVBO) {
+      if (m_geomVBOMappedPtr != nullptr) {
+        glBindBuffer(GL_ARRAY_BUFFER, m_geomVBO);
+        glUnmapBuffer(GL_ARRAY_BUFFER);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        m_geomVBOMappedPtr = nullptr;
+      }
       glDeleteBuffers(1, &m_geomVBO);
       m_geomVBO = 0;
     }
@@ -3359,6 +3449,16 @@ void OpenGLESBackend::DestroyGLContext() {
   m_singleSampleColorDirty[0] = m_singleSampleColorDirty[1] = false;
   m_supportsSampleMask = false;
   m_supportsS3tc = false;
+  m_pfnBufferStorage = nullptr;
+  m_geomVBOMappedPtr = nullptr;
+  m_geomVBORegion = 0u;
+  m_geomVBOOffset = 0u;
+  m_geomVBORegionSize = 0u;
+  m_geomVBORegionEnd = 0u;
+  for (uint32_t i = 0; i < kGeomVboRegions; ++i) {
+    m_geomVboRegionFences[i] = nullptr;
+  }
+  m_contextBoundValid = false;
 
   // 2. Strict WGL / EGL / SDL teardown order BEFORE NativeSurfaceHost::Detach()
   if (m_useWgl) {

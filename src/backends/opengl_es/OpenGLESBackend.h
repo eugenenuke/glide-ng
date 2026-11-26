@@ -4,6 +4,7 @@
 #include <chrono>
 #include <list>
 #include <memory>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -333,6 +334,18 @@ class OpenGLESBackend : public GlideStateTracker {
   // Milestone 3: GPU-Native Geometry Resources
   bool CreateGeomShaders();
   bool CreateGeomBuffers();
+  uint32_t UploadGeomVertices_Locked(const ModernVertex* verts,
+                                     uint32_t vertCount);
+  uint32_t GetGeomVboActiveEnd() const noexcept {
+    return (m_geomVBORegionEnd > 0u) ? m_geomVBORegionEnd
+                                     : m_geomVBOSizeConfigured;
+  }
+  uint32_t GetGeomVboRegionSize() const noexcept {
+    return (m_geomVBORegionSize > 0u) ? m_geomVBORegionSize
+                                      : m_geomVBOSizeConfigured;
+  }
+
+  static constexpr uint32_t kGeomVboRegions = 3u;
 
   uint32_t m_geomPrograms[kGeomProgCount]{0, 0};  // GLuint (EarlyZ, WBuf)
   uint32_t m_geomVAO{0};      // GLuint
@@ -340,6 +353,14 @@ class OpenGLESBackend : public GlideStateTracker {
   uint32_t m_geomVBOOffset{0};
   uint32_t m_geomVBOSizeConfigured{
       8 * 1024 * 1024};  // Configurable dynamic ring buffer size in bytes
+  std::thread::id m_contextBoundThread{};
+  bool m_contextBoundValid{false};
+  void* m_pfnBufferStorage{nullptr};
+  uint8_t* m_geomVBOMappedPtr{nullptr};
+  uint32_t m_geomVBORegion{0u};
+  uint32_t m_geomVBORegionSize{0u};
+  uint32_t m_geomVBORegionEnd{0u};
+  void* m_geomVboRegionFences[kGeomVboRegions]{nullptr, nullptr, nullptr};
   struct GlesTexture {
     uint32_t id{0};
     uint32_t width{0};
