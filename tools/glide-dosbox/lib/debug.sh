@@ -22,6 +22,31 @@ parse_backend_val() {
   esac
 }
 
+parse_crt_val() {
+  local raw="${1,,}"
+  case "$raw" in
+    off|none|0|false|no|disabled)
+      OPT_CRT="off"
+      ;;
+    auto|on|1|true|yes)
+      OPT_CRT="auto"
+      ;;
+    vga|vga-1440p|vga1440p)
+      OPT_CRT="vga"
+      ;;
+    vga-4k|vga4k|4k)
+      OPT_CRT="vga-4k"
+      ;;
+    arcade|crt-arcade)
+      OPT_CRT="arcade"
+      ;;
+    *)
+      echo "Error: invalid --crt preset '$1' (expected off|auto|vga|vga-4k|arcade)." >&2
+      exit 1
+      ;;
+  esac
+}
+
 ensure_logs_parent() {
   local p="$1"
   [[ -z "$p" ]] && return 0
@@ -132,5 +157,6 @@ resolve_debug_and_cli_env() {
   [[ -n "$OPT_MSAA" ]] && CLI_ENV+=("GLIDE_NG_MSAA=$OPT_MSAA")
   (( OPT_NO_SPLASH )) && CLI_ENV+=("GLIDE_NG_NO_SPLASH=1")
   [[ -n "$OPT_CARD" ]] && CLI_ENV+=("GLIDE_NG_CARD_MODEL=$OPT_CARD")
+  [[ -n "$OPT_CRT" ]] && CLI_ENV+=("GLIDE_NG_CRT_SHADER=$OPT_CRT")
   [[ -n "$OPT_TMU_MEM" ]] && CLI_ENV+=("GLIDE_NG_TMU_MEM_MB=$OPT_TMU_MEM") || true
 }

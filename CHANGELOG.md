@@ -10,6 +10,11 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+### Added
+- **Optional CRT Presentation Shader (`crt-hyllian`, Vulkan & OpenGL ES / WGL)**:
+  - Ported MIT-licensed Hyllian CRT scanline/cubic filter and `hunterk` public-domain phosphor masks (`THIRD_PARTY_NOTICES.md`, `src/core/CrtPresets.h`, `src/backends/vulkan/shaders/present_crt.frag`, `src/backends/opengl_es/OpenGLESShaders.cpp`), disabled by default (`crt_shader = off`).
+  - Added `[display] crt_shader` (`glide-ng.ini`), `GLIDE_NG_CRT_SHADER` (`off` | `auto` | `vga` | `vga-4k` | `arcade`), and `glide-dosbox --crt[=MODE]` CLI/completion support. Left `FX_GLIDE_SNAPSHOT` captures unaffected at pre-RAMDAC guest resolution, and added a startup `[INFO]` GPU-backend notice when enabled on `SoftwareBackend`.
+
 ### Changed
 - **DOSBox Glide Launcher Config Alignment (`tools/glide-dosbox/configs/`, `lib/profiles.sh`)**: Added `dosbox-x-og.conf` (`lfb = full_noaux`) so `dbx-og` matches `dosbox-svn-og.conf`'s OpenGLide aux-buffer safeguard, removed no-op `lfb` / `splash` keys from `dosbox-x-sw.conf`, and removed redundant `output = opengl` defaults from `dosbox-x-sw.conf` and `dosbox-staging.conf`.
 

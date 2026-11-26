@@ -263,6 +263,23 @@ else
   pass
 fi
 
+# --crt / --crt=MODE flags and validation.
+OUT="$("${GAME_DIR}/run.sh" --vk --crt --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CRT_SHADER=auto" "--crt defaults to auto"
+OUT="$("${GAME_DIR}/run.sh" --vk --crt=vga --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CRT_SHADER=vga" "--crt=vga sets vga"
+OUT="$("${GAME_DIR}/run.sh" --vk --crt=vga-4k --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CRT_SHADER=vga-4k" "--crt=vga-4k sets vga-4k"
+OUT="$("${GAME_DIR}/run.sh" --gl --crt=arcade --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CRT_SHADER=arcade" "--crt=arcade sets arcade"
+OUT="$("${GAME_DIR}/run.sh" --vk --crt=off --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CRT_SHADER=off" "--crt=off sets off"
+if "${GAME_DIR}/run.sh" --crt=bogus --dry-run >/dev/null 2>&1; then
+  fail "expected --crt=bogus to fail"
+else
+  pass
+fi
+
 # Debug scenario 3 + everyday flags.
 OUT="$("${GAME_DIR}/run.sh" --vk --debug=3:50-55 --tag=smoke --msaa=4 --uncap --no-splash --card=Voodoo2 --tmu-mem=4 -w --dry-run)"
 assert_contains "$OUT" "GLIDE_NG_BACKEND=vulkan" "--vk flag"

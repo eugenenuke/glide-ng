@@ -70,6 +70,7 @@ Everyday Overrides (take precedence over game.sh and glide-ng.ini):
   --no-splash              Skip automatic 3dfx startup splash animation
   --card=MODEL             Override card_model (VoodooGraphics, Voodoo2, Voodoo3, Voodoo5, ...)
   --tmu-mem=MB             Override per-TMU RAM in MB (GLIDE_NG_TMU_MEM_MB)
+  --crt[=MODE]             Enable Hyllian CRT shader (off|auto|vga|vga-4k|arcade; default: auto when bare)
   --dry-run                Print resolved command and environment without launching DOSBox
 
 Setup / Help:

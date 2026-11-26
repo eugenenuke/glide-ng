@@ -97,6 +97,9 @@ _glide_dosbox_complete() {
       --card)
         vals="VoodooGraphics VoodooRush Voodoo2 VoodooBanshee Voodoo3 Voodoo4 Voodoo5"
         ;;
+      --crt)
+        vals="off auto vga vga-4k arcade"
+        ;;
       --mode)
         vals="gng og dbx dbx-og sw dbx-sw st staging"
         ;;
@@ -146,7 +149,7 @@ _glide_dosbox_complete() {
 
   local actions="run shell sh dos exec install patch setup conf reconfigure init doctor info"
   local profiles="gng og dbx dbx-og sw dbx-sw st staging"
-  local opts="--variant= --flavor= --flavour= --list-variants --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --no-exit --cd --no-patch --extract --cdimg= --patch-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--variant= --flavor= --flavour= --list-variants --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --no-exit --cd --no-patch --extract --cdimg= --patch-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
   local dosbox_flags="-c -conf --conf -fs -fullscreen -exit --exit"
 
   if (( COMP_CWORD == 1 )); then

@@ -203,7 +203,7 @@ Individual override flags can refine or bypass any scenario field:
 - `--hud[=SPEC]`, `--perf[=FILE]`, `--log[=LEVEL]`, `--log-file=FILE`, `--console`, `--tag=SUFFIX` / `--suffix=SUFFIX`
 - `--trace=A-B`, `--snap=SPEC`
 - `-w` / `--windowed` (layers `configs/dosbox-windowed.conf` on top of `./dosbox-override.conf`)
-- `--uncap` (`GLIDE_NG_VSYNC=0`, `GLIDE_NG_MAX_FPS=0`), `--msaa=N`, `--no-splash`, `--card=MODEL`, `--tmu-mem=MB`
+- `--uncap` (`GLIDE_NG_VSYNC=0`, `GLIDE_NG_MAX_FPS=0`), `--msaa=N`, `--no-splash`, `--card=MODEL`, `--tmu-mem=MB`, `--crt[=MODE]` (`off` | `auto` | `vga` | `vga-4k` | `arcade`; bare `--crt` selects `auto`)
 - `--dry-run` (prints the full `env` and DOSBox invocation without spawning DOSBox or creating `./logs/`)
 
 ---

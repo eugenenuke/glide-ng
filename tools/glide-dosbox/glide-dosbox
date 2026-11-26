@@ -100,6 +100,7 @@ OPT_MSAA=""
 OPT_NO_SPLASH=0
 OPT_CARD=""
 OPT_TMU_MEM=""
+OPT_CRT=""
 OPT_DRY_RUN=0
 
 require_flag_val() {
@@ -371,6 +372,14 @@ while [[ $# -gt 0 ]]; do
       echo "Error: use --tmu-mem=MB (e.g. --tmu-mem=4)." >&2
       exit 1
       ;;
+    --crt)
+      OPT_CRT="auto"
+      shift
+      ;;
+    --crt=*)
+      parse_crt_val "${arg#*=}"
+      shift
+      ;;
     --dry-run)
       OPT_DRY_RUN=1
       shift
@@ -554,6 +563,7 @@ build_and_run_dosbox() {
     (( OPT_NO_SPLASH )) && summary+=" no_splash=1"
     [[ -n "$OPT_CARD" ]] && summary+=" card=${OPT_CARD}"
     [[ -n "$OPT_TMU_MEM" ]] && summary+=" tmu_mem=${OPT_TMU_MEM}MB"
+    [[ -n "$OPT_CRT" ]] && summary+=" crt=${OPT_CRT}"
     echo "[glide-dosbox] ${summary}" >&2
   fi
 
