@@ -31,6 +31,7 @@ Activate this skill when analyzing, modifying, or auditing Glide frontend entry 
 - **Glide 3.x Default Combiner States** at `grSstWinOpen`:
   - Function: `GR_COMBINE_FUNCTION_SCALE_OTHER` (`0x3`)
   - Factor: `GR_COMBINE_FACTOR_ONE` (`0x8`) (yields opaque alpha `1.0f`; zeroing this causes black screens when blending is enabled).
+- **No-`grTexUnbind` / Stale-TMU1 Combiner Gating Rule (`GlideStateTracker.h`):** Authentic Glide has no `grTexUnbind` API; games routinely leave a texture bound on `GR_TMU1` while switching `GR_TMU0` back to 1-TMU modes (`LOCAL`, `ZERO`). Backends must gate TMU1 activity via `DoesTmu0ReadTmu1_Locked()` / `IsTmuActive_Locked(1u)` covering both legacy Glide combiners and VSA-100 ext combiners (`grTexColorCombineExt` / `grTexAlphaCombineExt`), rather than checking bound TMU1 address state alone.
 
 ## 3. State Serialization Compliance (`grGlideGetState` / `grGlideSetState`)
 

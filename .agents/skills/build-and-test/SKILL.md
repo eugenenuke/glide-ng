@@ -43,14 +43,15 @@ cmake --build build_release -j$(nproc) --target win32_dlls
 Always use canonical `GLIDE_NG_*` environment variables with `GLIDE_NG_HEADLESS=1`:
 
 ```bash
-# Discover all registered CTest tests (74 tests including GlideDosboxLauncherSmoke)
+# Discover all registered CTest tests (75 tests including GlideDosboxLauncherSmoke)
 ctest --test-dir build -N
 
 # Run all CTest tests in parallel on Software backend
 GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ctest --test-dir build -j4 --output-on-failure
 
-# Use -j2 when running CTest with Vulkan to avoid concurrent GPU context contention
+# Use -j2 when running CTest with Vulkan or OpenGL ES to avoid concurrent GPU context contention
 GLIDE_NG_BACKEND=vulkan GLIDE_NG_HEADLESS=1 ctest --test-dir build -j2 --output-on-failure
+GLIDE_NG_BACKEND=opengl_es GLIDE_NG_HEADLESS=1 ctest --test-dir build -j2 --output-on-failure
 
 # Run the glide-dosbox launcher & catalog game.sh smoke suite directly
 bash tests/scripts/test_glide_dosbox.sh
@@ -66,7 +67,7 @@ GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ./build/bin/Glide3xWrapperTests
 GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ./build/bin/Glide3xWrapperTests "[Catalog],[Version]"
 ```
 
-*(Note: Do **not** set `FX_GLIDE_NO_SPLASH=1` when running the full `Glide2xWrapperTests` suite, as splash animation tests verify startup state.)*
+*(Note: Do **not** set `FX_GLIDE_NO_SPLASH=1` when running the full `Glide2xWrapperTests` suite, as splash animation tests verify startup state. Also note Catch2 v3 treats commas as OR filter separators — match multi-word or comma-containing test names with comma-free substring wildcards like `"*SubstringWithoutComma*"` or `ctest -R`.)*
 
 ## 3. Benchmarks & Verification Tools
 
@@ -75,11 +76,15 @@ GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ./build/bin/Glide3xWrapperTests "[
 GLIDE_NG_HEADLESS=1 ./build/bin/glide2_envtest --verify --test-reopen
 GLIDE_NG_HEADLESS=1 ./build/bin/glide3_envtest --verify --test-reopen
 
-# Uncapped Release benchmark (Voodoo5, 14 scenes)
+# Uncapped Release benchmark (Voodoo5, 17 scenes across core, ext, vsa100)
 GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan GLIDE_NG_CARD_MODEL=voodoo5 \
   GLIDE_NG_MAX_FPS=0 GLIDE_NG_VSYNC=0 FX_GLIDE_SWAPINTERVAL=0 \
   ./build_release/bin/glide3_bench --scene all --res 640 --no-hud --seconds 3
 ```
+
+### Performance Telemetry & Multi-GPU Benchmarking
+- **Periodic / Per-Frame Perf Telemetry (`GLIDE_NG_PERF_LOG`):** Set `GLIDE_NG_PERF_LOG=1` for periodic `[PERF]` breakdown summaries or `GLIDE_NG_PERF_LOG=/tmp/perf.csv` for per-frame CSV output. Never collect benchmarks with `GLIDE_NG_LOG_LEVEL=DEBUG` (OpenGL ES runs `checkGLError()` on hot calls only when debug logging is enabled).
+- **Adapter / ICD & Shader Rebuild Control:** Use `GLIDE_NG_GPU=default|discrete|integrated|llvmpipe|name:<substr>` to pick the active GPU/adapter, `__EGL_VENDOR_LIBRARY_FILENAMES` to pin an EGL vendor ICD (e.g. discrete vs. Mesa integrated GPU) in Linux multi-GPU setups, and `glslangValidator` (checked automatically by CMake) when modifying Vulkan GLSL shaders.
 
 ## 4. Running Standalone Demos, DOSBox & Wine
 

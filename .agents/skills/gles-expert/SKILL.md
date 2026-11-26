@@ -45,3 +45,13 @@ Split across focused files: `OpenGLESBackend.{h,cpp}`, `OpenGLESShaders.cpp`, `O
 - Support `GR_BUFFER_AUXBUFFER` (`buffer == 2u` / `GR_LFB_SRC_FMT_ZA16`) uploads and readbacks inside `OpenGLESBackend.cpp`.
 - Map Glide TMUs via `glActiveTexture(GL_TEXTURE0 + tmuIndex)`.
 - Use `GLIDE_LOG(...)` (never raw `std::cout` debug prints).
+
+## 5. Performance Invariants & Driver Traps
+
+- **Dual Early-Z vs. W-Buffer Shader Split (`OpenGLESShaders.cpp`):** Preserve the two compiled program variants (`kGeomProgEarlyZ` and `kGeomProgWBuf` compiled with `#define USE_WBUFFER_DEPTH 1`) and synchronize both slots through `m_glesProgDirtyMask[kGeomProgCount]`. Never emit unconditional `gl_FragDepth` writes in the standard Z-buffer / depth-off shader variant.
+- **Explicit Precision & Packed Uniform Fog LUTs:** Declare explicit `highp uint` / `uvec4` inside shared GLSL ES 3.20 / GL 3.30 shaders. Pack lookup tables into compact `uvec4[4]` uniforms indexed via bitwise IEEE-754 mantissa math rather than dynamic uniform arrays or extra LUT textures.
+- **Persistent-Mapped Ring VBO vs. Stall Traps (`OpenGLESDraw.cpp`):** Do not upload hot geometry rings with `glMapBufferRange(..., GL_MAP_UNSYNCHRONIZED_BIT)` + `GL_MAP_WRITE_BIT` on NVIDIA GLES/EGL (triggers severe driver stalls/reallocation). Use the 3-region `GLsync`-fenced persistent-mapped coherent VBO (`UploadGeomVertices_Locked`), clearing ring fences/regions in `ResetState_Locked()`.
+- **Context Binding Fast-Path (`EnsureContextCurrent()`):** Maintain the `m_contextBoundValid` + thread ID fast-path invariant — invalidate `m_contextBoundValid = false` on every release, surface teardown, recreate, or cross-thread handoff.
+- **Zero-Copy BGRA Upload & Swizzle Hygiene (`OpenGLESTextures.cpp`):** Use core `GL_TEXTURE_SWIZZLE_R` / `GL_TEXTURE_SWIZZLE_B` (`swizzledBgra`) for 32-bit BGRA uploads, and explicitly reset `swizzledBgra` back to identity before BCn compressed uploads or GPU RTT attachment via `CommitGpuTextureBuffer()`.
+- **Combiner-Gated TMU1 & Uniform Updates (`OpenGLESShaders.cpp`):** Gate `texEnabled[1]` inside `kTexEnableDeps` using `IsTmuActive_Locked(1u)` so stale `GR_TMU1` textures do not force dual-TMU sampling when TMU0 ignores `OTHER`.
+- **Win32 `i686` Extension Function Pointers:** Resolve optional GL extensions (such as `GL_EXT_buffer_storage` / `glBufferStorageEXT` via `PfnGlBufferStorageProc` = `PFNGLBUFFERSTORAGEPROC` on Win32 and `GL_APIENTRY` on Unix) rather than calling non-3.3 core entrypoints directly.

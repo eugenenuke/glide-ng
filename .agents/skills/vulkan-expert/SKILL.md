@@ -48,7 +48,8 @@ Activate this skill when analyzing, modifying, or debugging the Vulkan backend i
 - Cache PSOs keyed by active Glide render state; use dynamic viewport/scissor (`vk::DynamicState::eViewport`, `eScissor`) to avoid PSO thrashing.
 - Allocate texture descriptor sets through the growable `m_descriptorPools` chunk array (`CreateDescriptorPool` appends a fresh chunk on exhaustion rather than failing draws).
 - Flip viewport height (negative height) and front-face winding (`vk::FrontFace::eCounterClockwise`) symmetrically for `GR_ORIGIN_LOWER_LEFT`.
-- Perform LFB transfers through host-visible staging buffers with explicit `vkCmdPipelineBarrier` transitions.
+- Perform LFB transfers through host-visible staging buffers with explicit `vkCmdPipelineBarrier` transitions. Use `FindHostReadbackMemoryType` preferring `vk::MemoryPropertyFlagBits::eHostCached` (with `eTransferWrite` -> `eHostRead` barriers) for LFB readbacks, and prefer host-cached coherent memory for `m_vertexBufferMemory` when available so uncached write-combined stalls never throttle CPU readback or ring writes.
+- Gate active texture descriptor/push-constant enablement with `IsTmuActive_Locked(0u)` / `IsTmuActive_Locked(1u)` so stale `GR_TMU1` bindings are skipped when the TMU0 combiner does not consume `OTHER`.
 - Favor Push Constants for high-frequency draw parameters (combiner constants, fog, texture scales).
 
 ## 5. Validation & Debugging
