@@ -9,6 +9,7 @@ A concise retrospective of how `glide-ng` evolved from its initial June 2026 pro
 `glide-ng` began on June 16, 2026 as a clean-room C++20 exploration of translating 3dfx Glide calls directly to modern graphics APIs without emulating low-level Voodoo PCI registers:
 
 - **Three-Backend Foundation**: Initial commits paired Vulkan and OpenGL ES 3.2 backends with a pure-CPU Software rasterizer built to act as both a bit-exact reference oracle and a fallback renderer.
+- **From SDK Tests (`test00`–`test2x`/`test3x`) to Real Games**: The earliest prototypes focused strictly on passing the standard 3dfx Glide SDK test suite (`test00` through `test2x` / `test3x`). Achieving that SDK baseline brought up *Grand Theft Auto* (`GTAFX.EXE`) as the first — and initially only — working commercial game; subsequent compatibility work moved beyond synthetic SDK samples to analyzing and troubleshooting real-world commercial titles across the catalog.
 - **Hybrid Bridge to GPU-Native Pipelines**: Early Vulkan and OpenGL ES rendering used a progressive CPU/GPU hybrid bridge (sharing CPU rasterization while bringing up GPU clears and presentation) before migrating clears, points, lines, triangles, Z-buffering, W-buffering, alpha blending, winding/origin parity, scissor clipping, depth bias, 64-entry logarithmic table fog, chromakeying, and Voodoo register-combiner texturing onto native GPU shaders with dynamic Vulkan graphics pipeline caching.
 
 ---
