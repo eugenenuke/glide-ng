@@ -505,7 +505,9 @@ static void tex_render(BenchContext* ctx, int frame_idx, double t_sec,
                     &st->quads[i][2], &st->quads[i][3]);
   }
 
-  /* Throughput in MB/frame uploaded (4 x 16KB tex + 4 x 1KB palettes) */
+  /* Guest Glide API bytes uploaded per frame (4 x 16 KB P8 + 4 x 1 KB
+   * palettes; note 16 quads/frame can trigger up to 16 x 64 KB = 1,024 KB/frame
+   * of decoded RGBA8 GPU texture uploads in GLIDE_NG_PERF_LOG). */
   *out_work_units =
       (double)(TEX_REUPLOADS * (TEX_DIM * TEX_DIM) + TEX_PAL_COUNT * 1024) /
       (1024.0 * 1024.0);
@@ -893,6 +895,7 @@ static void fog_teardown(BenchContext* ctx) {
  * Scene 8: multitex - Dual-TMU (TMU0 + TMU1) Multitexturing + Detail
  * ========================================================================= */
 #define MTEX_LAYERS 10
+#define MTEX_DUAL_LAYERS 6
 
 typedef struct MultitexState {
   FxU16 tex0[128 * 128];
@@ -979,6 +982,13 @@ static void multitex_render(BenchContext* ctx, int frame_idx, double t_sec,
   for (i = 0; i < MTEX_LAYERS; ++i) {
     BenchVertex q[4];
     int k;
+    if (i == MTEX_DUAL_LAYERS) {
+      /* Switch TMU0 back to 1-TMU LOCAL while leaving TMU1 bound (no
+       * grTexUnbind in Glide) to exercise combiner-gated TMU1 skipping. */
+      grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   FXFALSE, FXFALSE);
+    }
     for (k = 0; k < 4; ++k) {
       q[k] = st->layers[i][k];
 #if GLIDE_VERSION == 3
@@ -2091,7 +2101,7 @@ static const BenchScene kBenchScenes[] = {
   { "multipass",   "Multipass (Fog ADD2/MULT2 + Mips)",  "KTri/s",  1.0, 30.0, BENCH_CAT_CORE,   0, multipass_setup, multipass_render, multipass_teardown },
   /* Extended Glide 2.x + 3.x scenes */
   { "fog",         "Table Fog (12x Full-Screen W-Fog)",  "MPix/s",  1.0, 30.0, BENCH_CAT_EXT,    0, fog_setup,       fog_render,       fog_teardown       },
-  { "multitex",    "Dual-TMU (10x TMU0*TMU1 Bilinear)",  "MPix/s",  1.0, 30.0, BENCH_CAT_EXT,    0, multitex_setup,  multitex_render,  multitex_teardown  },
+  { "multitex",    "Dual-TMU (6x 2-TMU + 4x 1-TMU Mix)", "MPix/s",  1.0, 30.0, BENCH_CAT_EXT,    0, multitex_setup,  multitex_render,  multitex_teardown  },
   { "lfb_read",    "LFB Roundtrip (Full-Frame 565 R+W)", "MB/s",    1.0, 30.0, BENCH_CAT_EXT,    0, lfb_read_setup,  lfb_read_render,  lfb_read_teardown  },
   { "tex_churn",   "TMU Churn (192x Rotated P8/565+Pal)","MB/s",    1.0, 30.0, BENCH_CAT_EXT,    0, tex_churn_setup, tex_churn_render, tex_churn_teardown },
   { "poly_fan",    "Polygon Fans (768x 8-Vert Polys)",   "KTri/s",  1.0, 30.0, BENCH_CAT_EXT,    0, poly_fan_setup,  poly_fan_render,  poly_fan_teardown  },

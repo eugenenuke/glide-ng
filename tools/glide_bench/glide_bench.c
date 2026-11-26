@@ -21,6 +21,7 @@ typedef struct SceneResult {
   double min_fps;
   double p1_low_fps;
   double avg_ms;
+  double p50_ms;
   double p99_ms;
   double throughput;
   double score;
@@ -84,6 +85,7 @@ static void print_usage(const char* argv0) {
 #endif
   printf("  --seconds <N>        Duration per scene in seconds (default: 5)\n");
   printf("  --frames <N>         Fixed frame count per scene (overrides --seconds)\n");
+  printf("  --warmup <N>         Warmup frames per scene (default: auto up to 64 / 0.25s)\n");
   printf("  --loop               Loop continuously until ESC or Q is pressed\n");
   printf("  --no-hud             Disable pure-Glide textured-quad in-scene HUD\n");
   printf("  -o <file>            Save human-readable summary report to file\n");
@@ -105,6 +107,7 @@ static int run_single_scene(BenchContext* ctx,
                             int scene_total,
                             double target_seconds,
                             int target_frames,
+                            int warmup_frames,
                             int loop_mode,
                             double* frame_ms_buf,
                             SceneResult* out_res,
@@ -128,18 +131,56 @@ static int run_single_scene(BenchContext* ctx,
     return 0;
   }
 
-  /* 1-frame untimed warmup (compiles shaders / caches pipelines) */
-  scene->render_frame(ctx, 0, 0.0, &work_units);
-  if (ctx->hud_enabled) {
-    bench_hud_draw(ctx, scene->name, scene_idx, scene_total,
-                   0.0, 0.0, 0.0, target_frames > 0 ? 0.0 : target_seconds);
-  }
-  grBufferSwap(0);
+  /* Adaptive untimed warmup: 0 = skip, >0 = exact count, <0 = auto (up to 64
+   * frames / 0.25 s on fast GPUs; keeps 1 frame if frame 0 takes >= 50 ms). */
+  if (warmup_frames != 0) {
+    int max_warmup = (warmup_frames > 0) ? warmup_frames : 64;
+    double w_start = gtool_time_sec();
+    int w;
+    for (w = 0; w < max_warmup; ++w) {
+      double dummy_work = 0.0;
+      int w_key;
+      scene->render_frame(ctx, w, 0.0, &dummy_work);
+      if (ctx->hud_enabled) {
+        bench_hud_draw(ctx, scene->name, scene_idx, scene_total,
+                       0.0, 0.0, 0.0, target_frames > 0 ? 0.0 : target_seconds);
+      }
+      grBufferSwap(0);
+      if (w == 0 && warmup_frames < 0) {
+        double first_elapsed;
 #if GLIDE_VERSION == 3
-  grFinish();
+        grFinish();
 #else
-  grSstIdle();
+        grSstIdle();
 #endif
+        first_elapsed = gtool_time_sec() - w_start;
+        w_key = gtool_poll_key();
+        if (w_key == 27 || w_key == 'q' || w_key == 'Q') {
+          if (out_aborted) *out_aborted = 1;
+          scene->teardown(ctx);
+          return 0;
+        }
+        if (first_elapsed >= 0.050) {
+          break;
+        }
+        continue;
+      }
+      w_key = gtool_poll_key();
+      if (w_key == 27 || w_key == 'q' || w_key == 'Q') {
+        if (out_aborted) *out_aborted = 1;
+        scene->teardown(ctx);
+        return 0;
+      }
+      if (warmup_frames < 0 && (gtool_time_sec() - w_start) >= 0.250) {
+        break;
+      }
+    }
+#if GLIDE_VERSION == 3
+    grFinish();
+#else
+    grSstIdle();
+#endif
+  }
 
   cmos_start = gtool_dos_cmos_wall_sec();
   t_start = gtool_time_sec();
@@ -211,9 +252,16 @@ static int run_single_scene(BenchContext* ctx,
                             : 0.0;
 
     if (sample_count > 0) {
+      int p50_idx = (sample_count - 1) / 2;
       int p99_idx;
       double worst_ms;
       qsort(frame_ms_buf, (size_t)sample_count, sizeof(double), cmp_double);
+      if ((sample_count & 1) == 0) {
+        out_res->p50_ms =
+            0.5 * (frame_ms_buf[p50_idx] + frame_ms_buf[p50_idx + 1]);
+      } else {
+        out_res->p50_ms = frame_ms_buf[p50_idx];
+      }
       p99_idx = (int)ceil((double)sample_count * 0.99) - 1;
       if (p99_idx < 0) p99_idx = 0;
       if (p99_idx >= sample_count) p99_idx = sample_count - 1;
@@ -263,8 +311,9 @@ static void print_summary(FILE* out,
     fprintf(out, " Renderer : %.64s\n", renderer_str);
   }
   fprintf(out, "------------------------------------------------------------------------------\n");
-  fprintf(out, " %-11s %8s %8s %8s %8s %16s %8s\n",
-          "Scene", "Avg FPS", "1% Low", "Avg ms", "P99 ms", "Throughput", "Score");
+  fprintf(out, " %-11s %7s %7s %7s %7s %7s %15s %7s\n",
+          "Scene", "Avg FPS", "1% Low", "Avg ms", "P50 ms", "P99 ms",
+          "Throughput", "Score");
   fprintf(out, "------------------------------------------------------------------------------\n");
 
   for (i = 0; i < num_results; ++i) {
@@ -286,11 +335,12 @@ static void print_summary(FILE* out,
     }
     snprintf(tp_buf, sizeof(tp_buf), "%7.1f %-7s",
              results[i].throughput, results[i].scene->metric_unit);
-    fprintf(out, " %-11s %8.1f %8.1f %8.2f %8.2f %16s %8.0f\n",
+    fprintf(out, " %-11s %7.1f %7.1f %7.2f %7.2f %7.2f %15s %7.0f\n",
             name_buf,
             results[i].avg_fps,
             results[i].p1_low_fps,
             results[i].avg_ms,
+            results[i].p50_ms,
             results[i].p99_ms,
             tp_buf,
             results[i].score);
@@ -365,15 +415,15 @@ static int write_csv(const char* path, int width, int height,
   FILE* fp = fopen(path, "w");
   int i;
   if (!fp) return 0;
-  fprintf(fp, "scene,res_w,res_h,frames,elapsed_s,avg_fps,min_fps,p1_low_fps,avg_ms,p99_ms,throughput,unit,score\n");
+  fprintf(fp, "scene,res_w,res_h,frames,elapsed_s,avg_fps,min_fps,p1_low_fps,avg_ms,p50_ms,p99_ms,throughput,unit,score\n");
   for (i = 0; i < num_results; ++i) {
     if (!results[i].scene || !results[i].ran) continue;
-    fprintf(fp, "%s,%d,%d,%d,%.4f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%s,%.1f\n",
+    fprintf(fp, "%s,%d,%d,%d,%.4f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%s,%.1f\n",
             results[i].scene->name, width, height, results[i].frames,
             results[i].elapsed_s, results[i].avg_fps, results[i].min_fps,
-            results[i].p1_low_fps, results[i].avg_ms, results[i].p99_ms,
-            results[i].throughput, results[i].scene->metric_unit,
-            results[i].score);
+            results[i].p1_low_fps, results[i].avg_ms, results[i].p50_ms,
+            results[i].p99_ms, results[i].throughput,
+            results[i].scene->metric_unit, results[i].score);
   }
   fclose(fp);
   return 1;
@@ -442,6 +492,7 @@ int main(int argc, char** argv) {
   int requested_aa = 0;
   double target_seconds = 5.0;
   int target_frames = 0;
+  int warmup_frames = -1;
   int loop_mode = 0;
   int hud_enabled = 1;
   int do_pause = 0;
@@ -493,6 +544,9 @@ int main(int argc, char** argv) {
     } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
       target_frames = atoi(argv[++i]);
       if (target_frames < 1) target_frames = 1;
+    } else if (strcmp(argv[i], "--warmup") == 0 && i + 1 < argc) {
+      warmup_frames = atoi(argv[++i]);
+      if (warmup_frames < 0) warmup_frames = 0;
     } else if (strcmp(argv[i], "--loop") == 0) {
       loop_mode = 1;
     } else if (strcmp(argv[i], "--no-hud") == 0) {
@@ -725,8 +779,8 @@ int main(int argc, char** argv) {
     }
 #endif
     run_single_scene(&ctx, selected[i], i, num_selected, target_seconds,
-                     target_frames, loop_mode, frame_ms_buf, &results[i],
-                     &aborted);
+                     target_frames, warmup_frames, loop_mode, frame_ms_buf,
+                     &results[i], &aborted);
     num_executed = i + 1;
   }
   gtool_console_end();
