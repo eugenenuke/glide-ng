@@ -595,6 +595,20 @@ void RasterizeTriangleLoopsTraits(
   const bool needDepthOp =
       (depthMode != 0 && depthBuffer != nullptr &&
        (depthCompareOp != 7 || depthMask));
+  const bool canEarlyDepth =
+      needDepthOp && !stencilEnabled && (chromakeyMode != 1) &&
+      (alphaTestOp == 7);
+  const bool depthCompareToBias = (depthMode == 3 || depthMode == 4);
+  const bool depthIsWBuffer = (depthMode == 2 || depthMode == 4);
+  const SimdF depthBiasConstCmp_vec(
+      depthCompareToBias
+          ? DecodeAuxDepth16ToNorm(static_cast<uint16_t>(depthBiasLevel),
+                                   depthMode, depthNear, depthFar)
+          : 0.0f);
+  const SimdF depthBiasDelta_vec(
+      (!depthCompareToBias && depthBiasLevel != 0)
+          ? (static_cast<float>(depthBiasLevel) / 65535.0f)
+          : 0.0f);
 
   // Fast-path classification for BlendEnabled
   uint8_t blendFastPath = 0;
@@ -699,6 +713,66 @@ void RasterizeTriangleLoopsTraits(
   const SimdF E0_stepY(b0 * blockHf), E1_stepY(b1 * blockHf),
       E2_stepY(b2 * blockHf);
 
+  const auto evalAndApplyDepth = [&](int bx, int by, const SimdF& w1v,
+                                     const SimdF& w2v, const SimdF& wv,
+                                     SimdM& mask) -> bool {
+    SimdF targetDepth;
+    if (depthIsWBuffer) {
+      SimdF safeOow = Max(wv, SimdF(1e-7f));
+      SimdF w = one_vec / safeOow;
+      targetDepth = Max(
+          zero_vec, Min(one_vec, (w - SimdF(depthNear)) * SimdF(depthRangeInv)));
+    } else {
+      targetDepth =
+          Max(zero_vec, Min(one_vec, Fma(w2v, dc_z, Fma(w1v, db_z, a_z))));
+    }
+    SimdF cmpDepth = targetDepth;
+    if (depthCompareToBias) {
+      cmpDepth = depthBiasConstCmp_vec;
+    } else if (depthBiasLevel != 0) {
+      targetDepth =
+          Max(zero_vec, Min(one_vec, targetDepth + depthBiasDelta_vec));
+      cmpDepth = targetDepth;
+    }
+
+    float* depthPtr = &depthBuffer[by * width + bx];
+    SimdF currentDepth = SimdTraits::LoadFloatBlock(depthPtr, width);
+    if (depthCompareOp != 7) {
+      SimdM depthPass = SimdM::True();
+      switch (depthCompareOp) {
+        case 0:
+          depthPass = SimdM::False();
+          break;
+        case 1:
+          depthPass = cmpDepth < currentDepth;
+          break;
+        case 2:
+          depthPass = cmpDepth == currentDepth;
+          break;
+        case 3:
+          depthPass = cmpDepth <= currentDepth;
+          break;
+        case 4:
+          depthPass = cmpDepth > currentDepth;
+          break;
+        case 5:
+          depthPass = cmpDepth != currentDepth;
+          break;
+        case 6:
+          depthPass = cmpDepth >= currentDepth;
+          break;
+      }
+      mask = mask & depthPass;
+      if (!stencilEnabled && mask.AllZero()) return false;
+    }
+
+    if (depthMask && !mask.AllZero()) {
+      SimdF newDepth = Select(mask, targetDepth, currentDepth);
+      SimdTraits::StoreFloatBlock(depthPtr, width, newDepth);
+    }
+    return true;
+  };
+
   for (int y = startY; y <= maxY; y += SimdTraits::kBlockH, E0_row += E0_stepY,
        E1_row += E1_stepY, E2_row += E2_stepY) {
     const bool rowInsideY =
@@ -791,6 +865,17 @@ void RasterizeTriangleLoopsTraits(
         if (coverageMask.AllZero()) continue;
       }
 
+      // Preserve pre-Early-Z geometric coverage flag for mipmap LOD center-vs-
+      // corner selection so partially occluded interior blocks stay bit-exact.
+      const bool blockFullyCovered = coverageMask.AllTrue();
+
+      // 3.5. Early-Z Depth Pre-Test & Tile Rejection (Z-buffer & W-buffer)
+      if (canEarlyDepth) {
+        if (!evalAndApplyDepth(x, y, w1_vec, w2_vec, wVal, coverageMask)) {
+          continue;
+        }
+      }
+
       // 4. Interpolate Iterated Attributes (only when referenced)
       SimdF iterR = zero_vec;
       SimdF iterG = zero_vec;
@@ -840,7 +925,7 @@ void RasterizeTriangleLoopsTraits(
             float refTrueS1 = 0.0f;
             float refTrueT1 = 0.0f;
             bool usedCenter1 = false;
-            if (__builtin_expect(coverageMask.AllTrue(), 1)) {
+            if (__builtin_expect(blockFullyCovered, 1)) {
               float centerX = static_cast<float>(x) + SimdTraits::kCenterOffsetX;
               float centerY = static_cast<float>(y) + SimdTraits::kCenterOffsetY;
               float centerW0 = (a0 * centerX + b0 * centerY + c0) * invArea;
@@ -988,7 +1073,7 @@ void RasterizeTriangleLoopsTraits(
             float refTrueS = 0.0f;
             float refTrueT = 0.0f;
             bool usedCenter = false;
-            if (__builtin_expect(coverageMask.AllTrue(), 1)) {
+            if (__builtin_expect(blockFullyCovered, 1)) {
               float centerX = static_cast<float>(x) + SimdTraits::kCenterOffsetX;
               float centerY = static_cast<float>(y) + SimdTraits::kCenterOffsetY;
               float centerW0 = (a0 * centerX + b0 * centerY + c0) * invArea;
@@ -1468,69 +1553,10 @@ void RasterizeTriangleLoopsTraits(
         coverageMask = stencilPassMask;
       }
 
-      // 10. Depth Testing (skipped completely when depthMode == 0)
-      if (needDepthOp) {
-        SimdF targetDepth;
-        const bool compareToBias = (depthMode == 3 || depthMode == 4);
-        const bool isWBuffer = (depthMode == 2 || depthMode == 4);
-        if (isWBuffer) {
-          SimdF safeOow = Max(wVal, SimdF(1e-7f));
-          SimdF w = one_vec / safeOow;
-          targetDepth = Max(
-              zero_vec,
-              Min(one_vec, (w - SimdF(depthNear)) * SimdF(depthRangeInv)));
-        } else {
-          targetDepth =
-              Max(zero_vec, Min(one_vec, Fma(w2_vec, dc_z, Fma(w1_vec, db_z, a_z))));
-        }
-        SimdF cmpDepth = targetDepth;
-        if (compareToBias) {
-          cmpDepth = SimdF(DecodeAuxDepth16ToNorm(
-              static_cast<uint16_t>(depthBiasLevel), depthMode, depthNear,
-              depthFar));
-        } else if (depthBiasLevel != 0) {
-          targetDepth = Max(
-              zero_vec,
-              Min(one_vec,
-                  targetDepth +
-                      SimdF(static_cast<float>(depthBiasLevel) / 65535.0f)));
-          cmpDepth = targetDepth;
-        }
-
-        float* depthPtr = &depthBuffer[y * width + x];
-        SimdF currentDepth = SimdTraits::LoadFloatBlock(depthPtr, width);
-        if (depthCompareOp != 7) {
-          SimdM depthPass = SimdM::True();
-          switch (depthCompareOp) {
-            case 0:
-              depthPass = SimdM::False();
-              break;
-            case 1:
-              depthPass = cmpDepth < currentDepth;
-              break;
-            case 2:
-              depthPass = cmpDepth == currentDepth;
-              break;
-            case 3:
-              depthPass = cmpDepth <= currentDepth;
-              break;
-            case 4:
-              depthPass = cmpDepth > currentDepth;
-              break;
-            case 5:
-              depthPass = cmpDepth != currentDepth;
-              break;
-            case 6:
-              depthPass = cmpDepth >= currentDepth;
-              break;
-          }
-          coverageMask = coverageMask & depthPass;
-          if (!stencilEnabled && coverageMask.AllZero()) continue;
-        }
-
-        if (depthMask && !coverageMask.AllZero()) {
-          SimdF newDepth = Select(coverageMask, targetDepth, currentDepth);
-          SimdTraits::StoreFloatBlock(depthPtr, width, newDepth);
+      // 10. Depth Testing (late path for alpha-test / chromakey / stencil)
+      if (needDepthOp && !canEarlyDepth) {
+        if (!evalAndApplyDepth(x, y, w1_vec, w2_vec, wVal, coverageMask)) {
+          continue;
         }
       }
 

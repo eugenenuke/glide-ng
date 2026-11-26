@@ -622,5 +622,116 @@ TEST_CASE("SIMD: Bit-Exact Kernels, Vectorized Fog/Stipple/Stencil & Multi-ISA P
   }
   }
 
+  SECTION("Early-Z occlusion parity and late-Z fallback (AlphaTest & Chromakey)") {
+    using namespace GlideWrapper;
+    const SwSimdLevel hostMax = DetectHostMaxSimdLevel();
+    std::vector<SwSimdLevel> levels = {SwSimdLevel::Scalar};
+    if (hostMax >= SwSimdLevel::Avx2) levels.push_back(SwSimdLevel::Avx2);
+    if (hostMax >= SwSimdLevel::Avx512) levels.push_back(SwSimdLevel::Avx512);
+
+    auto makeVert = [](float x, float y, float z, float oow, float r, float g,
+                       float b, float a) {
+      ModernVertex v{};
+      v.pos[0] = x;
+      v.pos[1] = y;
+      v.pos[2] = z;
+      v.pos[3] = oow;
+      v.color[0] = r;
+      v.color[1] = g;
+      v.color[2] = b;
+      v.color[3] = a;
+      return v;
+    };
+
+    auto drawQuad = [&](SoftwareBackend& be, float x0, float y0, float x1,
+                        float y1, float z, float oow, float r, float g, float b,
+                        float a) {
+      ModernVertex v0 = makeVert(x0, y0, z, oow, r, g, b, a);
+      ModernVertex v1 = makeVert(x1, y0, z, oow, r, g, b, a);
+      ModernVertex v2 = makeVert(x1, y1, z, oow, r, g, b, a);
+      ModernVertex v3 = makeVert(x0, y1, z, oow, r, g, b, a);
+      be.DrawTriangle(v0, v1, v2);
+      be.DrawTriangle(v0, v2, v3);
+    };
+
+    auto runEarlyZSuite = [&](SwSimdLevel lvl, std::vector<uint32_t>& outFb) {
+      constexpr uint32_t W = 64u, H = 64u;
+      WrapperConfig cfg{};
+      cfg.backend = "software";
+      cfg.forceNoWindow = true;
+      cfg.swSimdLevel = lvl;
+      cfg.swUseSimd = (lvl != SwSimdLevel::Scalar);
+      SoftwareBackend be;
+      REQUIRE(be.Initialize(cfg));
+      REQUIRE(be.AttachWindow(nullptr, W, H, /*windowed=*/true));
+      be.SetPixelFormat(0u);  // ARGB (0xAARRGGBB)
+      be.SetColorMaskExt(true, true, true, true);
+      be.SetCombinerMode(1, 0, 0, 0, false, 1, 0, 0, 0, false);
+      be.SetBlendStateExt(4u, 0u, 0u, 4u, 0u, 0u);  // ONE, ZERO
+      be.SetDitherMode(0u);
+      be.SetAlphaTestState(7u, 0u);
+      be.SetChromakeyMode(0u);
+
+      // Q1 (0..32, 0..32): Z-buffer GR_CMP_GREATER front-to-back occlusion
+      be.SetClipWindow(0, 0, 32, 32);
+      be.SetDepthState(1u, 4u, true, 0);  // ZBUFFER, GREATER, depthMask=true
+      be.ClearBufferExt(0xFF000000u, 255u, 0.0f, 0u, 0x3u);
+      drawQuad(be, 0.0f, 0.0f, 32.0f, 32.0f, 0.9f, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f);  // Near Cyan
+      drawQuad(be, 0.0f, 0.0f, 32.0f, 32.0f, 0.3f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f);  // Far Red (occluded)
+
+      // Q2 (32..64, 0..32): W-buffer GR_CMP_LESS front-to-back occlusion
+      be.SetClipWindow(32, 0, 64, 32);
+      be.SetDepthState(2u, 1u, true, 0);  // WBUFFER, LESS, depthMask=true
+      be.ClearBufferExt(0xFF000000u, 255u, 1.0f, 0u, 0x3u);
+      drawQuad(be, 32.0f, 0.0f, 64.0f, 32.0f, 0.5f, 1.0f / 5.0f, 0.0f, 1.0f, 0.0f, 1.0f);   // Near Green
+      drawQuad(be, 32.0f, 0.0f, 64.0f, 32.0f, 0.5f, 1.0f / 200.0f, 1.0f, 0.0f, 0.0f, 1.0f); // Far Red (occluded)
+
+      // Q3 (0..32, 32..64): Alpha-test late-Z fallback (discarded front quad MUST NOT write depth)
+      be.SetClipWindow(0, 32, 32, 64);
+      be.SetDepthState(1u, 4u, true, 0);  // ZBUFFER, GREATER
+      be.ClearBufferExt(0xFF000000u, 255u, 0.0f, 0u, 0x3u);
+      be.SetAlphaTestState(4u, 128u);  // GREATER 0.5
+      drawQuad(be, 0.0f, 32.0f, 32.0f, 64.0f, 0.9f, 1.0f, 1.0f, 0.0f, 0.0f, 0.1f);  // Near Red alpha=0.1 (fails alpha test)
+      be.SetAlphaTestState(7u, 0u);
+      drawQuad(be, 0.0f, 32.0f, 32.0f, 64.0f, 0.3f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f);  // Far Blue MUST win!
+
+      // Q4 (32..64, 32..64): Chromakey late-Z fallback (keyed front quad MUST NOT write depth)
+      be.SetClipWindow(32, 32, 64, 64);
+      be.SetDepthState(1u, 4u, true, 0);  // ZBUFFER, GREATER
+      be.ClearBufferExt(0xFF000000u, 255u, 0.0f, 0u, 0x3u);
+      be.SetChromakeyValue(0xFFFF00FFu);  // Magenta key
+      be.SetChromakeyMode(1u);
+      drawQuad(be, 32.0f, 32.0f, 64.0f, 64.0f, 0.9f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f);  // Near Magenta (keyed out)
+      be.SetChromakeyMode(0u);
+      drawQuad(be, 32.0f, 32.0f, 64.0f, 64.0f, 0.3f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f);  // Far Yellow MUST win!
+
+      be.FlushBins();
+      outFb.assign(static_cast<size_t>(W) * H, 0u);
+      REQUIRE(be.ReadLFB(1u, 0u, 0u, W, H, W * 4u, outFb.data()));
+      be.DetachWindow();
+      be.Shutdown();
+    };
+
+    std::vector<uint32_t> scalarRef;
+    for (SwSimdLevel lvl : levels) {
+      std::vector<uint32_t> fb;
+      runEarlyZSuite(lvl, fb);
+      const uint32_t q1 = fb[16u * 64u + 16u];  // Cyan: R=0, G=255, B=255
+      const uint32_t q2 = fb[16u * 64u + 48u];  // Green: R=0, G=255, B=0
+      const uint32_t q3 = fb[48u * 64u + 16u];  // Blue: R=0, G=0, B=255
+      const uint32_t q4 = fb[48u * 64u + 48u];  // Yellow: R=255, G=255, B=0
+      INFO("simd=" << FormatSwSimdLevel(lvl));
+      CHECK((q1 & 0x00FFFFFFu) == 0x0000FFFFu);
+      CHECK((q2 & 0x00FFFFFFu) == 0x0000FF00u);
+      CHECK((q3 & 0x00FFFFFFu) == 0x000000FFu);
+      CHECK((q4 & 0x00FFFFFFu) == 0x00FFFF00u);
+      if (lvl == SwSimdLevel::Scalar) {
+        scalarRef = fb;
+      } else {
+        CHECK(fb == scalarRef);
+      }
+    }
+  }
+
 }
 

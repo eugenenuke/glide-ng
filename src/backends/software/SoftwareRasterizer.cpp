@@ -361,6 +361,74 @@ void SoftwareBackend::RasterizeTriangleLoops(
   const float depthRangeInv = (std::abs(depthFar - depthNear) > 1e-6f)
                                   ? (1.0f / (depthFar - depthNear))
                                   : 0.0f;
+  const bool needDepthOp =
+      (depthMode != 0 && depthBuffer != nullptr &&
+       (depthCompareOp != 7 || depthMask));
+  const bool canEarlyDepth =
+      needDepthOp && !stencilEnabled && (chromakeyMode != 1) &&
+      (alphaTestOp == 7);
+  const bool depthCompareToBias = (depthMode == 3 || depthMode == 4);
+  const bool depthIsWBuffer = (depthMode == 2 || depthMode == 4);
+  const float depthBiasConstCmp =
+      depthCompareToBias
+          ? DecodeAuxDepth16ToNorm(static_cast<uint16_t>(depthBiasLevel),
+                                   depthMode, depthNear, depthFar)
+          : 0.0f;
+  const float depthBiasDelta =
+      (!depthCompareToBias && depthBiasLevel != 0)
+          ? (static_cast<float>(depthBiasLevel) / 65535.0f)
+          : 0.0f;
+
+  const auto evalAndApplyDepthScalar = [&](int idx, float w1v, float w2v,
+                                           float wv) -> bool {
+    float targetDepth = 0.0f;
+    if (depthIsWBuffer) {
+      const float w = (wv > 0.0f) ? (1.0f / wv) : depthFar;
+      targetDepth = std::clamp((w - depthNear) * depthRangeInv, 0.0f, 1.0f);
+    } else {
+      targetDepth = std::clamp(
+          a.pos[2] + w1v * (b.pos[2] - a.pos[2]) + w2v * (c.pos[2] - a.pos[2]),
+          0.0f, 1.0f);
+    }
+    float cmpDepth = targetDepth;
+    if (depthCompareToBias) {
+      cmpDepth = depthBiasConstCmp;
+    } else if (depthBiasLevel != 0) {
+      targetDepth = std::clamp(targetDepth + depthBiasDelta, 0.0f, 1.0f);
+      cmpDepth = targetDepth;
+    }
+    bool depthPassed = true;
+    if (depthCompareOp != 7) {
+      const float currentDepth = depthBuffer[idx];
+      switch (depthCompareOp) {
+        case 0:
+          depthPassed = false;
+          break;
+        case 1:
+          depthPassed = (cmpDepth < currentDepth);
+          break;
+        case 2:
+          depthPassed = (cmpDepth == currentDepth);
+          break;
+        case 3:
+          depthPassed = (cmpDepth <= currentDepth);
+          break;
+        case 4:
+          depthPassed = (cmpDepth > currentDepth);
+          break;
+        case 5:
+          depthPassed = (cmpDepth != currentDepth);
+          break;
+        case 6:
+          depthPassed = (cmpDepth >= currentDepth);
+          break;
+      }
+    }
+    if (depthPassed && depthMask) {
+      depthBuffer[idx] = targetDepth;
+    }
+    return depthPassed;
+  };
 
   float constantR = 0.0f, constantG = 0.0f, constantB = 0.0f,
         constantAlpha = 1.0f;
@@ -633,6 +701,14 @@ void SoftwareBackend::RasterizeTriangleLoops(
         }
         if (hasTexture1 && divW1 <= 0.0f) keepPixel = false;
 
+        // Early-Z Depth Pre-Test (Z-buffer & W-buffer) before texture/fog
+        if (keepPixel && canEarlyDepth) {
+          if (!evalAndApplyDepthScalar(pIdx, w1, w2, wVal)) {
+            keepPixel = false;
+          }
+        }
+
+        if (keepPixel) {
         float iterR = 0.0f;
         float iterG = 0.0f;
         float iterB = 0.0f;
@@ -1207,64 +1283,10 @@ void SoftwareBackend::RasterizeTriangleLoops(
         // Depth Testing + Stencil ZFail/ZPass Update
         if (keepPixel) {
           bool depthPassed = true;
-          if (depthMode != 0 && depthBuffer &&
-              (depthCompareOp != 7 || depthMask)) {
-            float targetDepth = 0.0f;
-            const bool compareToBias = (depthMode == 3 || depthMode == 4);
-            const bool isWBuffer = (depthMode == 2 || depthMode == 4);
-            if (isWBuffer) {
-              float w = (wVal > 0.0f) ? (1.0f / wVal) : depthFar;
-              targetDepth =
-                  std::clamp((w - depthNear) * depthRangeInv, 0.0f, 1.0f);
-            } else {
-              targetDepth = std::clamp(
-                  a.pos[2] + w1 * (b.pos[2] - a.pos[2]) +
-                      w2 * (c.pos[2] - a.pos[2]),
-                  0.0f, 1.0f);
-            }
-            float cmpDepth = targetDepth;
-            if (compareToBias) {
-              cmpDepth = DecodeAuxDepth16ToNorm(
-                  static_cast<uint16_t>(depthBiasLevel), depthMode, depthNear,
-                  depthFar);
-            } else if (depthBiasLevel != 0) {
-              targetDepth = std::max(
-                  0.0f, std::min(1.0f, targetDepth +
-                                           static_cast<float>(depthBiasLevel) /
-                                               65535.0f));
-              cmpDepth = targetDepth;
-            }
-            if (depthCompareOp != 7) {
-              float currentDepth = depthBuffer[pIdx];
-              bool depthPass = false;
-              switch (depthCompareOp) {
-                case 1:
-                  depthPass = (cmpDepth < currentDepth);
-                  break;
-                case 2:
-                  depthPass = (cmpDepth == currentDepth);
-                  break;
-                case 3:
-                  depthPass = (cmpDepth <= currentDepth);
-                  break;
-                case 4:
-                  depthPass = (cmpDepth > currentDepth);
-                  break;
-                case 5:
-                  depthPass = (cmpDepth != currentDepth);
-                  break;
-                case 6:
-                  depthPass = (cmpDepth >= currentDepth);
-                  break;
-              }
-              if (!depthPass) {
-                depthPassed = false;
-                keepPixel = false;
-              }
-            }
-
-            if (depthPassed && depthMask) {
-              depthBuffer[pIdx] = targetDepth;
+          if (needDepthOp && !canEarlyDepth) {
+            depthPassed = evalAndApplyDepthScalar(pIdx, w1, w2, wVal);
+            if (!depthPassed) {
+              keepPixel = false;
             }
           }
 
@@ -1429,6 +1451,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
                 (finalColor & colorMaskWord) | (pixels[pIdx] & ~colorMaskWord);
           }
           pixels[pIdx] = finalColor;
+        }
         }
       }
       if (!collapseAa) {
