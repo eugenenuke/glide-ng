@@ -30,6 +30,16 @@ enum class CpuBucket : uint8_t {
   Count = 4,
 };
 
+// Inclusive LFB pipeline sub-stages (populated when GLIDE_NG_PERF_LOG is active).
+enum class LfbSubStage : uint8_t {
+  ReadGpuSync = 0,  // GPU -> host staging copy + queue/fence wait
+  ReadCopy = 1,     // Host staging buffer -> CPU staging copy / RB swizzle
+  ReadConvert = 2,  // Region extraction + guest pixel format conversion
+  WriteStage = 3,   // Client LFB write staging / overlay dirty-band tracking
+  FlushGpu = 4,     // Host staging -> GPU texture/overlay upload & composite
+  Count = 5,
+};
+
 // Always-compiled lightweight per-frame performance snapshot (used by M2 perf
 // logging/CSV tracing and M3 HUD).
 struct FrameMetrics {
@@ -58,6 +68,7 @@ struct FrameMetrics {
   float texCpuMs{0.0f};         // Texture download / swizzle / GPU upload CPU time
   float lfbCpuMs{0.0f};         // LFB lock/unlock/diff/overlay flush CPU time
   float stateCpuMs{0.0f};       // Glide state-setter CPU time
+  float lfbStageMs[static_cast<size_t>(LfbSubStage::Count)]{};
 };
 
 class FrameTracker {
@@ -220,6 +231,13 @@ class TelemetryManager {
       m_frameCpuBucketTicks[idx].fetch_add(ticks, std::memory_order_relaxed);
     }
   }
+  void RecordLfbStageTicks(LfbSubStage stage, int64_t ticks) {
+    if (ticks <= 0) return;
+    const size_t idx = static_cast<size_t>(stage);
+    if (idx < static_cast<size_t>(LfbSubStage::Count)) {
+      m_frameLfbStageTicks[idx].fetch_add(ticks, std::memory_order_relaxed);
+    }
+  }
 
   // Invoked once per completed frame from FrameTracker::MarkFrameEnd
   void OnFrameComplete(int64_t intervalUs, int64_t activeUs, int64_t sleepUs,
@@ -265,6 +283,8 @@ class TelemetryManager {
   std::atomic<int64_t> m_framePresentUs{0};
   std::atomic<int64_t>
       m_frameCpuBucketTicks[static_cast<size_t>(CpuBucket::Count)]{};
+  std::atomic<int64_t>
+      m_frameLfbStageTicks[static_cast<size_t>(LfbSubStage::Count)]{};
   std::atomic<bool> m_perfTimingEnabled{false};
   inline static std::atomic<bool> s_perfTimingEnabled{false};
   inline static std::atomic<bool> s_useTscClock{false};
@@ -312,7 +332,40 @@ class TelemetryManager {
   uint64_t m_summaryTexUploads{0};
   uint64_t m_summaryTexBytes{0};
   uint64_t m_summaryPsoBuilds{0};
+  double m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::Count)]{};
 };
+
+struct PerfClockSample {
+  int64_t ticks{0};
+  uint32_t cpuId{0};
+};
+
+inline PerfClockSample ReadPerfClockSample(bool useTsc) noexcept {
+#if (defined(__x86_64__) || defined(__i386__)) && \
+    (defined(__GNUC__) || defined(__clang__))
+  if (__builtin_expect(useTsc, 1)) {
+    uint32_t lo = 0;
+    uint32_t hi = 0;
+    uint32_t aux = 0;
+    __asm__ volatile("rdtscp" : "=a"(lo), "=d"(hi), "=c"(aux));
+    const uint32_t cpuIdx = aux & 0xFFFu;
+    if (__builtin_expect(
+            cpuIdx < TelemetryManager::kMaxTrackedCpus &&
+                !TelemetryManager::IsCpuOffsetKnownFast(cpuIdx),
+            0)) {
+      TelemetryManager::GetInstance().EnsureCpuOffsetCalibrated(cpuIdx);
+    }
+    return {static_cast<int64_t>((static_cast<uint64_t>(hi) << 32) | lo),
+            cpuIdx};
+  }
+#else
+  (void)useTsc;
+#endif
+  return {std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count(),
+          0u};
+}
 
 // Lightweight exclusive-stack RAII timer for per-frame wrapper CPU breakdown.
 // Zero clock calls when perf logging is disabled or when nested inside the
@@ -326,7 +379,7 @@ class CpuBucketScope {
     ActiveState& state = CurrentState();
     if (state.active && state.bucket == bucket) return;
     const bool useTsc = TelemetryManager::UseTscClockFast();
-    const Sample now = NowSample(useTsc);
+    const PerfClockSample now = ReadPerfClockSample(useTsc);
     if (state.active) {
       const int64_t parentSliceTicks = TelemetryManager::ComputeSafeTscDelta(
           state.resumeTicks, state.resumeCpu, now.ticks, now.cpuId, useTsc);
@@ -345,7 +398,7 @@ class CpuBucketScope {
 
   ~CpuBucketScope() noexcept {
     if (!m_active) return;
-    const Sample now = NowSample(m_useTsc);
+    const PerfClockSample now = ReadPerfClockSample(m_useTsc);
     ActiveState& state = CurrentState();
     const int64_t selfSliceTicks = TelemetryManager::ComputeSafeTscDelta(
         state.resumeTicks, state.resumeCpu, now.ticks, now.cpuId, m_useTsc);
@@ -365,44 +418,12 @@ class CpuBucketScope {
   CpuBucketScope& operator=(const CpuBucketScope&) = delete;
 
  private:
-  struct Sample {
-    int64_t ticks{0};
-    uint32_t cpuId{0};
-  };
-
   struct ActiveState {
     bool active{false};
     CpuBucket bucket{CpuBucket::Draw};
     int64_t resumeTicks{0};
     uint32_t resumeCpu{0};
   };
-
-  static Sample NowSample(bool useTsc) noexcept {
-#if (defined(__x86_64__) || defined(__i386__)) && \
-    (defined(__GNUC__) || defined(__clang__))
-    if (__builtin_expect(useTsc, 1)) {
-      uint32_t lo = 0;
-      uint32_t hi = 0;
-      uint32_t aux = 0;
-      __asm__ volatile("rdtscp" : "=a"(lo), "=d"(hi), "=c"(aux));
-      const uint32_t cpuIdx = aux & 0xFFFu;
-      if (__builtin_expect(
-              cpuIdx < TelemetryManager::kMaxTrackedCpus &&
-                  !TelemetryManager::IsCpuOffsetKnownFast(cpuIdx),
-              0)) {
-        TelemetryManager::GetInstance().EnsureCpuOffsetCalibrated(cpuIdx);
-      }
-      return {static_cast<int64_t>((static_cast<uint64_t>(hi) << 32) | lo),
-              cpuIdx};
-    }
-#else
-    (void)useTsc;
-#endif
-    return {std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now().time_since_epoch())
-                .count(),
-            0u};
-  }
 
   static ActiveState& CurrentState() noexcept {
     static thread_local ActiveState s_state;
@@ -414,6 +435,36 @@ class CpuBucketScope {
   bool m_active{false};
   bool m_prevActive{false};
   bool m_useTsc{false};
+};
+
+// Lightweight inclusive RAII timer for LFB pipeline sub-stages (readback GPU
+// sync, host copy/swizzle, region conversion, write staging, and GPU flush).
+class LfbStageScope {
+ public:
+  explicit LfbStageScope(LfbSubStage stage) noexcept {
+    if (__builtin_expect(!TelemetryManager::IsPerfTimingEnabledFast(), 1)) return;
+    m_stage = stage;
+    m_useTsc = TelemetryManager::UseTscClockFast();
+    m_start = ReadPerfClockSample(m_useTsc);
+    m_active = true;
+  }
+
+  ~LfbStageScope() noexcept {
+    if (!m_active) return;
+    const PerfClockSample now = ReadPerfClockSample(m_useTsc);
+    const int64_t delta = TelemetryManager::ComputeSafeTscDelta(
+        m_start.ticks, m_start.cpuId, now.ticks, now.cpuId, m_useTsc);
+    TelemetryManager::GetInstance().RecordLfbStageTicks(m_stage, delta);
+  }
+
+  LfbStageScope(const LfbStageScope&) = delete;
+  LfbStageScope& operator=(const LfbStageScope&) = delete;
+
+ private:
+  LfbSubStage m_stage{LfbSubStage::ReadGpuSync};
+  PerfClockSample m_start{};
+  bool m_useTsc{false};
+  bool m_active{false};
 };
 
 #ifdef ENABLE_TELEMETRY
@@ -453,6 +504,8 @@ class TelemetryScope {
 #define GLIDE_CPU_SCOPE_CONCAT(a, b) GLIDE_CPU_SCOPE_CONCAT_INNER(a, b)
 #define GLIDE_CPU_SCOPE(bucket) \
   GlideWrapper::CpuBucketScope GLIDE_CPU_SCOPE_CONCAT(_glideCpuScope_, __LINE__)(bucket)
+#define GLIDE_LFB_STAGE_SCOPE(stage) \
+  GlideWrapper::LfbStageScope GLIDE_CPU_SCOPE_CONCAT(_glideLfbStageScope_, __LINE__)(stage)
 
 // Always-compiled lightweight triangle stat macros
 #define GLIDE_INCREMENT_TRIANGLES_PROCESSED(count)                           \

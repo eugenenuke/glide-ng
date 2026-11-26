@@ -2441,6 +2441,44 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     CHECK_FALSE(tm.IsPerfTimingEnabled());
   }
 
+  SECTION("LFB sub-stage telemetry records and resets cleanly") {
+    tm.ConfigurePerfLog(true, "");
+    REQUIRE(tm.IsPerfTimingEnabled());
+
+    const auto t0 = std::chrono::steady_clock::now();
+    {
+      GLIDE_CPU_SCOPE(CpuBucket::Lfb);
+      {
+        GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+      }
+      {
+        GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    }
+    tm.RecordLfbRead(128u);
+    const int64_t elapsedUs =
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - t0)
+            .count();
+    tm.OnFrameComplete(elapsedUs, elapsedUs, 0, 0.0f);
+    const FrameMetrics m1 = tm.GetLastFrameMetrics();
+    CHECK(m1.lfbStageMs[static_cast<size_t>(LfbSubStage::ReadGpuSync)] >= 2.0f);
+    CHECK(m1.lfbStageMs[static_cast<size_t>(LfbSubStage::ReadConvert)] >= 1.0f);
+    CHECK(m1.lfbStageMs[static_cast<size_t>(LfbSubStage::WriteStage)] == 0.0f);
+
+    // Next frame without LFB activity resets all LFB sub-stage timings to zero.
+    tm.OnFrameComplete(1000, 1000, 0, 0.0f);
+    const FrameMetrics m2 = tm.GetLastFrameMetrics();
+    for (float stageMs : m2.lfbStageMs) {
+      CHECK(stageMs == 0.0f);
+    }
+
+    tm.ShutdownPerfLog();
+    CHECK_FALSE(tm.IsPerfTimingEnabled());
+  }
+
 #ifdef __linux__
   SECTION("End-to-end Glide 3.x session splits app_cpu_ms from wrapper buckets in CSV") {
     const std::string csvPath = "/tmp/glide_ng_m6_cpu_split.csv";

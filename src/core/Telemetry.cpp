@@ -249,6 +249,9 @@ void TelemetryManager::ResetFrameCounters() {
   for (auto& ticks : m_frameCpuBucketTicks) {
     ticks.store(0, std::memory_order_relaxed);
   }
+  for (auto& ticks : m_frameLfbStageTicks) {
+    ticks.store(0, std::memory_order_relaxed);
+  }
 }
 
 void TelemetryManager::EnsureClockCalibratedLocked() {
@@ -436,6 +439,7 @@ void TelemetryManager::ConfigurePerfLog(bool enabled,
   m_summaryTexUploads = 0;
   m_summaryTexBytes = 0;
   m_summaryPsoBuilds = 0;
+  std::fill(std::begin(m_summaryLfbStageMs), std::end(m_summaryLfbStageMs), 0.0);
 
   ResetFrameCounters();
   Logger::GetInstance().SetCurrentFrame(0);
@@ -495,8 +499,8 @@ void TelemetryManager::EmitPerfSummaryLocked() {
   const double avgTex = static_cast<double>(m_summaryTexUploads) * invF;
   const double avgTexKb = (static_cast<double>(m_summaryTexBytes) * invF) / 1024.0;
 
-  char buf[512];
-  std::snprintf(
+  char buf[640];
+  const int n = std::snprintf(
       buf, sizeof(buf),
       "FPS=%.1f | frame=%.2fms (render=%.2fms [app=%.2f wrap=%.2f: "
       "draw=%.2f tex=%.2f lfb=%.2f state=%.2f] present=%.2fms cap=%.2fms) | "
@@ -506,6 +510,22 @@ void TelemetryManager::EmitPerfSummaryLocked() {
       avgLfbMs, avgStateMs, avgPresentMs, avgSleepMs, avgDraws, avgFlushes,
       avgTris, avgLfbR, avgLfbW, avgLfbKb, avgTex, avgTexKb,
       static_cast<unsigned long long>(m_summaryPsoBuilds));
+  if (n > 0 && (m_summaryLfbReads > 0 || m_summaryLfbWrites > 0)) {
+    const size_t used =
+        std::min<size_t>(static_cast<size_t>(n), sizeof(buf) - 1);
+    std::snprintf(
+        buf + used, sizeof(buf) - used,
+        " | lfb_ms=[rdSync=%.2f rdCopy=%.2f rdConv=%.2f wrStage=%.2f "
+        "flush=%.2f]",
+        m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::ReadGpuSync)] *
+            invF,
+        m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::ReadCopy)] * invF,
+        m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::ReadConvert)] *
+            invF,
+        m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::WriteStage)] *
+            invF,
+        m_summaryLfbStageMs[static_cast<size_t>(LfbSubStage::FlushGpu)] * invF);
+  }
 
   GLIDE_LOG_CAT(INFO, LOG_CAT_PERF, "Perf", buf);
 
@@ -529,6 +549,7 @@ void TelemetryManager::EmitPerfSummaryLocked() {
   m_summaryTexUploads = 0;
   m_summaryTexBytes = 0;
   m_summaryPsoBuilds = 0;
+  std::fill(std::begin(m_summaryLfbStageMs), std::end(m_summaryLfbStageMs), 0.0);
 }
 
 void TelemetryManager::OnFrameComplete(int64_t intervalUs, int64_t activeUs,
@@ -558,6 +579,11 @@ void TelemetryManager::OnFrameComplete(int64_t intervalUs, int64_t activeUs,
   const int64_t stateTicks =
       m_frameCpuBucketTicks[static_cast<size_t>(CpuBucket::State)].exchange(
           0, std::memory_order_relaxed);
+  int64_t lfbStageTicks[static_cast<size_t>(LfbSubStage::Count)]{};
+  for (size_t i = 0; i < static_cast<size_t>(LfbSubStage::Count); ++i) {
+    lfbStageTicks[i] =
+        m_frameLfbStageTicks[i].exchange(0, std::memory_order_relaxed);
+  }
 
   const uint64_t completedFrame = m_frameIndex.fetch_add(1, std::memory_order_relaxed);
   // Advance Logger frame ID for the upcoming frame
@@ -650,6 +676,9 @@ void TelemetryManager::OnFrameComplete(int64_t intervalUs, int64_t activeUs,
   m.texCpuMs = static_cast<float>(texMs);
   m.lfbCpuMs = static_cast<float>(lfbMs);
   m.stateCpuMs = static_cast<float>(stateMs);
+  for (size_t i = 0; i < static_cast<size_t>(LfbSubStage::Count); ++i) {
+    m.lfbStageMs[i] = static_cast<float>(static_cast<double>(lfbStageTicks[i]) * tickToMs);
+  }
 
   m_lastFrameMetrics = m;
 
@@ -701,6 +730,9 @@ void TelemetryManager::OnFrameComplete(int64_t intervalUs, int64_t activeUs,
   m_summaryTexUploads += m.texUploads;
   m_summaryTexBytes += m.texUploadBytes;
   m_summaryPsoBuilds += m.psoBuilds;
+  for (size_t i = 0; i < static_cast<size_t>(LfbSubStage::Count); ++i) {
+    m_summaryLfbStageMs[i] += m.lfbStageMs[i];
+  }
 
   if ((now - m_lastSummaryTime) >= std::chrono::seconds(1)) {
     EmitPerfSummaryLocked();

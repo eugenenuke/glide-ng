@@ -878,28 +878,32 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer) {
   ResolveMsaaToSingle_Locked(readIdx);
 
   vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
-  TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
-                        vk::ImageLayout::eColorAttachmentOptimal,
-                        vk::ImageLayout::eTransferSrcOptimal, range);
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+    TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
+                          vk::ImageLayout::eColorAttachmentOptimal,
+                          vk::ImageLayout::eTransferSrcOptimal, range);
 
-  vk::BufferImageCopy region;
-  region.imageSubresource =
-      vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
-  region.imageExtent = vk::Extent3D(m_headlessWidth, m_headlessHeight, 1);
-  m_commandBuffer->copyImageToBuffer(
-      m_headlessImages[readIdx].get(), vk::ImageLayout::eTransferSrcOptimal,
-      m_headlessPixelBuffers[m_currentFrameSlot].get(), 1, &region);
+    vk::BufferImageCopy region;
+    region.imageSubresource =
+        vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+    region.imageExtent = vk::Extent3D(m_headlessWidth, m_headlessHeight, 1);
+    m_commandBuffer->copyImageToBuffer(
+        m_headlessImages[readIdx].get(), vk::ImageLayout::eTransferSrcOptimal,
+        m_headlessPixelBuffers[m_currentFrameSlot].get(), 1, &region);
 
-  vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
-                                    vk::AccessFlagBits::eHostRead);
-  m_commandBuffer->pipelineBarrier(
-      vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
-      {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
+    vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
+                                      vk::AccessFlagBits::eHostRead);
+    m_commandBuffer->pipelineBarrier(
+        vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+        {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
 
-  SubmitMidFrameAndWaitIdle_Locked(false);
+    SubmitMidFrameAndWaitIdle_Locked(false);
+  }
 
   void* readDst = m_lfbStaging.PrepareBufferForGpuReadback(buffer);
   if (m_gpuStagingMaps[m_currentFrameSlot] && readDst) {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
     if (!m_headlessPixelCoherent[m_currentFrameSlot]) {
       vk::MappedMemoryRange memRange(
           m_headlessPixelMemories[m_currentFrameSlot].get(), 0, VK_WHOLE_SIZE);
@@ -949,15 +953,18 @@ bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
          m_lfbStaging.GetOverlayBlendMode(buffer) != overlayMode)) {
       FlushLFBToGPU_Locked();
     }
-    ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
-                                      srcStride, srcFmt, srcData, refData,
-                                      config, m_pixelFormatOverride);
-    if (ok && m_lfbReadCacheValid[logicalSlot]) {
-      // Keep cached CPU readback coherent with this LFB write so subsequent
-      // scanline ReadLFB calls avoid stalling the GPU pipeline!
-      m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
-                                          srcHeight, srcStride, srcFmt, srcData,
-                                          refData, config, m_pixelFormatOverride);
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::WriteStage);
+      ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
+                                        srcStride, srcFmt, srcData, refData,
+                                        config, m_pixelFormatOverride);
+      if (ok && m_lfbReadCacheValid[logicalSlot]) {
+        // Keep cached CPU readback coherent with this LFB write so subsequent
+        // scanline ReadLFB calls avoid stalling the GPU pipeline!
+        m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
+                                            srcHeight, srcStride, srcFmt, srcData,
+                                            refData, config, m_pixelFormatOverride);
+      }
     }
   } else {
     // Fallback for exotic LFB pixel-pipeline blend modes: read back the current
@@ -973,9 +980,12 @@ bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
       ReadbackGpuToStaging_Locked(buffer);
       m_lfbReadCacheValid[logicalSlot] = true;
     }
-    ok = m_lfbStaging.WriteLFB(buffer, dstX, dstY, srcWidth, srcHeight,
-                               srcStride, srcFmt, srcData, refData, config,
-                               m_pixelFormatOverride);
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::WriteStage);
+      ok = m_lfbStaging.WriteLFB(buffer, dstX, dstY, srcWidth, srcHeight,
+                                 srcStride, srcFmt, srcData, refData, config,
+                                 m_pixelFormatOverride);
+    }
   }
 
   // On real 3dfx hardware, direct writes to GR_BUFFER_FRONTBUFFER (buffer == 0)
@@ -1362,20 +1372,23 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
     m_lfbReadCacheValid[logicalSlot] = true;
   }
 
-  if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
-                               dstStride, dstData)) {
-    return false;
-  }
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+    if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
+                                 dstStride, dstData)) {
+      return false;
+    }
 
-  // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
-  // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
-  if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
-      dstStride >= srcWidth * 4) {
-    auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
-    for (uint32_t y = 0; y < srcHeight; ++y) {
-      auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
-      for (uint32_t x = 0; x < srcWidth; ++x) {
-        row32[x] = CanonicalArgbToGrColor(row32[x], m_pixelFormatOverride);
+    // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
+    // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
+    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
+        dstStride >= srcWidth * 4) {
+      auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
+      for (uint32_t y = 0; y < srcHeight; ++y) {
+        auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
+        for (uint32_t x = 0; x < srcWidth; ++x) {
+          row32[x] = CanonicalArgbToGrColor(row32[x], m_pixelFormatOverride);
+        }
       }
     }
   }
@@ -1598,6 +1611,7 @@ void VulkanBackend::FlushLFBToGPU_Locked() {
   }
 
   // Flush BOTH FRONT (0) and BACK (1) if dirty.
+  GLIDE_LFB_STAGE_SCOPE(LfbSubStage::FlushGpu);
   for (uint32_t buf = 0; buf < 2; ++buf) {
     const uint32_t targetGpuIdx = (buf == 0) ? 1u : 0u;
 

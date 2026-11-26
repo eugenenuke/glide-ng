@@ -1557,13 +1557,16 @@ bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
          m_lfbStaging.GetOverlayBlendMode(buffer) != overlayMode)) {
       FlushLFBToGPU_Locked();
     }
-    ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
-                                      srcStride, srcFmt, srcData, refData,
-                                      config, m_pixelFormatOverride);
-    if (ok && m_lfbReadCacheValid[logicalSlot]) {
-      m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
-                                          srcHeight, srcStride, srcFmt, srcData,
-                                          refData, config, m_pixelFormatOverride);
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::WriteStage);
+      ok = m_lfbStaging.WriteOverlayLFB(buffer, dstX, dstY, srcWidth, srcHeight,
+                                        srcStride, srcFmt, srcData, refData,
+                                        config, m_pixelFormatOverride);
+      if (ok && m_lfbReadCacheValid[logicalSlot]) {
+        m_lfbStaging.MirrorWriteToReadCache(buffer, dstX, dstY, srcWidth,
+                                            srcHeight, srcStride, srcFmt, srcData,
+                                            refData, config, m_pixelFormatOverride);
+      }
     }
   } else {
     // Fallback for exotic LFB blend modes: snapshot the current GPU FBO into
@@ -1595,9 +1598,12 @@ bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
         m_lfbReadCacheValid[logicalSlot] = true;
       }
     }
-    ok = m_lfbStaging.WriteLFB(buffer, dstX, dstY, srcWidth, srcHeight,
-                               srcStride, srcFmt, srcData, refData, config,
-                               m_pixelFormatOverride);
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::WriteStage);
+      ok = m_lfbStaging.WriteLFB(buffer, dstX, dstY, srcWidth, srcHeight,
+                                 srcStride, srcFmt, srcData, refData, config,
+                                 m_pixelFormatOverride);
+    }
   }
 
   if (ok && buffer == 0u &&
@@ -1625,6 +1631,7 @@ void OpenGLESBackend::FlushLFBToGPU_Locked() {
     FlushBatch();
   }
 
+  GLIDE_LFB_STAGE_SCOPE(LfbSubStage::FlushGpu);
   glActiveTexture(GL_TEXTURE0);
 
   // Mapping invariant (matching GetActiveGpuFbo() & ReadLFB()):
@@ -2086,15 +2093,21 @@ bool OpenGLESBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
       // Read pixels as GL_RGBA (which contains our R/B swapped BGRA-ordered
       // pixels) GLES glReadPixels is synchronous and guarantees the GPU finishes
       // all rendering before returning!
-      glReadPixels(0, 0, m_headlessWidth, m_headlessHeight, GL_RGBA,
-                   GL_UNSIGNED_BYTE, readDst);
-      checkGLError("ReadLFB glReadPixels");
+      {
+        GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+        glReadPixels(0, 0, m_headlessWidth, m_headlessHeight, GL_RGBA,
+                     GL_UNSIGNED_BYTE, readDst);
+        checkGLError("ReadLFB glReadPixels");
+      }
 
       // Convert RGBA from GPU glReadPixels to canonical 0xAARRGGBB (BGRA bytes).
       // Offscreen FBOs are stored top-down (row 0 = top), matching CpuLfbStaging.
-      auto* dest = reinterpret_cast<uint32_t*>(readDst);
-      GetSimdKernels().SwapRB32(
-          dest, dest, static_cast<size_t>(m_headlessWidth) * m_headlessHeight);
+      {
+        GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+        auto* dest = reinterpret_cast<uint32_t*>(readDst);
+        GetSimdKernels().SwapRB32(
+            dest, dest, static_cast<size_t>(m_headlessWidth) * m_headlessHeight);
+      }
     }
 
     // Restore the previously bound framebuffer to prevent state leakage!
@@ -2104,20 +2117,23 @@ bool OpenGLESBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
   }
 
   // --- STEP 2: Convert and copy to client ---
-  if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
-                               dstStride, dstData)) {
-    return false;
-  }
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+    if (!m_lfbStaging.ReadRegion(buffer, srcX, srcY, srcWidth, srcHeight,
+                                 dstStride, dstData)) {
+      return false;
+    }
 
-  // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
-  // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
-  if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
-      dstStride >= srcWidth * 4) {
-    auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
-    for (uint32_t y = 0; y < srcHeight; ++y) {
-      auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
-      for (uint32_t x = 0; x < srcWidth; ++x) {
-        row32[x] = CanonicalArgbToGrColor(row32[x], m_pixelFormatOverride);
+    // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
+    // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
+    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
+        dstStride >= srcWidth * 4) {
+      auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
+      for (uint32_t y = 0; y < srcHeight; ++y) {
+        auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
+        for (uint32_t x = 0; x < srcWidth; ++x) {
+          row32[x] = CanonicalArgbToGrColor(row32[x], m_pixelFormatOverride);
+        }
       }
     }
   }
