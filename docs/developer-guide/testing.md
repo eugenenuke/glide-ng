@@ -4,22 +4,24 @@
 
 ---
 
-## 1. Automated Catch2 Test Suites (`tests/`)
+## 1. Automated Test Suites (`tests/`)
 
-Whenever `Catch2` v3 is installed, CMake builds three Catch2 v3 test executables and registers all **64** feature-named test cases with `ctest`:
+Whenever `Catch2` v3 is installed, CMake builds three Catch2 v3 test executables and registers all **78** tests (`76` Catch2 cases + `2` CLI/tool script suites) with `ctest`:
 
-| Target | Source Layout | Coverage |
+| Target / CTest | Source Layout | Coverage |
 | :--- | :--- | :--- |
 | **`Glide211WrapperTests`** *(3 test cases)* | `tests/glide211/test_glide211_abi.cpp` | Glide 2.11 (`libglide.so` / `glide.dll`) pre-2.3 SST-1 ABI: `grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr` in-place mode reconfiguration, `guFbReadRegion`/`guFbWriteRegion`, unsigned `1<<19`/`1<<20` snap biases, and 2 MB TMU0 VRAM budget enforcement. |
-| **`Glide2xWrapperTests`** *(25 test cases)* | `tests/glide2/*.cpp` (8 domain modules) | `test_glide2_abi.cpp` (exports & gating), `test_glide2_core_units.cpp` (`gu*`, `MathUtils`, `LfbManager`, `VertexLayout`, `.3df`, `PALETTE6666`), `test_glide2_geometry.cpp` (lines, Gouraud, framebuffer/depth, unsnapping, 12.4 wrap), `test_glide2_pipeline.cpp` (alpha, fog, multi-pass fog, chromakey, text, state, gamma), `test_glide2_lfb.cpp` (stride, aperture guard, persistent write-locks, `AUXBUFFER` depth readback), `test_glide2_textures.cpp`, `test_glide2_config_simd.cpp`, and `test_glide2_regressions.cpp`. |
-| **`Glide3xWrapperTests`** *(36 test cases)* | `tests/glide3/*.cpp` (9 domain modules) | `test_glide3_state.cpp` (`grGet`, caps, state save/restore, splash), `test_glide3_pipeline.cpp` (text, `grVertexLayout`, W-buffer, `GR_CLIP_COORDS`, pre-fog, `FOGCOORD`, `PARGB`/`RGBA`/`BGRA`, software Z-buffer/blend stack), `test_glide3_textures.cpp` (`.3df`, mipmapping, `TEXMIRROR`, `TEXCHROMA`, `GR_MIPMAP_NEAREST`, `MSAA` centroid/gradients, palette broadcast), `test_glide3_vsa100.cpp` (VSA-100 `PIXEXT`, `Stencil`, `TEXFMT`, `COMBINE`, `TEXTUREBUFFER`, `BC1–BC3`, `GETGAMMA`), `test_glide3_lfb_depth.cpp`, `test_glide3_infra.cpp` (`IniConfigLoader`, env vars, `NativeSurfaceHost`, `Logger`, `Telemetry`, `HUD`), `test_glide3_simd.cpp`, `test_glide3_simd_vec.cpp` (`-mavx2`), and `test_glide3_catalog.cpp` (`[Catalog]`, `[Version]`). |
+| **`Glide2xWrapperTests`** *(31 test cases)* | `tests/glide2/*.cpp` (8 domain modules) | `test_glide2_abi.cpp` (exports, gating, registry), `test_glide2_core_units.cpp` (`gu*`, `MathUtils`, `LfbManager`, `VertexLayout`, `.3df`, `PALETTE6666`), `test_glide2_geometry.cpp` (lines, Gouraud, framebuffer/depth, unsnapping, 12.4 wrap, polygon fans), `test_glide2_pipeline.cpp` (alpha, fog, multi-pass fog, chromakey, text, state, gamma, combiner TMU1 gating), `test_glide2_lfb.cpp` (stride, aperture guard, persistent write-locks, blended overlay quads, `AUXBUFFER` depth readback), `test_glide2_textures.cpp`, `test_glide2_config_simd.cpp` (`GPU` selection fallback, SIMD tiering, tile scaling), and `test_glide2_regressions.cpp`. |
+| **`Glide3xWrapperTests`** *(42 test cases)* | `tests/glide3/*.cpp` (9 domain modules) | `test_glide3_state.cpp` (`grGet`, caps, state save/restore, splash), `test_glide3_pipeline.cpp` (text, `grVertexLayout`, W-buffer, `GR_CLIP_COORDS`, pre-fog, `FOGCOORD`, `PARGB`/`RGBA`/`BGRA`, OpenGL ES uniform/sampler cache coherency, software Z-buffer/blend stack), `test_glide3_textures.cpp` (`.3df`, mipmapping, `TEXMIRROR`, `TEXCHROMA`, `GR_MIPMAP_NEAREST`, `MSAA` centroid/gradients, palette broadcast, Vulkan pool/slabs), `test_glide3_vsa100.cpp` (VSA-100 `PIXEXT`, `Stencil`, `TEXFMT`, `COMBINE`, `TEXTUREBUFFER`, `BC1–BC3`, `GETGAMMA`), `test_glide3_lfb_depth.cpp`, `test_glide3_infra.cpp` (`IniConfigLoader`, env vars, `NativeSurfaceHost`, `Logger`, `Telemetry`, `HUD`, `FrontBufferPacer`), `test_glide3_simd.cpp`, `test_glide3_simd_vec.cpp` (`-mavx2`), and `test_glide3_catalog.cpp` (`[Catalog]`, `[Version]`). |
+| **`GlideDosboxLauncherSmoke`** *(1 CTest)* | `tests/scripts/test_glide_dosbox.sh` | Non-interactive dry-run & `[autoexec]` generation regression suite for `tools/glide-dosbox/glide-dosbox` (profile orthogonality, auto-`call`, `--exit`/`--no-exit`, `DOS_GAME_DIR`/`GAME_MEDIA_DIR`, `--preset`, `--crt`, `doctor`, and `init --catalog`). |
+| **`DosDiagToolTests`** *(1 CTest)* | `tests/scripts/test_dos_diag.py` | Unit tests for `scripts/dos_diag.py` (MZ/LE/LX/PE parsing, disc inspection, image analysis, and `[autoexec]` script emission). |
 
-Shared synthetic `.3df` texture builders, `OpenGlideLibrary`/`OpenGlideSelfHandle` helpers, and temporary path RAII guards live in `tests/common/test_helpers.h`. Each test binary statically links `GlideWrapperCore` together with its own frontend entry `.cpp` (`-rdynamic`) so white-box tests inspecting internal C++ singletons share one coherent instance while production `libglide*.so` shared libraries hide all internal C++ symbols behind ELF version scripts (`libglide*.ver`). Black-box ABI/export tests `dlopen()` the real compiled `.so` artifacts under `lib/`.
+Shared synthetic `.3df` texture builders, `OpenGlideLibrary`/`OpenGlideSelfHandle` helpers, and temporary path RAII guards live in `tests/common/test_helpers.h`, and `tests/common/test_env_listener.cpp` (`EnvIsolationListener`) snapshots and restores `GLIDE_NG_*`, `FX_*`, `SST*`, and `SDL_*` environment variables around each Catch2 test case so single-process runs stay isolated regardless of ordering. Each Catch2 binary statically links `GlideWrapperCore` together with its own frontend entry `.cpp` (`-rdynamic`) so white-box tests inspecting internal C++ singletons share one coherent instance while production `libglide*.so` shared libraries hide all internal C++ symbols behind ELF version scripts (`libglide*.ver`). Black-box ABI/export tests `dlopen()` the real compiled `.so` artifacts under `lib/`.
 
 ### Running Tests
 
 ```bash
-# Discover all registered tests (64 total)
+# Discover all registered tests (78 total)
 ctest --test-dir build_release -N
 
 # Run full suite via CTest (headless Software backend)

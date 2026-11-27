@@ -35,7 +35,7 @@ glide-ng/
 ├── demos/                            # Standalone Glide 2/3 visual & validation demos
 ├── tools/                            # Portable C99 tools (glide_info, glide_bench, glide_envtest, cube/gears) & glide-dosbox launcher
 ├── cmake/                            # Cross-build integrations (MinGW-w64 Win32, Open Watcom DOS/32)
-├── scripts/                          # Release & maintenance utilities (bump_version.sh, generate_release_notes.py, package_release.sh)
+├── scripts/                          # Release, diagnostic & maintenance utilities (bump_version.sh, generate_release_notes.py, package_release.sh, gallery_tool.py, dos_diag.py)
 ├── VERSION                           # Single source of truth for SemVer 2.0 version
 └── vendor/                           # Local git-ignored toolchains, games, demos, & optional reference clones
 ```
@@ -82,7 +82,7 @@ Load the relevant skill under `.agents/skills/` before modifying files in its do
 | :--- | :--- |
 | `tech-writer` | Authoring, refactoring, or reviewing any Markdown documentation (`README.md`, `CHANGELOG.md`, `docs/**`). |
 | `wsi-window-injection` | Modifying `NativeSurfaceHost`, X11 child windows, Wayland subsurfaces, Win32 `HWND` hosting, aspect-ratio blitting, or DOSBox-X / SVN DOSBox integration. |
-| `build-and-test` | Configuring CMake (`-G Ninja`, PCH, Win32 options), running `ctest` (incl. `GlideDosboxLauncherSmoke`), `Glide211WrapperTests`, `Glide2xWrapperTests`, `Glide3xWrapperTests`, `glide_bench`, Win32/DOS cross-builds, or launching DOSBox (`tools/glide-dosbox/glide-dosbox`) / Wine against build outputs. |
+| `build-and-test` | Configuring CMake (`-G Ninja`, PCH, Win32 options), running `ctest` (incl. `GlideDosboxLauncherSmoke` and `DosDiagToolTests`), `Glide211WrapperTests`, `Glide2xWrapperTests`, `Glide3xWrapperTests`, `glide_bench`, Win32/DOS cross-builds, or launching DOSBox (`tools/glide-dosbox/glide-dosbox`) / Wine against build outputs. |
 | `3dfx-expert` | Modifying `src/glide211/`, `src/glide2/`, `src/glide3/`, state serialization (`grGlideGetState`/`SetState`), Glide ABI exports, `env_vars.h`, or verifying 3dfx hardware specs. |
 | `vulkan-expert` | Modifying `src/backends/vulkan/` (swapchain, PSOs, shaders, SPIR-V build, barriers, LFB, GPU RTT, descriptor pools). |
 | `gles-expert` | Modifying `src/backends/opengl_es/` (EGL/WGL surface/context, GLSL ES 3.20 / GL 3.30 shaders, Gamma LUT presentation). |

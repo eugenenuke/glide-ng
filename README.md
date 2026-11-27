@@ -11,7 +11,7 @@ It runs classic 1990s and early-2000s DOS (via DOSBox pass-through), Win32 (via 
 
 ## Highlights
 
-- **Authentic C ABI Compatibility**: Builds `libglide.so` / `glide.dll` (Glide 2.11, 274 exports), `libglide2x.so` / `glide2x.dll` (Glide 2.x, 152 exports), and `libglide3x.so` / `glide3x.dll` (Glide 3.x, 129 exports) with canonical Win32 `__stdcall` `_Func@N` exports, pure Glide ABI parity, and zero external runtime DLL dependencies on Win32.
+- **Authentic C ABI Compatibility**: Builds `libglide.so` / `glide.dll` (Glide 2.11: 161 Linux / 274 Win32 PE exports), `libglide2x.so` / `glide2x.dll` (Glide 2.x: 152 Linux / 304 Win32 PE exports), and `libglide3x.so` / `glide3x.dll` (Glide 3.x: 129 Linux / 258 Win32 PE exports) with canonical Win32 `__stdcall` `_Func@N` exports, pure Glide ABI parity, and zero external runtime DLL dependencies on Win32.
 - **Three Interchangeable Backends**:
   - **Vulkan** *(default)*: SPIR-V pipelines with Early-Z preservation, hardware BC1–BC3 (`DXT1`–`DXT5`) textures, zero-readback GPU render-to-texture (`TEXTUREBUFFER`), and persistent pipeline cache.
   - **OpenGL ES 3.2 / Win32 WGL 3.3 Core**: Direct EGL 1.5 on Linux (X11/Wayland/headless) and WGL on Windows/Wine.

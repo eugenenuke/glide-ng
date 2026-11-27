@@ -134,7 +134,7 @@ GLIDE_NG_HUD=fps,frametimes,backend,api,drawcalls,lfb,position=top-right,scale=1
 
 | Environment Variable | INI Key (`section.key`) | Accepted Values | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GLIDE_NG_SW_THREADS` | `[software] threads` | Integer `>= 0` (`0` = auto) | `0` *(auto)* | Worker thread count for the Software backend (`0` uses hardware concurrency or `OMP_NUM_THREADS`). |
+| `GLIDE_NG_SW_THREADS` | `[software] threads` | Integer `>= 0` (`0` = auto) | `0` *(auto)* | Worker thread count for the Software backend (`0` uses hardware concurrency). |
 | `GLIDE_NG_SW_SIMD` | `[software] simd` | `avx2`, `avx512`, `scalar`, `auto` (`0`/`1` aliases accepted) | `avx2` | Selects the Software rasterizer and shared CPU kernel SIMD tier. Automatically falls back with a `[WARN]` if the host CPU or OS lacks the requested ISA. |
 | `GLIDE_NG_SW_TILE_SIZE` | `[software] tile_size` | Integer `>= 16` *(rounded to power of two)* | `32` | Tile bin dimension in pixels for the Software rasterizer. |
 | `GLIDE_NG_SW_AA` | `[software] aa` | `analytical`, `ssaa` | `analytical` | Software backend point/line/scene anti-aliasing mode. |

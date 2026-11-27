@@ -10,9 +10,9 @@ Linux shared libraries (`libglide.so`, `libglide2x.so`, `libglide3x.so`) and Win
 
 | Library | Target API | Exported Symbols | Canonical Win32 ABI | Notes |
 | :--- | :--- | :---: | :--- | :--- |
-| `libglide.so` / `glide.dll` | Glide 2.11 (SST-1) | **137** logical (**274** Win32 PE) | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`, `guFbReadRegion`/`guFbWriteRegion`, and 2 MB TMU0 `guTexAllocateMemory` budget enforcement). Defaults to `VoodooGraphics` (`2.11`). |
-| `libglide2x.so` / `glide2x.dll` | Glide 2.30 – 2.61 | **152** | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pure Glide 2.x ABI (`grGetString` and `grGetProcAddress` intentionally omitted, matching authentic 3dfx DLLs). Includes all `gr*`, `gu*`, `ConvertAndDownloadRle`, and DOSBox `setConfig` entry points. |
-| `libglide3x.so` / `glide3x.dll` | Glide 3.00 – 3.10 | **129** | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Complete core Glide 3.x plus VSA-100 extensions (`PIXEXT`, `COMBINE`, `TEXFMT`, `TEXTUREBUFFER`, `TEXUMA`, `GETGAMMA`, `CHROMARANGE`, `TEXCHROMA`, `PALETTE6666`, `FOGCOORD`, `SURFACE`). |
+| `libglide.so` / `glide.dll` | Glide 2.11 (SST-1) | **161** Linux / **274** Win32 PE (**137** logical) | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`, `guFbReadRegion`/`guFbWriteRegion`, and 2 MB TMU0 `guTexAllocateMemory` budget enforcement). Defaults to `VoodooGraphics` (`2.11`). |
+| `libglide2x.so` / `glide2x.dll` | Glide 2.30 – 2.61 | **152** Linux / **304** Win32 PE | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pure Glide 2.x ABI (`grGetString` and `grGetProcAddress` intentionally omitted, matching authentic 3dfx DLLs). Includes all `gr*`, `gu*`, `ConvertAndDownloadRle`, and DOSBox `setConfig` entry points. |
+| `libglide3x.so` / `glide3x.dll` | Glide 3.00 – 3.10 | **129** Linux / **258** Win32 PE | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Complete core Glide 3.x plus VSA-100 extensions (`PIXEXT`, `COMBINE`, `TEXFMT`, `TEXTUREBUFFER`, `TEXUMA`, `GETGAMMA`, `CHROMARANGE`, `TEXCHROMA`, `PALETTE6666`, `FOGCOORD`, `SURFACE`). |
 
 ### Verifying Exports After Frontend Changes
 

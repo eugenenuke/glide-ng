@@ -22,7 +22,7 @@ Activate this skill when analyzing, modifying, or auditing Glide frontend entry 
   - Authentic `12.4` fixed-point snap offsets: `1 << 19` (`524288.0f`, Glide 2.11 unsigned) and `3 << 18` (`786432.0f`, Glide 2.x/3.x signed).
   - Always pass `oow` / `tmu_oow` through `VertexLayout::SanitizePositiveOow()` (`f >= FLT_MIN`), preventing subnormal floats from flushing to `0.0` under GPU FTZ and discarding lines/HUD digits.
 - **Environment Variable Registry**:
-  - Single source of truth lives in [include/glide_ng/env_vars.h](../../../include/glide_ng/env_vars.h) (**32** `GLIDE_NG_*` wrapper variables + **48** authentic 3dfx `FX_GLIDE_*`/`SST_*`/`SSTV2_*`/`SSTH3_*` variables). Always register new env vars there first so C++ core and C diagnostic tools stay in sync.
+  - Single source of truth lives in [include/glide_ng/env_vars.h](../../../include/glide_ng/env_vars.h) (**34** `GLIDE_NG_*` wrapper variables + **48** authentic 3dfx `FX_GLIDE_*`/`SST_*`/`SSTV2_*`/`SSTH3_*` variables). Always register new env vars there first so C++ core and C diagnostic tools stay in sync.
 
 ## 2. Glide Combiner & Blending Mathematics
 

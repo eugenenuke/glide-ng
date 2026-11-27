@@ -34,12 +34,13 @@ Activate this skill when analyzing, modifying, or debugging the Vulkan backend i
 
 ## 3. Shader Compilation Pipeline
 
-- **7 GLSL shaders** live in `src/backends/vulkan/shaders/`:
-  - `color.vert`, `color.frag` (standard + `#ifdef USE_DUAL_SRC_BLEND` + W-buffer variants compiled into generated headers)
-  - `hud.vert`, `hud.frag`
+- **8 GLSL shaders** live in `src/backends/vulkan/shaders/` (compiled into **12** embedded SPIR-V headers):
+  - `color.vert`, `color.frag` (standard + `#ifdef USE_DUAL_SRC_BLEND` + `#ifdef USE_WBUFFER_DEPTH` + combined variants)
+  - `hud.vert`, `hud.frag` (HUD pass + `-DDISCARD_ZERO_ALPHA` compiled as `lfb_overlay_frag_spv` for GPU LFB overlay quads)
   - `lfb_depth.frag` (`GR_BUFFER_AUXBUFFER` / `ZA16` depth write)
   - `msaa_depth_resolve.frag`
   - `present_gamma.frag` (RAMDAC gamma LUT presentation pass)
+  - `present_crt.frag` (optional Hyllian `crt-hyllian` CRT presentation pass)
 - Root `CMakeLists.txt` compiles shaders via `glslangValidator -V` and converts SPIR-V into C++ headers inside `${CMAKE_BINARY_DIR}/generated_shaders/` using `tools/spv_to_hex.py`.
 - **Never** check compiled `.spv` or `.spv.h` headers into `src/backends/vulkan/shaders/`. Include the generated headers from `generated_shaders/`.
 

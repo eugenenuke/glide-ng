@@ -36,7 +36,7 @@ Split across focused files: `OpenGLESBackend.{h,cpp}`, `OpenGLESShaders.cpp`, `O
 
 - **Never Bypass `m_glProgram` With Raw `glBlitFramebuffer` to Default FBO `0`:**
   - Raw blits stretch 4:3 games across 16:9 screens and bypass the Gamma LUT fragment shader (`m_glProgram` / `m_gammaLutTexture`).
-  - Always present to FBO `0` by clearing `glViewport(0, 0, hostW, hostH)` to opaque black, setting `glViewport(dst.x, dst.y, dst.width, dst.height)` from `NativeSurfaceHost::ComputePresentRect(...)`, drawing the fullscreen gamma-LUT quad, and calling `eglSwapBuffers` / `SwapBuffers`.
+  - Always present to FBO `0` by clearing `glViewport(0, 0, hostW, hostH)` to opaque black, setting `glViewport(dst.x, dst.y, dst.width, dst.height)` from `NativeSurfaceHost::ComputePresentRect(...)`, drawing the fullscreen gamma-LUT quad (or the optional Hyllian `crt-hyllian` CRT shader `m_crtProgram` when `[display] crt_shader` / `GLIDE_NG_CRT_SHADER` resolves active), and calling `eglSwapBuffers` / `SwapBuffers`.
 
 ## 4. API & Dual Shader Conformity (`GLES 3.20` / `GL 3.30`)
 

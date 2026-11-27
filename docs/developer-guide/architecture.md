@@ -45,11 +45,11 @@
 | `src/glide3/` | Glide 3.x C ABI exports (`glide3_entry.cpp`, `glide3x.def`, `libglide3x.ver`, `glide3x.rc.in`). |
 | `src/dos_ovl/` | Clean-room GPL-3.0 DOS/32 `GLIDE2X.OVL` pass-through overlay (`glide2x_ovl.c`, `glide2x_ovl.lnk`). |
 | `src/backends/` | `GlideStateTracker`, `CpuLfbStaging`, `SoftwareBackendBase`, and the `vulkan/`, `opengl_es/`, and `software/` backend implementations. |
-| `tests/` | Modular self-contained Catch2 integration/unit test suites (`tests/glide211/`, `tests/glide2/`, `tests/glide3/`, shared `tests/common/test_helpers.h`). |
-| `tools/` | Pure C99 portable tools (`glide_info`, `glide_bench`, `glide_envtest`), interactive tools (`glidecube`, `glidegears`), build scripts (`gen_version_header.cmake`, `spv_to_hex.py`). |
+| `tests/` | Modular self-contained Catch2 suites (`tests/glide211/`, `tests/glide2/`, `tests/glide3/`), shared helpers/env isolation (`tests/common/`), and launcher/diagnostic script suites (`tests/scripts/`). |
+| `tools/` | Pure C99 portable tools (`glide_info`, `glide_bench`, `glide_envtest`), interactive tools (`glidecube`, `glidegears`), the modular DOSBox launcher (`tools/glide-dosbox/`), and build scripts (`gen_version_header.cmake`, `spv_to_hex.py`). |
 | `demos/` | Standalone Glide 2.x and Glide 3.x showcase and validation demos. |
 | `cmake/` | Cross-compilation toolchains and integrations (`MinGwWin32.cmake`, `OpenWatcomDos.cmake`, `toolchains/mingw-w64-i686.cmake`). |
-| `scripts/` | Maintenance and release utilities (`bump_version.sh`, `package_release.sh`). |
+| `scripts/` | Maintenance, diagnostic, and release utilities (`bump_version.sh`, `generate_release_notes.py`, `package_release.sh`, `gallery_tool.py`, `dos_diag.py`). |
 
 ---
 
@@ -95,4 +95,4 @@ All modes compute aspect-ratio-preserving letterbox/pillarbox target rectangles 
 
 - `SimdDispatch` probes host CPU features via `CPUID` and validates OS register-save state via `XGETBV(0)` (`AVX` + `AVX-512` `ZMM`/`opmask` bits) before resolving the requested `SwSimdLevel` (`scalar`, `avx2`, `avx512`, `auto`).
 - CMake compiles AVX2 (`SimdKernelsAvx2.cpp`, `SoftwareRasterizerSimd.cpp`) and AVX-512 (`SimdKernelsAvx512.cpp`, `SoftwareRasterizerAvx512.cpp`) in strictly isolated translation units with per-file compiler flags (`-mavx2 -mfma` and `-mavx512f -mavx512dq -mavx512bw -mavx512vl`), ensuring baseline object files emit zero `ymm`/`zmm` instructions and run safely on any x86/x86-64 CPU.
-- Thirteen shared CPU kernels (`SwapRB32`, 2×2 SSAA resolve, RAMDAC Gamma LUT, masked/T-Buffer clears, RGB565/ARGB1555/ARGB4444/P8 conversions) run identically across Scalar, AVX2, and AVX-512 tiers.
+- Fourteen shared CPU kernels (`HashBytes64`, `SwapRB32`, 2×2 SSAA resolve, RAMDAC Gamma LUT, masked/T-Buffer clears, RGB565/ARGB1555/ARGB4444/P8 conversions) run identically across Scalar, AVX2, and AVX-512 tiers.

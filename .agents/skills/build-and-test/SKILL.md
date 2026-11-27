@@ -108,13 +108,14 @@ LD_LIBRARY_PATH="$PWD/build_release/lib:${LD_LIBRARY_PATH:-}" \
 
 # Or manage DOS titles via glide-dosbox (auto-discovers build_release/ or build/ libs + OVL)
 ./tools/glide-dosbox/glide-dosbox doctor
-./tools/glide-dosbox/glide-dosbox init --game-dir=/path/to/game --catalog=tomb-raider --cdimg=/path/to/disc.cue
+./tools/glide-dosbox/glide-dosbox init --game-dir=/path/to/game --catalog=tomb-raider --cdimg=/path/to/disc.cue --media-dir=/path/to/media --dos-dir=TOMBRAID
 ./run.sh --list-presets
 ./run.sh --dry-run
 ./run.sh --vk --debug=1 --gpu=default
 ./run.sh --gl --msaa=4 --variant=<name>
-./run.sh --preset=hq --debug=1
-./run.sh shell --cd
+./run.sh --preset=hq --crt=auto --debug=1
+./run.sh --no-exit              # keep DOS prompt open after game exits
+./run.sh shell --cd --exit      # interactive shell (pass --exit to auto-exit after --exec)
 
 # Launch Win32 title under Wine (with glide.dll/glide2x.dll/glide3x.dll next to the .exe)
 WINEDLLOVERRIDES="glide,glide2x,glide3x=n" GLIDE_NG_BACKEND=vulkan wine ./game.exe
