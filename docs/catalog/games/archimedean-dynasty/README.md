@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2; targets `2.42+`) |
 | **Recommended Card Profile** | `VoodooGraphics` (default, SST-1) · `Voodoo2` (optional) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -43,7 +43,9 @@ Technically, `FIGHT3.EXE` is one of the most demanding DOS Glide 2.x LFB and dep
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=archimedean-dynasty --cdimg=/path/to/AD.cue`), then run `./run.sh install`, `./run.sh setup` (`SETUP.EXE` with `DOS16M=:8192`), and `./run.sh`.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Set `[dosbox] memsize = 32`:**
 > Blue Byte's 3dfx patch `README.TXT` specifies 16 MB minimum RAM and recommends **32 MB** (`memsize = 32`) to keep high-resolution textures enabled (`LORES_TEXTURE=1` is only needed on sub-16 MB systems).
@@ -181,6 +183,7 @@ All captures below depict the *Moghs* (*Svesda Wostock*) instant action mission 
 * **Wait for the briefing typewriter before pressing a key:** On the tactical briefing map (`MOGHS`), `FIGHT3.EXE` ignores keyboard input until the scrolling text concludes with `PRESS ANY KEY TO START`.
 * **Original `GLIDE2X.OVL` vs. pass-through:** The `VRUSH\` directory inside the 3dfx patch is not required under `glide-ng`. Back up the original SST-1 `GLIDE2X.OVL` and drop `glide-ng`'s `build/dos/glide2x.ovl` into `C:\BLUEBYTE\AD\` when using DOSBox Glide pass-through.
 * **No `LORES_TEXTURE=1` needed:** Leave `LORES_TEXTURE` unset with `memsize = 32` so all submarine hulls and underwater stations load at full texture resolution.
+* **Sound setup XMS headroom (`SETSOUND.EXE` vs. `SETUP.EXE`):** Like *Extreme Assault*, `SETUP.EXE` (`DOS/4GW 1.97`) claims 100% of XMS at startup, leaving `0 KB` free XMS when it spawns the nested CauseWay `SFX\DRV\SETSOUND.EXE` utility. Running `set DOS16M=:8192` before `INSTALL.BAT` / `SETUP.EXE` (configured automatically in [`game.sh`](./game.sh) for `./run.sh install` and `./run.sh setup`) leaves free extended memory for `SETSOUND.EXE` while preserving full 32 MB XMS for `AD3DFX.EXE` (or invoke `SETSOUND.BAT` directly).
 * **Startup splash:** Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to skip the one-shot startup splash on `grSstWinOpen()`.
 * **DOSBox-X x87 FPU dynamic core (`use dynamic core with fpu = true`):** DOSBox-X's default `use dynamic core with fpu = auto` disables FPU translation in `dynamic_rec`, bouncing every x87 instruction in `FIGHT3.EXE` to the normal interpreter (~14 FPS instead of 100+ FPS). Enable `use dynamic core with fpu = true` under `[cpu]` (included in `tools/glide-dosbox/configs/dosbox-x.conf`).
 * **DOSBox-SVN (`sdl12-compat`) 2D menu cursor capture (`DESKTOP3.EXE`):** On Linux/Wayland systems running DOSBox-SVN through `sdl12-compat` → `sdl2-compat` → `SDL3`, the 2D hub cursor may initially stay clamped to a corner region. Press **`Ctrl+F10`** to release mouse capture and click back inside the window to re-lock relative mouse input across the full screen. If pointer travel feels slow on HiDPI displays, raise `[sdl] sensitivity` in a local override config; keep `output = opengl` in `dosbox-svn.conf` to avoid `SDL_UpdateRects` crashes under `sdl12-compat`.
