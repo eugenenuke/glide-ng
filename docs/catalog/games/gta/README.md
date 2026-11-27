@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics; requires `2.42+`) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | `~24 FPS` (in-game `F8` limiter; uncapped runs fast-forward) |
 | **Status** | Verified |
 
@@ -36,7 +36,9 @@ Technically, `GTAFX.EXE` is a clean, lightweight Glide 2.x workload: single-TMU 
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=gta --cdimg=/path/to/GTA.cue`), then run `./run.sh install`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Set `[dosbox] memsize = 32`:**
 > GTA's `README.TXT` explicitly recommends **32 MB RAM** for the 3dfx build (`GTAFX.EXE`). DOSBox defaults to `16` MB, so bump `memsize` to `32`.

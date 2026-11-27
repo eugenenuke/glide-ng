@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics; requires `2.31+`) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`SST-1`, also verified) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` mandatory — >60 Hz timing bugs) |
 | **Status** | Verified |
 
@@ -37,7 +37,9 @@ Two distinct 3dfx DOS executables exist — **pick the dynamic `GLIDE2X.OVL` bui
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=descent-2 --cdimg=/path/to/DESCENT_II.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important Configuration Notes:**
 > 1. **Patch retail to `v1.2` first:** Run **`D2PTCH12.EXE`** before overlaying **`D2_3DFX.EXE`** (`README.TXT` updates to `60,170` B, `DESCENT2.EXE` updates to `1,507,821` B).

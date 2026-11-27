@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default, for `Voodo2C.exe` / `voodo2S.exe`) · `VoodooGraphics` (authentic SST-1, for `CARMAV.EXE`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` recommended for steady pacing) |
 | **Status** | Verified |
 
@@ -42,7 +42,9 @@ Full releases (especially *Carmageddon Max Pack* and CD installs with community 
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=carmageddon --cdimg=/path/to/CARMA.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important — Always set `[dosbox] memsize = 32` (or `64`):**
 > DOSBox defaults to `memsize = 16` (16 MB RAM), which triggers *Carmageddon*'s low-memory **"Austere Mode"** (`PDDoWeLeadAnAustereExistance`). In Austere Mode the game silently activates `DATA/PEDSUBS.TXT` (cloning all 33 pedestrian types into a single white-shirt sprite and halving pedestrian counts from `527` → `264`), disables Pratcam, skips the Select Grid Position screen, simplifies car models, and drops draw distance into thick close-in white fog. Raising `memsize` to `32` or `64` restores full visual fidelity immediately.

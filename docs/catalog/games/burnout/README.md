@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | `50 FPS` (internal engine cap) |
 | **Status** | Verified |
 
@@ -34,7 +34,9 @@ Under Glide 2.x, Rockingham Dragway and the 3D engine-hoist garage swap the flat
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=burnout --cdimg=/path/to/BURNOUT.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Mount `C:` with `-freesize 512` and `[dosbox] memsize = 32`:**
 > Ensure the CD image (or extracted ISO) is mounted as `D:` **and** place a `BURNOUT.CFG` containing `D:\` inside the game folder so `BURNOUT.EXE` skips the `CD NOT FOUND. CONTINUE?` prompt.

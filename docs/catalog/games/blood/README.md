@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
 | **Recommended Card Profile** | `VoodooGraphics` (authentic SST-1, default) · `Voodoo2` |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1, `1×`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1, `1×`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound on GPU) |
 | **Status** | Verified |
 
@@ -35,7 +35,9 @@ No native Windows 3dfx edition exists. Run `3DFX.EXE` inside DOSBox-SVN or DOSBo
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=blood --cdimg=/path/to/BLOODCD1.cue`), then run `./run.sh install`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Set `[dosbox] memsize = 63`:**
 > `3DFX.EXE` allocates **52 MB** of DPMI memory at startup before dynamically loading `GLIDE2X.OVL` via DOS/4GW's `LINEXE_LOADMODULE`. Under DOSBox's default `memsize = 16` or `32`, DPMI runs out of memory during DLL load and aborts with `Fatal error: unable to load DLL.`.

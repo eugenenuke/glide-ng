@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`SST-1`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,7 +37,9 @@ Unlike *Screamer 2*'s original static SST-1 patch, both the retail 3dfx executab
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=screamer-rally --cdimg=/path/to/srally.cue`), then run `./run.sh install`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important Configuration Notes:**
 > 1. **Delete `SR\GLIDE2X.OVL` after running `INSTALL.BAT` / `SETUP.BAT`:** `SETUP.BAT` copies bundled static SST-1/Rush OEM drivers (`HOTCGL\VRUSH.OVL` `395,715` B and `HOTCGL\VOODOO.OVL` `348,791` B) onto `SR\GLIDE2X.OVL` while running `CHK3DFX.EXE`. Under Glide pass-through, any leftover `SR\GLIDE2X.OVL` in the game directory shadows pass-through OVLs on `PATH`. Either delete `SR\GLIDE2X.OVL` and copy `glide-ng`'s clean-room `GLIDE2X.OVL` (or mount it on `PATH`), or replace `HOTCGL\VRUSH.OVL` before running `SETUP.BAT`.
