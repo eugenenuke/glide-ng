@@ -106,7 +106,6 @@ class SoftwareBackendBase : public GlideStateTracker {
                              uint8_t stencil, uint32_t clearMask);
   void MaterializeLazyCpuClear_Locked(uint32_t bufferSlot);
   void MaterializeLazyCpuDepthClear_Locked();
-  void DiscardLazyCpuClear_Locked(uint32_t bufferSlot);
 
   std::vector<uint8_t, AlignedAllocator<uint8_t, 64>> m_cpuBuffers[2];
   std::vector<uint8_t, AlignedAllocator<uint8_t, 64>> m_resolvedBuffer;

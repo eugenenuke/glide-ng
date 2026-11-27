@@ -229,9 +229,6 @@ class TextureManager {
     return m_tmuTableDirty[0].load(std::memory_order_acquire) ||
            m_tmuTableDirty[1].load(std::memory_order_acquire);
   }
-  static bool HasPendingTableSyncFast() noexcept {
-    return s_anyTableDirty.load(std::memory_order_acquire);
-  }
   void SyncBoundTextures();
 
   // Count of DownloadMipMap / EnsureTextureReady CPU decodes skipped via
@@ -373,7 +370,6 @@ class TextureManager {
   size_t m_rawMipCacheBytes{0};
   std::atomic<bool> m_umaEnabled{false};
   std::atomic<bool> m_tmuTableDirty[2]{false, false};
-  inline static std::atomic<bool> s_anyTableDirty{false};
   std::atomic<uint64_t> m_skippedCpuDecodeCount{0};
 };
 

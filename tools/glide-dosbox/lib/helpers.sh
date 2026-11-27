@@ -94,22 +94,6 @@ warn_local_glide_ovl() {
   fi
 }
 
-strip_trailing_dosbox_exit() {
-  local -n _cmds_ref="$1"
-  while (( ${#_cmds_ref[@]} > 0 )); do
-    local n="${#_cmds_ref[@]}"
-    if (( n >= 2 )) && [[ "${_cmds_ref[n-2]}" == "-c" ]] && [[ "${_cmds_ref[n-1],,}" == "exit" ]]; then
-      unset "_cmds_ref[$((n-1))]" "_cmds_ref[$((n-2))]"
-      _cmds_ref=(${_cmds_ref[@]+"${_cmds_ref[@]}"})
-    elif [[ "${_cmds_ref[n-1],,}" == "-exit" || "${_cmds_ref[n-1],,}" == "--exit" || "${_cmds_ref[n-1],,}" == "exit" ]]; then
-      unset "_cmds_ref[$((n-1))]"
-      _cmds_ref=(${_cmds_ref[@]+"${_cmds_ref[@]}"})
-    else
-      break
-    fi
-  done
-}
-
 # Parse both plain command arrays ("cd GAME" "GAME.EXE") and legacy (-c "cd GAME" -c "GAME.EXE").
 extract_dos_commands() {
   local -n _out_ref="$1"

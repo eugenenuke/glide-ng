@@ -2027,7 +2027,6 @@ bool TextureManager::DownloadTablePartial(uint32_t tmu, uint32_t type,
 
     if (m_tmus[tmu].activeNccTable == type) {
       m_tmuTableDirty[tmu].store(true, std::memory_order_release);
-      s_anyTableDirty.store(true, std::memory_order_release);
       EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
       if (!wasLoaded) {
         // First-ever NCC table load: decode any pre-downloaded NCC textures
@@ -2106,7 +2105,6 @@ bool TextureManager::DownloadTablePartial(uint32_t tmu, uint32_t type,
     m_tmus[tmu].paletteTableLoaded = true;
     m_tmus[tmu].paletteHash = HashTableBytes(newPalette, sizeof(newPalette));
     m_tmuTableDirty[tmu].store(true, std::memory_order_release);
-    s_anyTableDirty.store(true, std::memory_order_release);
     EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
 
     if (!wasLoaded) {
@@ -2148,7 +2146,6 @@ void TextureManager::SetActiveNccTable(uint32_t tmu, uint32_t table) {
 
   m_tmus[tmu].activeNccTable = table;
   m_tmuTableDirty[tmu].store(true, std::memory_order_release);
-  s_anyTableDirty.store(true, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
   GLIDE_LOG(DEBUG, "TextureManager",
             "TMU" << tmu << " active NCC table switched to: NCC" << table
@@ -2385,7 +2382,6 @@ void TextureManager::PrepareTextureForBind(uint32_t tmu,
 void TextureManager::SyncBoundTextures() {
   GLIDE_CPU_SCOPE(CpuBucket::Tex);
   std::lock_guard<std::mutex> lock(m_mutex);
-  s_anyTableDirty.store(false, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(false, std::memory_order_release);
   for (uint32_t tmu = 0; tmu < 2; ++tmu) {
     if (!m_tmuTableDirty[tmu].exchange(false, std::memory_order_acq_rel)) {
@@ -2403,7 +2399,6 @@ void TextureManager::SyncBoundTextures() {
 
 void TextureManager::ClearTextures() {
   std::lock_guard<std::mutex> lock(m_mutex);
-  s_anyTableDirty.store(false, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(false, std::memory_order_release);
   ClearRawMipCache_Locked();
   for (int i = 0; i < 2; ++i) {
@@ -2423,7 +2418,6 @@ void TextureManager::ClearTextures() {
 void TextureManager::Reset() {
   std::lock_guard<std::mutex> lock(m_mutex);
   m_umaEnabled.store(false, std::memory_order_release);
-  s_anyTableDirty.store(false, std::memory_order_release);
   EntryCommon::g_anyTmuTableDirty.store(false, std::memory_order_release);
   m_skippedCpuDecodeCount.store(0, std::memory_order_relaxed);
   ClearRawMipCache_Locked();

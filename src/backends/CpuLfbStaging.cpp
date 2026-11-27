@@ -557,15 +557,14 @@ struct LfbOverlayRowProcessor {
 
 template <uint32_t SrcFmt, bool ChromakeyEnabled,
           CpuLfbStaging::OverlayBlendMode Mode, bool HasRefData>
-void RunWriteOverlayParallel(uint32_t srcHeight, uint32_t dstX, uint32_t dstY,
-                             uint32_t srcWidth, uint32_t fbWidth,
-                             uint32_t fbHeight, uint32_t pixelFormatOverride,
-                             uint32_t* overlay, const uint8_t* inBytes,
-                             const uint8_t* refBytes, int32_t srcStride,
-                             const LfbPipelineConfig& config,
-                             uint32_t& modifiedCount,
-                             CpuLfbStaging::DirtyBand* outBands,
-                             size_t& outBandCount) {
+void RunWriteOverlay(uint32_t srcHeight, uint32_t dstX, uint32_t dstY,
+                     uint32_t srcWidth, uint32_t fbWidth, uint32_t fbHeight,
+                     uint32_t pixelFormatOverride, uint32_t* overlay,
+                     const uint8_t* inBytes, const uint8_t* refBytes,
+                     int32_t srcStride, const LfbPipelineConfig& config,
+                     uint32_t& modifiedCount,
+                     CpuLfbStaging::DirtyBand* outBands,
+                     size_t& outBandCount) {
   outBandCount = 0;
   bool inBand = false;
   uint32_t bandStart = 0;
@@ -623,24 +622,24 @@ void DispatchOverlayFormatMode(bool chromakeyEnabled, bool hasRefData,
                                size_t& outBandCount) {
   if (chromakeyEnabled) {
     if (hasRefData) {
-      RunWriteOverlayParallel<SrcFmt, true, Mode, true>(
+      RunWriteOverlay<SrcFmt, true, Mode, true>(
           srcHeight, dstX, dstY, srcWidth, fbWidth, fbHeight,
           pixelFormatOverride, overlay, inBytes, refBytes, srcStride, config,
           modifiedCount, outBands, outBandCount);
     } else {
-      RunWriteOverlayParallel<SrcFmt, true, Mode, false>(
+      RunWriteOverlay<SrcFmt, true, Mode, false>(
           srcHeight, dstX, dstY, srcWidth, fbWidth, fbHeight,
           pixelFormatOverride, overlay, inBytes, refBytes, srcStride, config,
           modifiedCount, outBands, outBandCount);
     }
   } else {
     if (hasRefData) {
-      RunWriteOverlayParallel<SrcFmt, false, Mode, true>(
+      RunWriteOverlay<SrcFmt, false, Mode, true>(
           srcHeight, dstX, dstY, srcWidth, fbWidth, fbHeight,
           pixelFormatOverride, overlay, inBytes, refBytes, srcStride, config,
           modifiedCount, outBands, outBandCount);
     } else {
-      RunWriteOverlayParallel<SrcFmt, false, Mode, false>(
+      RunWriteOverlay<SrcFmt, false, Mode, false>(
           srcHeight, dstX, dstY, srcWidth, fbWidth, fbHeight,
           pixelFormatOverride, overlay, inBytes, refBytes, srcStride, config,
           modifiedCount, outBands, outBandCount);
@@ -1001,11 +1000,6 @@ bool CpuLfbStaging::ResolveOverlayBlendMode(const LfbPipelineConfig& config,
   return false;
 }
 
-bool CpuLfbStaging::CanUseOverlayQuad(const LfbPipelineConfig& config) {
-  OverlayBlendMode unusedMode = OverlayBlendMode::AlphaOver;
-  return ResolveOverlayBlendMode(config, unusedMode);
-}
-
 bool CpuLfbStaging::WriteOverlayLFB(uint32_t logicalBuffer, uint32_t dstX,
                                     uint32_t dstY, uint32_t srcWidth,
                                     uint32_t srcHeight, int32_t srcStride,
@@ -1071,19 +1065,6 @@ bool CpuLfbStaging::WriteOverlayLFB(uint32_t logicalBuffer, uint32_t dstX,
   return true;
 }
 
-const uint32_t* CpuLfbStaging::GetOverlayForGpuUpload(uint32_t logicalBuffer,
-                                                      uint32_t& outMinY,
-                                                      uint32_t& outMaxY) const {
-  const uint32_t idx = (logicalBuffer == 0) ? 0u : 1u;
-  if (!m_overlayDirty[idx] || m_overlayBandCount[idx] == 0 ||
-      m_overlayBuffers[idx].empty()) {
-    return nullptr;
-  }
-  outMinY = m_overlayBands[idx][0].minY;
-  outMaxY = m_overlayBands[idx][m_overlayBandCount[idx] - 1].maxY;
-  return m_overlayBuffers[idx].data();
-}
-
 const uint32_t* CpuLfbStaging::GetOverlayBandsForGpuUpload(
     uint32_t logicalBuffer, const DirtyBand*& outBands,
     size_t& outCount) const {
@@ -1147,10 +1128,6 @@ void CpuLfbStaging::ScheduleLazyClearMask(uint32_t logicalBuffer,
   slotState.colorWriteMask4 = mask4;
 }
 
-void CpuLfbStaging::MaterializeLazyClear(uint32_t logicalBuffer) {
-  MaterializeSlot(SlotFor(logicalBuffer));
-}
-
 void CpuLfbStaging::MaterializeSlot(uint32_t slot) {
   if (slot >= 2 || !m_pendingClear[slot].pending) return;
 
@@ -1181,10 +1158,6 @@ void CpuLfbStaging::MaterializeSlot(uint32_t slot) {
 
 void CpuLfbStaging::DiscardLazyClear(uint32_t logicalBuffer) {
   m_pendingClear[SlotFor(logicalBuffer)].pending = false;
-}
-
-bool CpuLfbStaging::HasPendingLazyClear(uint32_t logicalBuffer) const {
-  return m_pendingClear[SlotFor(logicalBuffer)].pending;
 }
 
 void CpuLfbStaging::SwapBuffers() {
@@ -1417,20 +1390,6 @@ bool CpuLfbStaging::WriteLFB(uint32_t logicalBuffer, uint32_t dstX,
                 << ", modifiedPixels=" << modifiedCount
                 << ", m_lfbDirty=" << (m_dirty ? "Yes" : "No"));
   return true;
-}
-
-bool CpuLfbStaging::ReadRegion(uint32_t logicalBuffer, uint32_t srcX,
-                               uint32_t srcY, uint32_t srcWidth,
-                               uint32_t srcHeight, uint32_t dstStride,
-                               void* dstData) {
-  if (!dstData || m_width == 0 || m_height == 0) return false;
-  if (!EnsureAllocated()) return false;
-  const uint32_t readSlot = SlotFor(logicalBuffer);
-  MaterializeSlot(readSlot);
-  const auto* pixels =
-      reinterpret_cast<const uint32_t*>(m_buffers[readSlot].data());
-  return ReadPixelsRegion(pixels, m_width, m_height, srcX, srcY, srcWidth,
-                          srcHeight, dstStride, dstData);
 }
 
 bool CpuLfbStaging::ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,

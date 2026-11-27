@@ -289,7 +289,7 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
       }
       REQUIRE(backend.SwapBuffers());
       // Frame 1: swap again so slot 0's fence completes and reclaims the
-      // retired 32x32x1 + 1023x 4x4 textures into m_texturePool.
+      // retired 32x32x1 + 1023x 4x4 textures into m_texturePoolBuckets.
       REQUIRE(backend.SwapBuffers());
 
       // Frame 2: upload a blue 32x32x1 texture at addr=0 -> must reuse the
@@ -393,7 +393,7 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
       CHECK(drawBoundTexAndReadCenter(0u) == 0xF800u);  // Pure Red
 
       // 2. Idle pooled content hit across TMU addresses: swap once more so
-      //    slot 0's fence completes and retired green moves to m_texturePool.
+      //    slot 0's fence completes and retired green moves to m_texturePoolBuckets.
       REQUIRE(backend.SwapBuffers());
       const uint64_t idleHitsBefore = backend.GetTextureContentCacheHitCount();
       backend.UploadTexture(0u, 0x1000u, makeTex(0xFF00FF00u, 0x2222u));

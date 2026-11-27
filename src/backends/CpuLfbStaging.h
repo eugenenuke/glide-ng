@@ -96,30 +96,16 @@ class CpuLfbStaging {
   uint32_t GetWidth() const { return m_width; }
   uint32_t GetHeight() const { return m_height; }
 
-  void ScheduleLazyClear(uint32_t logicalBuffer, uint32_t color, uint32_t alpha,
-                         uint32_t pixelFormatOverride, bool maskRgb,
-                         bool maskAlpha) {
-    const uint8_t mask4 =
-        static_cast<uint8_t>((maskRgb ? 0x7u : 0u) | (maskAlpha ? 0x8u : 0u));
-    ScheduleLazyClearMask(logicalBuffer, color, alpha, pixelFormatOverride,
-                          mask4);
-  }
   void ScheduleLazyClearMask(uint32_t logicalBuffer, uint32_t color,
                              uint32_t alpha, uint32_t pixelFormatOverride,
                              uint8_t colorWriteMask4);
-  void MaterializeLazyClear(uint32_t logicalBuffer);
   void DiscardLazyClear(uint32_t logicalBuffer);
-  bool HasPendingLazyClear(uint32_t logicalBuffer = 1) const;
 
   void SwapBuffers();
 
   bool IsDirty() const { return m_dirty || m_overlayDirty[0] || m_overlayDirty[1]; }
   bool IsFullBufferDirty(uint32_t logicalBuffer) const {
     return m_bufferDirty[logicalBuffer == 0 ? 0 : 1];
-  }
-  bool IsBufferDirty(uint32_t logicalBuffer) const {
-    const uint32_t idx = logicalBuffer == 0 ? 0 : 1;
-    return m_bufferDirty[idx] || m_overlayDirty[idx];
   }
   bool IsOverlayDirty(uint32_t logicalBuffer) const {
     return m_overlayDirty[logicalBuffer == 0 ? 0 : 1];
@@ -144,7 +130,6 @@ class CpuLfbStaging {
   // without reading back the GPU framebuffer, and outputs the resolved mode.
   static bool ResolveOverlayBlendMode(const LfbPipelineConfig& config,
                                       OverlayBlendMode& outMode);
-  static bool CanUseOverlayQuad(const LfbPipelineConfig& config);
   OverlayBlendMode GetOverlayBlendMode(uint32_t logicalBuffer) const {
     return m_overlayBlendMode[(logicalBuffer == 0u) ? 0u : 1u];
   }
@@ -164,12 +149,6 @@ class CpuLfbStaging {
   };
   static constexpr size_t kMaxOverlayBands = 8;
 
-  // Returns pointer to the full ARGB overlay buffer (row 0 = top) and outputs
-  // the inclusive dirty row range [outMinY, outMaxY]. Returns nullptr if clean.
-  const uint32_t* GetOverlayForGpuUpload(uint32_t logicalBuffer,
-                                         uint32_t& outMinY,
-                                         uint32_t& outMaxY) const;
-
   // Returns pointer to the full ARGB overlay buffer and outputs the sorted list
   // of disjoint dirty row bands (at most kMaxOverlayBands). Returns nullptr if clean.
   const uint32_t* GetOverlayBandsForGpuUpload(uint32_t logicalBuffer,
@@ -185,9 +164,6 @@ class CpuLfbStaging {
                 uint32_t srcFmt, const void* srcData, const void* refData,
                 const LfbPipelineConfig& config, uint32_t pixelFormatOverride);
 
-  bool ReadRegion(uint32_t logicalBuffer, uint32_t srcX, uint32_t srcY,
-                  uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
-                  void* dstData);
   bool ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,
                              uint32_t srcY, uint32_t srcWidth,
                              uint32_t srcHeight, uint32_t dstStride,

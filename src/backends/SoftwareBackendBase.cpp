@@ -351,12 +351,6 @@ void SoftwareBackendBase::MaterializeLazyCpuDepthClear_Locked() {
   }
 }
 
-void SoftwareBackendBase::DiscardLazyCpuClear_Locked(uint32_t bufferSlot) {
-  if (bufferSlot < 2) {
-    m_pendingCpuColorClear[bufferSlot].pending = false;
-  }
-}
-
 void* SoftwareBackendBase::GetLfbWritePtr() {
   std::lock_guard<std::mutex> lock(m_mutex);
   MaterializeLazyCpuClear_Locked(m_frontBufferIdx);

@@ -275,7 +275,7 @@ void VulkanBackend::RetireTextureAtAddress_Locked(uint32_t tmu,
   if (it == tmuMap.end()) return;
 
   // Keep cached VkDescriptorSets alive while the VkImageView moves through
-  // m_retiredTextures into m_texturePool so pooled texture reuse hits
+  // m_retiredTextures into m_texturePoolBuckets so pooled texture reuse hits
   // m_descriptorCache with zero vkAllocateDescriptorSets/vkUpdateDescriptorSets
   // calls. Only evict early if approaching descriptor pool capacity.
   if (m_descriptorCache.size() >= kDescriptorCacheHighWater && it->second &&
