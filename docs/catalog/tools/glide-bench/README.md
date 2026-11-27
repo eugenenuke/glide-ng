@@ -192,17 +192,16 @@ __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
 
 ---
 
-## 6. Reference Numbers (AMD Ryzen 9 7945HX Zen 4 + RTX 4070 Laptop)
+## 6. Reference Numbers (`glide-ng 0.9.3`)
 
-From the [Benchmarking & Performance Guide](../../../user-guide/benchmarking.md) (`glide3_bench`, Voodoo5, 640×480, headless, `--no-hud --seconds 3`):
+Measured with `glide3_bench` (`Voodoo5`, `640×480`, headless, `--no-hud --seconds 2`) on an AMD Ryzen 9 7945HX (Zen 4, boost capped at `3.60 GHz` for thermal repeatability), NVIDIA GeForce RTX 4070 Laptop GPU, and AMD Radeon 610M:
 
-| Configuration | Core 6 Geomean | Extended 8 Geomean | All-14 Composite GM | Notes |
-| :--- | ---: | ---: | ---: | :--- |
-| **RTX 4070 Vulkan** | 2,711.2 FPS | 2,884.5 FPS | **2,808.9 FPS** | Hardware BCn (`6,245 FPS` `texfmt`), zero-readback GPU `rtt` (`6,193 RTT/s`) |
-| **RTX 4070 OpenGL ES** | 1,828.8 FPS | 2,771.0 FPS | **2,318.9 FPS** | Zero-readback GPU `rtt` (`6,328 RTT/s`) |
-| **`glide-ng` Software AVX-512** | 1,660.7 FPS | 1,035.7 FPS | **1,268.0 FPS** | **34,963 GlideMark pts** (+20.0% over AVX2; up to +50.4% at 1600×1200) |
-| **`glide-ng` Software AVX2** | 1,477.8 FPS | 821.2 FPS | **1,056.3 FPS** | Default Software SIMD tier |
-| **`glide-ng` Software Scalar** | 511.9 FPS | 174.7 FPS | **277.0 FPS** | Bit-exact scalar reference |
-| **Vulkan Mesa `llvmpipe`** | — | — | **9,886 GlideMark pts** | `glide-ng` Software AVX-512 is **3.54× faster** than CPU `llvmpipe` Vulkan |
+| Backend / GPU | Core 6 Geomean | Core GlideMark | All-17 Composite GM | All-17 GlideMark |
+| :--- | ---: | ---: | ---: | ---: |
+| **RTX 4070 Vulkan** | **3,752.0 FPS** | **125,068 pts** | **4,402.5 FPS** | **146,752 pts** |
+| **RTX 4070 OpenGL ES** | 3,601.2 FPS | 120,042 pts | 3,920.2 FPS | 130,674 pts |
+| **Radeon 610M Vulkan** | 1,580.9 FPS | 52,696 pts | 1,069.5 FPS | 35,649 pts |
+| **Radeon 610M OpenGL ES** | 1,540.0 FPS | 51,335 pts | 977.3 FPS | 32,577 pts |
+| **`glide-ng` Software AVX-512** | 997.4 FPS | 33,245 pts | 764.5 FPS | 25,484 pts |
 
-See the [Benchmarking & Performance Guide](../../../user-guide/benchmarking.md) for high-resolution Zen 4 scaling tables and GPU vs. Software architectural trade-offs.
+See [Reference Results (`glide-ng 0.9.3`)](../../../user-guide/benchmarking.md#3-reference-results-glide-ng-093) in the Benchmarking & Performance Guide for the complete per-scene breakdown, the Glide 2.x OpenGLide comparison, and high-resolution Software AVX2 vs. AVX-512 scaling tables.
