@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -32,6 +32,8 @@ When patched with **Update #1 (`fullburnupdate1.exe`, v1.27)** and paired with *
 ---
 
 ## Recommended DOSBox Configurations
+
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, copy or initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=jetfighter-full-burn --cdimg=/path/to/FULLBURN1.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` (`FB.EXE`).
 
 Keep the DOSBox configuration minimal — only non-default overrides are shown below.
 
