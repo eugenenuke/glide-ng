@@ -3,6 +3,7 @@
 #include <immintrin.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 
 #include "core/HashUtils.h"
@@ -461,6 +462,139 @@ uint64_t HashBytes64Avx2(uint64_t seed, const uint8_t* data, size_t len) {
   return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
 }
 
+bool FindDirtySpan16Avx2(const uint16_t* row, uint32_t count, uint16_t sentinel,
+                         uint32_t& outMinX, uint32_t& outMaxX) {
+  if (!row || count == 0u) return false;
+  if (row[0] != sentinel && row[count - 1u] != sentinel) {
+    outMinX = 0u;
+    outMaxX = count - 1u;
+    return true;
+  }
+
+  const __m256i sent = _mm256_set1_epi16(static_cast<int16_t>(sentinel));
+  uint32_t minX = count;
+  uint32_t maxX = 0u;
+  uint32_t i = 0u;
+
+  auto recordChunk = [&](uint32_t base, uint32_t diffMask) {
+    if (diffMask == 0u) return;
+    const uint32_t lo = base + (static_cast<uint32_t>(std::countr_zero(diffMask)) >> 1);
+    const uint32_t hi =
+        base + ((31u - static_cast<uint32_t>(std::countl_zero(diffMask))) >> 1);
+    if (lo < minX) minX = lo;
+    if (hi > maxX) maxX = hi;
+  };
+
+  for (; i + 64u <= count; i += 64u) {
+    const __m256i eq0 = _mm256_cmpeq_epi16(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 0u)), sent);
+    const __m256i eq1 = _mm256_cmpeq_epi16(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 16u)), sent);
+    const __m256i eq2 = _mm256_cmpeq_epi16(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 32u)), sent);
+    const __m256i eq3 = _mm256_cmpeq_epi16(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 48u)), sent);
+    const __m256i allEq =
+        _mm256_and_si256(_mm256_and_si256(eq0, eq1), _mm256_and_si256(eq2, eq3));
+    if (__builtin_expect(_mm256_movemask_epi8(allEq) == -1, 1)) {
+      continue;
+    }
+    recordChunk(i + 0u, ~static_cast<uint32_t>(_mm256_movemask_epi8(eq0)));
+    recordChunk(i + 16u, ~static_cast<uint32_t>(_mm256_movemask_epi8(eq1)));
+    recordChunk(i + 32u, ~static_cast<uint32_t>(_mm256_movemask_epi8(eq2)));
+    recordChunk(i + 48u, ~static_cast<uint32_t>(_mm256_movemask_epi8(eq3)));
+  }
+
+  for (; i + 16u <= count; i += 16u) {
+    const __m256i eq = _mm256_cmpeq_epi16(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i)), sent);
+    const uint32_t diff = ~static_cast<uint32_t>(_mm256_movemask_epi8(eq));
+    recordChunk(i, diff);
+  }
+
+  if (i < count) {
+    uint32_t tailMin = 0u;
+    uint32_t tailMax = 0u;
+    if (GetScalarKernelTable().FindDirtySpan16(row + i, count - i, sentinel,
+                                               tailMin, tailMax)) {
+      if (i + tailMin < minX) minX = i + tailMin;
+      if (i + tailMax > maxX) maxX = i + tailMax;
+    }
+  }
+
+  if (minX >= count) return false;
+  outMinX = minX;
+  outMaxX = maxX;
+  return true;
+}
+
+bool FindDirtySpan32Avx2(const uint32_t* row, uint32_t count, uint32_t sentinel,
+                         uint32_t& outMinX, uint32_t& outMaxX) {
+  if (!row || count == 0u) return false;
+  if (row[0] != sentinel && row[count - 1u] != sentinel) {
+    outMinX = 0u;
+    outMaxX = count - 1u;
+    return true;
+  }
+
+  const __m256i sent = _mm256_set1_epi32(static_cast<int32_t>(sentinel));
+  uint32_t minX = count;
+  uint32_t maxX = 0u;
+  uint32_t i = 0u;
+
+  auto recordChunk = [&](uint32_t base, uint32_t diffMask) {
+    if (diffMask == 0u) return;
+    const uint32_t lo = base + static_cast<uint32_t>(std::countr_zero(diffMask));
+    const uint32_t hi =
+        base + (31u - static_cast<uint32_t>(std::countl_zero(diffMask)));
+    if (lo < minX) minX = lo;
+    if (hi > maxX) maxX = hi;
+  };
+
+  for (; i + 32u <= count; i += 32u) {
+    const __m256i eq0 = _mm256_cmpeq_epi32(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 0u)), sent);
+    const __m256i eq1 = _mm256_cmpeq_epi32(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 8u)), sent);
+    const __m256i eq2 = _mm256_cmpeq_epi32(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 16u)), sent);
+    const __m256i eq3 = _mm256_cmpeq_epi32(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i + 24u)), sent);
+    const __m256i allEq =
+        _mm256_and_si256(_mm256_and_si256(eq0, eq1), _mm256_and_si256(eq2, eq3));
+    if (__builtin_expect(_mm256_movemask_epi8(allEq) == -1, 1)) {
+      continue;
+    }
+    recordChunk(i + 0u, static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq0))) ^ 0xFFu);
+    recordChunk(i + 8u, static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq1))) ^ 0xFFu);
+    recordChunk(i + 16u, static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq2))) ^ 0xFFu);
+    recordChunk(i + 24u, static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq3))) ^ 0xFFu);
+  }
+
+  for (; i + 8u <= count; i += 8u) {
+    const __m256i eq = _mm256_cmpeq_epi32(
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(row + i)), sent);
+    const uint32_t diff =
+        static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(eq))) ^ 0xFFu;
+    recordChunk(i, diff);
+  }
+
+  if (i < count) {
+    uint32_t tailMin = 0u;
+    uint32_t tailMax = 0u;
+    if (GetScalarKernelTable().FindDirtySpan32(row + i, count - i, sentinel,
+                                               tailMin, tailMax)) {
+      if (i + tailMin < minX) minX = i + tailMin;
+      if (i + tailMax > maxX) maxX = i + tailMax;
+    }
+  }
+
+  if (minX >= count) return false;
+  outMinX = minX;
+  outMaxX = maxX;
+  return true;
+}
+
 const SimdKernelTable kAvx2Kernels = {
     ResolveSsaa2x2RowAvx2,     ApplyGammaLutAvx2,
     ClearColorMaskedAvx2,      ClearColorTBufferRowAvx2,
@@ -469,6 +603,7 @@ const SimdKernelTable kAvx2Kernels = {
     ConvertArgb1555ToBgra32Avx2, ConvertArgb4444ToBgra32Avx2,
     ConvertBgra32ToRgb565Avx2, DecodeP8ToBgra32Avx2,
     SwapRB32Avx2,              HashBytes64Avx2,
+    FindDirtySpan16Avx2,       FindDirtySpan32Avx2,
 };
 
 }  // namespace

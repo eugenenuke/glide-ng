@@ -59,6 +59,14 @@ struct SimdKernelTable {
 
   // 128-byte striped 64-bit content hash (bit-exact across Scalar/AVX2/AVX-512)
   uint64_t (*HashBytes64)(uint64_t seed, const uint8_t* data, size_t len);
+
+  // Constant-sentinel LFB row dirty-span scanners (inclusive [outMinX..outMaxX])
+  bool (*FindDirtySpan16)(const uint16_t* row, uint32_t count,
+                          uint16_t sentinel, uint32_t& outMinX,
+                          uint32_t& outMaxX);
+  bool (*FindDirtySpan32)(const uint32_t* row, uint32_t count,
+                          uint32_t sentinel, uint32_t& outMinX,
+                          uint32_t& outMaxX);
 };
 
 // Returns kernel table matching the active runtime SwSimdLevel.

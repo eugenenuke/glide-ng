@@ -1417,4 +1417,75 @@ TEST_CASE("Glide 2.x: Blended LFB Overlay Quads Cross-Backend Parity",
 #endif
 }
 
+TEST_CASE("Glide 2.x: Tight-Span Sparse LFB Bounds & Padding Safety",
+          "[Glide2][LFB]") {
+#ifdef __linux__
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
+
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  auto readPixelArgb = [](uint32_t x, uint32_t y) -> uint32_t {
+    uint32_t px = 0u;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, x, y, 1, 1, 4, &px) ==
+            FXTRUE);
+    return px;
+  };
+
+  SECTION("16-bit RGB565 UPPER_LEFT edge pixels and off-screen padding ignored") {
+    grBufferClear(0x00102030u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+    GrLfbInfo_t info{};
+    info.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                      &info) == FXTRUE);
+    REQUIRE(info.lfbPtr != nullptr);
+    auto* base = static_cast<uint8_t*>(info.lfbPtr);
+    auto* rowTop = reinterpret_cast<uint16_t*>(base + 10u * info.strideInBytes);
+    rowTop[0] = 0xF800u;     // Pure red at x=0
+    rowTop[639] = 0x07E0u;   // Pure green at x=width-1
+    auto* rowMid = reinterpret_cast<uint16_t*>(base + 200u * info.strideInBytes);
+    rowMid[320] = 0x001Fu;   // Pure blue at x=320
+    auto* rowPadOnly = reinterpret_cast<uint16_t*>(base + 300u * info.strideInBytes);
+    rowPadOnly[640] = 0xFFFFu;  // Off-screen stride padding only
+    rowPadOnly[1023] = 0xFFFFu;
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    CHECK((readPixelArgb(0u, 10u) & 0x00FFFFFFu) == 0x00FF0000u);
+    CHECK((readPixelArgb(639u, 10u) & 0x00FFFFFFu) == 0x0000FF00u);
+    CHECK((readPixelArgb(100u, 10u) & 0x00FFFFFFu) == 0x00102030u);
+    CHECK((readPixelArgb(320u, 200u) & 0x00FFFFFFu) == 0x000000FFu);
+    CHECK((readPixelArgb(639u, 300u) & 0x00FFFFFFu) == 0x00102030u);
+  }
+
+  SECTION("32-bit ARGB8888 LOWER_LEFT tight span Y-flips accurately") {
+    grBufferClear(0x00102030u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+    GrLfbInfo_t info{};
+    info.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_8888, GR_ORIGIN_LOWER_LEFT, FXFALSE,
+                      &info) == FXTRUE);
+    REQUIRE(info.lfbPtr != nullptr);
+    auto* base = static_cast<uint8_t*>(info.lfbPtr);
+    // Logical y=12 (lower-left) maps to physical row 479 - 12 = 467
+    auto* rowBottom = reinterpret_cast<uint32_t*>(base + 12u * info.strideInBytes);
+    rowBottom[20] = 0xFF10AA41u;
+    rowBottom[610] = 0xFF20BA52u;
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    CHECK((readPixelArgb(20u, 467u) & 0x00FFFFFFu) == 0x0010AA41u);
+    CHECK((readPixelArgb(610u, 467u) & 0x00FFFFFFu) == 0x0020BA52u);
+    CHECK((readPixelArgb(300u, 467u) & 0x00FFFFFFu) == 0x00102030u);
+    CHECK((readPixelArgb(20u, 12u) & 0x00FFFFFFu) == 0x00102030u);
+  }
+
+  grSstWinClose();
+  grGlideShutdown();
+#endif
+}
+
 

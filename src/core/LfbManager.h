@@ -239,6 +239,10 @@ public:
 
 private:
     static constexpr uint32_t kNumWriteLockSlots = 3u;  // 0=FRONT, 1=BACK, 2=AUX
+    // Non-black, non-cyan sentinel values written into write-only staging buffers
+    // so untouched pixels are detected via constant comparison without a GPU readback.
+    static constexpr uint16_t kLfbSentinel16 = 0xF81Eu;
+    static constexpr uint32_t kLfbSentinel32 = 0x01F800F7u;
     static constexpr uint32_t WriteSlotForBuffer(uint32_t buffer) {
         if (buffer == kLfbBufferFront) return kLfbBufferFront;
         if (buffer == kLfbBufferAux) return kLfbBufferAux;

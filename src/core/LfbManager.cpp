@@ -1,6 +1,7 @@
 #include "core/LfbManager.h"
 #include "core/BackendManager.h"
 #include "core/Logger.h"
+#include "core/SimdKernels.h"
 #include "core/Telemetry.h"
 #include <algorithm>
 
@@ -44,15 +45,11 @@ void LfbManager::FlipRows(uint8_t* data, uint32_t height, uint32_t stride) {
 void LfbManager::FillSentinel(uint8_t* dst, uint32_t pixelCount, uint32_t pixelSize) {
     if (!dst || pixelCount == 0) return;
     if (pixelSize == 2) {
-        // RGB565 0xF81E (R=31, G=0, B=30): distinct from black (0x0000), white
-        // (0xFFFF), and common magenta chroma key (0xF81F).
-        constexpr uint16_t kSentinel16 = 0xF81Eu;
         auto* p16 = reinterpret_cast<uint16_t*>(dst);
-        std::fill_n(p16, pixelCount, kSentinel16);
+        std::fill_n(p16, pixelCount, kLfbSentinel16);
     } else if (pixelSize == 4) {
-        constexpr uint32_t kSentinel32 = 0x01F800F7u;
         auto* p32 = reinterpret_cast<uint32_t*>(dst);
-        std::fill_n(p32, pixelCount, kSentinel32);
+        std::fill_n(p32, pixelCount, kLfbSentinel32);
     } else {
         std::memset(dst, 0xA5, static_cast<size_t>(pixelCount) * pixelSize);
     }
@@ -83,10 +80,13 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
     auto* b = BackendManager::GetInstance().GetBackend();
     if (!b) return false;
 
+    const uint32_t width = slot.width;
     const uint32_t height = slot.height;
+    const uint32_t pixelSize = slot.pixelSize;
     const uint32_t stride = slot.stride;
     const size_t byteSize = static_cast<size_t>(height) * stride;
-    if (byteSize == 0 || slot.stagingBuffer.size() < byteSize ||
+    if (width == 0 || byteSize == 0 || pixelSize == 0 ||
+        slot.stagingBuffer.size() < byteSize ||
         slot.originalBuffer.size() < byteSize) {
         return false;
     }
@@ -109,32 +109,57 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
 
     uint8_t* stagingData = slot.stagingBuffer.data();
     const uint8_t* origData = slot.originalBuffer.data();
+    const auto& kernels = GetSimdKernels();
 
-    // Scan rows to find disjoint contiguous dirty bands so sparse HUD writes
-    // (e.g. top + bottom status bars) skip all untouched middle rows on CPU and GPU.
+    // Scan ONLY the visible [0..width-1] pixels per row against constant sentinel
+    // (skipping 1024-pixel stride padding and avoiding originalBuffer reads),
+    // and collect tight horizontal + vertical dirty bands.
+    auto scanRow = [&](uint32_t rowIdx, uint32_t& outMinX, uint32_t& outMaxX) -> bool {
+        const uint8_t* rowPtr = stagingData + static_cast<size_t>(rowIdx) * stride;
+        if (pixelSize == 2u) {
+            return kernels.FindDirtySpan16(
+                reinterpret_cast<const uint16_t*>(rowPtr), width,
+                kLfbSentinel16, outMinX, outMaxX);
+        }
+        if (pixelSize == 4u) {
+            return kernels.FindDirtySpan32(
+                reinterpret_cast<const uint32_t*>(rowPtr), width,
+                kLfbSentinel32, outMinX, outMaxX);
+        }
+        const uint8_t* origRow = origData + static_cast<size_t>(rowIdx) * stride;
+        if (std::memcmp(rowPtr, origRow, static_cast<size_t>(width) * pixelSize) != 0) {
+            outMinX = 0u;
+            outMaxX = width - 1u;
+            return true;
+        }
+        return false;
+    };
+
     struct RowBand {
         uint32_t startY;
         uint32_t endY;
+        uint32_t minX;
+        uint32_t maxX;
     };
     std::vector<RowBand> dirtyBands;
     dirtyBands.reserve(8);
     uint32_t y = 0;
     while (y < height) {
-        const size_t rowOff = static_cast<size_t>(y) * stride;
-        if (std::memcmp(stagingData + rowOff, origData + rowOff, stride) != 0) {
+        uint32_t rowMinX = 0u;
+        uint32_t rowMaxX = 0u;
+        if (scanRow(y, rowMinX, rowMaxX)) {
             const uint32_t bandStart = y;
             uint32_t bandEnd = y;
+            uint32_t bandMinX = rowMinX;
+            uint32_t bandMaxX = rowMaxX;
             ++y;
-            while (y < height) {
-                const size_t nextOff = static_cast<size_t>(y) * stride;
-                if (std::memcmp(stagingData + nextOff, origData + nextOff, stride) != 0) {
-                    bandEnd = y;
-                    ++y;
-                } else {
-                    break;
-                }
+            while (y < height && scanRow(y, rowMinX, rowMaxX)) {
+                bandMinX = std::min(bandMinX, rowMinX);
+                bandMaxX = std::max(bandMaxX, rowMaxX);
+                bandEnd = y;
+                ++y;
             }
-            dirtyBands.push_back({bandStart, bandEnd});
+            dirtyBands.push_back({bandStart, bandEnd, bandMinX, bandMaxX});
         } else {
             ++y;
         }
@@ -147,39 +172,54 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
         return true;
     }
 
+    auto resetBandSpan = [&](const RowBand& band, uint32_t spanW) {
+        const size_t xByteOffset = static_cast<size_t>(band.minX) * pixelSize;
+        for (uint32_t r = band.startY; r <= band.endY; ++r) {
+            FillSentinel(stagingData + static_cast<size_t>(r) * stride + xByteOffset,
+                         spanW, pixelSize);
+        }
+    };
+
     if (slot.origin == 0) { // GR_ORIGIN_UPPER_LEFT
         for (const auto& band : dirtyBands) {
-            const uint32_t bandRows = band.endY - band.startY + 1;
-            const size_t bandOffset = static_cast<size_t>(band.startY) * stride;
-            const size_t bandBytes = static_cast<size_t>(bandRows) * stride;
+            const uint32_t bandRows = band.endY - band.startY + 1u;
+            const uint32_t spanW = band.maxX - band.minX + 1u;
+            const size_t bandOffset =
+                static_cast<size_t>(band.startY) * stride +
+                static_cast<size_t>(band.minX) * pixelSize;
+            const size_t bandBytes =
+                static_cast<size_t>(bandRows) * spanW * pixelSize;
             TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
-            b->WriteLFB(slot.buffer, 0, band.startY, slot.width,
+            b->WriteLFB(slot.buffer, band.minX, band.startY, spanW,
                         bandRows, stride, srcFmt, stagingData + bandOffset,
                         origData + bandOffset, config);
-            // Reset only the modified band back to sentinel (pointer never moves!).
-            std::memcpy(stagingData + bandOffset, origData + bandOffset, bandBytes);
+            resetBandSpan(band, spanW);
         }
-    } else { // GR_ORIGIN_LOWER_LEFT: map each guest band [startY..endY] to top-down dstY
+    } else { // GR_ORIGIN_LOWER_LEFT: map tight [minX..maxX] x [startY..endY] to top-down dstY
         for (const auto& band : dirtyBands) {
-            const uint32_t bandRows = band.endY - band.startY + 1;
-            const size_t bandBytes = static_cast<size_t>(bandRows) * stride;
+            const uint32_t bandRows = band.endY - band.startY + 1u;
+            const uint32_t spanW = band.maxX - band.minX + 1u;
+            const size_t spanRowBytes = static_cast<size_t>(spanW) * pixelSize;
+            const size_t bandBytes = static_cast<size_t>(bandRows) * spanRowBytes;
             if (slot.flipScratch.size() < bandBytes) {
                 slot.flipScratch.resize(bandBytes);
             }
+            const size_t xByteOffset = static_cast<size_t>(band.minX) * pixelSize;
             for (uint32_t r = 0; r < bandRows; ++r) {
                 const uint32_t guestRow = band.endY - r;
-                const uint8_t* srcRow = stagingData + static_cast<size_t>(guestRow) * stride;
-                uint8_t* dstRow = slot.flipScratch.data() + static_cast<size_t>(r) * stride;
-                std::memcpy(dstRow, srcRow, stride);
+                const uint8_t* srcRow =
+                    stagingData + static_cast<size_t>(guestRow) * stride + xByteOffset;
+                uint8_t* dstRow =
+                    slot.flipScratch.data() + static_cast<size_t>(r) * spanRowBytes;
+                std::memcpy(dstRow, srcRow, spanRowBytes);
             }
-            const uint32_t dstY = height - 1 - band.endY;
+            const uint32_t dstY = height - 1u - band.endY;
             TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
-            // originalBuffer is uniform sentinel across all rows, so offset 0 matches any band.
-            b->WriteLFB(slot.buffer, 0, dstY, slot.width,
-                        bandRows, stride, srcFmt, slot.flipScratch.data(),
-                        origData, config);
-            const size_t bandOffset = static_cast<size_t>(band.startY) * stride;
-            std::memcpy(stagingData + bandOffset, origData + bandOffset, bandBytes);
+            // originalBuffer holds uniform sentinel across all pixels, so offset 0 matches any tight span.
+            b->WriteLFB(slot.buffer, band.minX, dstY, spanW, bandRows,
+                        static_cast<int32_t>(spanRowBytes), srcFmt,
+                        slot.flipScratch.data(), origData, config);
+            resetBandSpan(band, spanW);
         }
     }
 

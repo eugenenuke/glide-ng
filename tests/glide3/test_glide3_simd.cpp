@@ -274,6 +274,71 @@ TEST_CASE("SIMD: Bit-Exact Kernels, Vectorized Fog/Stipple/Stencil & Multi-ISA P
         }
       }
     }
+
+    // FindDirtySpan16 & FindDirtySpan32 constant-sentinel scanner parity
+    constexpr uint16_t kSent16 = 0xF81Eu;
+    constexpr uint32_t kSent32 = 0x01F800F7u;
+    for (uint32_t len : {0u, 1u, 7u, 15u, 16u, 17u, 31u, 32u, 33u, 63u, 64u,
+                         65u, 127u, 128u, 129u, 640u, 800u}) {
+      std::vector<uint16_t> r16(len, kSent16);
+      std::vector<uint32_t> r32(len, kSent32);
+      auto check16 = [&]() {
+        uint32_t sMin = 0u, sMax = 0u, vMin = 0u, vMax = 0u;
+        const bool sDirty =
+            scalar.FindDirtySpan16(r16.data(), len, kSent16, sMin, sMax);
+        const bool vDirty =
+            simd.FindDirtySpan16(r16.data(), len, kSent16, vMin, vMax);
+        REQUIRE(vDirty == sDirty);
+        if (sDirty) {
+          REQUIRE(vMin == sMin);
+          REQUIRE(vMax == sMax);
+        }
+      };
+      auto check32 = [&]() {
+        uint32_t sMin = 0u, sMax = 0u, vMin = 0u, vMax = 0u;
+        const bool sDirty =
+            scalar.FindDirtySpan32(r32.data(), len, kSent32, sMin, sMax);
+        const bool vDirty =
+            simd.FindDirtySpan32(r32.data(), len, kSent32, vMin, vMax);
+        REQUIRE(vDirty == sDirty);
+        if (sDirty) {
+          REQUIRE(vMin == sMin);
+          REQUIRE(vMax == sMax);
+        }
+      };
+
+      // All-clean row
+      check16();
+      check32();
+
+      if (len > 0u) {
+        // Single dirty pixel at start, mid, and end
+        for (uint32_t px : {0u, len / 2u, len - 1u}) {
+          std::fill(r16.begin(), r16.end(), kSent16);
+          std::fill(r32.begin(), r32.end(), kSent32);
+          r16[px] = 0x1234u;
+          r32[px] = 0xAABBCCDDu;
+          check16();
+          check32();
+        }
+        // Dual disjoint dirty islands across SIMD lanes
+        if (len >= 5u) {
+          std::fill(r16.begin(), r16.end(), kSent16);
+          std::fill(r32.begin(), r32.end(), kSent32);
+          r16[1u] = 0x0001u;
+          r16[len - 2u] = 0xFFFFu;
+          r32[1u] = 0x00000001u;
+          r32[len - 2u] = 0xFFFFFFFFu;
+          check16();
+          check32();
+        }
+        // All-dirty row
+        std::fill(r16.begin(), r16.end(), uint16_t(0x07E0u));
+        std::fill(r32.begin(), r32.end(), uint32_t(0xFF112233u));
+        check16();
+        check32();
+      }
+    }
   }
   }
 

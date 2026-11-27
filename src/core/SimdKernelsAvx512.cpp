@@ -3,6 +3,7 @@
 #include <immintrin.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 
 #include "core/HashUtils.h"
@@ -444,6 +445,122 @@ uint64_t HashBytes64Avx512(uint64_t seed, const uint8_t* data, size_t len) {
   return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
 }
 
+bool FindDirtySpan16Avx512(const uint16_t* row, uint32_t count,
+                           uint16_t sentinel, uint32_t& outMinX,
+                           uint32_t& outMaxX) {
+  if (!row || count == 0u) return false;
+  if (row[0] != sentinel && row[count - 1u] != sentinel) {
+    outMinX = 0u;
+    outMaxX = count - 1u;
+    return true;
+  }
+
+  const __m512i sent = _mm512_set1_epi16(static_cast<int16_t>(sentinel));
+  uint32_t minX = count;
+  uint32_t maxX = 0u;
+  uint32_t i = 0u;
+
+  auto recordChunk = [&](uint32_t base, uint32_t diffMask) {
+    if (diffMask == 0u) return;
+    const uint32_t lo = base + static_cast<uint32_t>(std::countr_zero(diffMask));
+    const uint32_t hi =
+        base + (31u - static_cast<uint32_t>(std::countl_zero(diffMask)));
+    if (lo < minX) minX = lo;
+    if (hi > maxX) maxX = hi;
+  };
+
+  for (; i + 128u <= count; i += 128u) {
+    const __mmask32 m0 = _mm512_cmpneq_epi16_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 0u)), sent);
+    const __mmask32 m1 = _mm512_cmpneq_epi16_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 32u)), sent);
+    const __mmask32 m2 = _mm512_cmpneq_epi16_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 64u)), sent);
+    const __mmask32 m3 = _mm512_cmpneq_epi16_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 96u)), sent);
+    if (__builtin_expect((m0 | m1 | m2 | m3) == 0u, 1)) {
+      continue;
+    }
+    recordChunk(i + 0u, static_cast<uint32_t>(m0));
+    recordChunk(i + 32u, static_cast<uint32_t>(m1));
+    recordChunk(i + 64u, static_cast<uint32_t>(m2));
+    recordChunk(i + 96u, static_cast<uint32_t>(m3));
+  }
+
+  if (i < count) {
+    uint32_t tailMin = 0u;
+    uint32_t tailMax = 0u;
+    if (GetAvx2KernelTable().FindDirtySpan16(row + i, count - i, sentinel,
+                                             tailMin, tailMax)) {
+      if (i + tailMin < minX) minX = i + tailMin;
+      if (i + tailMax > maxX) maxX = i + tailMax;
+    }
+  }
+
+  if (minX >= count) return false;
+  outMinX = minX;
+  outMaxX = maxX;
+  return true;
+}
+
+bool FindDirtySpan32Avx512(const uint32_t* row, uint32_t count,
+                           uint32_t sentinel, uint32_t& outMinX,
+                           uint32_t& outMaxX) {
+  if (!row || count == 0u) return false;
+  if (row[0] != sentinel && row[count - 1u] != sentinel) {
+    outMinX = 0u;
+    outMaxX = count - 1u;
+    return true;
+  }
+
+  const __m512i sent = _mm512_set1_epi32(static_cast<int32_t>(sentinel));
+  uint32_t minX = count;
+  uint32_t maxX = 0u;
+  uint32_t i = 0u;
+
+  auto recordChunk = [&](uint32_t base, uint32_t diffMask) {
+    if (diffMask == 0u) return;
+    const uint32_t lo = base + static_cast<uint32_t>(std::countr_zero(diffMask));
+    const uint32_t hi =
+        base + (31u - static_cast<uint32_t>(std::countl_zero(diffMask)));
+    if (lo < minX) minX = lo;
+    if (hi > maxX) maxX = hi;
+  };
+
+  for (; i + 64u <= count; i += 64u) {
+    const __mmask16 m0 = _mm512_cmpneq_epi32_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 0u)), sent);
+    const __mmask16 m1 = _mm512_cmpneq_epi32_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 16u)), sent);
+    const __mmask16 m2 = _mm512_cmpneq_epi32_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 32u)), sent);
+    const __mmask16 m3 = _mm512_cmpneq_epi32_mask(
+        _mm512_loadu_si512(reinterpret_cast<const void*>(row + i + 48u)), sent);
+    if (__builtin_expect((m0 | m1 | m2 | m3) == 0u, 1)) {
+      continue;
+    }
+    recordChunk(i + 0u, static_cast<uint32_t>(m0));
+    recordChunk(i + 16u, static_cast<uint32_t>(m1));
+    recordChunk(i + 32u, static_cast<uint32_t>(m2));
+    recordChunk(i + 48u, static_cast<uint32_t>(m3));
+  }
+
+  if (i < count) {
+    uint32_t tailMin = 0u;
+    uint32_t tailMax = 0u;
+    if (GetAvx2KernelTable().FindDirtySpan32(row + i, count - i, sentinel,
+                                             tailMin, tailMax)) {
+      if (i + tailMin < minX) minX = i + tailMin;
+      if (i + tailMax > maxX) maxX = i + tailMax;
+    }
+  }
+
+  if (minX >= count) return false;
+  outMinX = minX;
+  outMaxX = maxX;
+  return true;
+}
+
 const SimdKernelTable kAvx512Kernels = {
     ResolveSsaa2x2RowAvx512,     ApplyGammaLutAvx512,
     ClearColorMaskedAvx512,      ClearColorTBufferRowAvx512,
@@ -452,6 +569,7 @@ const SimdKernelTable kAvx512Kernels = {
     ConvertArgb1555ToBgra32Avx512, ConvertArgb4444ToBgra32Avx512,
     ConvertBgra32ToRgb565Avx512, DecodeP8ToBgra32Avx512,
     SwapRB32Avx512,              HashBytes64Avx512,
+    FindDirtySpan16Avx512,       FindDirtySpan32Avx512,
 };
 
 }  // namespace

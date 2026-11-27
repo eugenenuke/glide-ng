@@ -230,6 +230,41 @@ uint64_t HashBytes64Scalar(uint64_t seed, const uint8_t* data, size_t len) {
   return Hash::FoldSimdHashAccumulators(seed, acc, len, data + i, len - i);
 }
 
+template <typename T>
+bool FindDirtySpanScalar(const T* row, uint32_t count, T sentinel,
+                         uint32_t& outMinX, uint32_t& outMaxX) {
+  if (!row || count == 0u) return false;
+  if (row[0] != sentinel && row[count - 1u] != sentinel) {
+    outMinX = 0u;
+    outMaxX = count - 1u;
+    return true;
+  }
+  uint32_t first = 0u;
+  while (first < count && row[first] == sentinel) {
+    ++first;
+  }
+  if (first == count) return false;
+  uint32_t last = count - 1u;
+  while (last > first && row[last] == sentinel) {
+    --last;
+  }
+  outMinX = first;
+  outMaxX = last;
+  return true;
+}
+
+bool FindDirtySpan16Scalar(const uint16_t* row, uint32_t count,
+                           uint16_t sentinel, uint32_t& outMinX,
+                           uint32_t& outMaxX) {
+  return FindDirtySpanScalar(row, count, sentinel, outMinX, outMaxX);
+}
+
+bool FindDirtySpan32Scalar(const uint32_t* row, uint32_t count,
+                           uint32_t sentinel, uint32_t& outMinX,
+                           uint32_t& outMaxX) {
+  return FindDirtySpanScalar(row, count, sentinel, outMinX, outMaxX);
+}
+
 const SimdKernelTable kScalarKernels = {
     ResolveSsaa2x2RowScalar,     ApplyGammaLutScalar,
     ClearColorMaskedScalar,      ClearColorTBufferRowScalar,
@@ -238,6 +273,7 @@ const SimdKernelTable kScalarKernels = {
     ConvertArgb1555ToBgra32Scalar, ConvertArgb4444ToBgra32Scalar,
     ConvertBgra32ToRgb565Scalar, DecodeP8ToBgra32Scalar,
     SwapRB32Scalar,              HashBytes64Scalar,
+    FindDirtySpan16Scalar,       FindDirtySpan32Scalar,
 };
 
 }  // namespace
