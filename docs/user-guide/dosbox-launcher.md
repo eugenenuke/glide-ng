@@ -95,7 +95,7 @@ mkdir -p ~/Games/tomb-raider && cd ~/Games/tomb-raider
 | `install` | — | Run `INST_CMD`, invoke `post_install()`, then chain `patch` unless `--no-patch` is set | `C:`, `D:`, `P:`, `V:` | `D:` if `CDIMG` set, else `C:` |
 | `patch` | — | Run optional `--extract` / `pre_patch()`, `PATCH_CMD`, then `post_patch()` | `C:`, `D:`, `P:`, `V:` | `C:` (or `D:` with `--cd`) |
 | `setup` | `conf`, `reconfigure` | Run `CONF_CMD` (sound/controller setup) using `DEFAULT_ADMIN_MODE` | `C:`, `D:`, `V:` | `C:` |
-| `init` | — | Generate `./game.sh` (or copy catalog `game.sh`, `glide-ng.ini`, and optional `dosbox-override.conf` via `--catalog`) plus `./run.sh` symlink | — | — |
+| `init` | — | Generate `./game.sh` (or copy catalog `game.sh`, all `glide-ng*.ini` presets, and optional `dosbox-override.conf` via `--catalog`) plus `./run.sh` symlink | — | — |
 | `doctor` | `info` | Inspect emulator binaries, libraries, OVL directories, EGL ICDs, and `./game.sh` health | — | — |
 
 ### Ad-Hoc Command Execution (`--exec` & `--no-exit`)
@@ -131,6 +131,22 @@ When a game ships multiple executables or launch modes (for example a 3dfx execu
 ```
 
 Explicit `--variant=NAME` selections append `<NAME>` to auto-generated `./logs/*_<tag>.*` filenames so variant captures do not overwrite default logs. Passing `DEFAULT_VARIANT=<NAME> ./run.sh` overrides `./game.sh`'s default for a single shell invocation.
+
+### INI Presets (`--preset` / `glide-ng.*.ini`)
+
+When a game directory includes multiple `glide-ng` presets alongside `glide-ng.ini` (such as `glide-ng.hq.ini`, `glide-ng.voodoo1.ini`, or `glide-ng.software.ini` copied automatically by `init --catalog=<slug>`), select one for a run without renaming files:
+
+```bash
+# List available glide-ng*.ini presets in the game directory (* marks default)
+./run.sh --list-presets
+
+# Switch presets by short name (`--ini=` and `--config=` are aliases; `sw` aliases `software`)
+./run.sh --preset=hq
+./run.sh --ini=voodoo1 --debug=1
+./run.sh --config=/path/to/custom.ini --dry-run
+```
+
+`--preset` exports `GLIDE_NG_CONFIG` pointing to the selected file and appends non-`default` explicit preset names to `./logs/*_<tag>.*` filenames. Passing `--preset=default` forces `./glide-ng.ini` (or built-in defaults if absent), and setting `DEFAULT_PRESET` in `./game.sh` or the shell environment changes the default preset cleanly without mutating files.
 
 ---
 
@@ -203,6 +219,7 @@ Individual override flags can refine or bypass any scenario field:
 - `--hud[=SPEC]`, `--perf[=FILE]`, `--log[=LEVEL]`, `--log-file=FILE`, `--console`, `--tag=SUFFIX` / `--suffix=SUFFIX`
 - `--trace=A-B`, `--snap=SPEC`
 - `-w` / `--windowed` (layers `configs/dosbox-windowed.conf` on top of `./dosbox-override.conf`)
+- `--preset=NAME` (`--ini=`, `--config=` aliases; selects `glide-ng.<NAME>.ini` or explicit path)
 - `--uncap` (`GLIDE_NG_VSYNC=0`, `GLIDE_NG_MAX_FPS=0`), `--msaa=N`, `--no-splash`, `--card=MODEL`, `--tmu-mem=MB`, `--crt[=MODE]` (`off` | `auto` | `vga` | `vga-4k` | `arcade`; bare `--crt` selects `auto`)
 - `--dry-run` (prints the full `env` and DOSBox invocation without spawning DOSBox or creating `./logs/`)
 
@@ -218,6 +235,7 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 | :--- | :--- | :--- |
 | `DEFAULT_MODE`, `DEFAULT_ADMIN_MODE` | String | Per-game default profile (`gng`, `og`, `dbx`, `dbx-og`, `sw`, `staging`) for `run` and admin actions (`install`, `patch`, `setup`, `shell`). |
 | `DEFAULT_VARIANT` | String | Default key for `run` when `RUN_CMD_<NAME>` variants are defined (overridable via `DEFAULT_VARIANT=<NAME>` in env or `--variant=NAME`). |
+| `DEFAULT_PRESET` | String | Default `glide-ng*.ini` preset name or path (overridable via `DEFAULT_PRESET=<NAME>` in env or `--preset=NAME`). |
 | `CDIMG` | String | Path to ISO/CUE image mounted as `D:` (`imgmount d "..." -t iso`). Optional `MEDIA_DIR` from `dosbox-launcher.conf` is available inside `game.sh`. |
 | `PATCH_DIR` | String | Host directory mounted as `P:` during `install`, `patch`, and `shell`. |
 | `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOSBox `-c` commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). |
@@ -273,6 +291,7 @@ The implementation under `tools/glide-dosbox/` is split into focused modules so 
 | `tools/glide-dosbox/lib/debug.sh` | `--debug=` scenario defaults, `./logs/` path formatting, `GLIDE_NG_*` CLI env generation |
 | `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_patch`, `backup_file`, `strip_glide_ovl`), exit stripping, local OVL checks |
 | `tools/glide-dosbox/lib/variants.sh` | Runtime variant discovery, lookup, and `RUN_CMD_*` / `RUN_ENV_*` / `RUN_MODE_*` resolution |
+| `tools/glide-dosbox/lib/presets.sh` | Per-game `glide-ng*.ini` preset discovery, lookup, and `GLIDE_NG_CONFIG` resolution |
 | `tools/glide-dosbox/lib/commands.sh` | `--help`, `--install-completion`, `init`, and `doctor` |
 | `tools/glide-dosbox/configs/` | Minimal shared DOSBox configs (`dosbox-svn.conf`, `dosbox-svn-og.conf`, `dosbox-x.conf`, `dosbox-x-og.conf`, `dosbox-x-sw.conf`, `dosbox-staging.conf`, `dosbox-windowed.conf`) |
 | `tools/glide-dosbox/completions/glide-dosbox.bash` | Context-aware Bash completion including dynamic `--catalog=` lookup |

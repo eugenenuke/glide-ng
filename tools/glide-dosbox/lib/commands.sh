@@ -14,7 +14,7 @@ Actions:
   install                  Run INST_CMD (D: if CDIMG set), post_install(), then auto-patch (unless --no-patch)
   patch                    Run pre_patch(), PATCH_CMD (mounts P: if PATCH_DIR set), and post_patch()
   setup, conf, reconfigure Run CONF_CMD using admin profile
-  init                     Create starter ./game.sh (+ ./run.sh symlink; --catalog copies game.sh, glide-ng.ini, dosbox-override.conf)
+  init                     Create starter ./game.sh (+ ./run.sh symlink; --catalog copies game.sh, glide-ng*.ini, dosbox-override.conf)
   doctor, info             Check binaries, OVL/shared libraries, GPU ICDs, and ./game.sh health
 
 Profiles & Orthogonal Overrides:
@@ -37,6 +37,8 @@ GPU & Backend Selection:
 Execution & Shell Control:
   --variant=NAME           Select per-game runtime variant from RUN_CMD_<NAME> (`--flavor=`, `--flavour=`)
   --list-variants          List runtime variants defined in ./game.sh and exit
+  --preset=NAME            Select glide-ng*.ini preset (e.g. default, hq, voodoo1, sw) or path (`--ini=`, `--config=`)
+  --list-presets           List glide-ng*.ini presets in game directory and exit
   --exec CMD               Replace DOS commands with `-c CMD` (repeatable)
   --no-exit                Strip trailing `-c exit` so DOSBox stays open after commands finish
   --cd                     In `shell` (or `--exec`), start on D: when CDIMG is set
@@ -85,6 +87,7 @@ Configuration Paths & Notes:
 
 Examples:
   ./run.sh --vk --debug=1
+  ./run.sh --preset=hq
   ./run.sh --variant=hires
   ./run.sh og --emu=dbx
   ./run.sh shell --cd
@@ -254,15 +257,24 @@ cmd_init() {
 
   if [[ -n "$catalog" ]]; then
     if [[ -n "$catalog_dir" && -d "$catalog_dir" ]]; then
-      if [[ -f "${catalog_dir}/glide-ng.ini" ]]; then
-        if [[ -f ./glide-ng.ini && "$force" -eq 0 ]]; then
-          echo "Note: ${GAME_DIR}/glide-ng.ini already exists; left untouched."
+      local copied_inis=0 ini_src ini_base
+      local nullglob_was_set=0
+      shopt -q nullglob && nullglob_was_set=1
+      shopt -s nullglob
+      for ini_src in "${catalog_dir}"/glide-ng*.ini; do
+        [[ -f "$ini_src" ]] || continue
+        ini_base="$(basename "$ini_src")"
+        if [[ -f "./${ini_base}" && "$force" -eq 0 ]]; then
+          echo "Note: ${GAME_DIR}/${ini_base} already exists; left untouched."
         else
-          cp "${catalog_dir}/glide-ng.ini" ./glide-ng.ini
-          echo "Copied catalog preset docs/catalog/games/${catalog}/glide-ng.ini -> ${GAME_DIR}/glide-ng.ini"
+          cp "$ini_src" "./${ini_base}"
+          echo "Copied catalog preset docs/catalog/games/${catalog}/${ini_base} -> ${GAME_DIR}/${ini_base}"
         fi
-      else
-        echo "Warning: catalog glide-ng.ini not found for '${catalog}'." >&2
+        copied_inis=$((copied_inis + 1))
+      done
+      (( ! nullglob_was_set )) && shopt -u nullglob
+      if (( copied_inis == 0 )); then
+        echo "Warning: catalog glide-ng*.ini not found for '${catalog}'." >&2
       fi
 
       if [[ -f "${catalog_dir}/dosbox-override.conf" ]]; then
@@ -404,6 +416,34 @@ cmd_doctor() {
     [[ -f "${GAME_DIR}/glide-ng.ini" ]] \
       && print_check_row "OK" "glide-ng.ini" "present" \
       || print_check_row "INFO" "glide-ng.ini" "(absent; using defaults)"
+
+    local preset_keys=()
+    mapfile -t preset_keys < <(list_ini_presets "$GAME_DIR")
+    if (( ${#preset_keys[@]} > 0 )); then
+      local pdef="default"
+      if [[ -n "${DEFAULT_PRESET:-}" ]]; then
+        if find_ini_preset_file "$DEFAULT_PRESET" "${CALLER_PWD:-}" >/dev/null 2>&1; then
+          pdef="$RESOLVED_PRESET_NAME"
+        else
+          pdef="$DEFAULT_PRESET"
+        fi
+      elif [[ ! -f "${GAME_DIR}/glide-ng.ini" ]]; then
+        pdef=""
+      fi
+      local pformatted=() pk
+      for pk in "${preset_keys[@]}"; do
+        if [[ "$pk" == "$pdef" ]]; then
+          pformatted+=("${pk} (default)")
+        else
+          pformatted+=("$pk")
+        fi
+      done
+      local pjoined="${pformatted[0]}" pi
+      for (( pi = 1; pi < ${#pformatted[@]}; ++pi )); do
+        pjoined+=", ${pformatted[pi]}"
+      done
+      print_check_row "OK" "INI presets" "$pjoined"
+    fi
 
     [[ -f "${GAME_DIR}/dosbox-override.conf" ]] \
       && print_check_row "OK" "dosbox-override" "present" \

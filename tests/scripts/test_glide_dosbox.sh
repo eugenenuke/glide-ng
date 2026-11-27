@@ -49,7 +49,7 @@ TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 # Isolate from host environment and user config files.
-unset DEFAULT_MODE DEFAULT_ADMIN_MODE GNG_LIBS GNG_OVL_DIR OG_LIBS OGLIBS OG_OVL_DIR HW_OVL_DIR
+unset DEFAULT_MODE DEFAULT_ADMIN_MODE DEFAULT_VARIANT DEFAULT_PRESET GNG_LIBS GNG_OVL_DIR OG_LIBS OGLIBS OG_OVL_DIR HW_OVL_DIR
 unset DOSBOX_SVN DOSBOX_X DOSBOX_STAGING DOSBOX_ST MEDIA_DIR
 export HOME="${TMP_ROOT}/home"
 export XDG_CONFIG_HOME="${TMP_ROOT}/xdg_cfg"
@@ -117,6 +117,8 @@ OUT="$("$LAUNCHER_BIN" --help)"
 assert_contains "$OUT" "shell, sh, dos, exec" "--help shell action"
 assert_contains "$OUT" "--emu=EMU" "--help orthogonal emu"
 assert_contains "$OUT" "--wrapper=WRAP" "--help orthogonal wrapper"
+assert_contains "$OUT" "--preset=NAME" "--help preset selector"
+assert_contains "$OUT" "--list-presets" "--help list presets"
 assert_contains "$OUT" "--gpu=GPU" "--help gpu selector"
 assert_contains "$OUT" "--install-completion" "--help completion"
 
@@ -133,6 +135,8 @@ OUT="$(cd "$TMP_ROOT" && "$LAUNCHER_BIN" init --game-dir="$GAME_INIT" --cdimg="$
 assert_file_exists "${GAME_INIT}/game.sh" "init game.sh"
 assert_file_exists "${GAME_INIT}/run.sh" "init run.sh symlink"
 assert_file_exists "${GAME_INIT}/glide-ng.ini" "init catalog glide-ng.ini"
+assert_file_exists "${GAME_INIT}/glide-ng.hq.ini" "init catalog glide-ng.hq.ini"
+assert_file_exists "${GAME_INIT}/glide-ng.software.ini" "init catalog glide-ng.software.ini"
 if "$LAUNCHER_BIN" init --game-dir="$GAME_INIT" >/dev/null 2>&1; then
   fail "init should refuse overwriting existing game.sh without --force"
 else
@@ -521,6 +525,9 @@ for cat_sh in "${REPO_ROOT}/docs/catalog/games/"*/game.sh; do
   assert_file_exists "${CAT_INST}/game.sh" "catalog ${slug} game.sh"
   assert_file_exists "${CAT_INST}/run.sh" "catalog ${slug} run.sh"
   assert_file_exists "${CAT_INST}/glide-ng.ini" "catalog ${slug} glide-ng.ini"
+  if [[ -f "${cat_dir}/glide-ng.hq.ini" ]]; then
+    assert_file_exists "${CAT_INST}/glide-ng.hq.ini" "catalog ${slug} glide-ng.hq.ini"
+  fi
   if [[ -f "${cat_dir}/dosbox-override.conf" ]]; then
     assert_file_exists "${CAT_INST}/dosbox-override.conf" "catalog ${slug} dosbox-override.conf"
   else
@@ -553,6 +560,100 @@ if (( CATALOG_COUNT < 9 )); then
 else
   pass
 fi
+
+# 10. INI preset selection (--preset/--ini/--config, --list-presets, DEFAULT_PRESET, precedence, og warning, completion).
+PRESET_GAME="${TMP_ROOT}/preset_game"
+mkdir -p "${PRESET_GAME}/custom"
+ln -sf "${STABLE_BIN}/glide-dosbox/glide-dosbox" "${PRESET_GAME}/run.sh"
+cat > "${PRESET_GAME}/game.sh" <<'EOF'
+DEFAULT_PRESET="hq"
+RUN_CMD=(-c "GAME.EXE" -c "exit")
+RUN_CMD_v1=(-c "GAMEV1.EXE" -c "exit")
+RUN_ENV_v1=(GLIDE_NG_CONFIG=/tmp/variant_should_be_overridden.ini)
+EOF
+: > "${PRESET_GAME}/glide-ng.ini"
+: > "${PRESET_GAME}/glide-ng.hq.ini"
+: > "${PRESET_GAME}/glide-ng.software.ini"
+: > "${PRESET_GAME}/glide-ng.voodoo1.ini"
+: > "${PRESET_GAME}/custom/my.ini"
+
+# --list-presets marks DEFAULT_PRESET="hq" and lists all discovered presets.
+OUT="$("${PRESET_GAME}/run.sh" --list-presets)"
+assert_contains "$OUT" "default" "--list-presets lists default"
+assert_contains "$OUT" "* hq" "--list-presets marks DEFAULT_PRESET=hq"
+assert_contains "$OUT" "software" "--list-presets lists software"
+assert_contains "$OUT" "voodoo1" "--list-presets lists voodoo1"
+
+# --list-presets marks implicit 'default' when DEFAULT_PRESET is unset.
+OUT="$(
+  sed '/^DEFAULT_PRESET=/d' "${PRESET_GAME}/game.sh" > "${PRESET_GAME}/game_nopdef.sh"
+  mv "${PRESET_GAME}/game_nopdef.sh" "${PRESET_GAME}/game.sh"
+  "${PRESET_GAME}/run.sh" --list-presets
+)"
+assert_contains "$OUT" "* default" "--list-presets marks default when DEFAULT_PRESET unset"
+cat > "${PRESET_GAME}/game.sh" <<'EOF'
+DEFAULT_PRESET="hq"
+RUN_CMD=(-c "GAME.EXE" -c "exit")
+RUN_CMD_v1=(-c "GAMEV1.EXE" -c "exit")
+RUN_ENV_v1=(GLIDE_NG_CONFIG=/tmp/variant_should_be_overridden.ini)
+EOF
+
+# doctor lists INI presets row.
+OUT="$("${PRESET_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "INI presets" "doctor displays INI presets row"
+assert_contains "$OUT" "hq (default)" "doctor marks DEFAULT_PRESET hq"
+
+# --preset=hq sets GLIDE_NG_CONFIG, shows preset=hq, and isolates --debug=1 log tag.
+OUT="$("${PRESET_GAME}/run.sh" --preset=hq --vk --debug=1 --dry-run)"
+assert_contains "$OUT" "preset=hq" "--preset=hq sets dry-run preset tag"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.hq.ini" "--preset=hq exports GLIDE_NG_CONFIG"
+assert_contains "$OUT" "GLIDE_NG_PERF_LOG=./logs/perf_gng_vk_hq.csv" "--preset=hq isolates perf log filename"
+
+# --ini=, space-separated --preset sw (alias -> software), --config=<custom.ini>, and --preset=default.
+OUT="$("${PRESET_GAME}/run.sh" --ini=voodoo1 --dry-run)"
+assert_contains "$OUT" "preset=voodoo1" "--ini=voodoo1 resolves voodoo1"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.voodoo1.ini" "--ini=voodoo1 exports GLIDE_NG_CONFIG"
+
+OUT="$("${PRESET_GAME}/run.sh" --preset sw --dry-run)"
+assert_contains "$OUT" "preset=software" "--preset sw aliases software"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.software.ini" "--preset sw points to glide-ng.software.ini"
+
+OUT="$(cd "$TMP_ROOT" && "${PRESET_GAME}/run.sh" --config="${PRESET_GAME}/custom/my.ini" --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/custom/my.ini" "--config=<custom.ini> resolves custom path"
+
+OUT="$("${PRESET_GAME}/run.sh" --preset=default --dry-run)"
+assert_contains "$OUT" "preset=default" "--preset=default overrides DEFAULT_PRESET"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.ini" "--preset=default points to glide-ng.ini"
+
+# Precedence: env DEFAULT_PRESET overrides game.sh; explicit CLI --preset overrides both DEFAULT_PRESET and RUN_ENV_* GLIDE_NG_CONFIG.
+OUT="$(DEFAULT_PRESET=voodoo1 "${PRESET_GAME}/run.sh" --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.voodoo1.ini" "env DEFAULT_PRESET overrides game.sh"
+
+OUT="$("${PRESET_GAME}/run.sh" --variant=v1 --preset=hq --dry-run)"
+assert_contains "$OUT" "GLIDE_NG_CONFIG=/tmp/variant_should_be_overridden.ini GLIDE_NG_CONFIG=${PRESET_GAME}/glide-ng.hq.ini" "CLI --preset overrides RUN_ENV_* GLIDE_NG_CONFIG"
+
+# Non-gng wrapper (--wrapper=og / profile og) warns on explicit --preset and does NOT export GLIDE_NG_CONFIG.
+OUT_OG="$("${PRESET_GAME}/run.sh" og --preset=hq --dry-run 2>&1)"
+assert_contains "$OUT_OG" "Warning: --preset=hq only applies to glide-ng" "og --preset=hq warns"
+assert_not_contains "$OUT_OG" "GLIDE_NG_CONFIG=" "og --preset=hq does not export GLIDE_NG_CONFIG"
+
+# Error on unknown preset prints available presets.
+if ERR_OUT="$("${PRESET_GAME}/run.sh" --preset=nonexistent --dry-run 2>&1)"; then
+  fail "expected --preset=nonexistent to fail"
+else
+  assert_contains "$ERR_OUT" "available: default, hq, software, voodoo1" "unknown preset reports available list"
+fi
+
+# Bash completion INI preset extraction helper discovers default, hq, software, voodoo1.
+OUT="$(
+  source "${LAUNCHER_DIR}/completions/glide-dosbox.bash"
+  COMP_WORDS=("${PRESET_GAME}/run.sh" "--preset=")
+  _glide_dosbox_extract_ini_presets "${PRESET_GAME}/run.sh"
+)"
+assert_contains "$OUT" "default" "completion extracts default"
+assert_contains "$OUT" "hq" "completion extracts hq"
+assert_contains "$OUT" "software" "completion extracts software"
+assert_contains "$OUT" "voodoo1" "completion extracts voodoo1"
 
 if (( FAIL_COUNT > 0 )); then
   echo "test_glide_dosbox.sh: ${PASS_COUNT} passed, ${FAIL_COUNT} failed." >&2

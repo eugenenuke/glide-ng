@@ -4,6 +4,7 @@ capture_cli_env_overrides() {
   CLI_DEFAULT_MODE="${DEFAULT_MODE-}"
   CLI_DEFAULT_ADMIN_MODE="${DEFAULT_ADMIN_MODE-}"
   CLI_DEFAULT_VARIANT="${DEFAULT_VARIANT-}"
+  CLI_DEFAULT_PRESET="${DEFAULT_PRESET-}"
   CLI_GNG_LIBS="${GNG_LIBS-}"
   CLI_GNG_OVL_DIR="${GNG_OVL_DIR-}"
   CLI_OG_LIBS="${OG_LIBS-${OGLIBS-}}"
@@ -132,6 +133,7 @@ load_global_config() {
 
 reset_game_vars() {
   DEFAULT_VARIANT=""
+  DEFAULT_PRESET=""
   CDIMG=""
   PATCH_DIR=""
   PATCH_ARCHIVE=""
@@ -161,8 +163,9 @@ load_game_config() {
   # shellcheck disable=SC1091
   source ./game.sh
 
-  # Environment DEFAULT_MODE / DEFAULT_ADMIN_MODE / DEFAULT_VARIANT overrides per-game defaults.
+  # Environment DEFAULT_MODE / DEFAULT_ADMIN_MODE / DEFAULT_VARIANT / DEFAULT_PRESET overrides per-game defaults.
   [[ -n "$CLI_DEFAULT_MODE" ]] && DEFAULT_MODE="$CLI_DEFAULT_MODE"
   [[ -n "$CLI_DEFAULT_ADMIN_MODE" ]] && DEFAULT_ADMIN_MODE="$CLI_DEFAULT_ADMIN_MODE"
-  [[ -n "$CLI_DEFAULT_VARIANT" ]] && DEFAULT_VARIANT="$CLI_DEFAULT_VARIANT" || true
+  [[ -n "$CLI_DEFAULT_VARIANT" ]] && DEFAULT_VARIANT="$CLI_DEFAULT_VARIANT"
+  [[ -n "$CLI_DEFAULT_PRESET" ]] && DEFAULT_PRESET="$CLI_DEFAULT_PRESET" || true
 }

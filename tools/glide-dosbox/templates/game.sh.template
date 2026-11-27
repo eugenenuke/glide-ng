@@ -29,6 +29,9 @@ RUN_CMD=()    # Default launch command, e.g. (-c "cd GAME" -c "GAME3DFX.EXE" -c 
 # RUN_ENV_3dfx=(GLIDE_NG_CARD_MODEL=Voodoo2)  # optional extra env vars for this variant
 # RUN_MODE_hires="gng"                        # optional default profile for this variant
 
+# Optional default glide-ng*.ini preset selected via `--preset=NAME` (or `DEFAULT_PRESET`):
+# DEFAULT_PRESET="hq"
+
 # Optional extra environment variables applied to this game across modes.
 # Prefer ./glide-ng.ini for persistent glide-ng settings (backend, gpu, card_model, vsync, msaa, ...).
 GAME_ENV=()

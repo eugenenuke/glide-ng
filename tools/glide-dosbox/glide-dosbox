@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+CALLER_PWD="$PWD"
 INVOKED_SCRIPT="${BASH_SOURCE[0]}"
 INVOKED_BASE="$(basename "$INVOKED_SCRIPT")"
 INVOKED_TOOL_DIR="$(cd "$(dirname "$INVOKED_SCRIPT")" && pwd)"
@@ -26,6 +27,8 @@ source "${TOOL_DIR}/lib/debug.sh"
 source "${TOOL_DIR}/lib/helpers.sh"
 # shellcheck source=lib/variants.sh
 source "${TOOL_DIR}/lib/variants.sh"
+# shellcheck source=lib/presets.sh
+source "${TOOL_DIR}/lib/presets.sh"
 # shellcheck source=lib/commands.sh
 source "${TOOL_DIR}/lib/commands.sh"
 
@@ -53,7 +56,7 @@ scan_meta_flags() {
     fi
     case "$arg" in
       --) break ;;
-      -c|-conf|--conf|-C|--exec|--variant|--flavor|--flavour) expect_dosbox_val=1 ;;
+      -c|-conf|--conf|-C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config) expect_dosbox_val=1 ;;
       -h|--help)
         usage
         exit 0
@@ -77,6 +80,8 @@ OPT_WRAPPER=""
 OPT_GPU=""
 OPT_VARIANT=""
 OPT_LIST_VARIANTS=0
+OPT_PRESET=""
+OPT_LIST_PRESETS=0
 OPT_NO_EXIT=0
 OPT_SHELL_CD=0
 OPT_NO_PATCH=0
@@ -186,6 +191,24 @@ while [[ $# -gt 0 ]]; do
       ;;
     --list-variants|--variants)
       OPT_LIST_VARIANTS=1
+      shift
+      ;;
+    --preset=*|--ini=*|--config=*)
+      OPT_PRESET="${arg#*=}"
+      require_flag_val "${arg%%=*}" "$OPT_PRESET"
+      shift
+      ;;
+    --preset|--ini|--config)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --preset=NAME (or --list-presets)." >&2
+        exit 1
+      fi
+      OPT_PRESET="$1"
+      shift
+      ;;
+    --list-presets|--presets)
+      OPT_LIST_PRESETS=1
       shift
       ;;
     --vk|--vulkan)
@@ -436,6 +459,17 @@ if (( ${#INIT_ARGS[@]} > 0 )); then
 fi
 
 cd "$GAME_DIR"
+if (( OPT_LIST_PRESETS )); then
+  if [[ -f ./game.sh ]]; then
+    load_game_config
+  else
+    reset_game_vars
+    [[ -n "$CLI_DEFAULT_PRESET" ]] && DEFAULT_PRESET="$CLI_DEFAULT_PRESET" || true
+  fi
+  cmd_list_presets
+  exit 0
+fi
+
 load_game_config
 
 if (( OPT_LIST_VARIANTS )); then
@@ -449,7 +483,8 @@ if [[ -z "$PROFILE_EXPLICIT" && -n "$VARIANT_MODE" ]]; then
 fi
 
 resolve_runtime_profile "$PROFILE_EXPLICIT" "$ACTION" "$OPT_EMU" "$OPT_WRAPPER"
-resolve_debug_and_cli_env "$PROFILE_TAG" "$ACTIVE_VARIANT_TAG"
+resolve_ini_preset "$OPT_PRESET" "$WRAPPER" "$CALLER_PWD"
+resolve_debug_and_cli_env "$PROFILE_TAG" "$ACTIVE_VARIANT_TAG" "$ACTIVE_PRESET_TAG"
 append_gpu_env "$OPT_GPU"
 
 build_and_run_dosbox() {
@@ -499,10 +534,18 @@ build_and_run_dosbox() {
   local env_vars=(
     ${WRAPPER_ENV[@]+"${WRAPPER_ENV[@]}"}
     ${GAME_ENV[@]+"${GAME_ENV[@]}"}
+  )
+  if (( ! PRESET_IS_EXPLICIT )) && (( ${#PRESET_ENV[@]} )); then
+    env_vars+=("${PRESET_ENV[@]}")
+  fi
+  env_vars+=(
     ${VARIANT_ENV[@]+"${VARIANT_ENV[@]}"}
     ${GPU_ENV[@]+"${GPU_ENV[@]}"}
-    ${CLI_ENV[@]+"${CLI_ENV[@]}"}
   )
+  if (( PRESET_IS_EXPLICIT )) && (( ${#PRESET_ENV[@]} )); then
+    env_vars+=("${PRESET_ENV[@]}")
+  fi
+  env_vars+=(${CLI_ENV[@]+"${CLI_ENV[@]}"})
 
   local bin_cmd="${BIN:-dosbox}"
   local final_cmd=(
@@ -516,7 +559,7 @@ build_and_run_dosbox() {
   )
 
   if (( OPT_DRY_RUN )); then
-    echo "[dry-run] cwd=${GAME_DIR} action=${phase_action} profile=${PROFILE_TAG} emu=${EMU} wrapper=${WRAPPER} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
+    echo "[dry-run] cwd=${GAME_DIR} action=${phase_action} profile=${PROFILE_TAG} emu=${EMU} wrapper=${WRAPPER} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
     if [[ -z "$BIN" ]]; then
       echo "[dry-run] Note: emulator binary for '${EMU}' not configured or not found on PATH; showing placeholder '${bin_cmd}'." >&2
     fi
@@ -540,13 +583,14 @@ build_and_run_dosbox() {
     exit 1
   fi
 
-  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || (( OPT_WINDOWED )) || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]]; then
+  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || (( ${#PRESET_ENV[@]} )) || (( OPT_WINDOWED )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]]; then
     ensure_logs_parent "$OPT_PERF"
     ensure_logs_parent "$OPT_LOG_FILE"
     ensure_logs_parent "$OPT_SNAP"
 
     local summary="action=${phase_action} profile=${PROFILE_TAG}"
     [[ -n "$ACTIVE_VARIANT" ]] && summary+=" variant=${ACTIVE_VARIANT}"
+    [[ -n "$ACTIVE_PRESET" ]] && summary+=" preset=${ACTIVE_PRESET}"
     [[ -n "$OPT_BACKEND" ]] && summary+=" backend=${OPT_BACKEND}"
     [[ -n "$OPT_GPU" ]] && summary+=" gpu=${OPT_GPU}"
     [[ -n "$OPT_TAG" ]] && summary+=" tag=${OPT_TAG}"

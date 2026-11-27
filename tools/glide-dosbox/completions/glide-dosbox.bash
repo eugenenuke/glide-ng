@@ -33,6 +33,42 @@ _glide_dosbox_extract_game_variants() {
   } | LC_ALL=C sort -u
 }
 
+_glide_dosbox_extract_ini_presets() {
+  local cmd="${1:-}"
+  local target_dir=""
+  local j
+  for (( j = 1; j < ${#COMP_WORDS[@]}; ++j )); do
+    case "${COMP_WORDS[j]}" in
+      -C|--game-dir)
+        (( j + 1 < ${#COMP_WORDS[@]} )) && target_dir="${COMP_WORDS[j+1]}"
+        ;;
+      --game-dir=*)
+        target_dir="${COMP_WORDS[j]#*=}"
+        ;;
+    esac
+  done
+  if [[ -z "$target_dir" ]]; then
+    if [[ "$(basename -- "$cmd")" != "glide-dosbox" && "$cmd" == */* ]]; then
+      target_dir="$(cd "$(dirname -- "$cmd")" 2>/dev/null && pwd || echo "$PWD")"
+    else
+      target_dir="$PWD"
+    fi
+  fi
+
+  [[ -d "$target_dir" ]] || return 0
+  [[ -f "${target_dir}/glide-ng.ini" ]] && echo "default"
+  local f base name
+  for f in "${target_dir}"/glide-ng.*.ini; do
+    [[ -f "$f" ]] || continue
+    base="$(basename -- "$f")"
+    name="${base#glide-ng.}"
+    name="${name%.ini}"
+    if [[ -n "$name" && "$name" != "default" ]]; then
+      echo "$name"
+    fi
+  done | LC_ALL=C sort -u
+}
+
 _glide_dosbox_complete() {
   local cmd="${COMP_WORDS[0]}"
   local cur="${COMP_WORDS[COMP_CWORD]}"
@@ -106,6 +142,13 @@ _glide_dosbox_complete() {
       --variant|--flavor|--flavour)
         vals="$(_glide_dosbox_extract_game_variants "$cmd" | tr '\n' ' ')"
         ;;
+      --preset|--ini|--config)
+        if [[ "$eq_val" == */* || "$eq_val" == *.ini ]]; then
+          mapfile -t COMPREPLY < <(compgen -f -- "$eq_val")
+          return 0
+        fi
+        vals="$(_glide_dosbox_extract_ini_presets "$cmd" | tr '\n' ' ')"
+        ;;
       --catalog)
         if [[ -n "$repo_root" && -d "${repo_root}/docs/catalog/games" ]]; then
           local d
@@ -145,11 +188,21 @@ _glide_dosbox_complete() {
       mapfile -t COMPREPLY < <(compgen -W "$vvals" -- "$cur")
       return 0
       ;;
+    --preset|--ini|--config)
+      if [[ "$cur" == */* || "$cur" == *.ini ]]; then
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+        return 0
+      fi
+      local pvals
+      pvals="$(_glide_dosbox_extract_ini_presets "$cmd" | tr '\n' ' ')"
+      mapfile -t COMPREPLY < <(compgen -W "$pvals" -- "$cur")
+      return 0
+      ;;
   esac
 
   local actions="run shell sh dos exec install patch setup conf reconfigure init doctor info"
   local profiles="gng og dbx dbx-og sw dbx-sw st staging"
-  local opts="--variant= --flavor= --flavour= --list-variants --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --no-exit --cd --no-patch --extract --cdimg= --patch-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --no-exit --cd --no-patch --extract --cdimg= --patch-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
   local dosbox_flags="-c -conf --conf -fs -fullscreen -exit --exit"
 
   if (( COMP_CWORD == 1 )); then
