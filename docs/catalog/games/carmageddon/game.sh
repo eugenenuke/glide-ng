@@ -8,6 +8,7 @@ DOS_GAME_DIR="GAMES/CARMA"
 
 INST_CMD=("DOSINST.BAT")
 CONF_CMD=("cd ${DOS_GAME_DIR}" "SNDSETUP.EXE")
+PATCH_CMD=()
 SHELL_CMD=()
 
 RUN_CMD_v2=("cd ${DOS_GAME_DIR}" "Voodo2C.exe")
@@ -16,10 +17,14 @@ RUN_ENV_v1=(GLIDE_NG_CARD_MODEL=VoodooGraphics)
 RUN_CMD_hires=("cd ${DOS_GAME_DIR}" "CARMA.EXE -hires")
 RUN_CMD_lowres=("cd ${DOS_GAME_DIR}" "CARMA.EXE")
 
-post_install() {
+pre_patch() {
   # Uncomment and adjust filenames if applying extracted patch archives automatically:
   # extract_patch "${GAME_MEDIA_DIR}/CARV24ROW.ZIP" "./${DOS_GAME_DIR}"
   # extract_patch "${GAME_MEDIA_DIR}/carma_voodoo2.zip" "./${DOS_GAME_DIR}"
+  :
+}
+
+post_patch() {
   rm -f "./${DOS_GAME_DIR}/Voodo2S.exe"
   strip_glide_ovl "./${DOS_GAME_DIR}"
 }

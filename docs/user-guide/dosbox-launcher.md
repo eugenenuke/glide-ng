@@ -252,7 +252,7 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 
 ### Built-in Hook Helpers & Local `GLIDE2X.OVL` Safety
 
-`game.sh` can define optional Bash functions `post_install()`, `pre_patch()`, and `post_patch()`. Three helper functions are built into the launcher environment for use inside those hooks:
+`game.sh` can define optional Bash functions `post_install()`, `pre_patch()`, and `post_patch()`. Use `post_install()` for base CD-install fixups (such as generating a config file or stripping a CD-bundled OVL), and keep patch extraction, backups, and OVL cleanup inside `pre_patch()` / `PATCH_CMD` / `post_patch()` so both `./run.sh patch` and `./run.sh install --no-patch` behave consistently. Three helper functions are built into the launcher environment for use inside those hooks:
 
 - `extract_patch <archive> <dest_dir>` — extracts `.tar.*`, `.zip`, `.7z`, or `.rar` archives into `<dest_dir>`.
 - `backup_file <path>` — idempotently copies `<path>` to `<path>.bak` if no backup exists yet.
@@ -272,7 +272,7 @@ PATCH_CMD=("cd ${DOS_GAME_DIR}" "PATCH12.EXE")
 SHELL_CMD=("cd ${DOS_GAME_DIR}")
 RUN_CMD=("cd ${DOS_GAME_DIR}" "GAME3DFX.EXE")
 
-post_install() {
+pre_patch() {
   backup_file "./${DOS_GAME_DIR}/GAME3DFX.EXE"
   extract_patch "${GAME_MEDIA_DIR}/game_12_3dfx.zip" "./${DOS_GAME_DIR}"
 }

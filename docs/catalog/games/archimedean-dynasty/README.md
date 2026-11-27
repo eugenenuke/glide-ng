@@ -43,7 +43,7 @@ Technically, `FIGHT3.EXE` is one of the most demanding DOS Glide 2.x LFB and dep
 
 ## Recommended DOSBox Configurations
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=archimedean-dynasty --cdimg=/path/to/AD.cue`), then run `./run.sh install`, `./run.sh setup` (`SETUP.EXE` with `DOS16M=:8192`), and `./run.sh`.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=archimedean-dynasty --cdimg=/path/to/AD.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup` (`SETUP.EXE` with `DOS16M=:8192`), and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
