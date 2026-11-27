@@ -441,6 +441,7 @@ void CloseWindow(const char* logMessage) {
 }
 
 void ClearBuffer(uint32_t color, uint8_t alpha, uint32_t depth) {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {
     backend->ClearBuffer(color, alpha, static_cast<float>(depth) / 65535.0f,
                          0x3);
@@ -449,6 +450,7 @@ void ClearBuffer(uint32_t color, uint8_t alpha, uint32_t depth) {
 
 void ClearBufferExt(uint32_t color, uint8_t alpha, uint32_t depth,
                     uint8_t stencil) {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {
     const float normDepth =
         (depth > 65535u)
@@ -459,6 +461,7 @@ void ClearBufferExt(uint32_t color, uint8_t alpha, uint32_t depth,
 }
 
 void SwapBuffers() {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {
     MaybeCaptureSnapshot(backend);
     backend->SwapBuffers();
@@ -466,12 +469,14 @@ void SwapBuffers() {
 }
 
 void SetRenderBuffer(uint32_t buffer) {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {
     backend->SetRenderBuffer(buffer);
   }
 }
 
 void SstIdle() {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {
     backend->PollEvents();
     backend->SstIdle();
@@ -1221,6 +1226,7 @@ int EncodeRLE16(void* dst, const void* src, uint32_t width, uint32_t height) {
 }
 
 void SyncTexturesBeforeDrawSlow() {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   auto& tm = TextureManager::GetInstance();
   if (tm.HasPendingTableSync()) {
     tm.SyncBoundTextures();
@@ -1314,6 +1320,7 @@ void ResetPerfStats() { TelemetryManager::GetInstance().Reset(); }
 bool LfbReadRegion(uint32_t srcBuf, uint32_t srcX, uint32_t srcY,
                    uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
                    void* dstData) {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   TelemetryManager::GetInstance().RecordLfbRead(
       static_cast<uint64_t>(srcHeight) * dstStride);
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
@@ -1330,6 +1337,7 @@ bool LfbWriteRegion(uint32_t dstBuf, uint32_t dstX, uint32_t dstY,
                     uint32_t srcFmt, uint32_t srcWidth, uint32_t srcHeight,
                     int32_t srcStride, const void* srcData) {
   if (srcFmt == 0x100u) return false;  // Reserve internal lossless format.
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   const uint64_t absStride =
       static_cast<uint64_t>(srcStride < 0 ? -static_cast<int64_t>(srcStride)
                                           : static_cast<int64_t>(srcStride));
@@ -1356,7 +1364,7 @@ bool LfbUnlockWithState(const SharedFrontendState& st, uint32_t type,
 
 void FlushActiveLfbWriteLock(const SharedFrontendState& st) {
   auto& lfb = LfbManager::GetInstance();
-  if (!lfb.IsWriteLocked()) return;
+  if (!lfb.IsWriteLocked() && !lfb.HasDeferredWrites()) return;
   LfbPipelineConfig config;
   config.pixelPipeline = lfb.IsPixelPipeline();
   config.chromakeyEnabled = (st.chromakeyMode != 0);
@@ -1456,6 +1464,7 @@ bool ShouldRenderShamelessPlug(bool appEnabled) {
 }
 
 void RenderShamelessPlug() {
+  LfbManager::GetInstance().FlushDeferredWriteLocks();
   uint32_t scrWidth = 640;
   uint32_t scrHeight = 480;
   if (auto* backend = BackendManager::GetInstance().GetBackend()) {

@@ -87,6 +87,11 @@ public:
 
         if (IsWriteLockType(type)) {
             const uint32_t slotIdx = WriteSlotForBuffer(buffer);
+            for (uint32_t i = 0; i < kNumWriteLockSlots; ++i) {
+                if (i != slotIdx && m_writeLocks[i].hasDeferredWrites) {
+                    FlushSlotDeferred_Locked(m_writeLocks[i]);
+                }
+            }
             WriteLockState& slot = m_writeLocks[slotIdx];
 
             // Re-entrant nested lock on the SAME buffer & format (e.g.
@@ -115,6 +120,35 @@ public:
                 LfbPipelineConfig flushCfg;
                 flushCfg.pixelPipeline = slot.pixelPipeline;
                 SubmitWriteLock_Locked(slot, flushCfg, /*keepLocked=*/false);
+            }
+
+            if (!slot.isLocked && slot.hasDeferredWrites) {
+                const bool canCoalesce =
+                    !pixelPipeline && !slot.pixelPipeline &&
+                    !slot.deferredConfig.pixelPipeline &&
+                    slot.buffer == buffer &&
+                    slot.width == width && slot.height == height &&
+                    slot.stride == stride && slot.writeMode == resolvedMode &&
+                    slot.origin == origin &&
+                    slot.stagingBuffer.size() >= allocBytes;
+                if (canCoalesce) {
+                    slot.hasDeferredWrites = false;
+                    slot.isLocked = true;
+                    slot.lockCount = 1u;
+                    slot.type = type;
+                    slot.pixelPipeline = false;
+                    slot.stagingClean = false;
+                    m_writeLocked.store(true, std::memory_order_release);
+                    RefreshDeferredWriteFlag_Locked();
+                    info->size = sizeof(*info);
+                    info->writeMode = static_cast<decltype(info->writeMode)>(resolvedMode);
+                    info->origin = static_cast<decltype(info->origin)>(origin);
+                    info->strideInBytes = slot.stride;
+                    info->lfbPtr = slot.stagingBuffer.data();
+                    LogLockSuccess(type, buffer, writeMode, origin, byteSize);
+                    return true;
+                }
+                FlushSlotDeferred_Locked(slot);
             }
 
             slot.width = width;
@@ -161,6 +195,10 @@ public:
             return true;
         }
 
+        // Flush any deferred non-front write locks before readback so
+        // read-only locks observe all prior unlocked writes.
+        FlushDeferredWriteLocks_Locked();
+
         // Read-only lock uses an independent staging buffer so it never
         // disturbs a persistent write-only lock pointer (e.g. DOSBox LFB map).
         m_readLock.width = width;
@@ -203,6 +241,14 @@ public:
     }
 
     bool Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig& config);
+
+    static bool HasDeferredWrites() noexcept {
+        return s_hasDeferredWrites.load(std::memory_order_acquire);
+    }
+
+    // Flush any unlocked non-front LFB write locks that were deferred at Unlock()
+    // so consecutive write bursts coalesce into a single staging scan & upload.
+    bool FlushDeferredWriteLocks();
 
     // Flush any modified pixels from a persistent write-only lock (games like
     // Carmageddon lock BACK once at startup and never call grLfbUnlock) without
@@ -254,6 +300,8 @@ private:
 
     struct WriteLockState {
         bool isLocked{false};
+        bool hasDeferredWrites{false};
+        LfbPipelineConfig deferredConfig{};
         uint32_t lockCount{0};
         uint32_t type{0};
         uint32_t buffer{0};
@@ -284,6 +332,7 @@ private:
     WriteLockState m_writeLocks[kNumWriteLockSlots];
     ReadLockState m_readLock;
     std::atomic<bool> m_writeLocked{false};
+    inline static std::atomic<bool> s_hasDeferredWrites{false};
     mutable std::mutex m_mutex;
 
     // Helper functions implemented in LfbManager.cpp to hide backend dependencies
@@ -294,7 +343,10 @@ private:
     void FlipRows(uint8_t* data, uint32_t height, uint32_t stride);
     static void FillSentinel(uint8_t* dst, uint32_t pixelCount, uint32_t pixelSize);
     bool SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineConfig& config, bool keepLocked);
+    bool FlushSlotDeferred_Locked(WriteLockState& slot);
+    bool FlushDeferredWriteLocks_Locked();
     void RefreshWriteLockedFlag_Locked();
+    void RefreshDeferredWriteFlag_Locked();
     void LogErrorUnsupportedWriteMode(uint32_t writeMode);
     void LogLockSuccess(uint32_t type, uint32_t buffer, uint32_t writeMode, uint32_t origin, size_t byteSize);
 };

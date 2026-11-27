@@ -75,8 +75,15 @@ void LfbManager::RefreshWriteLockedFlag_Locked() {
     m_writeLocked.store(anyLocked, std::memory_order_release);
 }
 
+void LfbManager::RefreshDeferredWriteFlag_Locked() {
+    const bool anyDeferred = m_writeLocks[0].hasDeferredWrites ||
+                             m_writeLocks[1].hasDeferredWrites ||
+                             m_writeLocks[2].hasDeferredWrites;
+    s_hasDeferredWrites.store(anyDeferred, std::memory_order_release);
+}
+
 bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineConfig& config, bool keepLocked) {
-    if (!slot.isLocked) return false;
+    if (!slot.isLocked && !slot.hasDeferredWrites) return false;
     auto* b = BackendManager::GetInstance().GetBackend();
     if (!b) return false;
 
@@ -231,6 +238,34 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
     return true;
 }
 
+bool LfbManager::FlushSlotDeferred_Locked(WriteLockState& slot) {
+    if (!slot.hasDeferredWrites) return false;
+    const bool ok = SubmitWriteLock_Locked(slot, slot.deferredConfig, /*keepLocked=*/false);
+    slot.hasDeferredWrites = false;
+    RefreshDeferredWriteFlag_Locked();
+    return ok;
+}
+
+bool LfbManager::FlushDeferredWriteLocks_Locked() {
+    bool anyFlushed = false;
+    for (auto& slot : m_writeLocks) {
+        if (slot.hasDeferredWrites) {
+            anyFlushed |= FlushSlotDeferred_Locked(slot);
+        }
+    }
+    RefreshDeferredWriteFlag_Locked();
+    return anyFlushed;
+}
+
+bool LfbManager::FlushDeferredWriteLocks() {
+    if (!s_hasDeferredWrites.load(std::memory_order_acquire)) {
+        return false;
+    }
+    GLIDE_CPU_SCOPE(CpuBucket::Lfb);
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return FlushDeferredWriteLocks_Locked();
+}
+
 bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig& config) {
     GLIDE_CPU_SCOPE(CpuBucket::Lfb);
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -268,6 +303,18 @@ bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig&
                       << " (remaining depth=" << slot.lockCount << ") ok=" << ok);
             return ok;
         }
+        if (!config.pixelPipeline && !slot.pixelPipeline &&
+            slot.buffer != kLfbBufferFront) {
+            slot.deferredConfig = config;
+            slot.hasDeferredWrites = true;
+            slot.isLocked = false;
+            slot.lockCount = 0;
+            RefreshWriteLockedFlag_Locked();
+            RefreshDeferredWriteFlag_Locked();
+            GLIDE_LOG(DEBUG, "LFB", "LfbManager: deferred write unlock buffer=" << buffer
+                      << " (type=" << type << ")");
+            return true;
+        }
         const bool ok = SubmitWriteLock_Locked(slot, config, /*keepLocked=*/false);
         slot.isLocked = false;
         slot.lockCount = 0;
@@ -296,7 +343,8 @@ bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig&
 }
 
 bool LfbManager::FlushActiveWriteLock(const LfbPipelineConfig& config) {
-    if (!m_writeLocked.load(std::memory_order_acquire)) {
+    if (!m_writeLocked.load(std::memory_order_acquire) &&
+        !s_hasDeferredWrites.load(std::memory_order_acquire)) {
         return false;
     }
     GLIDE_CPU_SCOPE(CpuBucket::Lfb);
@@ -307,11 +355,12 @@ bool LfbManager::FlushActiveWriteLock(const LfbPipelineConfig& config) {
             LfbPipelineConfig slotCfg = config;
             slotCfg.pixelPipeline = slot.pixelPipeline;
             anyFlushed |= SubmitWriteLock_Locked(slot, slotCfg, /*keepLocked=*/true);
+        } else if (slot.hasDeferredWrites) {
+            anyFlushed |= FlushSlotDeferred_Locked(slot);
         }
     }
-    if (!anyFlushed) {
-        RefreshWriteLockedFlag_Locked();
-    }
+    RefreshWriteLockedFlag_Locked();
+    RefreshDeferredWriteFlag_Locked();
     return anyFlushed;
 }
 
@@ -353,11 +402,13 @@ void LfbManager::Reset() {
     std::lock_guard<std::mutex> lock(m_mutex);
     for (auto& slot : m_writeLocks) {
         slot.isLocked = false;
+        slot.hasDeferredWrites = false;
         slot.lockCount = 0;
         slot.stagingClean = false;
     }
     m_readLock.isLocked = false;
     m_writeLocked.store(false, std::memory_order_release);
+    s_hasDeferredWrites.store(false, std::memory_order_release);
 }
 
 } // namespace GlideWrapper

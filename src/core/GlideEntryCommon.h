@@ -6,6 +6,7 @@
 
 #include "core/BackendManager.h"
 #include "core/IGraphicsBackend.h"
+#include "core/LfbManager.h"
 
 namespace GlideWrapper {
 namespace EntryCommon {
@@ -255,7 +256,10 @@ void CheckVertexBoundsSlow(const SharedFrontendState& st,
                            const ModernVertex& mv);
 void SyncTexturesBeforeDrawSlow();
 inline void SyncTexturesBeforeDraw() {
-  if (__builtin_expect(g_anyTmuTableDirty.load(std::memory_order_acquire), 0)) {
+  if (__builtin_expect(
+          g_anyTmuTableDirty.load(std::memory_order_acquire) ||
+              LfbManager::HasDeferredWrites(),
+          0)) {
     SyncTexturesBeforeDrawSlow();
   }
 }
