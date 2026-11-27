@@ -241,11 +241,13 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 | `DEFAULT_MODE`, `DEFAULT_ADMIN_MODE` | String | Per-game default profile (`gng`, `og`, `dbx`, `dbx-og`, `sw`, `staging`) for `run` and admin actions (`install`, `patch`, `setup`, `shell`). |
 | `DEFAULT_VARIANT` | String | Default key for `run` when `RUN_CMD_<NAME>` variants are defined (overridable via `DEFAULT_VARIANT=<NAME>` in env or `--variant=NAME`). |
 | `DEFAULT_PRESET` | String | Default `glide-ng*.ini` preset name or path (overridable via `DEFAULT_PRESET=<NAME>` in env or `--preset=NAME`). |
-| `CDIMG` | String | Path to ISO/CUE image mounted as `D:` (`imgmount d "..." -t iso`). Optional `MEDIA_DIR` from `dosbox-launcher.conf` is available inside `game.sh`. |
+| `GAME_MEDIA_DIR` | String | Per-game source media directory (CD image and patch archives), pre-populated from `MEDIA_DIR` and reusable across `CDIMG` and hook `extract_patch` calls without mounting `P:`. |
+| `CDIMG` | String | Path to ISO/CUE image mounted as `D:` (`imgmount d "..." -t iso`). Optional `MEDIA_DIR` / `GAME_MEDIA_DIR` values are available inside `game.sh`. |
 | `PATCH_DIR` | String | Host directory mounted as `P:` during `install`, `patch`, and `shell`. |
+| `DOS_GAME_DIR` | String | Default DOS install subdirectory relative to `C:\` (reused in `"cd ${DOS_GAME_DIR}"`, hook paths, and as default `--extract` target when `PATCH_DEST` is unset). |
 | `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOS commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). Executed via temporary `[autoexec]` conf; `.bat` files and extensionless commands auto-prepend `call`, `run`/`install`/`patch`/`setup` auto-append `exit`, and legacy `-c "..."` arrays remain backwards-compatible. |
 | `RUN_CMD_<NAME>`, `RUN_ENV_<NAME>`, `RUN_MODE_<NAME>` | Arrays / String | Named runtime variants selected by `--variant=NAME` or `DEFAULT_VARIANT`, with optional per-variant env overrides (applied after `GAME_ENV`) and default profile override. |
-| `PATCH_ARCHIVE` / `PATCH_ARCHIVES`, `PATCH_DEST` | String / Array | Optional archives extracted when `./run.sh patch --extract` is used. |
+| `PATCH_ARCHIVE` / `PATCH_ARCHIVES`, `PATCH_DEST` | String / Array | Optional archives extracted when `./run.sh patch --extract` is used (`PATCH_DEST` defaults to `DOS_GAME_DIR`, or `.` when unset). |
 | `GAME_ENV` | Array | Persistent environment variables (`KEY=VAL`) passed across every launcher mode (prefer `./glide-ng.ini` for `glide-ng` settings). |
 
 ### Built-in Hook Helpers & Local `GLIDE2X.OVL` Safety
@@ -260,22 +262,23 @@ Example `game.sh` combining CD install, patch archive extraction, DOS patch exec
 
 ```bash
 DEFAULT_ADMIN_MODE="dbx"
-CDIMG="${MEDIA_DIR}/GAME/GAME.cue"
-PATCH_DIR="${MEDIA_DIR}/GAME/patches"
+GAME_MEDIA_DIR="${MEDIA_DIR}/GAME"
+CDIMG="${GAME_MEDIA_DIR}/GAME.cue"
+DOS_GAME_DIR="GAME"
 
 INST_CMD=("INSTALL.EXE")
-CONF_CMD=("cd GAME" "SETSOUND.BAT")
-PATCH_CMD=("cd GAME" "PATCH12.EXE")
-SHELL_CMD=("cd GAME")
-RUN_CMD=("cd GAME" "GAME3DFX.EXE")
+CONF_CMD=("cd ${DOS_GAME_DIR}" "SETSOUND.BAT")
+PATCH_CMD=("cd ${DOS_GAME_DIR}" "PATCH12.EXE")
+SHELL_CMD=("cd ${DOS_GAME_DIR}")
+RUN_CMD=("cd ${DOS_GAME_DIR}" "GAME3DFX.EXE")
 
 post_install() {
-  backup_file ./GAME/GAME3DFX.EXE
-  extract_patch "${PATCH_DIR}/game_12_3dfx.tar.zst" ./GAME
+  backup_file "./${DOS_GAME_DIR}/GAME3DFX.EXE"
+  extract_patch "${GAME_MEDIA_DIR}/game_12_3dfx.zip" "./${DOS_GAME_DIR}"
 }
 
 post_patch() {
-  strip_glide_ovl ./GAME
+  strip_glide_ovl "./${DOS_GAME_DIR}"
 }
 ```
 

@@ -134,6 +134,8 @@ load_global_config() {
 reset_game_vars() {
   DEFAULT_VARIANT=""
   DEFAULT_PRESET=""
+  GAME_MEDIA_DIR="${MEDIA_DIR:-}"
+  DOS_GAME_DIR=""
   CDIMG=""
   PATCH_DIR=""
   PATCH_ARCHIVE=""

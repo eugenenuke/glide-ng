@@ -4,7 +4,7 @@ usage() {
   cat <<'EOF'
 Usage:
   glide-dosbox [ACTION] [PROFILE] [OPTIONS...] [--] [extra dosbox args...]
-  glide-dosbox init [--cdimg=PATH] [--patch-dir=DIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]
+  glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]
   glide-dosbox doctor
   glide-dosbox --install-completion
 
@@ -44,7 +44,7 @@ Execution & Shell Control:
   --no-exit                Keep DOSBox open at the DOS prompt after commands finish (overrides run/install/patch/setup default)
   --cd                     In `shell` (or `--exec`), start on D: when CDIMG is set
   --no-patch               In `install`, skip automatic `PATCH_CMD` / patch hook chaining
-  --extract                In `patch`, extract PATCH_ARCHIVE / PATCH_ARCHIVES into PATCH_DEST (default .)
+  --extract                In `patch`, extract PATCH_ARCHIVE / PATCH_ARCHIVES into PATCH_DEST (default: DOS_GAME_DIR or .)
   --game-dir=DIR, -C DIR   Run against game directory DIR instead of invoked symlink/CWD
 
 Debug Scenarios (--debug[=SCENARIO], writes under ./logs/):
@@ -191,19 +191,21 @@ set_or_prepend_sh_var() {
 }
 
 cmd_init() {
-  local cdimg="" patch_dir="" catalog="" mode="" force=0 no_symlink=0
+  local media_dir="" cdimg="" patch_dir="" dos_game_dir="" catalog="" mode="" force=0 no_symlink=0
   local arg
   for arg in "$@"; do
     case "$arg" in
+      --media-dir=*|--game-media-dir=*) media_dir="${arg#*=}" ;;
       --cdimg=*) cdimg="${arg#*=}" ;;
       --patch-dir=*) patch_dir="${arg#*=}" ;;
+      --dos-dir=*|--dos-game-dir=*) dos_game_dir="${arg#*=}" ;;
       --catalog=*) catalog="${arg#*=}" ;;
       --mode=*) mode="${arg#*=}" ;;
       --force) force=1 ;;
       --no-symlink) no_symlink=1 ;;
       *)
         echo "Error: unknown init option '$arg'." >&2
-        echo "Usage: glide-dosbox init [--cdimg=PATH] [--patch-dir=DIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]" >&2
+        echo "Usage: glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]" >&2
         exit 1
         ;;
     esac
@@ -235,8 +237,10 @@ cmd_init() {
     echo "Created ${GAME_DIR}/game.sh"
   fi
 
+  [[ -n "$media_dir" ]] && set_or_prepend_sh_var ./game.sh GAME_MEDIA_DIR "$media_dir"
   [[ -n "$cdimg" ]] && set_or_prepend_sh_var ./game.sh CDIMG "$cdimg"
   [[ -n "$patch_dir" ]] && set_or_prepend_sh_var ./game.sh PATCH_DIR "$patch_dir"
+  [[ -n "$dos_game_dir" ]] && set_or_prepend_sh_var ./game.sh DOS_GAME_DIR "$dos_game_dir"
   [[ -n "$mode" ]] && set_or_prepend_sh_var ./game.sh DEFAULT_MODE "$mode"
 
   if [[ "$no_symlink" -eq 0 ]]; then
@@ -395,6 +399,14 @@ cmd_doctor() {
     # shellcheck disable=SC1091
     source "${GAME_DIR}/game.sh"
     print_check_row "OK" "game.sh" "found (DEFAULT_MODE=${DEFAULT_MODE:-gng}, DEFAULT_ADMIN_MODE=${DEFAULT_ADMIN_MODE:-gng})"
+    if [[ -n "${GAME_MEDIA_DIR:-}" ]]; then
+      if [[ -d "$GAME_MEDIA_DIR" ]]; then
+        print_check_row "OK" "GAME_MEDIA_DIR" "$GAME_MEDIA_DIR"
+      else
+        print_check_row "WARN" "GAME_MEDIA_DIR" "$GAME_MEDIA_DIR (directory missing)"
+        issues=$((issues + 1))
+      fi
+    fi
     if [[ -n "${CDIMG:-}" ]]; then
       if [[ -f "$CDIMG" ]]; then
         print_check_row "OK" "CDIMG" "$CDIMG"
@@ -412,6 +424,14 @@ cmd_doctor() {
       else
         print_check_row "WARN" "PATCH_DIR" "$PATCH_DIR (directory missing)"
         issues=$((issues + 1))
+      fi
+    fi
+
+    if [[ -n "${DOS_GAME_DIR:-}" ]]; then
+      if [[ -d "${GAME_DIR}/${DOS_GAME_DIR}" ]]; then
+        print_check_row "OK" "DOS_GAME_DIR" "$DOS_GAME_DIR"
+      else
+        print_check_row "INFO" "DOS_GAME_DIR" "$DOS_GAME_DIR (not installed yet)"
       fi
     fi
 

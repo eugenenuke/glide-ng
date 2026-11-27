@@ -780,6 +780,55 @@ else
   pass
 fi
 
+# 12. GAME_MEDIA_DIR (pre-populated from MEDIA_DIR) and DOS_GAME_DIR support.
+VARS_GAME="${TMP_ROOT}/vars_game"
+VARS_MEDIA="${TMP_ROOT}/vars_media"
+mkdir -p "${VARS_GAME}/extract_src" "$VARS_MEDIA"
+: > "${VARS_MEDIA}/DISC.cue"
+echo "patched_ok" > "${VARS_GAME}/extract_src/PATCHED.TXT"
+tar -czf "${VARS_MEDIA}/patch.tar.gz" -C "${VARS_GAME}/extract_src" PATCHED.TXT
+ln -sf "${STABLE_BIN}/glide-dosbox/glide-dosbox" "${VARS_GAME}/run.sh"
+cat > "${VARS_GAME}/game.sh" <<'EOF'
+GAME_MEDIA_DIR="${MEDIA_DIR:-}"
+CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DISC.cue}"
+DOS_GAME_DIR="SUB/GAME"
+PATCH_ARCHIVE="${GAME_MEDIA_DIR}/patch.tar.gz"
+RUN_CMD=("cd ${DOS_GAME_DIR}" "GAME.EXE")
+EOF
+
+OUT="$(MEDIA_DIR="$VARS_MEDIA" "${VARS_GAME}/run.sh" --dry-run)"
+assert_contains "$OUT" "imgmount d \"${VARS_MEDIA}/DISC.cue\" -t iso" "GAME_MEDIA_DIR inherits MEDIA_DIR for CDIMG"
+assert_contains "$OUT" $'\n  cd SUB/GAME\n  GAME.EXE\n  exit' "DOS_GAME_DIR expands cleanly inside RUN_CMD"
+
+OUT="$(MEDIA_DIR="$VARS_MEDIA" "${VARS_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[OK  ] GAME_MEDIA_DIR" "doctor reports existing GAME_MEDIA_DIR"
+assert_contains "$OUT" "[OK  ] CDIMG" "doctor reports resolved CDIMG"
+assert_contains "$OUT" "[INFO] DOS_GAME_DIR" "doctor reports DOS_GAME_DIR before install"
+assert_contains "$OUT" "0 warnings" "doctor clean before install"
+
+OUT="$(MEDIA_DIR="${TMP_ROOT}/missing_media_dir" "${VARS_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[WARN] GAME_MEDIA_DIR" "doctor warns when GAME_MEDIA_DIR is missing"
+
+# patch --extract uses DOS_GAME_DIR when PATCH_DEST is unset.
+MEDIA_DIR="$VARS_MEDIA" GLIDE_DOSBOX_CONF="$CONF_FILE" "${VARS_GAME}/run.sh" patch --extract
+assert_file_exists "${VARS_GAME}/SUB/GAME/PATCHED.TXT" "patch --extract defaults dest to DOS_GAME_DIR"
+
+OUT="$(MEDIA_DIR="$VARS_MEDIA" "${VARS_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[OK  ] DOS_GAME_DIR" "doctor reports OK once DOS_GAME_DIR exists"
+
+# init --media-dir and --dos-dir populate GAME_MEDIA_DIR and DOS_GAME_DIR in template game.sh.
+INIT_VARS_GAME="${TMP_ROOT}/init_vars_game"
+"${STABLE_BIN}/glide-dosbox/glide-dosbox" init \
+  --game-dir="$INIT_VARS_GAME" \
+  --media-dir="$VARS_MEDIA" \
+  --dos-dir="CUSTOM/SUB" >/dev/null
+grep -qF "GAME_MEDIA_DIR=\"${VARS_MEDIA}\"" "${INIT_VARS_GAME}/game.sh" \
+  || fail "init --media-dir did not set GAME_MEDIA_DIR"
+pass
+grep -qF 'DOS_GAME_DIR="CUSTOM/SUB"' "${INIT_VARS_GAME}/game.sh" \
+  || fail "init --dos-dir did not set DOS_GAME_DIR"
+pass
+
 if (( FAIL_COUNT > 0 )); then
   echo "test_glide_dosbox.sh: ${PASS_COUNT} passed, ${FAIL_COUNT} failed." >&2
   exit 1

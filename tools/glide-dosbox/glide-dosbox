@@ -278,11 +278,11 @@ while [[ $# -gt 0 ]]; do
       OPT_EXTRACT=1
       shift
       ;;
-    --cdimg=*|--patch-dir=*|--catalog=*|--mode=*|--force|--no-symlink)
+    --cdimg=*|--patch-dir=*|--media-dir=*|--game-media-dir=*|--dos-dir=*|--dos-game-dir=*|--catalog=*|--mode=*|--force|--no-symlink)
       INIT_ARGS+=("$arg")
       shift
       ;;
-    --cdimg|--patch-dir|--catalog|--mode)
+    --cdimg|--patch-dir|--media-dir|--game-media-dir|--dos-dir|--dos-game-dir|--catalog|--mode)
       echo "Error: use ${arg}=VALUE." >&2
       exit 1
       ;;
@@ -665,7 +665,7 @@ build_and_run_dosbox() {
 
 run_patch_extract_if_requested() {
   (( OPT_EXTRACT )) || return 0
-  local dest="${PATCH_DEST:-.}"
+  local dest="${PATCH_DEST:-${DOS_GAME_DIR:-.}}"
   local extracted=0
   if [[ -n "${PATCH_ARCHIVE:-}" ]]; then
     extract_patch "$PATCH_ARCHIVE" "$dest"
