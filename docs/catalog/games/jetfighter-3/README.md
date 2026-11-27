@@ -8,14 +8,16 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
 
 ## Overview
 
-Mission Studios' carrier-based combat flight simulator *JetFighter III: Platinum Edition* pairs a 2D VGA point-and-click USS *Constellation* deck & Operations Room launcher (`JF3.EXE`) with the **`JF3X.EXE`** 3D flight engine. With the **Update 3** 3dfx patch (`JF3UPDT3.TXT`, July 1998), **`JF3X.EXE`** dynamically loads **`GLIDE2X.OVL`** to render the Andes mountains, ocean, sky gradient, `ALPHA_8` volumetric overcast cloud decks, and an interactive F/A-22N glass cockpit at **`640×480`**.
+Mission Studios' carrier-based combat flight simulator *JetFighter III: Platinum Edition* pairs a 2D VGA point-and-click USS *Constellation* deck & Operations Room launcher (**`JF3.EXE`**) with the **`JF3X.EXE`** 3D flight engine. **Always launch the game via `JF3.EXE`** (even with 3dfx Voodoo enabled), which runs the carrier menus and mission planner, writes mission parameters to `JF3X10.DAT`, and spawns `JF3X.EXE`.
+
+Applying the **Update 3** patch (`JF3UPDT3.TXT`, July 1998) is **mandatory** for `glide-ng`: the unpatched retail Platinum `JF3X.EXE` (`714,049` B) is statically linked to raw SST-1 PCI registers and ignores `GLIDE2X.OVL`, whereas Update 3 ships a dynamic **`GLIDE2X.OVL`** engine build (`3,927,139` B) that renders the Andes mountains, ocean, sky gradient, `ALPHA_8` volumetric overcast cloud decks, and an interactive F/A-22N glass cockpit at **`640×480`**.
 
 Compared with the native DOS software renderer (`320×200` unfiltered terrain and blocky pixelated cockpit HUD lettering), the 3dfx Glide path doubles both vertical and horizontal resolution to crisp `640×480`, enables smooth bilinear-filtered mountain/forest textures, distance-faded haze horizons, layered translucent cloud sheets, crisp antialiasing-friendly green HUD overlays, and legible dual multifunction displays (`FLIGHT INFO` & `NAVIGATION INFO`).
 
@@ -25,29 +27,33 @@ Compared with the native DOS software renderer (`320×200` unfiltered terrain an
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`JF3X.EXE` (Update 3, Jul 1998)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Platinum Edition 3dfx engine (`3,927,139` B). Dynamically loads **`GLIDE2X.OVL`** when `3Dfx Voodoo card` is enabled via `INSTALL.EXE`. Pair with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
-| **`JF3.EXE` (Stub Launcher)** | DOS VGA / launches `JF3X.EXE` | **Yes** | Front-end launcher (`16,948` B) presenting the USS *Constellation* Operations Room, pilot roster, mission planner, and briefing before invoking `JF3X.EXE` with `JF3X10.DAT`. |
-| **`INSTALL.EXE` (Setup Utility)** | DOS VGA | Setup tool | Interactive configurator (`159,496` B) for **`2 - SETUP 3D CARD`**, **`3 - SETUP SOUNDS`**, **`4 - SETUP MUSIC`**, and **`5 - SETUP JOYSTICK`**. Saves settings to `JF3.CFG` (`1,108` B). |
+| **`JF3.EXE` (Main Launcher)** | DOS VGA / spawns `JF3X.EXE` | **Yes (Main Entry Point)** | Front-end launcher (`16,948` B) — **always launch the game via `JF3.EXE`, even with 3dfx Voodoo enabled**. Runs the USS *Constellation* Operations Room, pilot roster, mission planner, and briefing, writes mission state to `JF3X10.DAT`, and invokes `JF3X.EXE`. |
+| **`JF3X.EXE` (Update 3, Jul 1998)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Engine / Re-Fly Shortcut)** | **Mandatory Update 3 (`JF3UPDT3`) 3dfx flight engine (`3,927,139` B).** Dynamically loads `glide-ng`'s clean-room **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) when `3Dfx Voodoo card` is enabled via `INSTALL.EXE`. Running directly works only as a re-fly shortcut once `JF3.EXE` has created `JF3X10.DAT`; launching it on a fresh install without `JF3X10.DAT` aborts with `MISSION FILE NOT FOUND / MISSION INITIALIZATION ERROR`. |
+| **`JF3X.EXE` (Unpatched Retail Platinum, Sep 1997)** | Static SST-1 (PCI MMIO) | **No (Static SST-1)** | Stock disc binary (`714,049` B, CauseWay-compressed). Statically linked to raw Voodoo Graphics PCI registers — does **not** load `GLIDE2X.OVL` and cannot use `glide-ng` pass-through. **Applying Update 3 (`JF3UPDT3`) is mandatory.** |
+| **`INSTALL.EXE` (Setup Utility)** | DOS VGA | Setup tool | Interactive configurator (`159,496` B, updated by Update 3) for **`2 - SETUP 3D CARD`**, **`3 - SETUP SOUNDS`**, **`4 - SETUP MUSIC`**, and **`5 - SETUP JOYSTICK`**. Saves settings to `JF3.CFG` (`1,108` B). Run after applying Update 3. |
 | **`JF3X.EXE` (Software setting)** | DOS CPU Software (`320×200` VGA) | No (No 3dfx) | Same binary toggled back to software mode in `INSTALL.EXE` (`2 - SETUP 3D CARD`). Blocky `320×200` unfiltered terrain, useful for visual comparison. |
 
 ---
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, copy or initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=jetfighter-3 --cdimg=/path/to/JF3PLATINUM.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, `./run.sh` (`JF3.EXE`), or `./run.sh --variant=quick` (re-fly shortcut via `JF3X.EXE` after `JF3X10.DAT` exists).
+
+If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important Configuration Notes:**
-> 1. Run **`INSTALL.EXE`** once before flying: select **`2 - SETUP 3D CARD`** → **`3Dfx Voodoo card`**, **`3 - SETUP SOUNDS`** → **`Sound Blaster 16`** (`IRQ 7`, `DMA 1/5`, `220h`), **`4 - SETUP MUSIC`**, and exit with **`7 - EXIT AND SAVE`** to write `JF3.CFG`.
-> 2. Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) into the installed `JF3` directory alongside `JF3X.EXE`.
-> 3. Overlay the **Update 3** (`JF3UPDT3`) files (`JF3X.EXE`, `INSTALL.EXE`, `STARTUP.EXE`, `CAMPAIGN/`, `RESOURCE/`, `SIMDATA/`) over the Platinum disc installation to add Voodoo2 / Voodoo Rush compatibility and in-sim music.
-> 4. Mount the Platinum CD-ROM image as **`D:`** (`-t iso`) with **`[dosbox] memsize = 63`**.
+> 1. **Apply Update 3 (`JF3UPDT3`) — mandatory:** Overlay the Update 3 files (`JF3X.EXE` = `3,927,139` B, `INSTALL.EXE`, `STARTUP.EXE`, `CAMPAIGN/`, `RESOURCE/`, `SIMDATA/`) over the Platinum disc installation. The unpatched retail `JF3X.EXE` (`714,049` B) is statically linked to SST-1 PCI hardware, ignores `GLIDE2X.OVL`, and under DOSBox-X (`voodoo_card = auto`) falls through to DOSBox-X's built-in OpenGL Voodoo renderer instead of `glide-ng`.
+> 2. **Run `INSTALL.EXE` after patching:** Update 3 updates `INSTALL.EXE` and its `RESOURCE/` tables; select **`2 - SETUP 3D CARD`** → **`3Dfx Voodoo card`**, **`3 - SETUP SOUNDS`** → **`Sound Blaster 16`** (`IRQ 7`, `DMA 1/5`, `220h`), **`4 - SETUP MUSIC`**, and exit with **`7 - EXIT AND SAVE`** to write `JF3.CFG`.
+> 3. **Provide `GLIDE2X.OVL`:** Place `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) in the installed `JF3` directory alongside `JF3X.EXE` (or expose it on `PATH` via `glide-dosbox`).
+> 4. **Mount CD-ROM & memory:** Mount the Platinum CD-ROM image as **`D:`** (`-t iso`) with standard **`[dosbox] memsize = 32`** (the game targets 8–16 MB DOS systems per `README.TXT` and runs cleanly on the 32 MB default — no `memsize = 63` override required).
+> 5. **Launch via `JF3.EXE`:** Always launch **`JF3.EXE`** (even with 3dfx Voodoo enabled); invoke `JF3X.EXE` directly (`./run.sh --variant=quick`) only after `JF3.EXE` has written a scenario to `JF3X10.DAT`.
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
 ```ini
 # dosbox-svn.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [sdl]
 # Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
@@ -74,7 +80,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 ```ini
 # dosbox-x-pass.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -109,7 +115,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
 ```ini
 # dosbox-x-sw.conf
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -143,7 +149,7 @@ All captures below show *JetFighter III: Platinum* (`Update 3`, Free Flight over
 * **Software `1×` horizon line:** Under `software` backend `1×` (`aa = none`), a thin horizontal edge pixel seam can occasionally appear along the distant left/right horizon edge when pitching; enabling **`aa = ssaa`** (`2×2` supersampling) or running Vulkan / OpenGL ES eliminates it.
 
 ### Performance Notes
-* **Direct 3D sim fast-start:** Launching a sortie from `JF3.EXE` saves mission parameters to **`JF3X10.DAT`**. While a valid `JF3X10.DAT` exists in the game folder, executing **`JF3X.EXE`** directly skips the 2D deck menus and jumps right into the previous flight.
+* **Direct 3D sim fast-start:** Launching a sortie from `JF3.EXE` saves mission parameters to **`JF3X10.DAT`**. While a valid `JF3X10.DAT` exists in the game folder, executing **`JF3X.EXE`** directly (`./run.sh --variant=quick` with [`game.sh`](./game.sh)) skips the 2D deck menus and jumps straight into the previous sortie; running `JF3X.EXE` before `JF3X10.DAT` exists aborts with `MISSION FILE NOT FOUND / MISSION INITIALIZATION ERROR`.
 * **CD-ROM image conversion:** If starting from an Alcohol 120% `.mdf`/`.mds` disc image (`JF3PLATINUM.mdf`), convert track 1 to standard ISO (`mdf2iso JF3PLATINUM.mdf JF3PLATINUM.iso`) before mounting with DOSBox `imgmount`.
 
 ---
