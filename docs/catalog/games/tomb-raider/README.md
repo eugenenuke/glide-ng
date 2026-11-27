@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
 | **Recommended Card Profile** | `VoodooGraphics` (authentic SST-1) · `Voodoo2` (for enhanced preset) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Recommended SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + No-Dither) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Recommended SST-1 + `auto` CRT) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + No-Dither + `auto` CRT) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Status** | Verified |
 
@@ -95,7 +95,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option C: Enhanced Visuals (`glide-ng.hq.ini` + In-Game `Normal` Detail)
 
-Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = nearest`, `no_dither_sub = true`) on either DOSBox-SVN (Option A) or DOSBox-X (Option B), keeping the in-game Ring Menu → **Detail Levels** on **`Normal`** for sharp textures and seamless floors:
+Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = nearest`, `crt_shader = auto`, `no_dither_sub = true`) on either DOSBox-SVN (Option A) or DOSBox-X (Option B), keeping the in-game Ring Menu → **Detail Levels** on **`Normal`** for sharp textures and seamless floors:
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
@@ -148,7 +148,8 @@ All captures below are `640×480` via patched DOSBox-SVN (Software `320×200` sc
 
 ### Anti-Aliasing & Presentation Scaling
 * *Tomb Raider* has **no built-in anti-aliasing option** (Detail Levels only toggles `Normal` vs. `Mipmapping`).
-* **Vulkan / OpenGL ES:** Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = nearest`, `no_dither_sub = true`) to smooth 3D polygon silhouettes while keeping point-sampled UI/menu text razor-sharp at high host resolutions. Set `presentation_filter = linear` if softer upscaling is preferred on non-integer display ratios.
+* **Vulkan / OpenGL ES:** Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = nearest`, `crt_shader = auto`, `no_dither_sub = true`) to smooth 3D polygon silhouettes while keeping point-sampled UI/menu text razor-sharp at high host resolutions. Set `presentation_filter = linear` if softer upscaling is preferred on non-integer display ratios.
+* **CRT presentation (`crt_shader = auto`):** [`glide-ng.ini`](./glide-ng.ini) and [`glide-ng.hq.ini`](./glide-ng.hq.ini) enable Hyllian's optional CRT scanline/phosphor shader by default (`crt_shader = auto` selects VGA curves above `2×` vertical scaling on Vulkan and OpenGL ES; no-op on Software). Disable with `crt_shader = off`, `GLIDE_NG_CRT_SHADER=off`, or `glide-dosbox --crt=off`.
 * **Software backend:** Add `GLIDE_NG_SW_AA=ssaa` (`[software] aa = ssaa`) for 2×2 supersampling.
 
 ### Gamma / Brightness

@@ -286,6 +286,8 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
     CHECK(cfg.model == GlideWrapper::CardModel::VoodooGraphics);
     CHECK(cfg.apiVersion == GlideWrapper::ApiVersion::GLIDE_2_48);
     CHECK(cfg.presentationFilter == 0u);
+    CHECK(cfg.crtShader == GlideWrapper::CrtShaderMode::Auto);
+    CHECK(cfg.noSplash == false);
     CHECK(cfg.gammaOverride <= 0.0f);
   }
   {
@@ -296,8 +298,10 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
     CHECK(cfg.model == GlideWrapper::CardModel::Voodoo2);
     CHECK(cfg.msaaSamples == 4u);
     CHECK(cfg.presentationFilter == 0u);
+    CHECK(cfg.crtShader == GlideWrapper::CrtShaderMode::Auto);
     CHECK(cfg.forceTrilinear == false);
     CHECK(cfg.noDitherSub == true);
+    CHECK(cfg.noSplash == false);
     CHECK(cfg.gammaOverride <= 0.0f);
   }
   {
