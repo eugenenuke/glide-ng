@@ -5,8 +5,9 @@ DEFAULT_VARIANT="3dfx"
 CDIMG=""      # e.g. "${MEDIA_DIR}/EA.cue"
 # PATCH_DIR="" # optional host directory containing XA_E120..XA_A123 patches
 
-INST_CMD=(-c "INSTALL.BAT")
-CONF_CMD=(-c "cd BLUEBYTE/EXTREME" -c "SETSOUND.BAT" -c "exit")
+# Cap DOS/4GW to 8 MB XMS for SETUP.EXE so nested CauseWay DRIVERS/SETSOUND.EXE has free XMS.
+INST_CMD=(-c "set DOS16M=:8192" -c "INSTALL.BAT")
+CONF_CMD=(-c "set DOS16M=:8192" -c "cd BLUEBYTE/EXTREME" -c "SETUP.EXE" -c "exit")
 PATCH_CMD=(-c "cd BLUEBYTE/EXTREME" -c "XA_E120.EXE" -c "XA_A121.EXE" -c "XA_A122.EXE" -c "XA_A123.EXE" -c "exit")
 SHELL_CMD=()
 
