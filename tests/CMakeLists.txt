@@ -12,6 +12,7 @@ if(Catch2_FOUND)
 
     # --- Glide 2.11 (libglide.so / glide.dll) Catch2 Test Suite ---
     add_executable(Glide211WrapperTests
+        common/test_env_listener.cpp
         glide211/test_glide211_abi.cpp
         "${CMAKE_SOURCE_DIR}/src/glide211/glide211_entry.cpp"
     )
@@ -37,6 +38,7 @@ if(Catch2_FOUND)
 
     # --- Glide 2.x (libglide2x.so / glide2x.dll) Catch2 Test Suite ---
     add_executable(Glide2xWrapperTests
+        common/test_env_listener.cpp
         glide2/test_glide2_abi.cpp
         glide2/test_glide2_core_units.cpp
         glide2/test_glide2_geometry.cpp
@@ -76,6 +78,7 @@ if(Catch2_FOUND)
             <vector>
         )
         set_source_files_properties(
+            common/test_env_listener.cpp
             "${CMAKE_SOURCE_DIR}/src/glide2/glide2_entry.cpp"
             PROPERTIES SKIP_PRECOMPILE_HEADERS ON
         )
@@ -83,6 +86,7 @@ if(Catch2_FOUND)
 
     # --- Glide 3.x (libglide3x.so / glide3x.dll) Catch2 Test Suite ---
     add_executable(Glide3xWrapperTests
+        common/test_env_listener.cpp
         glide3/test_glide3_state.cpp
         glide3/test_glide3_pipeline.cpp
         glide3/test_glide3_textures.cpp
@@ -126,6 +130,7 @@ if(Catch2_FOUND)
             <vector>
         )
         set_source_files_properties(
+            common/test_env_listener.cpp
             glide3/test_glide3_simd_vec.cpp
             "${CMAKE_SOURCE_DIR}/src/glide3/glide3_entry.cpp"
             PROPERTIES SKIP_PRECOMPILE_HEADERS ON

@@ -412,6 +412,16 @@ TEST_CASE("LFB: AUXBUFFER ZA16 Depth Mask, Nested Lock & Read Cache", "[Glide3][
   auto rgb565G = [](uint16_t p) { return ((p >> 5) & 0x3Fu) * 255u / 63u; };
   auto rgb565B = [](uint16_t p) { return (p & 0x1Fu) * 255u / 31u; };
 
+  const char* prevBackend = std::getenv("GLIDE_NG_BACKEND");
+  const std::string savedBackend = prevBackend ? prevBackend : "";
+  const bool hadPrevBackend = (prevBackend != nullptr);
+  const char* prevHeadless = std::getenv("GLIDE_NG_HEADLESS");
+  const std::string savedHeadless = prevHeadless ? prevHeadless : "";
+  const bool hadPrevHeadless = (prevHeadless != nullptr);
+  const char* prevNoSplash = std::getenv("GLIDE_NG_NO_SPLASH");
+  const std::string savedNoSplash = prevNoSplash ? prevNoSplash : "";
+  const bool hadPrevNoSplash = (prevNoSplash != nullptr);
+
   const char* backends[] = {"software", "vulkan", "opengl_es"};
   for (const char* be : backends) {
     ::setenv("GLIDE_NG_BACKEND", be, 1);
@@ -557,8 +567,21 @@ TEST_CASE("LFB: AUXBUFFER ZA16 Depth Mask, Nested Lock & Read Cache", "[Glide3][
 
     winClose(ctx);
     glideShutdown();
+  }
+  if (hadPrevBackend) {
+    ::setenv("GLIDE_NG_BACKEND", savedBackend.c_str(), 1);
+  } else {
     ::unsetenv("GLIDE_NG_BACKEND");
+  }
+  if (hadPrevHeadless) {
+    ::setenv("GLIDE_NG_HEADLESS", savedHeadless.c_str(), 1);
+  } else {
     ::unsetenv("GLIDE_NG_HEADLESS");
+  }
+  if (hadPrevNoSplash) {
+    ::setenv("GLIDE_NG_NO_SPLASH", savedNoSplash.c_str(), 1);
+  } else {
+    ::unsetenv("GLIDE_NG_NO_SPLASH");
   }
   ::dlclose(handle);
 #endif

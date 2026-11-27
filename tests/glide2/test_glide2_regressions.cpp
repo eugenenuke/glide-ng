@@ -41,8 +41,8 @@ namespace {
 
 TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glide2][Regression]") {
 #ifdef __linux__
-  setenv("GLIDE_NG_FORCE_NO_WINDOW", "1", 1);
-  setenv("GLIDE_NG_SPLASH", "0", 1);
+  setenv("GLIDE_NG_HEADLESS", "1", 1);
+  setenv("GLIDE_NG_NO_SPLASH", "1", 1);
   setenv("GLIDE_NG_SHAMELESS_PLUG", "0", 1);
 
   grGlideInit();
@@ -300,8 +300,8 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
 
 TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "[Glide2][Regression][WBuffer]") {
 #ifdef __linux__
-  ::setenv("GLIDE_NG_FORCE_NO_WINDOW", "1", 1);
-  ::setenv("GLIDE_NG_SPLASH", "0", 1);
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
   ::setenv("GLIDE_NG_SHAMELESS_PLUG", "0", 1);
 
   grGlideInit();
@@ -711,7 +711,7 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
   std::string savedBackend = prevBackend ? prevBackend : "";
   const bool hadPrevBackend = (prevBackend != nullptr);
 
-  ::setenv("GLIDE_NG_FORCE_NO_WINDOW", "1", 1);
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
   ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
 
   int testedBackends = 0;

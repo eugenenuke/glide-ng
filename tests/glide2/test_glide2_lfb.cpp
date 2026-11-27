@@ -277,8 +277,8 @@ TEST_CASE("Glide 2.x: LFB Access, 1024-px Stride & Aperture Safety", "[Glide2][L
   std::string savedBackend = prevBackend ? prevBackend : "";
   const bool hadPrevBackend = (prevBackend != nullptr);
 
-  ::setenv("GLIDE_NG_FORCE_NO_WINDOW", "1", 1);
-  ::setenv("GLIDE_NG_SPLASH", "0", 1);
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
 
   SECTION("grLfbLock exposes authentic 1024-pixel SST-1/CVG stride at 640x480") {
     ::setenv("GLIDE_NG_BACKEND", "software", 1);
@@ -891,7 +891,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
 
   SECTION("Write-lock chronological flush before clear & draw") {
 #ifdef __linux__
-  ::setenv("GLIDE_NG_FORCE_NO_WINDOW", "1", 1);
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
   ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
   ::setenv("GLIDE_NG_SHAMELESS_PLUG", "0", 1);
 
