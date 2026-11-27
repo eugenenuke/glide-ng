@@ -113,10 +113,31 @@ If **`software` renders fine** while `vulkan` or `opengl_es` is wrong, capture *
 
 ---
 
-## 4. Surgical Binary Inspection (Read-Only, Private Scratch Only)
+## 4. Surgical Binary, Disc & Headless DOSBox Diagnostics (`scripts/dos_diag.py`)
+
+Prefer [`scripts/dos_diag.py`](../../../../scripts/dos_diag.py) (pure Python stdlib) over one-off inline inspection scripts whenever diagnosing DOS/32 installers, disc layouts, extenders, or Wayland-safe headless DOSBox runs:
+
+```bash
+# Binary structure, extenders (DOS/4GW vs CauseWay), Glide linkage, entropy & multi-build diff
+python3 scripts/dos_diag.py exe-info --compare --entropy <exe1> <exe2>
+python3 scripts/dos_diag.py exe-strings <exe> --preset glide   # or dos-exec, audio, video, memory
+python3 scripts/dos_diag.py exe-disasm <exe> --preset timer --limit 80  # or --range / --callers 0xADDR
+
+# Read-only optical disc inspection/extraction (.iso, .cue+.bin, .mdf+.mds; no root mount)
+python3 scripts/dos_diag.py disc info <image.cue>
+python3 scripts/dos_diag.py disc ls <image.cue> --recursive --glob '*.exe'
+python3 scripts/dos_diag.py disc extract <image.cue> AD --out /tmp/disc_out
+
+# Non-interactive DOS MEM / env / IF / PIC IMR / IVT 08h/1Ch / DPMI / PIT probe
+python3 scripts/dos_diag.py dosbox-probe --emu svn --hw-probe --sandbox-copy <game_dir>
+
+# Wayland-safe sandboxed DOSBox run (auto dummy or Xvfb + xdotool steps + ffmpeg/import grab)
+python3 scripts/dos_diag.py dosbox-run --emu dbx --sandbox-copy <game_dir> \
+  --dos-env DOS16M=:8192 --cmd "SETUP.EXE" --step wait:2.5 --step key:Return --step shot:/tmp/shot.png
+python3 scripts/dos_diag.py img-analyze /tmp/shot.png --diff
+```
 
 When `glide_recon.py` isn't enough (e.g., hunting the exact `grSstQueryHardware` branch, undocumented CLI flag, or embedded `.dll` version guard):
-- Run **`objdump -p`** / **`llvm-readobj`** on PE imports or small targeted **`strings -n 6`** searches filtered by regex (`grSst|grGlide|Voodoo|SST|FX_GLIDE|-nosound|-3dfx`).
 - Summarize findings as **factual, high-level notes** (`"checks fbiRev >= 0x102"`, `"supports -3dfx and -640x480"`).
 - **Never** copy-paste large decompiled code blocks or copyrighted binary slices into public GitHub issues or catalog pages.
 

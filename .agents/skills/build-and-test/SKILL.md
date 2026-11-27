@@ -43,7 +43,7 @@ cmake --build build_release -j$(nproc) --target win32_dlls
 Always use canonical `GLIDE_NG_*` environment variables with `GLIDE_NG_HEADLESS=1`:
 
 ```bash
-# Discover all registered CTest tests (77 tests including GlideDosboxLauncherSmoke)
+# Discover all registered CTest tests (78 tests including GlideDosboxLauncherSmoke and DosDiagToolTests)
 ctest --test-dir build -N
 
 # Run all CTest tests in parallel on Software backend
@@ -53,8 +53,9 @@ GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ctest --test-dir build -j4 --outpu
 GLIDE_NG_BACKEND=vulkan GLIDE_NG_HEADLESS=1 ctest --test-dir build -j2 --output-on-failure
 GLIDE_NG_BACKEND=opengl_es GLIDE_NG_HEADLESS=1 ctest --test-dir build -j2 --output-on-failure
 
-# Run the glide-dosbox launcher & catalog game.sh smoke suite directly
+# Run the glide-dosbox launcher, catalog game.sh, and dos_diag.py smoke suites directly
 bash tests/scripts/test_glide_dosbox.sh
+python3 tests/scripts/test_dos_diag.py -v
 
 # Run Glide 2.11 / 2.x / 3.x Catch2 suites directly
 GLIDE_NG_BACKEND=software GLIDE_NG_HEADLESS=1 ./build/bin/Glide211WrapperTests

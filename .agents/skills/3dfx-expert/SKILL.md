@@ -58,3 +58,5 @@ Whenever a new pipeline state variable is added, symmetrically serialize and res
   - [docs/developer-guide/api-coverage.md](../../../docs/developer-guide/api-coverage.md)
 - **Optional Local Reference Trees (READ-ONLY, git-ignored under `vendor/refs/` when present)**:
   - `vendor/refs/glide/` (3dfx Glide 2.x / 3.x SDKs), `vendor/refs/dosbox-x/`, `vendor/refs/openglide/`
+- **DOS/32 Extender & Binary Triage Helper**:
+  - Use [`scripts/dos_diag.py`](../../../scripts/dos_diag.py) (`exe-info`, `exe-strings`, `exe-disasm`, `dosbox-probe`) to classify `GLIDE2X.OVL` vs. static `sst1Init`, DOS extender collisions, LE object/PE import tables, and real-mode `MEM`/IRQ state instead of ad-hoc scripts.

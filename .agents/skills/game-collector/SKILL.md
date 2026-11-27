@@ -108,5 +108,6 @@ Verify output has **0 blocked/secret errors**, no `ALL-BLACK` / `solid single co
 | [`scripts/gen_launchers.py`](scripts/gen_launchers.py) | Turn 1: Emit 6 isolated launcher scripts (`.sh` or `.ps1`). |
 | [`scripts/summarize_log.py`](scripts/summarize_log.py) | Turn 3: Deduplicated log matrix + `perf.csv` p50/p95/p99 spikes. |
 | [`scripts/pack_bundle.py`](scripts/pack_bundle.py) | Turn 3: Zero-vision PNG/PPM validator, copyright/secret guard, archive packer. |
+| [`scripts/dos_diag.py`](../../../scripts/dos_diag.py) | Deep / DOS triage: LE/PE inspection & disasm, CUE/BIN/ISO/MDF disc read/extract, Wayland-safe headless DOSBox runner & HW/MEM probe, PNG/PPM bbox/color check. |
 | [`references/triage_table.md`](references/triage_table.md) | **On-demand only:** Game crashes, black screens, wrong cards, audio/gamma/WSI quirks. |
 | [`references/deep_analysis.md`](references/deep_analysis.md) | **Opt-in Deep mode:** Visual comparison, `FX_GLIDE_SNAPSHOT`, `GLIDE_NG_TRACE_FRAMES`, `gdb`/RenderDoc, catalog PRs. |

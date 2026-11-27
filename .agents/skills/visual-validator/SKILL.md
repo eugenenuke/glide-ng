@@ -47,3 +47,5 @@ Many legacy 3dfx SDK tests cycle modes via keyboard (`F`, `SPACE`, etc.). Automa
      timeout 5s import -window "$WIN_TITLE" "$OUTPUT_PNG"
      ```
    - **Important Caveat**: ImageMagick `import -window` only sees X11/XWayland top-level windows. On native Wayland, or when embedded as a native child surface inside DOSBox, the top-level window title belongs to DOSBox (not the wrapper) and Wayland subsurfaces cannot be scraped via X11 `import`. Use `FX_GLIDE_SNAPSHOT`, `-d` dumps, or live visual confirmation on native Wayland / fullscreen DOSBox runs.
+3. **Headless Wayland-Safe DOSBox Automation & Bounds Check (`dos_diag.py`)**:
+   - Use [`scripts/dos_diag.py`](../../../scripts/dos_diag.py) `dosbox-run` (spawns an isolated `Xvfb` display with `WAYLAND_DISPLAY` stripped, runs `xdotool` input steps, and captures frames via `ffmpeg`/`import`) and `img-analyze` (reports non-black %, pixel bounding boxes for offset/quarter-screen viewport bugs, solid/black checks, color buckets, and frame diffs).
