@@ -4,12 +4,12 @@ DEFAULT_VARIANT="3dfx"
 CDIMG=""      # e.g. "${MEDIA_DIR}/TOMBENG.cue"
 # PATCH_DIR="" # optional host directory containing the Jun 1997 3dfx Rush patch
 
-INST_CMD=(-c "INSTALL.EXE")
-CONF_CMD=(-c "cd TOMBRAID" -c "SETUP.EXE" -c "exit")
+INST_CMD=("INSTALL.EXE")
+CONF_CMD=("cd TOMBRAID" "SETUP.EXE")
 SHELL_CMD=()
 
-RUN_CMD_3dfx=(-c "cd TOMBRAID" -c "TOMB.EXE" -c "exit")
-RUN_CMD_vga=(-c "cd TOMBRAID" -c "TOMBVGA.EXE" -c "exit")
+RUN_CMD_3dfx=("cd TOMBRAID" "TOMB.EXE")
+RUN_CMD_vga=("cd TOMBRAID" "TOMBVGA.EXE")
 
 post_install() {
   [[ -f ./TOMBRAID/TOMBVGA.EXE ]] || mv ./TOMBRAID/TOMB.EXE ./TOMBRAID/TOMBVGA.EXE

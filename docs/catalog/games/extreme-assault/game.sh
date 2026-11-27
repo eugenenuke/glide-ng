@@ -6,14 +6,14 @@ CDIMG=""      # e.g. "${MEDIA_DIR}/EA.cue"
 # PATCH_DIR="" # optional host directory containing XA_E120..XA_A123 patches
 
 # Cap DOS/4GW to 8 MB XMS for SETUP.EXE so nested CauseWay DRIVERS/SETSOUND.EXE has free XMS.
-INST_CMD=(-c "set DOS16M=:8192" -c "INSTALL.BAT")
-CONF_CMD=(-c "set DOS16M=:8192" -c "cd BLUEBYTE/EXTREME" -c "SETUP.EXE" -c "exit")
-PATCH_CMD=(-c "cd BLUEBYTE/EXTREME" -c "XA_E120.EXE" -c "XA_A121.EXE" -c "XA_A122.EXE" -c "XA_A123.EXE" -c "exit")
+INST_CMD=("set DOS16M=:8192" "INSTALL.BAT")
+CONF_CMD=("set DOS16M=:8192" "cd BLUEBYTE/EXTREME" "SETUP.EXE")
+PATCH_CMD=("cd BLUEBYTE/EXTREME" "XA_E120.EXE" "XA_A121.EXE" "XA_A122.EXE" "XA_A123.EXE")
 SHELL_CMD=()
 
-RUN_CMD_3dfx=(-c "cd BLUEBYTE/EXTREME" -c "XA_3DFX.EXE" -c "exit")
-RUN_CMD_vga=(-c "cd BLUEBYTE/EXTREME" -c "XA.EXE" -c "exit")
-RUN_CMD_lowcol=(-c "cd BLUEBYTE/EXTREME" -c "XA.EXE forbid16bitcolor" -c "exit")
+RUN_CMD_3dfx=("cd BLUEBYTE/EXTREME" "XA_3DFX.EXE")
+RUN_CMD_vga=("cd BLUEBYTE/EXTREME" "XA.EXE")
+RUN_CMD_lowcol=("cd BLUEBYTE/EXTREME" "XA.EXE forbid16bitcolor")
 
 pre_patch() {
   # Uncomment and adjust filename if extracting patch archives automatically:

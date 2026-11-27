@@ -5,9 +5,9 @@ CDIMG=""      # e.g. "${MEDIA_DIR}/BLOODCD1.cue"
 # PATCH_DIR=""
 
 # Retail v1.0 CD uses INSTALL.EXE; One Unit Whole Blood / Plasma Pack discs also ship R0011.EXE / R0020.EXE
-INST_CMD=(-c "INSTALL.EXE" -c "cd .." -c "R0011.EXE" -c "R0020.EXE")
-CONF_CMD=(-c "cd BLOOD" -c "SETUP.EXE" -c "exit")
+INST_CMD=("INSTALL.EXE" "cd .." "R0011.EXE" "R0020.EXE")
+CONF_CMD=("cd BLOOD" "SETUP.EXE")
 SHELL_CMD=()
 
-RUN_CMD_3dfx=(-c "cd BLOOD" -c "SET BUILD_640X480=1" -c "SET BUILD_GAMMA=1" -c "3DFX.EXE" -c "exit")
-RUN_CMD_vga=(-c "cd BLOOD" -c "BLOOD.EXE" -c "exit")
+RUN_CMD_3dfx=("cd BLOOD" "SET BUILD_640X480=1" "SET BUILD_GAMMA=1" "3DFX.EXE")
+RUN_CMD_vga=("cd BLOOD" "BLOOD.EXE")

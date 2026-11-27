@@ -6,14 +6,14 @@ DEFAULT_VARIANT="v2"
 CDIMG=""      # e.g. "${MEDIA_DIR}/srally.cue"
 
 # Cap CPU cycles during INSTALL.BAT / ST.EXE to avoid exception 00h divide-by-zero
-INST_CMD=(-c "cycles fixed 75000" -c "INSTALL.BAT")
-CONF_CMD=(-c "cd SR" -c "cycles fixed 75000" -c "ST.EXE" -c "exit")
+INST_CMD=("cycles fixed 75000" "INSTALL.BAT")
+CONF_CMD=("cd SR" "cycles fixed 75000" "ST.EXE")
 SHELL_CMD=()
 
-RUN_CMD_v2=(-c "cd SR" -c "SR3DFX2.EXE" -c "exit")
-RUN_CMD_v1=(-c "cd SR" -c "STRT3FX.EXE" -c "exit")
-RUN_CMD_hires=(-c "cd SR" -c "START65H.EXE" -c "exit")
-RUN_CMD_lowres=(-c "cd SR" -c "START65L.EXE" -c "exit")
+RUN_CMD_v2=("cd SR" "SR3DFX2.EXE")
+RUN_CMD_v1=("cd SR" "STRT3FX.EXE")
+RUN_CMD_hires=("cd SR" "START65H.EXE")
+RUN_CMD_lowres=("cd SR" "START65L.EXE")
 
 post_install() {
   strip_glide_ovl ./SR

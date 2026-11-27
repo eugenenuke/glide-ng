@@ -4,11 +4,11 @@ DEFAULT_MODE="dbx"
 CDIMG=""      # e.g. "${MEDIA_DIR}/BURNOUT.cue"
 # PATCH_DIR="" # optional host directory containing v1.23 Glide patch (burn123h.exe)
 
-INST_CMD=(-c "INSTALL.EXE")
-CONF_CMD=(-c "cd BURNOUT" -c "SETSOUND.BAT" -c "exit")
-PATCH_CMD=(-c "cd BURNOUT" -c "burn123h.exe -d -o" -c "exit")
+INST_CMD=("INSTALL.EXE")
+CONF_CMD=("cd BURNOUT" "SETSOUND.BAT")
+PATCH_CMD=("cd BURNOUT" "burn123h.exe -d -o")
 SHELL_CMD=()
-RUN_CMD=(-c "cd BURNOUT" -c "BURNOUT.EXE" -c "exit")
+RUN_CMD=("cd BURNOUT" "BURNOUT.EXE")
 
 post_install() {
   echo 'D:\' > ./BURNOUT/BURNOUT.CFG
