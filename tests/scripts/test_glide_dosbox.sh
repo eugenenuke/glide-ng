@@ -119,6 +119,7 @@ assert_contains "$OUT" "--emu=EMU" "--help orthogonal emu"
 assert_contains "$OUT" "--wrapper=WRAP" "--help orthogonal wrapper"
 assert_contains "$OUT" "--preset=NAME" "--help preset selector"
 assert_contains "$OUT" "--list-presets" "--help list presets"
+assert_contains "$OUT" "--exit" "--help --exit flag"
 assert_contains "$OUT" "--gpu=GPU" "--help gpu selector"
 assert_contains "$OUT" "--install-completion" "--help completion"
 
@@ -214,18 +215,18 @@ fi
 # shell mode: empty SHELL_CMD by default, mounts D: & P:, never runs RUN_CMD, --cd starts on D:.
 OUT="$("${GAME_DIR}/run.sh" shell --dry-run)"
 assert_contains "$OUT" "action=shell" "shell action"
-assert_contains "$OUT" "imgmount\\ d" "shell mounts CD D:"
-assert_contains "$OUT" "mount\\ p" "shell mounts PATCH_DIR P:"
-assert_contains "$OUT" "-c c:" "shell defaults to C:"
+assert_contains "$OUT" "imgmount d" "shell mounts CD D:"
+assert_contains "$OUT" "mount p" "shell mounts PATCH_DIR P:"
+assert_contains "$OUT" $'\n  c:' "shell defaults to C:"
 assert_not_contains "$OUT" "GAME3DFX.EXE" "shell never runs RUN_CMD"
 
 OUT="$("${GAME_DIR}/run.sh" shell --cd --dry-run)"
-assert_contains "$OUT" "-c d:" "shell --cd starts on D:"
+assert_contains "$OUT" $'\n  d:' "shell --cd starts on D:"
 
 # patch & install (chaining & --no-patch).
 OUT="$("${GAME_DIR}/run.sh" patch --dry-run)"
 assert_contains "$OUT" "action=patch" "patch action"
-assert_contains "$OUT" "mount\\ p" "patch mounts P:"
+assert_contains "$OUT" "mount p" "patch mounts P:"
 assert_contains "$OUT" "PATCH.EXE" "patch runs PATCH_CMD"
 
 OUT="$("${GAME_DIR}/run.sh" install --dry-run)"
@@ -238,12 +239,12 @@ assert_not_contains "$OUT" "action=patch" "install --no-patch skips patch phase"
 
 # --exec & --no-exit overrides.
 OUT="$("${GAME_DIR}/run.sh" --exec "DIR /W" --dry-run)"
-assert_contains "$OUT" "-c DIR\\ /W" "--exec runs custom DOS command"
+assert_contains "$OUT" "  DIR /W" "--exec runs custom DOS command"
 assert_not_contains "$OUT" "GAME3DFX.EXE" "--exec skips RUN_CMD"
 
 OUT="$("${GAME_DIR}/run.sh" --no-exit --dry-run)"
 assert_contains "$OUT" "GAME3DFX.EXE" "--no-exit preserves main command"
-assert_not_contains "$OUT" "-c exit" "--no-exit strips trailing -c exit"
+assert_not_contains "$OUT" $'\n  exit' "--no-exit strips trailing exit"
 
 # --gpu flags.
 OUT="$("${GAME_DIR}/run.sh" --vk --gpu=discrete --dry-run)"
@@ -362,13 +363,13 @@ OUT="$("${VAR_GAME}/run.sh" --variant=vga_hires --vk --debug=1 --dry-run)"
 assert_contains "$OUT" "variant=vga_hires" "--variant=vga_hires active"
 assert_contains "$OUT" "tag=gng_vk_vga_hires" "explicit variant isolates debug tag"
 assert_contains "$OUT" "GLIDE_NG_PERF_LOG=./logs/perf_gng_vk_vga_hires.csv" "explicit variant isolates perf log"
-assert_contains "$OUT" "GAMEVGA.EXE\\ -hires" "explicit variant keeps CLI flag args"
+assert_contains "$OUT" "GAMEVGA.EXE -hires" "explicit variant keeps CLI flag args"
 
 OUT="$("${VAR_GAME}/run.sh" --variant=vga-hires --dry-run)"
-assert_contains "$OUT" "GAMEVGA.EXE\\ -hires" "--variant hyphen normalizes to underscore"
+assert_contains "$OUT" "GAMEVGA.EXE -hires" "--variant hyphen normalizes to underscore"
 
 OUT="$("${VAR_GAME}/run.sh" --flavor=VGA_HIRES --dry-run)"
-assert_contains "$OUT" "GAMEVGA.EXE\\ -hires" "--flavor case-insensitive lookup"
+assert_contains "$OUT" "GAMEVGA.EXE -hires" "--flavor case-insensitive lookup"
 
 OUT="$("${VAR_GAME}/run.sh" --flavour v1 --dry-run)"
 assert_contains "$OUT" "variant=v1" "--flavour space-separated form"
@@ -431,7 +432,7 @@ else
   pass
 fi
 OUT="$("${UNSET_GAME}/run.sh" --exec "DIR" --dry-run)"
-assert_contains "$OUT" "-c DIR" "--exec succeeds even when DEFAULT_VARIANT is unset"
+assert_contains "$OUT" $'\n  DIR' "--exec succeeds even when DEFAULT_VARIANT is unset"
 
 # Bash completion variant extraction helper works read-only without executing game.sh.
 OUT="$(
@@ -549,7 +550,7 @@ for cat_sh in "${REPO_ROOT}/docs/catalog/games/"*/game.sh; do
   pass
 
   OUT="$("${CAT_INST}/run.sh" --dry-run 2>/dev/null)"
-  assert_contains "$OUT" "imgmount\\ d" "catalog ${slug} --dry-run mounts D:"
+  assert_contains "$OUT" "imgmount d" "catalog ${slug} --dry-run mounts D:"
   "${CAT_INST}/run.sh" --list-variants >/dev/null
   pass
   OUT="$("${CAT_INST}/run.sh" doctor)"
@@ -654,6 +655,130 @@ assert_contains "$OUT" "default" "completion extracts default"
 assert_contains "$OUT" "hq" "completion extracts hq"
 assert_contains "$OUT" "software" "completion extracts software"
 assert_contains "$OUT" "voodoo1" "completion extracts voodoo1"
+
+# 11. Unified [autoexec] conf, auto-call for .bat/extensionless, >11 commands, --exit/--no-exit, and temp conf cleanup.
+AUTO_GAME="${TMP_ROOT}/autoexec_game"
+mkdir -p "${AUTO_GAME}/GAME"
+ln -sf "${STABLE_BIN}/glide-dosbox/glide-dosbox" "${AUTO_GAME}/run.sh"
+cat > "${AUTO_GAME}/game.sh" <<'EOF'
+INST_CMD=("set DOS16M=:8192" "INSTALL.BAT")
+CONF_CMD=("cd GAME" "SETSOUND.BAT")
+PATCH_CMD=("cd GAME" "P1.EXE" "P2.EXE" "P3.EXE" "P4.EXE" "P5.EXE" "P6.EXE" "P7.EXE" "P8.EXE" "P9.EXE" "P10.EXE" "P11.EXE" "P12.EXE")
+SHELL_CMD=("cd GAME")
+RUN_CMD=("cd GAME" "GAME3DFX.EXE")
+RUN_CMD_extless=("cd GAME" "RUNME")
+EOF
+
+OUT="$("${AUTO_GAME}/run.sh" setup --dry-run)"
+assert_contains "$OUT" 'autoexec.conf' "dry-run references <autoexec.conf>"
+assert_contains "$OUT" "[dry-run] [autoexec]:" "dry-run prints [autoexec] header"
+assert_not_contains "$OUT" " -c " "dry-run does not pass -c switches"
+assert_contains "$OUT" $'\n  cd GAME\n' "setup cds into GAME"
+assert_contains "$OUT" $'\n  call SETSOUND.BAT\n' "setup auto-wraps .bat with call"
+assert_contains "$OUT" $'\n  exit' "setup auto-exits by default"
+
+OUT="$("${AUTO_GAME}/run.sh" install --no-patch --dry-run)"
+assert_contains "$OUT" $'\n  set DOS16M=:8192\n' "install preserves set command"
+assert_contains "$OUT" $'\n  call INSTALL.BAT\n' "install auto-wraps INSTALL.BAT"
+assert_contains "$OUT" $'\n  exit' "install auto-exits by default"
+
+OUT="$("${AUTO_GAME}/run.sh" patch --dry-run)"
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  assert_contains "$OUT" "  P${n}.EXE" "patch >11 cmds keeps P${n}.EXE"
+done
+assert_contains "$OUT" $'\n  exit' "patch >11 cmds preserves exit"
+
+OUT="$("${AUTO_GAME}/run.sh" --variant=extless --dry-run)"
+assert_contains "$OUT" $'\n  call RUNME\n' "extensionless command auto-wrapped with call"
+assert_contains "$OUT" $'\n  exit' "variant auto-exits by default"
+
+OUT="$("${AUTO_GAME}/run.sh" shell --dry-run)"
+assert_contains "$OUT" $'\n  cd GAME' "shell executes SHELL_CMD"
+assert_not_contains "$OUT" $'\n  exit' "shell stays open by default"
+
+OUT="$("${AUTO_GAME}/run.sh" shell --exit --dry-run)"
+assert_contains "$OUT" $'\n  cd GAME\n' "shell --exit keeps SHELL_CMD"
+assert_contains "$OUT" $'\n  exit' "shell --exit appends exit"
+
+OUT="$("${AUTO_GAME}/run.sh" --exec "cd GAME" --exec "SETSOUND.BAT" --dry-run)"
+assert_contains "$OUT" $'\n  call SETSOUND.BAT' "--exec auto-wraps .bat with call"
+assert_not_contains "$OUT" $'\n  exit' "--exec stays open by default"
+
+OUT="$("${AUTO_GAME}/run.sh" --exec "cd GAME" --exec "SETSOUND.BAT" --exit --dry-run)"
+assert_contains "$OUT" $'\n  call SETSOUND.BAT\n' "--exec --exit keeps call SETSOUND.BAT"
+assert_contains "$OUT" $'\n  exit' "--exec --exit appends exit"
+
+OUT="$("${AUTO_GAME}/run.sh" --exec "cd.." --exec "cd\\" --exec "cd/foo" --exec "cycles fixed 75000" --exec "@INSTALL.BAT" --exec "call SETSOUND.BAT" --dry-run)"
+assert_contains "$OUT" $'\n  cd..\n' "normalize leaves cd.. intact"
+assert_contains "$OUT" $'\n  cd\\\n' "normalize leaves cd\\ intact"
+assert_contains "$OUT" $'\n  cd/foo\n' "normalize leaves cd/foo intact"
+assert_contains "$OUT" $'\n  cycles fixed 75000\n' "normalize leaves cycles builtin intact"
+assert_contains "$OUT" $'\n  @call INSTALL.BAT\n' "normalize preserves leading @ on .bat"
+assert_contains "$OUT" $'\n  call SETSOUND.BAT' "normalize is idempotent on call"
+assert_not_contains "$OUT" "call cd" "normalize must not wrap cd"
+assert_not_contains "$OUT" "call cycles" "normalize must not wrap cycles"
+assert_not_contains "$OUT" "call call" "normalize must not double-wrap call"
+
+for action in "run" "setup" "install --no-patch" "patch"; do
+  # shellcheck disable=SC2086
+  OUT="$("${AUTO_GAME}/run.sh" $action --no-exit --dry-run)"
+  assert_not_contains "$OUT" $'\n  exit' "${action} --no-exit omits trailing exit"
+done
+
+# Legacy -c array deduplicates trailing exit and formats clean --list-variants preview.
+OUT="$("${GAME_DIR}/run.sh" --dry-run)"
+EXIT_LINES="$(printf '%s\n' "$OUT" | grep -c '^  exit$' || true)"
+if [[ "$EXIT_LINES" == "1" ]]; then
+  pass
+else
+  fail "expected single deduplicated exit line for legacy GAME_DIR, got ${EXIT_LINES}:\n${OUT}"
+fi
+OUT="$("${VAR_GAME}/run.sh" --list-variants)"
+assert_contains "$OUT" "cd GAME ; GAME3DFX.EXE ; exit" "--list-variants strips -c in preview"
+assert_not_contains "$OUT" "-c " "--list-variants omits raw -c switches"
+
+# Bash completion exposes --exit flag.
+grep -q -- '--exit' "${LAUNCHER_DIR}/completions/glide-dosbox.bash" || fail "completion missing --exit"
+pass
+
+# Real temp conf handoff & automatic cleanup after DOSBox returns.
+CAPTURE_BIN="${TMP_ROOT}/capture_dosbox"
+CAPTURED_CONF_RECORD="${TMP_ROOT}/captured_conf_path"
+cat > "$CAPTURE_BIN" <<EOF
+#!/usr/bin/env bash
+last_conf=""
+while [[ \$# -gt 0 ]]; do
+  if [[ "\$1" == "-conf" || "\$1" == "--conf" ]]; then
+    shift
+    [[ \$# -gt 0 ]] && last_conf="\$1"
+  fi
+  shift || true
+done
+if [[ -z "\$last_conf" || ! -f "\$last_conf" ]]; then
+  echo "missing temp conf: \$last_conf" >&2
+  exit 2
+fi
+grep -qx '\[autoexec\]' "\$last_conf" || exit 3
+grep -qx 'call SETSOUND.BAT' "\$last_conf" || exit 4
+grep -qx 'exit' "\$last_conf" || exit 5
+printf '%s\n' "\$last_conf" > "${CAPTURED_CONF_RECORD}"
+exit 0
+EOF
+chmod +x "$CAPTURE_BIN"
+CAPTURE_LAUNCHER_CONF="${TMP_ROOT}/capture_launcher.conf"
+cat > "$CAPTURE_LAUNCHER_CONF" <<EOF
+GNG_LIBS="${FAKE_GNG_LIBS}"
+GNG_OVL_DIR="${FAKE_GNG_OVL}"
+DOSBOX_SVN="${CAPTURE_BIN}"
+EOF
+GLIDE_DOSBOX_CONF="$CAPTURE_LAUNCHER_CONF" "${AUTO_GAME}/run.sh" setup
+assert_file_exists "$CAPTURED_CONF_RECORD" "real invocation wrote captured temp conf record"
+CAPTURED_CONF_PATH="$(cat "$CAPTURED_CONF_RECORD")"
+if [[ -e "$CAPTURED_CONF_PATH" ]]; then
+  fail "temp autoexec conf leaked after glide-dosbox exited: ${CAPTURED_CONF_PATH}"
+else
+  pass
+fi
 
 if (( FAIL_COUNT > 0 )); then
   echo "test_glide_dosbox.sh: ${PASS_COUNT} passed, ${FAIL_COUNT} failed." >&2

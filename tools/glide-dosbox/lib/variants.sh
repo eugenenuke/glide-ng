@@ -136,7 +136,7 @@ cmd_list_variants() {
   echo "Runtime variants (${GAME_DIR}/game.sh):"
   if (( ${#keys[@]} == 0 )); then
     if (( ${#RUN_CMD[@]} > 0 )); then
-      printf '  * default (RUN_CMD): %s\n' "${RUN_CMD[*]}"
+      printf '  * default (RUN_CMD): %s\n' "$(format_cmd_preview "${RUN_CMD[@]}")"
     else
       echo "  (no RUN_CMD or RUN_CMD_* variants defined)"
     fi
@@ -155,12 +155,12 @@ cmd_list_variants() {
       local -n _env_preview="RUN_ENV_${k}"
       (( ${#_env_preview[@]} > 0 )) && extras+=" [env: ${_env_preview[*]}]"
     fi
-    printf '  %s %-16s %s%s\n' "$marker" "$k" "${_cmd_preview[*]-}" "$extras"
+    printf '  %s %-16s %s%s\n' "$marker" "$k" "$(format_cmd_preview ${_cmd_preview[@]+"${_cmd_preview[@]}"})" "$extras"
   done
 
   if (( ${#RUN_CMD[@]} > 0 )); then
     marker=" "
     [[ -z "$default_key" ]] && marker="*"
-    printf '  %s %-16s %s\n' "$marker" "default" "${RUN_CMD[*]} (RUN_CMD)"
+    printf '  %s %-16s %s\n' "$marker" "default" "$(format_cmd_preview "${RUN_CMD[@]}") (RUN_CMD)"
   fi
 }

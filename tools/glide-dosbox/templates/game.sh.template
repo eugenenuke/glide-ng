@@ -15,17 +15,20 @@ CDIMG=""
 # Optional host directory containing patch archives/EXEs (mounted as P: in install/patch/shell):
 # PATCH_DIR=""
 
-# DOSBox commands (`-c "..."`) for each lifecycle action:
-INST_CMD=()   # e.g. (-c "INSTALL.EXE")
-CONF_CMD=()   # e.g. (-c "cd GAME" -c "SETSOUND.EXE" -c "exit")
-PATCH_CMD=()  # e.g. (-c "cd GAME" -c "PATCH12.EXE" -c "exit")
-SHELL_CMD=()  # Optional dir setup for `shell`, e.g. (-c "cd GAME") — leave () for C:\
-RUN_CMD=()    # Default launch command, e.g. (-c "cd GAME" -c "GAME3DFX.EXE" -c "exit")
+# DOS commands executed via temporary [autoexec] config for each lifecycle action.
+# `.bat` files and extensionless commands are automatically wrapped with `call`, and
+# `run`/`install`/`patch`/`setup` append `exit` automatically (override with `--no-exit`).
+# Legacy `-c "..."` arrays remain supported for backwards compatibility.
+INST_CMD=()   # e.g. ("INSTALL.EXE") or ("set DOS16M=:8192" "INSTALL.BAT")
+CONF_CMD=()   # e.g. ("cd GAME" "SETSOUND.BAT")
+PATCH_CMD=()  # e.g. ("cd GAME" "PATCH12.EXE")
+SHELL_CMD=()  # Optional dir setup for `shell`, e.g. ("cd GAME") — leave () for C:\
+RUN_CMD=()    # Default launch command, e.g. ("cd GAME" "GAME3DFX.EXE")
 
 # Optional runtime variants selected via `--variant=NAME` (or `DEFAULT_VARIANT`):
 # DEFAULT_VARIANT="3dfx"
-# RUN_CMD_3dfx=(-c "cd GAME" -c "GAME3DFX.EXE" -c "exit")
-# RUN_CMD_hires=(-c "cd GAME" -c "GAME.EXE -hires" -c "exit")
+# RUN_CMD_3dfx=("cd GAME" "GAME3DFX.EXE")
+# RUN_CMD_hires=("cd GAME" "GAME.EXE -hires")
 # RUN_ENV_3dfx=(GLIDE_NG_CARD_MODEL=Voodoo2)  # optional extra env vars for this variant
 # RUN_MODE_hires="gng"                        # optional default profile for this variant
 

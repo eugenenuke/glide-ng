@@ -39,8 +39,9 @@ Execution & Shell Control:
   --list-variants          List runtime variants defined in ./game.sh and exit
   --preset=NAME            Select glide-ng*.ini preset (e.g. default, hq, voodoo1, sw) or path (`--ini=`, `--config=`)
   --list-presets           List glide-ng*.ini presets in game directory and exit
-  --exec CMD               Replace DOS commands with `-c CMD` (repeatable)
-  --no-exit                Strip trailing `-c exit` so DOSBox stays open after commands finish
+  --exec CMD               Replace DOS commands with CMD (repeatable; auto-calls .bat; stays open unless --exit)
+  --exit                   Exit DOSBox automatically after commands finish (overrides shell/--exec default)
+  --no-exit                Keep DOSBox open at the DOS prompt after commands finish (overrides run/install/patch/setup default)
   --cd                     In `shell` (or `--exec`), start on D: when CDIMG is set
   --no-patch               In `install`, skip automatic `PATCH_CMD` / patch hook chaining
   --extract                In `patch`, extract PATCH_ARCHIVE / PATCH_ARCHIVES into PATCH_DEST (default .)
@@ -91,7 +92,8 @@ Examples:
   ./run.sh --variant=hires
   ./run.sh og --emu=dbx
   ./run.sh shell --cd
-  ./run.sh --exec "dir /w" --no-exit
+  ./run.sh --exec "dir /w"
+  ./run.sh --exec "SETSOUND.BAT" --exit
   ./run.sh --vk --gpu=discrete -w
 EOF
 }

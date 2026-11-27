@@ -98,15 +98,20 @@ mkdir -p ~/Games/tomb-raider && cd ~/Games/tomb-raider
 | `init` | — | Generate `./game.sh` (or copy catalog `game.sh`, all `glide-ng*.ini` presets, and optional `dosbox-override.conf` via `--catalog`) plus `./run.sh` symlink | — | — |
 | `doctor` | `info` | Inspect emulator binaries, libraries, OVL directories, EGL ICDs, and `./game.sh` health | — | — |
 
-### Ad-Hoc Command Execution (`--exec` & `--no-exit`)
+### Ad-Hoc Command Execution (`--exec`, `--exit`, & `--no-exit`)
 
-To run a diagnostic tool or keep DOSBox open after `RUN_CMD` finishes without modifying `game.sh`:
+`glide-dosbox` passes drive mounts and game commands through a generated temporary `[autoexec]` `-conf` file (avoiding DOSBox's 11-`-c` limit), automatically prepending `call ` to `.bat` files and extensionless commands so subsequent commands and `exit` always run. By default, `run`, `install`, `patch`, and `setup` append `exit` (`--no-exit` keeps the prompt open), while `shell` and `--exec` stay at the DOS prompt (`--exit` exits automatically).
+
+To run a diagnostic tool or override the exit behavior without modifying `game.sh`:
 
 ```bash
 # Run a custom command sequence instead of RUN_CMD (stays at DOS prompt afterward)
 ./run.sh --exec "cd BLOOD" --exec "DIR /W"
 
-# Strip trailing `-c exit` / `-exit` from RUN_CMD so DOSBox stays open after exit
+# Run a batch utility one-off and exit DOSBox when it finishes
+./run.sh --exec "cd BURNOUT" --exec "SETSOUND.BAT" --exit
+
+# Keep DOSBox open at the DOS prompt after RUN_CMD finishes
 ./run.sh --no-exit
 
 # Target a different game directory explicitly from anywhere
@@ -238,7 +243,7 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 | `DEFAULT_PRESET` | String | Default `glide-ng*.ini` preset name or path (overridable via `DEFAULT_PRESET=<NAME>` in env or `--preset=NAME`). |
 | `CDIMG` | String | Path to ISO/CUE image mounted as `D:` (`imgmount d "..." -t iso`). Optional `MEDIA_DIR` from `dosbox-launcher.conf` is available inside `game.sh`. |
 | `PATCH_DIR` | String | Host directory mounted as `P:` during `install`, `patch`, and `shell`. |
-| `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOSBox `-c` commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). |
+| `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOS commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). Executed via temporary `[autoexec]` conf; `.bat` files and extensionless commands auto-prepend `call`, `run`/`install`/`patch`/`setup` auto-append `exit`, and legacy `-c "..."` arrays remain backwards-compatible. |
 | `RUN_CMD_<NAME>`, `RUN_ENV_<NAME>`, `RUN_MODE_<NAME>` | Arrays / String | Named runtime variants selected by `--variant=NAME` or `DEFAULT_VARIANT`, with optional per-variant env overrides (applied after `GAME_ENV`) and default profile override. |
 | `PATCH_ARCHIVE` / `PATCH_ARCHIVES`, `PATCH_DEST` | String / Array | Optional archives extracted when `./run.sh patch --extract` is used. |
 | `GAME_ENV` | Array | Persistent environment variables (`KEY=VAL`) passed across every launcher mode (prefer `./glide-ng.ini` for `glide-ng` settings). |
@@ -258,11 +263,11 @@ DEFAULT_ADMIN_MODE="dbx"
 CDIMG="${MEDIA_DIR}/GAME/GAME.cue"
 PATCH_DIR="${MEDIA_DIR}/GAME/patches"
 
-INST_CMD=(-c "INSTALL.EXE")
-CONF_CMD=(-c "cd GAME" -c "SETSOUND.EXE" -c "exit")
-PATCH_CMD=(-c "cd GAME" -c "PATCH12.EXE" -c "exit")
-SHELL_CMD=(-c "cd GAME")
-RUN_CMD=(-c "cd GAME" -c "GAME3DFX.EXE" -c "exit")
+INST_CMD=("INSTALL.EXE")
+CONF_CMD=("cd GAME" "SETSOUND.BAT")
+PATCH_CMD=("cd GAME" "PATCH12.EXE")
+SHELL_CMD=("cd GAME")
+RUN_CMD=("cd GAME" "GAME3DFX.EXE")
 
 post_install() {
   backup_file ./GAME/GAME3DFX.EXE
@@ -289,7 +294,7 @@ The implementation under `tools/glide-dosbox/` is split into focused modules so 
 | `tools/glide-dosbox/lib/profiles.sh` | `--emu` × `--wrapper` matrix validation and preset mapping |
 | `tools/glide-dosbox/lib/gpu.sh` | `--gpu=` parsing and Linux GLVND/PRIME/Mesa ICD lookup |
 | `tools/glide-dosbox/lib/debug.sh` | `--debug=` scenario defaults, `./logs/` path formatting, `GLIDE_NG_*` CLI env generation |
-| `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_patch`, `backup_file`, `strip_glide_ovl`), exit stripping, local OVL checks |
+| `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_patch`, `backup_file`, `strip_glide_ovl`), command extraction, `.bat` auto-`call` normalization, exit stripping, local OVL checks |
 | `tools/glide-dosbox/lib/variants.sh` | Runtime variant discovery, lookup, and `RUN_CMD_*` / `RUN_ENV_*` / `RUN_MODE_*` resolution |
 | `tools/glide-dosbox/lib/presets.sh` | Per-game `glide-ng*.ini` preset discovery, lookup, and `GLIDE_NG_CONFIG` resolution |
 | `tools/glide-dosbox/lib/commands.sh` | `--help`, `--install-completion`, `init`, and `doctor` |

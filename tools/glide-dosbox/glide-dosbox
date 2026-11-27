@@ -82,7 +82,7 @@ OPT_VARIANT=""
 OPT_LIST_VARIANTS=0
 OPT_PRESET=""
 OPT_LIST_PRESETS=0
-OPT_NO_EXIT=0
+OPT_EXIT_MODE=""
 OPT_SHELL_CD=0
 OPT_NO_PATCH=0
 OPT_EXTRACT=0
@@ -107,6 +107,15 @@ OPT_CARD=""
 OPT_TMU_MEM=""
 OPT_CRT=""
 OPT_DRY_RUN=0
+
+GLIDE_DOSBOX_TMP_CONFS=()
+cleanup_temp_confs() {
+  local f
+  for f in ${GLIDE_DOSBOX_TMP_CONFS[@]+"${GLIDE_DOSBOX_TMP_CONFS[@]}"}; do
+    [[ -n "$f" && -f "$f" ]] && rm -f -- "$f"
+  done
+}
+trap cleanup_temp_confs EXIT
 
 require_flag_val() {
   local flag="$1" val="$2"
@@ -237,7 +246,7 @@ while [[ $# -gt 0 ]]; do
     --exec=*)
       val="${arg#*=}"
       require_flag_val "--exec" "$val"
-      EXEC_CMDS+=(-c "$val")
+      EXEC_CMDS+=("$val")
       shift
       ;;
     --exec)
@@ -246,11 +255,15 @@ while [[ $# -gt 0 ]]; do
         echo "Error: --exec requires a DOS command string (e.g. --exec \"dir /w\")." >&2
         exit 1
       fi
-      EXEC_CMDS+=(-c "$1")
+      EXEC_CMDS+=("$1")
+      shift
+      ;;
+    --exit)
+      OPT_EXIT_MODE="exit"
       shift
       ;;
     --no-exit)
-      OPT_NO_EXIT=1
+      OPT_EXIT_MODE="no-exit"
       shift
       ;;
     --cd)
@@ -491,11 +504,15 @@ build_and_run_dosbox() {
   local phase_action="$1"
   local start_drive="$2"
   local include_patch_dir="$3"
-  shift 3
+  local default_auto_exit="$4"
+  shift 4
   local phase_cmds=("$@")
 
-  if (( OPT_NO_EXIT )) && (( ${#phase_cmds[@]} > 0 )); then
-    strip_trailing_dosbox_exit phase_cmds
+  local should_exit="$default_auto_exit"
+  if [[ "$OPT_EXIT_MODE" == "exit" ]]; then
+    should_exit=1
+  elif [[ "$OPT_EXIT_MODE" == "no-exit" ]]; then
+    should_exit=0
   fi
 
   local conf_args=("$CONF_FLAG" "$BASE_CONF")
@@ -506,25 +523,40 @@ build_and_run_dosbox() {
     conf_args+=("$CONF_FLAG" "${TOOL_DIR}/configs/dosbox-windowed.conf")
   fi
 
-  local mount_args=(-c "mount c .")
+  local autoexec_lines=("mount c .")
   if [[ -n "${CDIMG:-}" ]]; then
-    mount_args+=(-c "imgmount d \"${CDIMG}\" -t iso")
+    autoexec_lines+=("imgmount d \"${CDIMG}\" -t iso")
   fi
   if (( include_patch_dir )) && [[ -n "${PATCH_DIR:-}" ]]; then
     if [[ ! -d "$PATCH_DIR" ]]; then
       echo "Warning: PATCH_DIR does not exist: $PATCH_DIR" >&2
     fi
-    mount_args+=(-c "mount p \"${PATCH_DIR}\"")
+    autoexec_lines+=("mount p \"${PATCH_DIR}\"")
   fi
 
-  local ovl_args=()
   if [[ -n "$OVL_DIR" ]]; then
-    ovl_args=(-c "mount v \"${OVL_DIR}\"" -c "set PATH=%PATH%;V:\\")
+    autoexec_lines+=("mount v \"${OVL_DIR}\"" "set PATH=%PATH%;V:\\")
     if (( ! OPT_DRY_RUN )) && [[ -z "$(discover_first_ovl_dir "$OVL_DIR")" ]]; then
       echo "Warning: GLIDE2X.OVL not found in ${OVL_DIR}" >&2
     fi
   else
     echo "Warning: OVL directory is unset for profile '${PROFILE_TAG}' (V:\\ will not be mounted)." >&2
+  fi
+
+  autoexec_lines+=("$start_drive")
+
+  local raw_cmds=()
+  extract_dos_commands raw_cmds ${phase_cmds[@]+"${phase_cmds[@]}"}
+  if [[ "$OPT_EXIT_MODE" == "no-exit" ]] || (( should_exit )); then
+    strip_trailing_autoexec_exit raw_cmds
+  fi
+  local cmd norm_cmd
+  for cmd in ${raw_cmds[@]+"${raw_cmds[@]}"}; do
+    norm_cmd="$(normalize_dos_command "$cmd")"
+    [[ -n "$norm_cmd" ]] && autoexec_lines+=("$norm_cmd")
+  done
+  if (( should_exit )); then
+    autoexec_lines+=("exit")
   fi
 
   if [[ "$WRAPPER" == "gng" || "$WRAPPER" == "og" ]] && [[ "$phase_action" == "run" || "$phase_action" == "shell" ]]; then
@@ -548,17 +580,14 @@ build_and_run_dosbox() {
   env_vars+=(${CLI_ENV[@]+"${CLI_ENV[@]}"})
 
   local bin_cmd="${BIN:-dosbox}"
-  local final_cmd=(
-    "$bin_cmd"
-    "${conf_args[@]}"
-    "${mount_args[@]}"
-    ${ovl_args[@]+"${ovl_args[@]}"}
-    -c "$start_drive"
-    ${phase_cmds[@]+"${phase_cmds[@]}"}
-    ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
-  )
 
   if (( OPT_DRY_RUN )); then
+    local final_cmd=(
+      "$bin_cmd"
+      "${conf_args[@]}"
+      "$CONF_FLAG" "<autoexec.conf>"
+      ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    )
     echo "[dry-run] cwd=${GAME_DIR} action=${phase_action} profile=${PROFILE_TAG} emu=${EMU} wrapper=${WRAPPER} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
     if [[ -z "$BIN" ]]; then
       echo "[dry-run] Note: emulator binary for '${EMU}' not configured or not found on PATH; showing placeholder '${bin_cmd}'." >&2
@@ -574,6 +603,11 @@ build_and_run_dosbox() {
       printf ' %q' "${final_cmd[i]}"
     done
     printf '\n'
+    echo "[dry-run] [autoexec]:"
+    local line
+    for line in "${autoexec_lines[@]}"; do
+      printf '  %s\n' "$line"
+    done
     return 0
   fi
 
@@ -582,6 +616,21 @@ build_and_run_dosbox() {
     echo "Run 'glide-dosbox doctor' or configure DOSBOX_* in ${LAUNCHER_CONF}." >&2
     exit 1
   fi
+
+  local autoexec_conf
+  autoexec_conf="$(mktemp "${TMPDIR:-/tmp}/glide-dosbox-autoexec.XXXXXX.conf")"
+  GLIDE_DOSBOX_TMP_CONFS+=("$autoexec_conf")
+  {
+    printf '[autoexec]\n'
+    printf '%s\n' "${autoexec_lines[@]}"
+  } > "$autoexec_conf"
+
+  local final_cmd=(
+    "$bin_cmd"
+    "${conf_args[@]}"
+    "$CONF_FLAG" "$autoexec_conf"
+    ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+  )
 
   if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || (( ${#PRESET_ENV[@]} )) || (( OPT_WINDOWED )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]]; then
     ensure_logs_parent "$OPT_PERF"
@@ -653,12 +702,14 @@ run_patch_phase() {
     patch_cmds=("${PATCH_CMD[@]}")
   fi
 
+  local auto_exit=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
+
   if (( OPT_DRY_RUN )); then
     (( has_pre )) && echo "[dry-run] would invoke hook pre_patch()"
     if (( ${#patch_cmds[@]} > 0 )); then
       local drive="c:"
       (( OPT_SHELL_CD )) && [[ -n "${CDIMG:-}" ]] && drive="d:"
-      build_and_run_dosbox "patch" "$drive" 1 "${patch_cmds[@]}"
+      build_and_run_dosbox "patch" "$drive" 1 "$auto_exit" "${patch_cmds[@]}"
     else
       echo "[dry-run] patch phase has no PATCH_CMD; shell hooks only."
     fi
@@ -673,7 +724,7 @@ run_patch_phase() {
   if (( ${#patch_cmds[@]} > 0 )); then
     local drive="c:"
     (( OPT_SHELL_CD )) && [[ -n "${CDIMG:-}" ]] && drive="d:"
-    build_and_run_dosbox "patch" "$drive" 1 "${patch_cmds[@]}"
+    build_and_run_dosbox "patch" "$drive" 1 "$auto_exit" "${patch_cmds[@]}"
   fi
   if (( has_post )); then
     post_patch
@@ -690,7 +741,8 @@ case "$ACTION" in
     else
       ACTIVE_CMD=(${VARIANT_CMD[@]+"${VARIANT_CMD[@]}"})
     fi
-    build_and_run_dosbox "run" "$START_DRIVE" 0 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
+    AUTO_EXIT=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
+    build_and_run_dosbox "run" "$START_DRIVE" 0 "$AUTO_EXIT" ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
     ;;
   shell|sh|dos|exec)
     START_DRIVE="c:"
@@ -700,7 +752,7 @@ case "$ACTION" in
     else
       ACTIVE_CMD=(${SHELL_CMD[@]+"${SHELL_CMD[@]}"})
     fi
-    build_and_run_dosbox "shell" "$START_DRIVE" 1 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
+    build_and_run_dosbox "shell" "$START_DRIVE" 1 0 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
     ;;
   setup|conf|reconfigure)
     START_DRIVE="c:"
@@ -709,7 +761,8 @@ case "$ACTION" in
     else
       ACTIVE_CMD=(${CONF_CMD[@]+"${CONF_CMD[@]}"})
     fi
-    build_and_run_dosbox "setup" "$START_DRIVE" 0 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
+    AUTO_EXIT=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
+    build_and_run_dosbox "setup" "$START_DRIVE" 0 "$AUTO_EXIT" ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
     ;;
   install)
     START_DRIVE="$([[ -n "${CDIMG:-}" ]] && echo 'd:' || echo 'c:')"
@@ -718,7 +771,8 @@ case "$ACTION" in
     else
       ACTIVE_CMD=(${INST_CMD[@]+"${INST_CMD[@]}"})
     fi
-    build_and_run_dosbox "install" "$START_DRIVE" 1 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
+    AUTO_EXIT=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
+    build_and_run_dosbox "install" "$START_DRIVE" 1 "$AUTO_EXIT" ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
     if (( OPT_DRY_RUN )); then
       declare -F post_install >/dev/null && echo "[dry-run] would invoke hook post_install()"
       if (( ! OPT_NO_PATCH )); then

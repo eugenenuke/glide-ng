@@ -101,11 +101,118 @@ strip_trailing_dosbox_exit() {
     if (( n >= 2 )) && [[ "${_cmds_ref[n-2]}" == "-c" ]] && [[ "${_cmds_ref[n-1],,}" == "exit" ]]; then
       unset "_cmds_ref[$((n-1))]" "_cmds_ref[$((n-2))]"
       _cmds_ref=(${_cmds_ref[@]+"${_cmds_ref[@]}"})
-    elif [[ "${_cmds_ref[n-1],,}" == "-exit" || "${_cmds_ref[n-1],,}" == "--exit" ]]; then
+    elif [[ "${_cmds_ref[n-1],,}" == "-exit" || "${_cmds_ref[n-1],,}" == "--exit" || "${_cmds_ref[n-1],,}" == "exit" ]]; then
       unset "_cmds_ref[$((n-1))]"
       _cmds_ref=(${_cmds_ref[@]+"${_cmds_ref[@]}"})
     else
       break
     fi
   done
+}
+
+# Parse both plain command arrays ("cd GAME" "GAME.EXE") and legacy (-c "cd GAME" -c "GAME.EXE").
+extract_dos_commands() {
+  local -n _out_ref="$1"
+  shift
+  _out_ref=()
+  local i=1 argc="$#" item
+  while (( i <= argc )); do
+    item="${!i}"
+    if [[ "$item" == "-c" ]]; then
+      i=$((i + 1))
+      if (( i <= argc )); then
+        _out_ref+=("${!i}")
+      fi
+    elif [[ "${item,,}" == "-exit" || "${item,,}" == "--exit" ]]; then
+      :
+    else
+      _out_ref+=("$item")
+    fi
+    i=$((i + 1))
+  done
+}
+
+strip_trailing_autoexec_exit() {
+  local -n _lines_ref="$1"
+  while (( ${#_lines_ref[@]} > 0 )); do
+    local n="${#_lines_ref[@]}"
+    local last="${_lines_ref[n-1]}"
+    last="${last#"${last%%[![:space:]]*}"}"
+    last="${last%"${last##*[![:space:]]}"}"
+    if [[ "${last,,}" == "exit" || "${last,,}" == "@exit" ]]; then
+      unset "_lines_ref[$((n-1))]"
+      _lines_ref=(${_lines_ref[@]+"${_lines_ref[@]}"})
+    else
+      break
+    fi
+  done
+}
+
+# Automatically prepend `call ` for .bat files and ambiguous extensionless commands
+# so subsequent [autoexec] lines (such as `exit`) always execute after completion.
+normalize_dos_command() {
+  local raw="$1"
+  local line="${raw#"${raw%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  [[ -z "$line" ]] && return 0
+
+  local prefix_at="" body="$line"
+  if [[ "$body" == @* ]]; then
+    prefix_at="@"
+    body="${body#@}"
+    body="${body#"${body%%[![:space:]]*}"}"
+  fi
+
+  if [[ "$body" == ::* ]]; then
+    printf '%s\n' "$line"
+    return 0
+  fi
+
+  local tok=""
+  if [[ "$body" == \"*\"* ]]; then
+    tok="${body#\"}"
+    tok="${tok%%\"*}"
+  else
+    tok="${body%%[[:space:]]*}"
+  fi
+  local low="${tok,,}"
+
+  if [[ "$low" =~ ^[a-z]:$ ]]; then
+    printf '%s\n' "$line"
+    return 0
+  fi
+
+  case "$low" in
+    *.exe|*.com)
+      printf '%s\n' "$line"
+      return 0
+      ;;
+    *.bat)
+      printf '%scall %s\n' "$prefix_at" "$body"
+      return 0
+      ;;
+    call|command|command.com|cd|cd\\*|cd/*|cd.*|chdir|md|mkdir|rd|rmdir|set|path|prompt|echo|cls|dir|ls|type|copy|xcopy|move|ren|rename|del|erase|attrib|ver|vol|date|time|mem|pause|rem|if|for|goto|shift|lh|loadhigh|exit|mount|imgmount|boot|config|cycles|mixer|intro|help|keyb|loadfix|rescan|subst|serial|parallel|imgmake)
+      printf '%s\n' "$line"
+      return 0
+      ;;
+  esac
+
+  local base="${low##*/}"
+  base="${base##*\\}"
+  if [[ -n "$base" && "$base" != *.* ]]; then
+    printf '%scall %s\n' "$prefix_at" "$body"
+  else
+    printf '%s\n' "$line"
+  fi
+}
+
+format_cmd_preview() {
+  local extracted=()
+  extract_dos_commands extracted "$@"
+  (( ${#extracted[@]} == 0 )) && return 0
+  local out="${extracted[0]}" i
+  for (( i = 1; i < ${#extracted[@]}; ++i )); do
+    out+=" ; ${extracted[i]}"
+  done
+  printf '%s\n' "$out"
 }
