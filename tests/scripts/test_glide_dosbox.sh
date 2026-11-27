@@ -829,6 +829,25 @@ grep -qF 'DOS_GAME_DIR="CUSTOM/SUB"' "${INIT_VARS_GAME}/game.sh" \
   || fail "init --dos-dir did not set DOS_GAME_DIR"
 pass
 
+# init --catalog=archimedean-dynasty --media-dir=... --dos-dir=CUSTOM/AD auto-resolves CDIMG and cd target.
+CAT_MEDIA="${TMP_ROOT}/cat_media_ad"
+CAT_AD_GAME="${TMP_ROOT}/cat_ad_game"
+mkdir -p "$CAT_MEDIA"
+: > "${CAT_MEDIA}/AD.cue"
+"${STABLE_BIN}/glide-dosbox/glide-dosbox" init \
+  --game-dir="$CAT_AD_GAME" \
+  --catalog="archimedean-dynasty" \
+  --media-dir="$CAT_MEDIA" \
+  --dos-dir="CUSTOM/AD" >/dev/null
+OUT="$("${CAT_AD_GAME}/run.sh" --dry-run)"
+assert_contains "$OUT" "imgmount d \"${CAT_MEDIA}/AD.cue\" -t iso" "catalog --media-dir resolves CDIMG"
+assert_contains "$OUT" $'\n  cd CUSTOM/AD\n  AD3DFX.EXE\n  exit' "catalog --dos-dir updates RUN_CMD path"
+OUT="$("${CAT_AD_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[OK  ] GAME_MEDIA_DIR" "catalog --media-dir doctor GAME_MEDIA_DIR"
+assert_contains "$OUT" "[OK  ] CDIMG" "catalog --media-dir doctor CDIMG"
+assert_contains "$OUT" "[INFO] DOS_GAME_DIR" "catalog --dos-dir doctor DOS_GAME_DIR"
+assert_contains "$OUT" "0 warnings" "catalog --media-dir --dos-dir doctor clean"
+
 if (( FAIL_COUNT > 0 )); then
   echo "test_glide_dosbox.sh: ${PASS_COUNT} passed, ${FAIL_COUNT} failed." >&2
   exit 1

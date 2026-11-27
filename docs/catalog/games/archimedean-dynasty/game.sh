@@ -3,20 +3,22 @@ DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="dbx"
 DEFAULT_VARIANT="3dfx"
 
-CDIMG=""      # e.g. "${MEDIA_DIR}/AD.cue"
-# PATCH_DIR="" # optional host directory containing v1.120 + AD_3Dfx patches
+GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Archimedean Dynasty"
+CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/AD.cue}"
+# PATCH_DIR="${GAME_MEDIA_DIR}"  # optional host dir (mounted as P:); v1.120 + AD_3Dfx patches
+DOS_GAME_DIR="BLUEBYTE/AD"
 
 # Cap DOS/4GW to 8 MB XMS for SETUP.EXE so nested CauseWay SFX\DRV\SETSOUND.EXE has free XMS.
 INST_CMD=("set DOS16M=:8192" "INSTALL.BAT")
-CONF_CMD=("set DOS16M=:8192" "cd BLUEBYTE/AD" "SETUP.EXE")
+CONF_CMD=("set DOS16M=:8192" "cd ${DOS_GAME_DIR}" "SETUP.EXE")
 SHELL_CMD=()
 
-RUN_CMD_3dfx=("cd BLUEBYTE/AD" "AD3DFX.EXE")
-RUN_CMD_vga=("cd BLUEBYTE/AD" "AD2.EXE")
+RUN_CMD_3dfx=("cd ${DOS_GAME_DIR}" "AD3DFX.EXE")
+RUN_CMD_vga=("cd ${DOS_GAME_DIR}" "AD2.EXE")
 
 post_install() {
   # Uncomment and adjust filenames if applying extracted patch archives automatically:
-  # extract_patch "${PATCH_DIR}/ad_1120.zip" ./BLUEBYTE/AD
-  # extract_patch "${PATCH_DIR}/ad_3dfx.zip" ./BLUEBYTE/AD
-  strip_glide_ovl ./BLUEBYTE/AD
+  # extract_patch "${GAME_MEDIA_DIR}/ad_1120.zip" "./${DOS_GAME_DIR}"
+  # extract_patch "${GAME_MEDIA_DIR}/ad_3dfx.zip" "./${DOS_GAME_DIR}"
+  strip_glide_ovl "./${DOS_GAME_DIR}"
 }
