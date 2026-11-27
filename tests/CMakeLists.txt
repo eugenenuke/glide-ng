@@ -145,6 +145,14 @@ if(Catch2_FOUND)
             COMMAND "${GLIDE_BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_glide_dosbox.sh"
         )
     endif()
+
+    find_program(GLIDE_PYTHON3_EXECUTABLE python3)
+    if(GLIDE_PYTHON3_EXECUTABLE)
+        add_test(
+            NAME DosDiagToolTests
+            COMMAND "${GLIDE_PYTHON3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_dos_diag.py"
+        )
+    endif()
 else()
     message(STATUS "Catch2 not found; skipping automated Catch2 test suites")
 endif()
