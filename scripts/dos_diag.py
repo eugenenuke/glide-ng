@@ -971,28 +971,26 @@ def _disc_via_dosbox_extract(image_path: Path, dos_pattern: str, out_dir: Path, 
         raise RuntimeError(f"DOSBox emulator '{emu}' not found for --via-dosbox")
     out_dir.mkdir(parents=True, exist_ok=True)
     win_pat = dos_pattern.replace("/", "\\").lstrip("\\")
+    autoexec_lines = [
+        f'mount c "{out_dir}"',
+        f'imgmount d "{image_path}" -t iso',
+        f"copy d:\\{win_pat} c:\\",
+        "exit",
+    ]
+    conf_text = build_dosbox_conf(
+        emu=emu,
+        memsize=16,
+        cycles="max",
+        output="surface",
+        autoexec_lines=autoexec_lines,
+    )
     with tempfile.TemporaryDirectory(prefix="dos_diag_iso_") as tmp_s:
         conf_p = Path(tmp_s) / "iso.conf"
-        conf_p.write_text(
-            "[dosbox]\nmemsize=16\n[sdl]\noutput=surface\n[cpu]\ncycles=max\n",
-            encoding="utf-8",
-        )
+        conf_p.write_text(conf_text, encoding="utf-8")
         env = build_clean_sdl_env(None, {}, use_x11=False)
-        args = [
-            bin_path,
-            "-conf",
-            str(conf_p),
-            "-c",
-            f'mount c "{out_dir}"',
-            "-c",
-            f'imgmount d "{image_path}" -t iso',
-            "-c",
-            f"copy d:\\{win_pat} c:\\",
-            "-c",
-            "exit",
-        ]
+        args = [bin_path, "-conf", str(conf_p)]
         if emu == "dbx":
-            args.insert(3, "-nopromptfolder")
+            args.append("-nopromptfolder")
         subprocess.run(args, env=env, check=True, timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -1495,6 +1493,102 @@ def build_clean_sdl_env(
     return env
 
 
+DOS_BUILTINS = frozenset(
+    {
+        "call",
+        "command",
+        "command.com",
+        "cd",
+        "chdir",
+        "md",
+        "mkdir",
+        "rd",
+        "rmdir",
+        "set",
+        "path",
+        "prompt",
+        "echo",
+        "cls",
+        "dir",
+        "ls",
+        "type",
+        "copy",
+        "xcopy",
+        "move",
+        "ren",
+        "rename",
+        "del",
+        "erase",
+        "attrib",
+        "ver",
+        "vol",
+        "date",
+        "time",
+        "mem",
+        "pause",
+        "rem",
+        "if",
+        "for",
+        "goto",
+        "shift",
+        "lh",
+        "loadhigh",
+        "exit",
+        "mount",
+        "imgmount",
+        "boot",
+        "config",
+        "cycles",
+        "mixer",
+        "intro",
+        "help",
+        "keyb",
+        "loadfix",
+        "rescan",
+        "subst",
+        "serial",
+        "parallel",
+        "imgmake",
+    }
+)
+
+
+def normalize_dos_command(raw: str) -> str:
+    """Wrap `.bat` and extensionless commands with `call` so later [autoexec] lines run."""
+    line = raw.strip()
+    if not line:
+        return ""
+
+    prefix_at = ""
+    body = line
+    if body.startswith("@"):
+        prefix_at = "@"
+        body = body[1:].lstrip()
+
+    if body.startswith("::"):
+        return line
+
+    if body.startswith('"') and '"' in body[1:]:
+        tok = body[1 : body.index('"', 1)]
+    else:
+        tok = body.split(None, 1)[0]
+    low = tok.lower()
+
+    if re.fullmatch(r"[a-z]:", low):
+        return line
+    if low.endswith((".exe", ".com")):
+        return line
+    if low.endswith(".bat"):
+        return f"{prefix_at}call {body}"
+    if low in DOS_BUILTINS or low.startswith(("cd\\", "cd/", "cd.")):
+        return line
+
+    base = low.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if base and "." not in base:
+        return f"{prefix_at}call {body}"
+    return line
+
+
 def build_dosbox_conf(
     emu: str,
     memsize: int = 32,
@@ -1503,8 +1597,9 @@ def build_dosbox_conf(
     output: str = "surface",
     glide: bool = False,
     overrides: Sequence[str] = (),
+    autoexec_lines: Sequence[str] = (),
 ) -> str:
-    """Build minimal DOSBox config INI text with arbitrary section.key=val overrides."""
+    """Build minimal DOSBox config INI text with arbitrary overrides and [autoexec]."""
     sections: Dict[str, Dict[str, str]] = {
         "dosbox": {"memsize": str(memsize)},
         "sdl": {"fullscreen": "false", "output": output},
@@ -1527,6 +1622,10 @@ def build_dosbox_conf(
         lines.append(f"[{sec}]")
         for k, v in kvs.items():
             lines.append(f"{k} = {v}")
+        lines.append("")
+    if autoexec_lines:
+        lines.append("[autoexec]")
+        lines.extend(autoexec_lines)
         lines.append("")
     return "\n".join(lines)
 
@@ -1699,7 +1798,7 @@ def cmd_dosbox_run(args: argparse.Namespace) -> int:
         for item in dos_env_pairs:
             if "=" not in item:
                 raise ValueError(f"Invalid --dos-env '{item}' (expected KEY=VAL)")
-        conf_text = build_dosbox_conf(
+        build_dosbox_conf(
             emu=args.emu,
             memsize=args.memsize,
             cycles=args.cycles,
@@ -1734,9 +1833,6 @@ def cmd_dosbox_run(args: argparse.Namespace) -> int:
     timed_out = False
 
     try:
-        conf_path = tmp_root / "dosbox.conf"
-        conf_path.write_text(conf_text, encoding="utf-8")
-
         mount_c: Optional[Path] = None
         if args.mount_c:
             mount_c = Path(args.mount_c)
@@ -1755,24 +1851,44 @@ def cmd_dosbox_run(args: argparse.Namespace) -> int:
             mount_c = tmp_root / "c_drive"
             mount_c.mkdir(parents=True, exist_ok=True)
 
+        autoexec_lines: List[str] = [f'mount c "{mount_c}"']
+        if args.cdimg:
+            autoexec_lines.append(f'imgmount d "{args.cdimg}" -t iso')
+        if args.ovl_dir:
+            autoexec_lines.extend([f'mount v "{args.ovl_dir}"', "set PATH=%PATH%;V:\\"])
+        autoexec_lines.append(args.start_drive)
+        for kv in dos_env_pairs:
+            autoexec_lines.append(f"set {kv}")
+        norm_cmds: List[str] = []
+        for c in args.cmd or []:
+            norm_c = normalize_dos_command(c)
+            if norm_c:
+                norm_cmds.append(norm_c)
+        if args.exit:
+            while norm_cmds and norm_cmds[-1].strip().lower() in ("exit", "@exit"):
+                norm_cmds.pop()
+            norm_cmds.append("exit")
+        autoexec_lines.extend(norm_cmds)
+
+        conf_text = build_dosbox_conf(
+            emu=args.emu,
+            memsize=args.memsize,
+            cycles=args.cycles,
+            core=args.core,
+            output=args.output,
+            glide=(args.glide == "true"),
+            overrides=args.set or [],
+            autoexec_lines=autoexec_lines,
+        )
+        conf_path = tmp_root / "dosbox.conf"
+        conf_path.write_text(conf_text, encoding="utf-8")
+
         disp = ":99" if args.dry_run else (find_free_x_display() if use_x11 else None)
         env = build_clean_sdl_env(disp, host_env_extra, use_x11=use_x11)
 
         cmd: List[str] = [emu_bin or f"<{args.emu}>", "-conf", str(conf_path)]
         if args.emu == "dbx":
             cmd.extend(["-nopromptfolder", "-fastlaunch"])
-        cmd.extend(["-c", f'mount c "{mount_c}"'])
-        if args.cdimg:
-            cmd.extend(["-c", f'imgmount d "{args.cdimg}" -t iso'])
-        if args.ovl_dir:
-            cmd.extend(["-c", f'mount v "{args.ovl_dir}"', "-c", "set PATH=%PATH%;V:\\"])
-        cmd.extend(["-c", args.start_drive])
-        for kv in dos_env_pairs:
-            cmd.extend(["-c", f"set {kv}"])
-        for c in args.cmd or []:
-            cmd.extend(["-c", c])
-        if args.exit:
-            cmd.extend(["-c", "exit"])
 
         if args.dry_run:
             payload = {
@@ -1783,6 +1899,7 @@ def cmd_dosbox_run(args: argparse.Namespace) -> int:
                 "wayland_stripped": "WAYLAND_DISPLAY" not in env,
                 "mount_c": str(mount_c),
                 "cmd": cmd,
+                "autoexec": autoexec_lines,
                 "steps": steps,
                 "conf": conf_text,
             }
@@ -1791,6 +1908,9 @@ def cmd_dosbox_run(args: argparse.Namespace) -> int:
             else:
                 print(f"[dry-run] emu={args.emu} mode={display_mode} SDL_VIDEODRIVER={env['SDL_VIDEODRIVER']} mount_c={mount_c}")
                 print("CMD:", " ".join(repr(x) if " " in x else x for x in cmd))
+                print("[autoexec]:")
+                for line in autoexec_lines:
+                    print(f"  {line}")
             return 0
 
         if use_x11 and disp:
@@ -1948,20 +2068,6 @@ def cmd_dosbox_probe(args: argparse.Namespace) -> int:
         t_drive.mkdir()
         (t_drive / "PROBE.COM").write_bytes(bytes.fromhex(PROBE_COM_HEX))
 
-        conf_path = tmp_root / "probe.conf"
-        conf_path.write_text(
-            build_dosbox_conf(
-                emu=args.emu,
-                memsize=args.memsize,
-                cycles=args.cycles,
-                core=args.core,
-                output="surface",
-                glide=False,
-                overrides=args.set or [],
-            ),
-            encoding="utf-8",
-        )
-
         mount_c: Optional[Path] = None
         if args.sandbox_copy:
             mount_c = tmp_root / "c_drive"
@@ -1972,22 +2078,40 @@ def cmd_dosbox_probe(args: argparse.Namespace) -> int:
             mount_c = tmp_root / "c_drive"
             mount_c.mkdir()
 
+        autoexec_lines: List[str] = [f'mount c "{mount_c}"', f'mount t "{t_drive}"']
+        if args.cdimg:
+            autoexec_lines.append(f'imgmount d "{args.cdimg}" -t iso')
+        autoexec_lines.append("c:")
+        for kv in args.dos_env or []:
+            autoexec_lines.append(f"set {kv}")
+        for c in args.cmd or []:
+            norm_c = normalize_dos_command(c)
+            if norm_c:
+                autoexec_lines.append(norm_c)
+        autoexec_lines.extend(["mem > T:\\PMEM.TXT", "set > T:\\PSET.TXT"])
+        if args.hw_probe:
+            autoexec_lines.extend(["t:", "PROBE.COM"])
+        autoexec_lines.append("exit")
+
+        conf_path = tmp_root / "probe.conf"
+        conf_path.write_text(
+            build_dosbox_conf(
+                emu=args.emu,
+                memsize=args.memsize,
+                cycles=args.cycles,
+                core=args.core,
+                output="surface",
+                glide=False,
+                overrides=args.set or [],
+                autoexec_lines=autoexec_lines,
+            ),
+            encoding="utf-8",
+        )
+
         env = build_clean_sdl_env(None, {}, use_x11=False)
         cmd: List[str] = [emu_bin, "-conf", str(conf_path)]
         if args.emu == "dbx":
             cmd.extend(["-nopromptfolder", "-fastlaunch"])
-        cmd.extend(["-c", f'mount c "{mount_c}"', "-c", f'mount t "{t_drive}"'])
-        if args.cdimg:
-            cmd.extend(["-c", f'imgmount d "{args.cdimg}" -t iso'])
-        cmd.extend(["-c", "c:"])
-        for kv in args.dos_env or []:
-            cmd.extend(["-c", f"set {kv}"])
-        for c in args.cmd or []:
-            cmd.extend(["-c", c])
-        cmd.extend(["-c", "mem > T:\\PMEM.TXT", "-c", "set > T:\\PSET.TXT"])
-        if args.hw_probe:
-            cmd.extend(["-c", "t:", "-c", "PROBE.COM"])
-        cmd.extend(["-c", "exit"])
 
         p = subprocess.run(
             cmd,
@@ -2138,8 +2262,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--dos-env", action="append", help="DOS environment var: KEY=VAL")
     p_run.add_argument("--env", action="append", help="Host environment var: KEY=VAL")
     p_run.add_argument("--start-drive", choices=["c:", "d:"], default="c:")
-    p_run.add_argument("--cmd", action="append", help="DOS command (-c CMD); repeatable")
-    p_run.add_argument("--exit", action="store_true", help="Append -c exit after commands")
+    p_run.add_argument("--cmd", action="append", help="DOS command added to [autoexec] (repeatable; auto-calls .bat)")
+    p_run.add_argument("--exit", action="store_true", help="Append exit to [autoexec] after commands")
     p_run.add_argument("--display-mode", choices=["auto", "xvfb", "dummy"], default="auto")
     p_run.add_argument("--screen", default="800x600", help="Xvfb geometry WxH (default: 800x600)")
     p_run.add_argument("--step", action="append", help="Automation step: wait:S, wait-file:P[:T], key:K, keys:K1,K2[:D], type:T, move:X,Y, click:X,Y[:B], shot:FILE")
@@ -2161,7 +2285,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prb.add_argument("--core", default="auto")
     p_prb.add_argument("--set", action="append", help="Override DOSBox INI key: section.key=value")
     p_prb.add_argument("--dos-env", action="append", help="DOS environment var: KEY=VAL")
-    p_prb.add_argument("--cmd", action="append", help="DOS command (-c CMD) to run before collecting MEM/SET/PROBE")
+    p_prb.add_argument("--cmd", action="append", help="DOS command added to [autoexec] before collecting MEM/SET/PROBE")
     p_prb.add_argument("--hw-probe", action="store_true", help="Run embedded 16-bit PROBE.COM to inspect FLAGS, PIC IMR, IVT 08/1C, DPMI & ticks")
     p_prb.add_argument("--timeout", type=float, default=15.0)
     p_prb.add_argument("--json", action="store_true")

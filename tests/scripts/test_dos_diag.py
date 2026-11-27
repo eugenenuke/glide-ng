@@ -494,13 +494,41 @@ class DosDiagTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dos_diag.parse_step("bogus:123")
 
-        # 2) build_dosbox_conf
-        conf_txt = dos_diag.build_dosbox_conf("dbx", memsize=63, cycles="75000", glide=True, overrides=["cpu.use dynamic core with fpu=true"])
+        # 2) normalize_dos_command & build_dosbox_conf
+        self.assertEqual(dos_diag.normalize_dos_command("SETSOUND.BAT"), "call SETSOUND.BAT")
+        self.assertEqual(dos_diag.normalize_dos_command("@INSTALL.BAT /q"), "@call INSTALL.BAT /q")
+        self.assertEqual(dos_diag.normalize_dos_command("call SETSOUND.BAT"), "call SETSOUND.BAT")
+        self.assertEqual(dos_diag.normalize_dos_command("INSTALL"), "call INSTALL")
+        self.assertEqual(dos_diag.normalize_dos_command("D:\\SETUP"), "call D:\\SETUP")
+        self.assertEqual(dos_diag.normalize_dos_command("GAME.EXE -hires"), "GAME.EXE -hires")
+        for keep in (
+            "cd GAME",
+            "cd..",
+            "cd\\",
+            "cd/foo",
+            "set DOS16M=:8192",
+            "cycles fixed 75000",
+            "d:",
+            "xcopy /y P:\\*.* GAME\\",
+        ):
+            self.assertEqual(dos_diag.normalize_dos_command(keep), keep)
+
+        many_cmds = [f"P{i}.EXE" for i in range(1, 15)]
+        conf_txt = dos_diag.build_dosbox_conf(
+            "dbx",
+            memsize=63,
+            cycles="75000",
+            glide=True,
+            overrides=["cpu.use dynamic core with fpu=true"],
+            autoexec_lines=many_cmds,
+        )
         self.assertIn("memsize = 63", conf_txt)
         self.assertIn("[voodoo]\nglide = true", conf_txt)
         self.assertIn("use dynamic core with fpu = true", conf_txt)
+        self.assertIn("[autoexec]\nP1.EXE", conf_txt)
+        self.assertIn("P14.EXE", conf_txt)
 
-        # 3) dosbox-run --dry-run (sandbox + --dos-env + Wayland stripped)
+        # 3) dosbox-run --dry-run (sandbox + --dos-env + Wayland stripped + [autoexec])
         src_game = self.tmp / "src_game"
         src_game.mkdir()
         (src_game / "KEEP.EXE").write_bytes(b"MZ")
@@ -519,6 +547,9 @@ class DosDiagTests(unittest.TestCase):
             "DOS16M=:8192",
             "--cmd",
             "KEEP.EXE",
+            "--cmd",
+            "TEST.BAT",
+            "--exit",
             "--steps-file",
             str(steps_f),
             "--dry-run",
@@ -528,7 +559,13 @@ class DosDiagTests(unittest.TestCase):
         dpay = json.loads(res.stdout)
         self.assertTrue(dpay["wayland_stripped"])
         self.assertEqual(dpay["display_mode"], "dummy")
-        self.assertIn("set DOS16M=:8192", dpay["cmd"])
+        self.assertNotIn("-c", dpay["cmd"])
+        self.assertIn("set DOS16M=:8192", dpay["autoexec"])
+        self.assertIn("KEEP.EXE", dpay["autoexec"])
+        self.assertIn("call TEST.BAT", dpay["autoexec"])
+        self.assertIn("exit", dpay["autoexec"])
+        self.assertIn("[autoexec]", dpay["conf"])
+        self.assertIn("call TEST.BAT", dpay["conf"])
 
         # 4) PROBE_COM_HEX & parse_probe_bin
         probe_bytes = bytes.fromhex(dos_diag.PROBE_COM_HEX)
