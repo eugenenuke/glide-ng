@@ -1,6 +1,7 @@
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -178,6 +179,75 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
     CHECK(cfg.unknownConfigKeys.empty());
     CHECK(cfg.invalidConfigValues.empty());
     CHECK(cfg.compatibilityWarnings.empty());
+
+    std::ifstream rawStream(iniPath);
+    REQUIRE(rawStream.is_open());
+    std::string activeSection;
+    bool hasHudSection = false;
+    bool hasHudElementsLine = false;
+    bool hasSoftwareSection = false;
+    bool hasSoftwareSimdLine = false;
+    bool hasRedundantActiveVulkanBackend = false;
+    std::string rawLine;
+    while (std::getline(rawStream, rawLine)) {
+      const auto first = rawLine.find_first_not_of(" \t\r\n");
+      if (first == std::string::npos) continue;
+      const auto last = rawLine.find_last_not_of(" \t\r\n");
+      const std::string trimmed = rawLine.substr(first, last - first + 1);
+      std::string lower = trimmed;
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+                     [](unsigned char ch) {
+                       return static_cast<char>(std::tolower(ch));
+                     });
+      if (lower.front() == '[' && lower.back() == ']') {
+        activeSection = lower.substr(1, lower.size() - 2);
+        if (activeSection == "hud") hasHudSection = true;
+        if (activeSection == "software") hasSoftwareSection = true;
+        continue;
+      }
+
+      std::string uncommented = lower;
+      if (uncommented.front() == '#' || uncommented.front() == ';') {
+        const auto afterHash = uncommented.find_first_not_of(" \t", 1);
+        uncommented = (afterHash == std::string::npos)
+                          ? std::string{}
+                          : uncommented.substr(afterHash);
+      }
+      if (const auto eq = uncommented.find('='); eq != std::string::npos) {
+        std::string key = uncommented.substr(0, eq);
+        const auto kEnd = key.find_last_not_of(" \t");
+        if (kEnd != std::string::npos) key.resize(kEnd + 1);
+        if (activeSection == "hud" && key == "elements") {
+          hasHudElementsLine = true;
+        }
+        if (activeSection == "software" && key == "simd") {
+          hasSoftwareSimdLine = true;
+        }
+      }
+
+      if (trimmed.front() != '#' && trimmed.front() != ';') {
+        if (const auto eq = lower.find('='); eq != std::string::npos) {
+          std::string key = lower.substr(0, eq);
+          const auto kEnd = key.find_last_not_of(" \t");
+          if (kEnd != std::string::npos) key.resize(kEnd + 1);
+          std::string val = lower.substr(eq + 1);
+          const auto vStart = val.find_first_not_of(" \t");
+          val = (vStart == std::string::npos) ? std::string{}
+                                              : val.substr(vStart);
+          if (activeSection == "core" && key == "backend" &&
+              (val == "vulkan" || val.rfind("vulkan ", 0) == 0 ||
+               val.rfind("vulkan\t", 0) == 0 || val.rfind("vulkan#", 0) == 0 ||
+               val.rfind("vulkan;", 0) == 0)) {
+            hasRedundantActiveVulkanBackend = true;
+          }
+        }
+      }
+    }
+    CHECK(hasHudSection);
+    CHECK(hasHudElementsLine);
+    CHECK(hasSoftwareSection);
+    CHECK(hasSoftwareSimdLine);
+    CHECK_FALSE(hasRedundantActiveVulkanBackend);
   }
 
   // 3. Spot-check semantic intent of non-default title presets
