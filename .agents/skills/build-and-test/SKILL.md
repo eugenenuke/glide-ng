@@ -43,7 +43,7 @@ cmake --build build_release -j$(nproc) --target win32_dlls
 Always use canonical `GLIDE_NG_*` environment variables with `GLIDE_NG_HEADLESS=1`:
 
 ```bash
-# Discover all registered CTest tests (75 tests including GlideDosboxLauncherSmoke)
+# Discover all registered CTest tests (77 tests including GlideDosboxLauncherSmoke)
 ctest --test-dir build -N
 
 # Run all CTest tests in parallel on Software backend
@@ -84,9 +84,10 @@ GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan GLIDE_NG_CARD_MODEL=voodoo5 \
 
 ### Performance Telemetry & Multi-GPU Benchmarking
 - **Periodic / Per-Frame Perf Telemetry (`GLIDE_NG_PERF_LOG`):** Set `GLIDE_NG_PERF_LOG=1` for periodic `[PERF]` breakdown summaries or `GLIDE_NG_PERF_LOG=/tmp/perf.csv` for per-frame CSV output. Never collect benchmarks with `GLIDE_NG_LOG_LEVEL=DEBUG` (OpenGL ES runs `checkGLError()` on hot calls only when debug logging is enabled).
-- **Adapter / ICD & Shader Rebuild Control:** Use `GLIDE_NG_GPU=default|discrete|integrated|llvmpipe|name:<substr>` to pick the active GPU/adapter, `__EGL_VENDOR_LIBRARY_FILENAMES` to pin an EGL vendor ICD (e.g. discrete vs. Mesa integrated GPU) in Linux multi-GPU setups, and `glslangValidator` (checked automatically by CMake) when modifying Vulkan GLSL shaders.
+- **Adapter / ICD & Shader Rebuild Control:** Use `GLIDE_NG_GPU=default|discrete|integrated|llvmpipe|name:<substr>` to pick the active GPU/adapter across both Vulkan and headless Linux OpenGL ES (which enumerates adapters natively via `EGL_EXT_device_enumeration` without `__EGL_VENDOR_LIBRARY_FILENAMES` overrides; keep `__EGL_VENDOR_LIBRARY_FILENAMES` only for non-headless GLVND/external apps). Run `glslangValidator` (invoked automatically by CMake) when modifying Vulkan GLSL shaders.
 - **Cross-Backend Anomaly Triage:** When benchmarking across `vulkan`, `opengl_es`, and `software`, compare `Avg ms`, `P50 ms`, and `P99 ms` (using default adaptive warmup or explicit `--warmup <N>`). Flag and investigate any scene where a GPU backend is on par with or slower than `software`, or where `vulkan` and `opengl_es` diverge sharply on the same adapter.
 - **Isolated Perf Validation:** Reproduce DOSBox/game bottlenecks as focused native `glide_bench` scenes where practical, capture a baseline, and confirm each optimization sequentially with a targeted single-scene benchmark (`--scene <name>`) before moving to the next fix.
+- **Thermal Stability & OpenGLide A/B Hygiene:** Record the active host CPU power/frequency cap (for example, a pinned balanced cap preventing transient boost + STAPM throttling) whenever saving reference benchmark baselines. When A/B benchmarking against OpenGLide on Linux, do not assume `/usr/lib/libglide2x.so` is OpenGLide (it may be an installed copy of `glide-ng`); explicitly `LD_PRELOAD` the target OpenGLide `.so` (e.g. `vendor/refs/openglide/.libs/libglide2x.so`) with `vblank_mode=0 __GL_SYNC_TO_VBLANK=0` and confirm the loaded library from startup output.
 
 ## 4. Running Standalone Demos, DOSBox & Wine
 
@@ -107,9 +108,11 @@ LD_LIBRARY_PATH="$PWD/build_release/lib:${LD_LIBRARY_PATH:-}" \
 # Or manage DOS titles via glide-dosbox (auto-discovers build_release/ or build/ libs + OVL)
 ./tools/glide-dosbox/glide-dosbox doctor
 ./tools/glide-dosbox/glide-dosbox init --game-dir=/path/to/game --catalog=tomb-raider --cdimg=/path/to/disc.cue
+./run.sh --list-presets
 ./run.sh --dry-run
 ./run.sh --vk --debug=1 --gpu=default
 ./run.sh --gl --msaa=4 --variant=<name>
+./run.sh --preset=hq --debug=1
 ./run.sh shell --cd
 
 # Launch Win32 title under Wine (with glide.dll/glide2x.dll/glide3x.dll next to the .exe)
