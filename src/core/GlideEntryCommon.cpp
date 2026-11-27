@@ -787,8 +787,24 @@ void SetTexCombine(SharedFrontendState& st, uint32_t tmu, uint32_t rgbFnc,
   }
 }
 
+namespace {
+void FlushLfbBeforeNonOpaquePipelineChange(const SharedFrontendState& st,
+                                           bool newStateIsOpaque) {
+  if (newStateIsOpaque) return;
+  if (LfbManager::HasCoalescedPipelineLock()) {
+    FlushActiveLfbWriteLock(st);
+  } else if (LfbManager::HasDeferredWrites()) {
+    LfbManager::GetInstance().FlushDeferredWriteLocks();
+  }
+}
+}  // namespace
+
 void SetAlphaBlendFunction(SharedFrontendState& st, uint32_t rgbSf,
                            uint32_t rgbDf, uint32_t alphaSf, uint32_t alphaDf) {
+  const bool newOpaque =
+      (st.chromakeyMode == 0u && st.chromakeyRangeMode == 0u &&
+       rgbSf == LfbManager::kBlendOne && rgbDf == LfbManager::kBlendZero);
+  FlushLfbBeforeNonOpaquePipelineChange(st, newOpaque);
   st.rgbSrcBlend = rgbSf;
   st.rgbDstBlend = rgbDf;
   st.rgbBlendOp = 0u;
@@ -803,6 +819,11 @@ void SetAlphaBlendFunction(SharedFrontendState& st, uint32_t rgbSf,
 void SetAlphaBlendFunctionExt(SharedFrontendState& st, uint32_t rgbSf,
                               uint32_t rgbDf, uint32_t rgbOp, uint32_t alphaSf,
                               uint32_t alphaDf, uint32_t alphaOp) {
+  const bool newOpaque =
+      (st.chromakeyMode == 0u && st.chromakeyRangeMode == 0u &&
+       rgbSf == LfbManager::kBlendOne && rgbDf == LfbManager::kBlendZero &&
+       rgbOp == 0u);
+  FlushLfbBeforeNonOpaquePipelineChange(st, newOpaque);
   st.rgbSrcBlend = rgbSf;
   st.rgbDstBlend = rgbDf;
   st.rgbBlendOp = rgbOp;
@@ -1075,6 +1096,11 @@ void SetDitherMode(SharedFrontendState& st, uint32_t mode) {
 }
 
 void SetChromakeyMode(SharedFrontendState& st, uint32_t mode) {
+  const bool newOpaque =
+      (mode == 0u && st.chromakeyRangeMode == 0u &&
+       st.rgbSrcBlend == LfbManager::kBlendOne &&
+       st.rgbDstBlend == LfbManager::kBlendZero && st.rgbBlendOp == 0u);
+  FlushLfbBeforeNonOpaquePipelineChange(st, newOpaque);
   st.chromakeyMode = mode;
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
     b->SetChromakeyMode(mode);
@@ -1090,6 +1116,11 @@ void SetChromakeyValue(SharedFrontendState& st, uint32_t value) {
 
 void SetChromakeyRange(SharedFrontendState& st, uint32_t minColor,
                        uint32_t maxColor, uint32_t mode) {
+  const bool newOpaque =
+      (st.chromakeyMode == 0u && mode == 0u &&
+       st.rgbSrcBlend == LfbManager::kBlendOne &&
+       st.rgbDstBlend == LfbManager::kBlendZero && st.rgbBlendOp == 0u);
+  FlushLfbBeforeNonOpaquePipelineChange(st, newOpaque);
   st.chromakeyRangeMin = minColor;
   st.chromakeyRangeMax = maxColor;
   st.chromakeyRangeMode = mode;
@@ -1359,7 +1390,10 @@ bool LfbUnlockWithState(const SharedFrontendState& st, uint32_t type,
   config.constantAlpha = st.lfbConstantAlpha;
   config.rgbSrcBlend = st.rgbSrcBlend;
   config.rgbDstBlend = st.rgbDstBlend;
-  return LfbManager::GetInstance().Unlock(type, buffer, config);
+  const bool allowOpaqueDefer =
+      !config.pixelPipeline || IsLfbPixelPipelineOpaque(st);
+  return LfbManager::GetInstance().Unlock(type, buffer, config,
+                                          allowOpaqueDefer);
 }
 
 void FlushActiveLfbWriteLock(const SharedFrontendState& st) {

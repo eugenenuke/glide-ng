@@ -2758,7 +2758,8 @@ FX_ENTRY FxBool FX_CALL grLfbLock(GrLock_t type, GrBuffer_t buffer,
   }
   return GlideWrapper::LfbManager::GetInstance().Lock(
              type, ResolveLfbTargetBuffer(buffer), writeMode, origin,
-             pixelPipeline != 0, info)
+             pixelPipeline != 0, info, /*forcedStridePixels=*/0u,
+             EntryCommon::IsLfbPixelPipelineOpaque(s_state))
              ? FXTRUE
              : FXFALSE;
 }

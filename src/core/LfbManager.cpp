@@ -82,6 +82,18 @@ void LfbManager::RefreshDeferredWriteFlag_Locked() {
     s_hasDeferredWrites.store(anyDeferred, std::memory_order_release);
 }
 
+void LfbManager::RefreshCoalescedPipelineFlag_Locked() {
+    const bool anyCoalescedPipeline =
+        (m_writeLocks[0].isLocked && m_writeLocks[0].pixelPipeline &&
+         m_writeLocks[0].coalescedFromDeferred) ||
+        (m_writeLocks[1].isLocked && m_writeLocks[1].pixelPipeline &&
+         m_writeLocks[1].coalescedFromDeferred) ||
+        (m_writeLocks[2].isLocked && m_writeLocks[2].pixelPipeline &&
+         m_writeLocks[2].coalescedFromDeferred);
+    s_hasCoalescedPipelineLock.store(anyCoalescedPipeline,
+                                     std::memory_order_release);
+}
+
 bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineConfig& config, bool keepLocked) {
     if (!slot.isLocked && !slot.hasDeferredWrites) return false;
     auto* b = BackendManager::GetInstance().GetBackend();
@@ -173,6 +185,8 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
     }
 
     if (dirtyBands.empty()) {
+        slot.coalescedFromDeferred = false;
+        RefreshCoalescedPipelineFlag_Locked();
         if (!keepLocked) {
             slot.stagingClean = true;
         }
@@ -230,6 +244,8 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
         }
     }
 
+    slot.coalescedFromDeferred = false;
+    RefreshCoalescedPipelineFlag_Locked();
     if (!keepLocked) {
         // Every modified row has been restored to sentinel; next Lock() of the
         // same resolution/mode can skip the full-buffer sentinel memcpy.
@@ -266,7 +282,9 @@ bool LfbManager::FlushDeferredWriteLocks() {
     return FlushDeferredWriteLocks_Locked();
 }
 
-bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig& config) {
+bool LfbManager::Unlock(uint32_t type, uint32_t buffer,
+                        const LfbPipelineConfig& config,
+                        bool allowOpaqueDefer) {
     GLIDE_CPU_SCOPE(CpuBucket::Lfb);
     std::lock_guard<std::mutex> lock(m_mutex);
     if (IsWriteLockType(type)) {
@@ -287,8 +305,10 @@ bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig&
                 singleActive->buffer < 2u) {
                 const bool ok = SubmitWriteLock_Locked(*singleActive, config, /*keepLocked=*/false);
                 singleActive->isLocked = false;
+                singleActive->coalescedFromDeferred = false;
                 singleActive->lockCount = 0;
                 RefreshWriteLockedFlag_Locked();
+                RefreshCoalescedPipelineFlag_Locked();
                 return ok;
             }
             GLIDE_LOG(WARN, "LFB", "LfbManager::Unlock: No active LFB write lock found!");
@@ -303,22 +323,26 @@ bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig&
                       << " (remaining depth=" << slot.lockCount << ") ok=" << ok);
             return ok;
         }
-        if (!config.pixelPipeline && !slot.pixelPipeline &&
+        if (allowOpaqueDefer && IsEffectivelyOpaque(config) &&
             slot.buffer != kLfbBufferFront) {
             slot.deferredConfig = config;
             slot.hasDeferredWrites = true;
             slot.isLocked = false;
+            slot.coalescedFromDeferred = false;
             slot.lockCount = 0;
             RefreshWriteLockedFlag_Locked();
             RefreshDeferredWriteFlag_Locked();
+            RefreshCoalescedPipelineFlag_Locked();
             GLIDE_LOG(DEBUG, "LFB", "LfbManager: deferred write unlock buffer=" << buffer
                       << " (type=" << type << ")");
             return true;
         }
         const bool ok = SubmitWriteLock_Locked(slot, config, /*keepLocked=*/false);
         slot.isLocked = false;
+        slot.coalescedFromDeferred = false;
         slot.lockCount = 0;
         RefreshWriteLockedFlag_Locked();
+        RefreshCoalescedPipelineFlag_Locked();
         GLIDE_LOG(DEBUG, "LFB", "LfbManager: unlocked write buffer=" << buffer << " (type=" << type << ") ok=" << ok);
         return ok;
     }
@@ -329,8 +353,10 @@ bool LfbManager::Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig&
         const uint32_t slotIdx = WriteSlotForBuffer(buffer);
         if (m_writeLocks[slotIdx].isLocked && m_writeLocks[slotIdx].buffer == buffer) {
             m_writeLocks[slotIdx].isLocked = false;
+            m_writeLocks[slotIdx].coalescedFromDeferred = false;
             m_writeLocks[slotIdx].lockCount = 0;
             RefreshWriteLockedFlag_Locked();
+            RefreshCoalescedPipelineFlag_Locked();
             return true;
         }
         GLIDE_LOG(WARN, "LFB", "LfbManager::Unlock: No active LFB read lock found!");
@@ -361,6 +387,7 @@ bool LfbManager::FlushActiveWriteLock(const LfbPipelineConfig& config) {
     }
     RefreshWriteLockedFlag_Locked();
     RefreshDeferredWriteFlag_Locked();
+    RefreshCoalescedPipelineFlag_Locked();
     return anyFlushed;
 }
 
@@ -403,12 +430,14 @@ void LfbManager::Reset() {
     for (auto& slot : m_writeLocks) {
         slot.isLocked = false;
         slot.hasDeferredWrites = false;
+        slot.coalescedFromDeferred = false;
         slot.lockCount = 0;
         slot.stagingClean = false;
     }
     m_readLock.isLocked = false;
     m_writeLocked.store(false, std::memory_order_release);
     s_hasDeferredWrites.store(false, std::memory_order_release);
+    s_hasCoalescedPipelineLock.store(false, std::memory_order_release);
 }
 
 } // namespace GlideWrapper

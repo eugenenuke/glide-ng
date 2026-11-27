@@ -1854,7 +1854,8 @@ FX_ENTRY FxBool FX_CALL grLfbLock(GrLock_t type, GrBuffer_t buffer,
   // would cause out-of-bounds heap overwrites past `info->lfbPtr`.
   return GlideWrapper::LfbManager::GetInstance().Lock(
              type, buffer, writeMode, origin, pixelPipeline != 0, info,
-             /*forcedStridePixels=*/1024u)
+             /*forcedStridePixels=*/1024u,
+             EntryCommon::IsLfbPixelPipelineOpaque(s_state))
              ? FXTRUE
              : FXFALSE;
 }

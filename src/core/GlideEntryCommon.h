@@ -339,6 +339,13 @@ bool LfbReadRegion(uint32_t srcBuf, uint32_t srcX, uint32_t srcY,
 bool LfbWriteRegion(uint32_t dstBuf, uint32_t dstX, uint32_t dstY,
                     uint32_t srcFmt, uint32_t srcWidth, uint32_t srcHeight,
                     int32_t srcStride, const void* srcData);
+inline bool IsLfbPixelPipelineOpaque(const SharedFrontendState& st) noexcept {
+  return st.chromakeyMode == 0u &&
+         st.chromakeyRangeMode == 0u &&
+         st.rgbSrcBlend == LfbManager::kBlendOne &&
+         st.rgbDstBlend == LfbManager::kBlendZero &&
+         st.rgbBlendOp == 0u;
+}
 bool LfbUnlockWithState(const SharedFrontendState& st, uint32_t type,
                         uint32_t buffer);
 void FlushActiveLfbWriteLock(const SharedFrontendState& st);

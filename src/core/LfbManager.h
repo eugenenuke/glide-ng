@@ -47,8 +47,24 @@ public:
         }
     }
 
+    static constexpr uint32_t kBlendZero = 0u;
+    static constexpr uint32_t kBlendOne = 4u;
+
+    // A pixelPipeline=true lock with chromakey disabled and opaque ONE/ZERO RGB
+    // blending produces bit-identical output to a bypassed write, so consecutive
+    // non-front locks can safely defer and coalesce in stagingBuffer.
+    static constexpr bool IsEffectivelyOpaque(const LfbPipelineConfig& cfg) noexcept {
+        return !cfg.pixelPipeline ||
+               (!cfg.chromakeyEnabled &&
+                cfg.rgbSrcBlend == kBlendOne &&
+                cfg.rgbDstBlend == kBlendZero);
+    }
+
     template <typename LfbInfoType>
-    bool Lock(uint32_t type, uint32_t buffer, uint32_t writeMode, uint32_t origin, bool pixelPipeline, LfbInfoType* info, uint32_t forcedStridePixels = 0) {
+    bool Lock(uint32_t type, uint32_t buffer, uint32_t writeMode, uint32_t origin,
+              bool pixelPipeline, LfbInfoType* info,
+              uint32_t forcedStridePixels = 0,
+              bool pixelPipelineIsOpaque = false) {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (!info) return false;
 
@@ -123,9 +139,9 @@ public:
             }
 
             if (!slot.isLocked && slot.hasDeferredWrites) {
+                const bool incomingOpaque = !pixelPipeline || pixelPipelineIsOpaque;
                 const bool canCoalesce =
-                    !pixelPipeline && !slot.pixelPipeline &&
-                    !slot.deferredConfig.pixelPipeline &&
+                    incomingOpaque && IsEffectivelyOpaque(slot.deferredConfig) &&
                     slot.buffer == buffer &&
                     slot.width == width && slot.height == height &&
                     slot.stride == stride && slot.writeMode == resolvedMode &&
@@ -134,12 +150,14 @@ public:
                 if (canCoalesce) {
                     slot.hasDeferredWrites = false;
                     slot.isLocked = true;
+                    slot.coalescedFromDeferred = true;
                     slot.lockCount = 1u;
                     slot.type = type;
-                    slot.pixelPipeline = false;
+                    slot.pixelPipeline = pixelPipeline;
                     slot.stagingClean = false;
                     m_writeLocked.store(true, std::memory_order_release);
                     RefreshDeferredWriteFlag_Locked();
+                    RefreshCoalescedPipelineFlag_Locked();
                     info->size = sizeof(*info);
                     info->writeMode = static_cast<decltype(info->writeMode)>(resolvedMode);
                     info->origin = static_cast<decltype(info->origin)>(origin);
@@ -183,6 +201,7 @@ public:
             info->lfbPtr = slot.stagingBuffer.data();
 
             slot.isLocked = true;
+            slot.coalescedFromDeferred = false;
             slot.lockCount = (slot.lockCount > 0) ? (slot.lockCount + 1u) : 1u;
             slot.type = type;
             slot.buffer = buffer;
@@ -190,6 +209,7 @@ public:
             slot.origin = origin;
             slot.pixelPipeline = pixelPipeline;
             m_writeLocked.store(true, std::memory_order_release);
+            RefreshCoalescedPipelineFlag_Locked();
 
             LogLockSuccess(type, buffer, writeMode, origin, byteSize);
             return true;
@@ -240,10 +260,15 @@ public:
         return true;
     }
 
-    bool Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig& config);
+    bool Unlock(uint32_t type, uint32_t buffer, const LfbPipelineConfig& config,
+                bool allowOpaqueDefer = true);
 
     static bool HasDeferredWrites() noexcept {
         return s_hasDeferredWrites.load(std::memory_order_acquire);
+    }
+
+    static bool HasCoalescedPipelineLock() noexcept {
+        return s_hasCoalescedPipelineLock.load(std::memory_order_acquire);
     }
 
     // Flush any unlocked non-front LFB write locks that were deferred at Unlock()
@@ -301,6 +326,7 @@ private:
     struct WriteLockState {
         bool isLocked{false};
         bool hasDeferredWrites{false};
+        bool coalescedFromDeferred{false};
         LfbPipelineConfig deferredConfig{};
         uint32_t lockCount{0};
         uint32_t type{0};
@@ -333,6 +359,7 @@ private:
     ReadLockState m_readLock;
     std::atomic<bool> m_writeLocked{false};
     inline static std::atomic<bool> s_hasDeferredWrites{false};
+    inline static std::atomic<bool> s_hasCoalescedPipelineLock{false};
     mutable std::mutex m_mutex;
 
     // Helper functions implemented in LfbManager.cpp to hide backend dependencies
@@ -347,6 +374,7 @@ private:
     bool FlushDeferredWriteLocks_Locked();
     void RefreshWriteLockedFlag_Locked();
     void RefreshDeferredWriteFlag_Locked();
+    void RefreshCoalescedPipelineFlag_Locked();
     void LogErrorUnsupportedWriteMode(uint32_t writeMode);
     void LogLockSuccess(uint32_t type, uint32_t buffer, uint32_t writeMode, uint32_t origin, size_t byteSize);
 };

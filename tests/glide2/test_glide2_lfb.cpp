@@ -1656,6 +1656,128 @@ TEST_CASE("Glide 2.x: Deferred & Coalesced LFB Write-Lock Ordering",
     CHECK((redPx & 0xFFu) <= 10u);
   }
 
+  SECTION("Coalesced consecutive pixelPipeline=FXTRUE locks when blend is ONE/ZERO and chromakey off") {
+    grBufferClear(0x00102030u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+
+    GrLfbInfo_t info1{};
+    info1.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXTRUE,
+                      &info1) == FXTRUE);
+    auto* base1 = static_cast<uint8_t*>(info1.lfbPtr);
+    reinterpret_cast<uint16_t*>(base1 + 60u * info1.strideInBytes)[40] = 0xF800u;
+    reinterpret_cast<uint16_t*>(base1 + 60u * info1.strideInBytes)[80] = 0xF800u;
+    grLfbConstantDepth(10u);
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    auto& lfbMgr = GlideWrapper::LfbManager::GetInstance();
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == true);
+    CHECK(lfbMgr.IsLocked() == false);
+
+    // Redundant opaque blend updates must preserve coalescing.
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == true);
+
+    GrLfbInfo_t info2{};
+    info2.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXTRUE,
+                      &info2) == FXTRUE);
+    auto* base2 = static_cast<uint8_t*>(info2.lfbPtr);
+    reinterpret_cast<uint16_t*>(base2 + 60u * info2.strideInBytes)[80] = 0x07E0u;
+    reinterpret_cast<uint16_t*>(base2 + 140u * info2.strideInBytes)[200] = 0x001Fu;
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == true);
+
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 40u, 60u) & 0x00FFFFFFu) ==
+          0x00FF0000u);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == false);
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 80u, 60u) & 0x00FFFFFFu) ==
+          0x0000FF00u);
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 200u, 140u) & 0x00FFFFFFu) ==
+          0x000000FFu);
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 100u, 60u) & 0x00FFFFFFu) ==
+          0x00102030u);
+  }
+
+  SECTION("Mid-lock blend transition after coalescing flushes prior opaque lock first") {
+    grBufferClear(0x00202020u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+
+    fillLockRect565(60u, 60u, 80u, 80u, 0xF800u, FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == true);
+
+    GrLfbInfo_t info2{};
+    info2.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXTRUE,
+                      &info2) == FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasCoalescedPipelineLock() == true);
+
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    CHECK(GlideWrapper::LfbManager::HasCoalescedPipelineLock() == false);
+
+    auto* base2 = static_cast<uint8_t*>(info2.lfbPtr);
+    for (uint32_t y = 65u; y < 75u; ++y) {
+      auto* row = reinterpret_cast<uint16_t*>(base2 + y * info2.strideInBytes);
+      for (uint32_t x = 65u; x < 75u; ++x) {
+        row[x] = 0x07E0u;
+      }
+    }
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == false);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+
+    const uint32_t blendedPx = readPixelArgb(GR_BUFFER_BACKBUFFER, 70u, 70u);
+    CHECK(((blendedPx >> 16) & 0xFFu) >= 240u);
+    CHECK(((blendedPx >> 8) & 0xFFu) >= 240u);
+    CHECK((blendedPx & 0xFFu) <= 10u);
+
+    const uint32_t redPx = readPixelArgb(GR_BUFFER_BACKBUFFER, 62u, 62u);
+    CHECK(((redPx >> 16) & 0xFFu) >= 240u);
+    CHECK(((redPx >> 8) & 0xFFu) <= 10u);
+    CHECK((redPx & 0xFFu) <= 10u);
+  }
+
+  SECTION("Enabling chromakey flushes deferred opaque pixelPipeline lock before next lock") {
+    grBufferClear(0x00102030u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+
+    fillLockRect565(90u, 90u, 110u, 110u, 0xF800u, FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == true);
+
+    grChromakeyValue(0xFF00FF00u);  // pure green key (expands to 0x07E0)
+    grChromakeyMode(GR_CHROMAKEY_ENABLE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == false);
+
+    GrLfbInfo_t info2{};
+    info2.size = sizeof(GrLfbInfo_t);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXTRUE,
+                      &info2) == FXTRUE);
+    auto* base2 = static_cast<uint8_t*>(info2.lfbPtr);
+    reinterpret_cast<uint16_t*>(base2 + 100u * info2.strideInBytes)[100] = 0x07E0u;
+    reinterpret_cast<uint16_t*>(base2 + 100u * info2.strideInBytes)[102] = 0x001Fu;
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    CHECK(GlideWrapper::LfbManager::HasDeferredWrites() == false);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 100u, 100u) & 0x00FFFFFFu) ==
+          0x00FF0000u);
+    CHECK((readPixelArgb(GR_BUFFER_BACKBUFFER, 102u, 100u) & 0x00FFFFFFu) ==
+          0x000000FFu);
+  }
+
   grSstWinClose();
   grGlideShutdown();
 #endif
