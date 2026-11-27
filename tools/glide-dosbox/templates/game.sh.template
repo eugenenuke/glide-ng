@@ -16,7 +16,7 @@ GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/MyGame"
 CDIMG=""  # e.g. "${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DISC.cue}"
 
 # Optional host directory containing patch archives/EXEs (mounted as P: in install/patch/shell):
-# PATCH_DIR="${GAME_MEDIA_DIR}"
+# PATCH_DIR="${GAME_MEDIA_DIR}/patches"
 
 # Default DOS install directory relative to C:\ (update once if installed elsewhere):
 DOS_GAME_DIR=""  # e.g. "GAME" or "BLUEBYTE/AD"
