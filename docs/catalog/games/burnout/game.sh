@@ -1,5 +1,6 @@
 # Burnout: Championship Drag Racing (1998 / v1.23 Glide Patch) — glide-dosbox config
 DEFAULT_MODE="dbx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Burnout"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/BURNOUT.cue}"

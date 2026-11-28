@@ -1,6 +1,7 @@
 # Descent II (1996 / v1.2 + Dynamic 3dfx Patch) — glide-dosbox config
 DEFAULT_MODE="dbx"
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Descent II"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DESCENT_II.cue}"

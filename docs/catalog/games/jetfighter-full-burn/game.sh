@@ -1,6 +1,7 @@
 # JetFighter: Full Burn (1998 / Update #1 v1.27) — glide-dosbox config
 DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="dbx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/JetFighter Full Burn"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/FULLBURN1.cue}"

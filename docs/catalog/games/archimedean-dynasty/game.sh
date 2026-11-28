@@ -2,6 +2,7 @@
 DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="dbx"
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Archimedean Dynasty"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/AD.cue}"

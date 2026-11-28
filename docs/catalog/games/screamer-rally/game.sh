@@ -2,6 +2,7 @@
 DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="gng"
 DEFAULT_VARIANT="v2"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Screamer Rally"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/srally.cue}"

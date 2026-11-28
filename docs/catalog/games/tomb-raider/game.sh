@@ -1,5 +1,6 @@
 # Tomb Raider (1996 / Jun 1997 3dfx Voodoo Rush Patch) — glide-dosbox config
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Tomb Raider"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/TOMBENG.cue}"

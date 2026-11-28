@@ -1,5 +1,6 @@
 # Blood (1997 / Mar 1998 3dfx Beta Patch) — glide-dosbox config
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="default"  # available: default, software (no hq preset; msaa = 1 required)
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Blood"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/BLOODCD1.cue}"

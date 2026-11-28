@@ -2,6 +2,7 @@
 # The CD installer shells out to XCOPY, which is absent in DOSBox-SVN.
 DEFAULT_ADMIN_MODE="dbx"
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/GTA"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/GTA.cue}"

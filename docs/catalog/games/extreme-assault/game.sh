@@ -1,6 +1,7 @@
 # Extreme Assault (1997 / v1.20-v1.23 Patches) — glide-dosbox config
 DEFAULT_ADMIN_MODE="dbx"
 DEFAULT_VARIANT="3dfx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Extreme Assault"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/EA.cue}"

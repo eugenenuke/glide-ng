@@ -1,6 +1,7 @@
 # Lands of Lore: Guardians of Destiny (1997 / v1.30e 3dfx Patch) — glide-dosbox config
 DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="dbx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Lands of Lore"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/LOLG_CD1.iso}"

@@ -1,6 +1,7 @@
 # JetFighter III: Platinum Edition (1997 / Update 3 Jul 1998) — glide-dosbox config
 DEFAULT_MODE="dbx"
 DEFAULT_ADMIN_MODE="dbx"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/JetFighter III"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/JF3PLATINUM.cue}"

@@ -1,5 +1,6 @@
 # Carmageddon (1997 / 3dfx & Voodoo2 Patches) — glide-dosbox config
 DEFAULT_VARIANT="v2"
+# DEFAULT_PRESET="hq"
 
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Carmageddon"
 CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/CARMA.cue}"
