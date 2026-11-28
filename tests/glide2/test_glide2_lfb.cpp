@@ -1473,12 +1473,12 @@ TEST_CASE("Glide 2.x: Tight-Span Sparse LFB Bounds & Padding Safety",
     auto* base = static_cast<uint8_t*>(info.lfbPtr);
     // Logical y=12 (lower-left) maps to physical row 479 - 12 = 467
     auto* rowBottom = reinterpret_cast<uint32_t*>(base + 12u * info.strideInBytes);
-    rowBottom[20] = 0xFF10AA41u;
-    rowBottom[610] = 0xFF20BA52u;
+    rowBottom[20] = 0xFF10AA42u;
+    rowBottom[610] = 0xFF21BA52u;
     REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
 
-    CHECK((readPixelArgb(20u, 467u) & 0x00FFFFFFu) == 0x0010AA41u);
-    CHECK((readPixelArgb(610u, 467u) & 0x00FFFFFFu) == 0x0020BA52u);
+    CHECK((readPixelArgb(20u, 467u) & 0x00FFFFFFu) == 0x0010AA42u);
+    CHECK((readPixelArgb(610u, 467u) & 0x00FFFFFFu) == 0x0021BA52u);
     CHECK((readPixelArgb(300u, 467u) & 0x00FFFFFFu) == 0x00102030u);
     CHECK((readPixelArgb(20u, 12u) & 0x00FFFFFFu) == 0x00102030u);
   }

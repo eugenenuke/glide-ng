@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "core/BackendManager.h"
+#include "core/GlideConstants.h"
 #include "core/GlideEntryCommon.h"
 #include "core/IGraphicsBackend.h"
 #include "core/SimdKernels.h"
@@ -108,19 +109,6 @@ uint64_t HashTableBytes(const void* data, size_t len) {
   return FastHashBytes64(Hash::kFnv1aOffsetBasis64,
                          reinterpret_cast<const uint8_t*>(data), len);
 }
-
-template <size_t N, uint32_t MaxVal>
-constexpr std::array<uint8_t, N> MakeExpandLut() {
-  std::array<uint8_t, N> lut{};
-  for (size_t i = 0; i < N; ++i) {
-    lut[i] = static_cast<uint8_t>((i * 255u) / MaxVal);
-  }
-  return lut;
-}
-
-constexpr auto kExpand5 = MakeExpandLut<32, 31>();
-constexpr auto kExpand6 = MakeExpandLut<64, 63>();
-constexpr auto kExpand3 = MakeExpandLut<8, 7>();
 
 constexpr uint32_t kTexFmtFxt1 = 0x11u;
 constexpr uint32_t kTexFmtArgb8888 = 0x12u;

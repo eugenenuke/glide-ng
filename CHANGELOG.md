@@ -56,6 +56,9 @@ For the pre-beta engineering narrative covering early architecture decisions and
 - **OpenGL ES / WGL Early-Z W-Buffer Shader Split (`OpenGLESShaders.cpp`, `OpenGLESDraw.cpp`)**: Mirrored Vulkan's `-DUSE_WBUFFER_DEPTH` specialization in OpenGL ES 3.2 / Win32 OpenGL 3.3 Core (`m_geomPrograms[kGeomProgEarlyZ]` without `gl_FragDepth` for `DISABLE`/`ZBUFFER`, `m_geomPrograms[kGeomProgWBuf]` for `WBUFFER`/`COMPARE_TO_BIAS`) with per-program dirty uniform tracking (`m_glesProgDirtyMask[2]`), restoring hardware Early-Z / Hi-Z rejection on Z-buffered draws.
 - **DOSBox Glide Launcher Config Alignment (`tools/glide-dosbox/configs/`, `lib/profiles.sh`)**: Added `dosbox-x-og.conf` (`lfb = full_noaux`) so `dbx-og` matches `dosbox-svn-og.conf`'s OpenGLide aux-buffer safeguard, removed no-op `lfb` / `splash` keys from `dosbox-x-sw.conf`, and removed redundant `output = opengl` defaults from `dosbox-x-sw.conf` and `dosbox-staging.conf`.
 
+### Fixed
+- **Authentic 3dfx MSB-to-LSB Bit Replication for 3/5/6-Bit Channel Expansion (`GlideConstants.h`, `SimdKernels*`, `TextureManager`, `CpuLfbStaging`)**: Replaced floored integer division `(i * 255) / MaxVal` with 3dfx Voodoo silicon bit replication (`Expand3To8`, `Expand5To8`, `Expand6To8` across Scalar, AVX2, and AVX-512 kernels as well as DXT/FXT1/332/8332 texture decoding and 16-bit LFB staging), resolving 1-LSB `RGB_565` chromakey mismatches (e.g., *Screamer 2* birds and spectator panels) across **Vulkan**, **OpenGL ES**, and **Software** while removing SIMD multiply instructions.
+
 ---
 
 ## [0.9.2] - 2026-11-25

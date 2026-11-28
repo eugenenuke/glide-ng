@@ -1116,3 +1116,143 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
 #endif
 }
 
+TEST_CASE("Glide 2.x: RGB_565 Chromakey Uses 3dfx MSB-to-LSB Bit Replication",
+          "[Glide2][Regression][Chroma]") {
+#ifdef __linux__
+  const char* prevBackend = std::getenv("GLIDE_NG_BACKEND");
+  const std::string savedBackend = prevBackend ? prevBackend : "";
+  const bool hadPrevBackend = (prevBackend != nullptr);
+
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
+
+  int testedBackends = 0;
+  for (const char* backendName : {"software", "vulkan", "opengl_es"}) {
+    ::setenv("GLIDE_NG_BACKEND", backendName, 1);
+    grGlideInit();
+    grSstSelect(0);
+    if (grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                     GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                     1) == FXFALSE) {
+      grGlideShutdown();
+      continue;
+    }
+    ++testedBackends;
+
+    struct ChromaCase {
+      uint16_t key565;
+      uint32_t chromaRgb24;
+      float x0;
+    };
+    const ChromaCase cases[] = {
+        // Screamer 2 England bird / spectator RGB_565 keys where (i*255)/MaxVal
+        // differed by -1 LSB from 3dfx bit replication.
+        {0x0618u, 0x0000C3C6u, 40.0f},   // R=0, G=195 (vs 194), B=198 (vs 197)
+        {0x0208u, 0x00004142u, 260.0f},  // R=0, G=65 (vs 64), B=66 (vs 65)
+    };
+
+    grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+    grCullMode(GR_CULL_DISABLE);
+    grFogMode(GR_FOG_DISABLE);
+    grAlphaTestFunction(GR_CMP_ALWAYS);
+    grColorMask(FXTRUE, FXTRUE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_TEXTURE,
+                   FXFALSE);
+    grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grConstantColorValue(0xFFFFFFFFu);
+    grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_DECAL);
+    grTexFilterMode(GR_TMU0, GR_TEXTUREFILTER_POINT_SAMPLED,
+                    GR_TEXTUREFILTER_POINT_SAMPLED);
+    grTexClampMode(GR_TMU0, GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP);
+    // Distinct dark blue background so undiscarded cyan keys stand out clearly.
+    grBufferClear(0xFF204080u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+    const FxU32 baseAddr = grTexMinAddress(GR_TMU0);
+    for (size_t idx = 0; idx < 2; ++idx) {
+      std::vector<uint16_t> tex(16 * 16, cases[idx].key565);
+      for (int y = 6; y < 10; ++y) {
+        for (int x = 6; x < 10; ++x) {
+          tex[static_cast<size_t>(y) * 16u + static_cast<size_t>(x)] = 0xF800u;
+        }
+      }
+      GrTexInfo ti{};
+      ti.smallLod = GR_LOD_16;
+      ti.largeLod = GR_LOD_16;
+      ti.aspectRatio = GR_ASPECT_1x1;
+      ti.format = GR_TEXFMT_RGB_565;
+      ti.data = tex.data();
+
+      const FxU32 addr = baseAddr + static_cast<FxU32>(idx * 0x1000u);
+      grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+      grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+      grChromakeyValue(cases[idx].chromaRgb24);
+      grChromakeyMode(GR_CHROMAKEY_ENABLE);
+
+      auto mk = [](float x, float y, float s, float t) {
+        GrVertex v{};
+        v.x = x;
+        v.y = y;
+        v.oow = 1.0f;
+        v.tmuvtx[0].sow = s;
+        v.tmuvtx[0].tow = t;
+        v.tmuvtx[0].oow = 1.0f;
+        return v;
+      };
+      const float x0 = cases[idx].x0;
+      const float x1 = x0 + 160.0f;
+      GrVertex q[4] = {
+          mk(x0, 40.0f, 0.0f, 0.0f),
+          mk(x1, 40.0f, 255.0f, 0.0f),
+          mk(x1, 200.0f, 255.0f, 255.0f),
+          mk(x0, 200.0f, 0.0f, 255.0f),
+      };
+      grDrawPolygonVertexList(4, q);
+    }
+
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grBufferSwap(0);
+
+    for (size_t idx = 0; idx < 2; ++idx) {
+      uint32_t pxKey = 0;
+      uint32_t pxOpaque = 0;
+      const FxU32 keyX = static_cast<FxU32>(cases[idx].x0 + 15.0f);
+      const FxU32 centerX = static_cast<FxU32>(cases[idx].x0 + 80.0f);
+      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, keyX, 55, 1, 1, 4,
+                              &pxKey) == FXTRUE);
+      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, centerX, 120, 1, 1, 4,
+                              &pxOpaque) == FXTRUE);
+
+      INFO("Backend=" << backendName << " case=" << idx << " pxKey=0x"
+                      << std::hex << pxKey << " pxOpaque=0x" << pxOpaque
+                      << std::dec);
+      // Key texels must be discarded, preserving clear color (~32, 64, 128).
+      CHECK(((pxKey >> 16) & 0xFFu) >= 20u);
+      CHECK(((pxKey >> 16) & 0xFFu) <= 45u);
+      CHECK(((pxKey >> 8) & 0xFFu) >= 50u);
+      CHECK(((pxKey >> 8) & 0xFFu) <= 80u);
+      CHECK((pxKey & 0xFFu) >= 115u);
+      CHECK((pxKey & 0xFFu) <= 145u);
+
+      // Center opaque red texels (0xF800) must render solid red.
+      CHECK(((pxOpaque >> 16) & 0xFFu) >= 240u);
+      CHECK(((pxOpaque >> 8) & 0xFFu) <= 16u);
+      CHECK((pxOpaque & 0xFFu) <= 16u);
+    }
+
+    grSstWinClose();
+    grGlideShutdown();
+  }
+  CHECK(testedBackends >= 1);
+
+  if (hadPrevBackend) {
+    ::setenv("GLIDE_NG_BACKEND", savedBackend.c_str(), 1);
+  } else {
+    ::unsetenv("GLIDE_NG_BACKEND");
+  }
+#endif
+}
+

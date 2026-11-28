@@ -40,7 +40,8 @@ struct SimdKernelTable {
                                  uint8_t clearVal, uint8_t maskedClearVal,
                                  uint8_t keepMask, uint32_t rowParityMask);
 
-  // Pixel format conversions (100% bit-exact with scalar kExpand5/kExpand6)
+  // Pixel format conversions (100% bit-exact with 3dfx bit-replicated
+  // kExpand5/kExpand6)
   void (*ConvertRgb565ToBgra32)(const uint16_t* src, uint32_t* dst,
                                 size_t count);
   void (*ConvertArgb1555ToBgra32)(const uint16_t* src, uint32_t* dst,

@@ -111,6 +111,43 @@ TEST_CASE("SIMD: Bit-Exact Kernels, Vectorized Fog/Stipple/Stencil & Multi-ISA P
     p8In[i] = static_cast<uint8_t>((i * 41u + 7u) & 0xFFu);
   }
 
+  // Verify 16-bit scalar expansion uses authentic 3dfx MSB-to-LSB bit
+  // replication across all 65,536 values before comparing AVX2/AVX-512 against
+  // scalar (e.g., Screamer 2 RGB_565 chromakeys 0x0618 -> 0x00C3C6).
+  {
+    std::vector<uint32_t> full565(65536);
+    std::vector<uint32_t> full1555NoAlpha(65536);
+    std::vector<uint32_t> full1555Alpha(65536);
+    scalar.ConvertRgb565ToBgra32(all16.data(), full565.data(), 65536);
+    scalar.ConvertArgb1555ToBgra32(all16.data(), full1555NoAlpha.data(), 65536,
+                                   false);
+    scalar.ConvertArgb1555ToBgra32(all16.data(), full1555Alpha.data(), 65536,
+                                   true);
+    for (uint32_t px = 0; px < 65536u; ++px) {
+      const uint32_t r5 = (px >> 11) & 0x1Fu;
+      const uint32_t g6 = (px >> 5) & 0x3Fu;
+      const uint32_t b5 = px & 0x1Fu;
+      const uint32_t exp565 = 0xFF000000u |
+                              (((r5 << 3) | (r5 >> 2)) << 16) |
+                              (((g6 << 2) | (g6 >> 4)) << 8) |
+                              ((b5 << 3) | (b5 >> 2));
+      REQUIRE(full565[px] == exp565);
+
+      const uint32_t ar5 = (px >> 10) & 0x1Fu;
+      const uint32_t ag5 = (px >> 5) & 0x1Fu;
+      const uint32_t expRgb = (((ar5 << 3) | (ar5 >> 2)) << 16) |
+                              (((ag5 << 3) | (ag5 >> 2)) << 8) |
+                              ((b5 << 3) | (b5 >> 2));
+      REQUIRE(full1555NoAlpha[px] == (0xFF000000u | expRgb));
+      const uint32_t a8 = (px & 0x8000u) ? 0xFF000000u : 0u;
+      REQUIRE(full1555Alpha[px] == (a8 | expRgb));
+    }
+    REQUIRE(full565[0x0618u] == 0xFF00C3C6u);
+    REQUIRE(full565[0x0208u] == 0xFF004142u);
+    REQUIRE(full565[0x0390u] == 0xFF007184u);
+    REQUIRE(full565[0x067Au] == 0xFF00CFD6u);
+  }
+
   for (SwSimdLevel lvl : targets) {
     const auto& simd = GetSimdKernelsForLevel(lvl);
 

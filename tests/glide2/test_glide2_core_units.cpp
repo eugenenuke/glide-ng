@@ -512,9 +512,9 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     REQUIRE(tex->swizzledMipLevels.size() == 1);
     REQUIRE(tex->swizzledMipLevels[0].size() == 1);
 
-    // Expected ARGB: A=255, R=255, G=218, B=170 -> 0xFFFFDAAA
+    // Expected ARGB (bitrep): A=255, R=255, G=219 (0xDB), B=170 -> 0xFFFFDBAA
     uint32_t decoded = tex->swizzledMipLevels[0][0];
-    REQUIRE(decoded == 0xFFFFDAAA);
+    REQUIRE(decoded == 0xFFFFDBAA);
   }
 
   SECTION("ALPHA_INTENSITY_44 Texture Format Decoder") {
@@ -546,10 +546,10 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     auto* tex = tm.GetTexture(0, 0x3000);
     REQUIRE(tex != nullptr);
 
-    // Expected ARGB: A=0x89, R=255 (0xFF), G=218 (0xDA), B=170 (0xAA) ->
-    // 0x89FFDAAA
+    // Expected ARGB (bitrep): A=0x89, R=255 (0xFF), G=219 (0xDB), B=170 (0xAA)
+    // -> 0x89FFDBAA
     uint32_t decoded = tex->swizzledMipLevels[0][0];
-    REQUIRE(decoded == 0x89FFDAAA);
+    REQUIRE(decoded == 0x89FFDBAA);
   }
 
   SECTION("AP_88 Texture Format Decoder and Deferred Palettization") {
@@ -966,16 +966,16 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     // 4. (GR_BLEND_SAME_COLOR_EXT=8, GR_BLEND_ZERO=0): src * src
     {
       uint32_t fb = 0xFF102030u;
-      uint16_t src = 0x8410u;  // (~132, ~130, ~132) -> (16>>5=16:132, 32:130, 16:132)
-      // Explicitly compute expected: kExpand5[16]=131, kExpand6[32]=130, kExpand5[16]=131
-      // (131*131)/255 = 67, (130*130)/255 = 66
+      uint16_t src = 0x8410u;  // (r5=16, g6=32, b5=16)
+      // 3dfx bit replication: kExpand5[16]=132, kExpand6[32]=130, kExpand5[16]=132
+      // (132*132)/255 = 68 (0x44), (130*130)/255 = 66 (0x42)
       LfbPipelineConfig cfg{};
       cfg.pixelPipeline = true;
       cfg.rgbSrcBlend = 8u;  // GR_BLEND_SAME_COLOR_EXT
       cfg.rgbDstBlend = 0u;  // GR_BLEND_ZERO
       CHECK(CpuLfbStaging::WritePixelsRegion(&fb, 1, 1, 0, 0, 1, 1, 2, 0u, &src,
                                              nullptr, cfg, 1u) == 1u);
-      checkClose(fb, 0xFF434243u);
+      checkClose(fb, 0xFF444244u);
     }
 
     // 5. (GR_BLEND_ZERO=0, GR_BLEND_ONE_MINUS_SAME_COLOR_EXT=9): dst * (1 - dst)

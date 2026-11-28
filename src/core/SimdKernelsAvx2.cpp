@@ -12,16 +12,14 @@ namespace GlideWrapper {
 
 namespace {
 
-// Exact 5-bit & 6-bit expansion helpers (verified 100% bit-exact with
-// (i * 255) / 31 and (i * 255) / 63 across all 0..31 and 0..63 inputs).
+// Authentic 3dfx MSB-to-LSB bit-replication expansion helpers matching
+// GlideConstants::kExpand5 / kExpand6 across all 0..31 and 0..63 inputs.
 inline __m256i Expand5x16(__m256i v5) {
-  const __m256i m5 = _mm256_set1_epi16(14800);
-  return _mm256_add_epi16(_mm256_slli_epi16(v5, 3), _mm256_mulhi_epu16(v5, m5));
+  return _mm256_or_si256(_mm256_slli_epi16(v5, 3), _mm256_srli_epi16(v5, 2));
 }
 
 inline __m256i Expand6x16(__m256i v6) {
-  const __m256i m6 = _mm256_set1_epi16(3121);
-  return _mm256_add_epi16(_mm256_slli_epi16(v6, 2), _mm256_mulhi_epu16(v6, m6));
+  return _mm256_or_si256(_mm256_slli_epi16(v6, 2), _mm256_srli_epi16(v6, 4));
 }
 
 void ResolveSsaa2x2RowAvx2(const uint32_t* srcRow0, const uint32_t* srcRow1,

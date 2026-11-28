@@ -1,27 +1,15 @@
 #include "core/SimdKernels.h"
 
 #include <algorithm>
-#include <array>
 #include <cstring>
 
+#include "core/GlideConstants.h"
 #include "core/HashUtils.h"
 #include "core/SimdDispatch.h"
 
 namespace GlideWrapper {
 
 namespace {
-
-template <size_t N, uint32_t MaxVal>
-constexpr std::array<uint8_t, N> MakeExpandLut() {
-  std::array<uint8_t, N> lut{};
-  for (size_t i = 0; i < N; ++i) {
-    lut[i] = static_cast<uint8_t>((i * 255u) / MaxVal);
-  }
-  return lut;
-}
-
-constexpr auto kExpand5 = MakeExpandLut<32, 31>();
-constexpr auto kExpand6 = MakeExpandLut<64, 63>();
 
 void ResolveSsaa2x2RowScalar(const uint32_t* srcRow0, const uint32_t* srcRow1,
                              uint32_t* dstRow, uint32_t dstW) {

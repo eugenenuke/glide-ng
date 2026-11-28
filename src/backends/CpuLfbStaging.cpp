@@ -1,29 +1,17 @@
 #include "CpuLfbStaging.h"
 
 #include <algorithm>
-#include <array>
 #include <cstring>
 
 #include "backends/GlideStateTracker.h"
 #include "backends/software/ThreadPool.h"
+#include "core/GlideConstants.h"
 #include "core/Logger.h"
 #include "core/SimdKernels.h"
 
 namespace GlideWrapper {
 
 namespace {
-
-template <size_t N, uint32_t MaxVal>
-constexpr std::array<uint8_t, N> MakeExpandLut() {
-  std::array<uint8_t, N> lut{};
-  for (size_t i = 0; i < N; ++i) {
-    lut[i] = static_cast<uint8_t>((i * 255u) / MaxVal);
-  }
-  return lut;
-}
-
-constexpr auto kExpand5 = MakeExpandLut<32, 31>();
-constexpr auto kExpand6 = MakeExpandLut<64, 63>();
 
 inline uint16_t Color24ToRgb565(uint32_t color, uint32_t pixelFormatOverride) {
   const uint32_t argb = GrColorToCanonicalArgb(color, pixelFormatOverride);
