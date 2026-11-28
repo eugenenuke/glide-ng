@@ -70,6 +70,7 @@ class SoftwareBackendBase : public GlideStateTracker {
                 const LfbPipelineConfig& config = {}) override;
 
  protected:
+  void SetRenderBuffer_Locked(uint32_t target);
   void ResetState_Locked() override;
   virtual ThreadPool* GetParallelPool_Locked() { return nullptr; }
   void ParallelForRows_Locked(

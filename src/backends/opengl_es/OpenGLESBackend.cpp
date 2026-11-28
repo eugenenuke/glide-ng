@@ -952,7 +952,7 @@ bool OpenGLESBackend::SwapBuffers() {
     std::exit(0);
   }
 
-  m_frontPacer.OnSwapBuffers(std::chrono::steady_clock::now());
+  m_frontPacer.ClearPending();
   m_frontFlushTimer.Clear();
 
   if (!EnsureContextCurrent()) {
@@ -976,6 +976,7 @@ bool OpenGLESBackend::SwapBuffers() {
 
   const auto presentStart = std::chrono::steady_clock::now();
   bool hostSurfaceDead = false;
+  FrontBufferPacer::SwapDecision swapDecision{};
   if (m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless) {
     uint32_t hostW = 0;
     uint32_t hostH = 0;
@@ -990,6 +991,11 @@ bool OpenGLESBackend::SwapBuffers() {
     const bool surfaceInvalidated = m_surfaceHost.ConsumeSurfaceInvalidated();
     hostSurfaceDead = m_surfaceHost.IsX11ParentDestroyed() ||
                       !m_surfaceHost.IsHostWaylandDisplayAlive();
+    const bool canPresentWindow =
+        (!hostSurfaceDead && !m_config.forceNoWindow && !m_passthruSuspended);
+    const bool canUseAsyncThread = (m_useWgl || m_useDirectEgl);
+    swapDecision = m_frontPacer.OnSwapBuffersDeferrable(
+        presentStart, /*allowDefer=*/canPresentWindow && canUseAsyncThread);
     if (!hostSurfaceDead) {
       if (hostW == 0 || hostH == 0) {
         m_surfaceHost.GetDrawableSize(hostW, hostH);
@@ -1012,37 +1018,41 @@ bool OpenGLESBackend::SwapBuffers() {
       (void)resized;
 #endif
 
-      PresentToWindowSurface(hostW, hostH);
+      if (!swapDecision.deferPresent) {
+        PresentToWindowSurface(hostW, hostH);
 
-      // Swap the presentation surface.
-      if (m_useWgl) {
+        // Swap the presentation surface.
+        if (m_useWgl) {
 #if defined(_WIN32)
-        if (m_wglHdc) {
-          if (!::SwapBuffers(static_cast<HDC>(m_wglHdc))) {
-            GLIDE_LOG(WARN, "GLES",
-                      "Win32 SwapBuffers failed: err=" << GetLastError());
+          if (m_wglHdc) {
+            if (!::SwapBuffers(static_cast<HDC>(m_wglHdc))) {
+              GLIDE_LOG(WARN, "GLES",
+                        "Win32 SwapBuffers failed: err=" << GetLastError());
+            }
           }
-        }
 #endif
-      } else if (m_useDirectEgl) {
+        } else if (m_useDirectEgl) {
 #if defined(__unix__) && !defined(__APPLE__) && defined(HAVE_EGL)
-        if (m_eglDisplay && m_eglSurface) {
-          if (!eglSwapBuffers(static_cast<EGLDisplay>(m_eglDisplay),
-                              static_cast<EGLSurface>(m_eglSurface))) {
-            GLIDE_LOG(WARN, "GLES",
-                      "eglSwapBuffers failed: 0x" << std::hex << eglGetError()
-                                                  << std::dec);
+          if (m_eglDisplay && m_eglSurface) {
+            if (!eglSwapBuffers(static_cast<EGLDisplay>(m_eglDisplay),
+                                static_cast<EGLSurface>(m_eglSurface))) {
+              GLIDE_LOG(WARN, "GLES",
+                        "eglSwapBuffers failed: 0x" << std::hex << eglGetError()
+                                                    << std::dec);
+            }
           }
+#endif
+        }
+#if !defined(_WIN32)
+        else if (m_surfaceHost.GetSDLWindow()) {
+          SDL_GL_SwapWindow(m_surfaceHost.GetSDLWindow());
         }
 #endif
       }
-#if !defined(_WIN32)
-      else if (m_surfaceHost.GetSDLWindow()) {
-        SDL_GL_SwapWindow(m_surfaceHost.GetSDLWindow());
-      }
-#endif
     }
   } else {
+    swapDecision = m_frontPacer.OnSwapBuffersDeferrable(presentStart,
+                                                        /*allowDefer=*/false);
     // Headless mode: pipeline 2 frames in flight using a GLsync fence ring
     // (matching Vulkan's double-buffered frame fences) instead of a synchronous
     // glFinish() stall on every SwapBuffers().
@@ -1115,6 +1125,10 @@ bool OpenGLESBackend::SwapBuffers() {
   // initial loading frames on the UI thread and render gameplay frames on a
   // separate thread (e.g. Turok 2) do not hit ERROR_BUSY (170).
   ReleaseWglContextOnCurrentThread_Locked();
+  if (swapDecision.deferPresent) {
+    ReleaseFrontPresentContext_Locked();
+    m_frontFlushTimer.ArmEarlier(swapDecision.deadline);
+  }
 
   const auto presentUs = std::chrono::duration_cast<std::chrono::microseconds>(
                              std::chrono::steady_clock::now() - presentStart)
@@ -1446,7 +1460,7 @@ void OpenGLESBackend::ReleaseFrontPresentContext_Locked() {
 #endif
 }
 
-void OpenGLESBackend::PresentFrontBufferGLES_Locked() {
+void OpenGLESBackend::PresentFrontBufferGLES_Locked(bool fromTimer) {
   if (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::Headless ||
       m_config.forceNoWindow || m_passthruSuspended) {
     return;
@@ -1493,20 +1507,22 @@ void OpenGLESBackend::PresentFrontBufferGLES_Locked() {
   m_glesDirtyMask |= kGlesDirtyScissor | kGlesDirtyColorMask | kGlesDirtyDepth |
                      kGlesDirtyStencil | kGlesDirtyCull | kGlesDirtyBlend |
                      kGlesDirtySampleMask;
-  m_frontPacer.OnPresented(std::chrono::steady_clock::now());
+  m_frontPacer.OnPresented(std::chrono::steady_clock::now(), fromTimer);
   ReleaseFrontPresentContext_Locked();
 }
 
-void OpenGLESBackend::NoteFrontBufferMutation_Locked(bool forceImmediate) {
+void OpenGLESBackend::NoteFrontBufferMutation_Locked(bool forceImmediate,
+                                                     bool fromFrontPassDraw) {
   if (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::Headless ||
       m_config.forceNoWindow || m_passthruSuspended || !m_windowAttached) {
     return;
   }
   const bool canUseAsyncThread = (m_useWgl || m_useDirectEgl);
   const auto d = m_frontPacer.OnMutation(std::chrono::steady_clock::now(),
-                                         forceImmediate, canUseAsyncThread);
+                                         forceImmediate, canUseAsyncThread,
+                                         fromFrontPassDraw);
   if (d.presentNow) {
-    PresentFrontBufferGLES_Locked();
+    PresentFrontBufferGLES_Locked(/*fromTimer=*/false);
     return;
   }
   if (canUseAsyncThread && d.armTimer) {
@@ -1514,7 +1530,7 @@ void OpenGLESBackend::NoteFrontBufferMutation_Locked(bool forceImmediate) {
     // it without EGL_BAD_ACCESS / WGL ERROR_BUSY if the guest stops calling
     // Glide while idle in a menu or briefing prompt.
     ReleaseFrontPresentContext_Locked();
-    m_frontFlushTimer.Arm(d.deadline);
+    m_frontFlushTimer.ArmEarlier(d.deadline);
   }
 }
 
@@ -1529,7 +1545,7 @@ void OpenGLESBackend::OnFrontBufferFlushTimer() {
     m_frontPacer.ClearPending();
     return;
   }
-  PresentFrontBufferGLES_Locked();
+  PresentFrontBufferGLES_Locked(/*fromTimer=*/true);
 }
 
 bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
@@ -3700,6 +3716,7 @@ void OpenGLESBackend::SetTmuConstantColor(uint32_t tmu, uint32_t color) {
 void OpenGLESBackend::SetRenderBuffer(uint32_t target) {
   std::lock_guard<std::mutex> lock(m_mutex);
   ScopedFrontContextRelease releaseGuard{*this};
+  const uint32_t prevTarget = m_activeRenderBuffer;
   if (m_activeRenderBuffer == target) return;
   FlushBatch(true);
   GlideStateTracker::SetRenderBuffer_Locked(target);
@@ -3709,6 +3726,19 @@ void OpenGLESBackend::SetRenderBuffer(uint32_t target) {
     m_cachedBoundFbo = activeFbo;
   } else {
     m_cachedBoundFbo = kInvalidGlHandle;
+  }
+  if (prevTarget == 0u && target != 0u && m_initialized && m_windowAttached &&
+      m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless &&
+      !m_config.forceNoWindow && !m_passthruSuspended) {
+    const bool canUseAsyncThread = (m_useWgl || m_useDirectEgl);
+    const auto d = m_frontPacer.OnFrontBufferPassEnd(
+        std::chrono::steady_clock::now(), canUseAsyncThread);
+    if (d.presentNow) {
+      PresentFrontBufferGLES_Locked(/*fromTimer=*/false);
+    } else if (canUseAsyncThread && d.armTimer) {
+      ReleaseFrontPresentContext_Locked();
+      m_frontFlushTimer.ArmEarlier(d.deadline);
+    }
   }
 }
 

@@ -3187,5 +3187,109 @@ TEST_CASE("Infra: FrontBufferFlushTimer lazy spawn, coalescing, cancel, and rese
     CHECK_FALSE(pacer.OnMutation(streamStart + Ms(1), false, false).presentNow);
     CHECK_FALSE(pacer.OnMutation(streamStart + Ms(10), false, false).presentNow);
   }
+
+  SECTION(
+      "FrontBufferPacer post-swap overlay coalescing, auto-revert, and static "
+      "cursor flush") {
+    GlideWrapper::FrontBufferPacer pacer;
+    const auto t0 = Clock::time_point(Ms(2000));
+
+    // 1. Initial SwapBuffers is never deferred.
+    auto sw1 = pacer.OnSwapBuffersDeferrable(t0, /*allowDefer=*/true);
+    CHECK_FALSE(sw1.deferPresent);
+    CHECK_FALSE(pacer.HasDeferredSwap());
+    CHECK_FALSE(pacer.IsPostSwapOverlayDetected());
+
+    // 2. Post-swap front-buffer draw + grRenderBuffer(FRONT -> BACK) within
+    // 12 ms activates post-swap overlay detection.
+    const auto mut1 = pacer.OnMutation(t0 + Ms(2), false, true, true);
+    CHECK_FALSE(mut1.presentNow);
+    auto end1 = pacer.OnFrontBufferPassEnd(t0 + Ms(3), true);
+    CHECK(pacer.IsPostSwapOverlayDetected());
+    // Still inside 16 ms overlay pass interval since t0 -> arms timer at t0+16ms.
+    CHECK_FALSE(end1.presentNow);
+    CHECK(end1.armTimer);
+    CHECK(end1.deadline == t0 + Ms(16));
+
+    // 3. Subsequent SwapBuffers defers presentation by 8 ms, ignores mid-pass
+    // mutations, and flushes once when grRenderBuffer(FRONT -> BACK) closes.
+    const auto t1 = t0 + Ms(33);
+    auto sw2 = pacer.OnSwapBuffersDeferrable(t1, /*allowDefer=*/true);
+    CHECK(sw2.deferPresent);
+    CHECK(sw2.deadline == t1 + Ms(8));
+    CHECK(pacer.HasDeferredSwap());
+
+    auto mut2 = pacer.OnMutation(t1 + Ms(2), false, true, true);
+    CHECK_FALSE(mut2.presentNow);
+    CHECK_FALSE(mut2.armTimer);
+    CHECK(pacer.HasDeferredSwap());
+
+    auto end2 = pacer.OnFrontBufferPassEnd(t1 + Ms(3), true);
+    CHECK(end2.presentNow);
+    CHECK_FALSE(end2.armTimer);
+    CHECK_FALSE(pacer.HasDeferredSwap());
+    CHECK(pacer.IsPostSwapOverlayDetected());
+    pacer.OnPresented(t1 + Ms(3), /*fromTimer=*/false);
+
+    // 4. Timeout auto-revert: if timer fires before any post-swap overlay
+    // closes, OnPresented(..., fromTimer=true) clears detection.
+    const auto t2 = t1 + Ms(33);
+    auto sw3 = pacer.OnSwapBuffersDeferrable(t2, /*allowDefer=*/true);
+    CHECK(sw3.deferPresent);
+    CHECK(pacer.HasDeferredSwap());
+    pacer.OnPresented(t2 + Ms(8), /*fromTimer=*/true);
+    CHECK_FALSE(pacer.HasDeferredSwap());
+    CHECK_FALSE(pacer.IsPostSwapOverlayDetected());
+
+    auto sw4 = pacer.OnSwapBuffersDeferrable(t2 + Ms(41), /*allowDefer=*/true);
+    CHECK_FALSE(sw4.deferPresent);
+
+    // 5. Missing-overlay auto-revert: swap -> post-swap overlay -> swap (arms
+    // defer) -> swap again with no post-swap overlay -> immediate.
+    const auto t3 = t2 + Ms(100);
+    CHECK_FALSE(pacer.OnSwapBuffersDeferrable(t3, true).deferPresent);
+    (void)pacer.OnMutation(t3 + Ms(1), false, true, true);
+    (void)pacer.OnFrontBufferPassEnd(t3 + Ms(2), true);
+    CHECK(pacer.IsPostSwapOverlayDetected());
+    CHECK(pacer.OnSwapBuffersDeferrable(t3 + Ms(33), true).deferPresent);
+    auto swNoOverlay = pacer.OnSwapBuffersDeferrable(t3 + Ms(66), true);
+    CHECK_FALSE(swNoOverlay.deferPresent);
+    CHECK_FALSE(pacer.HasDeferredSwap());
+    CHECK_FALSE(pacer.IsPostSwapOverlayDetected());
+
+    // 6. Static un-swapped cursor erase (WriteLFB, fromFrontPassDraw=false)
+    // followed by redraw pass (fromFrontPassDraw=true) flushes on pass close
+    // paced at 16 ms instead of mid-erase.
+    pacer.Reset();
+    const auto tS = Clock::time_point(Ms(5000));
+    pacer.OnPresented(tS - Ms(20), false);
+    auto eraseMut = pacer.OnMutation(tS, false, true, /*fromFrontPassDraw=*/false);
+    CHECK_FALSE(eraseMut.presentNow);
+    CHECK(eraseMut.armTimer);
+    auto drawMut = pacer.OnMutation(tS + Ms(1), false, true, /*fromFrontPassDraw=*/true);
+    CHECK_FALSE(drawMut.presentNow);
+    auto passEnd = pacer.OnFrontBufferPassEnd(tS + Ms(2), true);
+    CHECK(passEnd.presentNow);
+
+    // 7. ArmEarlier pulls a far deadline forward and fires promptly.
+    std::mutex mu;
+    std::condition_variable cv;
+    int fires = 0;
+    GlideWrapper::FrontBufferFlushTimer timer([&]() {
+      {
+        std::lock_guard<std::mutex> lock(mu);
+        ++fires;
+      }
+      cv.notify_all();
+    });
+    const auto start = Clock::now();
+    timer.Arm(start + Ms(300));
+    timer.ArmEarlier(start + Ms(15));
+    {
+      std::unique_lock<std::mutex> lock(mu);
+      REQUIRE(cv.wait_for(lock, Ms(150), [&]() { return fires == 1; }));
+    }
+    timer.Stop();
+  }
 }
 

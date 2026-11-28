@@ -688,7 +688,7 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
   return true;
 }
 
-void VulkanBackend::PresentFrontBuffer_Locked() {
+void VulkanBackend::PresentFrontBuffer_Locked(bool fromTimer) {
   if (!m_swapchain || !m_device || !m_commandBuffer || !(*m_commandBuffer)) {
     return;
   }
@@ -795,23 +795,25 @@ void VulkanBackend::PresentFrontBuffer_Locked() {
   m_commandBuffer->reset({});
   m_commandBuffer->begin(vk::CommandBufferBeginInfo(
       vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
-  m_frontPacer.OnPresented(std::chrono::steady_clock::now());
+  m_frontPacer.OnPresented(std::chrono::steady_clock::now(), fromTimer);
   m_frontFlushTimer.Clear();
 }
 
-void VulkanBackend::NoteFrontBufferMutation_Locked(bool forceImmediate) {
+void VulkanBackend::NoteFrontBufferMutation_Locked(bool forceImmediate,
+                                                   bool fromFrontPassDraw) {
   if (!m_swapchain || m_passthruSuspended || !m_windowAttached) {
     return;
   }
   const auto d = m_frontPacer.OnMutation(std::chrono::steady_clock::now(),
                                          forceImmediate,
-                                         /*canUseAsyncThread=*/true);
+                                         /*canUseAsyncThread=*/true,
+                                         fromFrontPassDraw);
   if (d.presentNow) {
-    PresentFrontBuffer_Locked();
+    PresentFrontBuffer_Locked(/*fromTimer=*/false);
     return;
   }
   if (d.armTimer) {
-    m_frontFlushTimer.Arm(d.deadline);
+    m_frontFlushTimer.ArmEarlier(d.deadline);
   }
 }
 
@@ -821,7 +823,7 @@ void VulkanBackend::OnFrontBufferFlushTimer() {
       !m_frontPacer.NeedsPresent() || !m_swapchain) {
     return;
   }
-  PresentFrontBuffer_Locked();
+  PresentFrontBuffer_Locked(/*fromTimer=*/true);
 }
 
 void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer,

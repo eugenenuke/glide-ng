@@ -54,14 +54,20 @@ class FrontBufferFlushTimer {
     if (m_armed.load(std::memory_order_relaxed)) {
       return;
     }
-    m_deadline = deadline;
-    m_pending = true;
-    m_armed.store(true, std::memory_order_release);
-    if (!m_thread.joinable()) {
-      m_thread = std::thread([this]() { WorkerLoop(); });
-      m_started.store(true, std::memory_order_release);
+    ArmLocked(deadline);
+  }
+
+  // Arms or pulls forward an existing deadline if `deadline` is earlier.
+  void ArmEarlier(Clock::time_point deadline) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_stopping) {
+      return;
     }
-    m_cv.notify_one();
+    if (m_armed.load(std::memory_order_relaxed) && m_pending &&
+        deadline >= m_deadline) {
+      return;
+    }
+    ArmLocked(deadline);
   }
 
   // Cancels any pending wake-up after an inline present or SwapBuffers().
@@ -129,6 +135,17 @@ class FrontBufferFlushTimer {
   }
 
  private:
+  void ArmLocked(Clock::time_point deadline) {
+    m_deadline = deadline;
+    m_pending = true;
+    m_armed.store(true, std::memory_order_release);
+    if (!m_thread.joinable()) {
+      m_thread = std::thread([this]() { WorkerLoop(); });
+      m_started.store(true, std::memory_order_release);
+    }
+    m_cv.notify_one();
+  }
+
   void WorkerLoop() {
     for (;;) {
       {
@@ -177,12 +194,18 @@ class FrontBufferFlushTimer {
 
 // Shared state machine governing RAMDAC-style front-buffer presentation pacing
 // across Vulkan, OpenGL ES, and Software backends. Coalesces multi-write
-// bursts within kBurstCoalesceDelay (16 ms) without mid-frame stalls, while
-// capping continuous un-swapped streaming loops to ~30 Hz (33 ms).
+// bursts within kBurstCoalesceDelay (16 ms) without mid-frame stalls, caps
+// continuous un-swapped streaming loops to ~30 Hz (33 ms), and adaptively
+// coalesces post-swap grRenderBuffer(FRONT -> BACK) cursor/overlay passes into
+// a single presentation per frame.
 struct FrontBufferPacer {
   using Clock = FrontBufferFlushTimer::Clock;
   static constexpr auto kFrontPresentInterval = std::chrono::milliseconds(33);
   static constexpr auto kBurstCoalesceDelay = std::chrono::milliseconds(16);
+  static constexpr auto kPostSwapOverlayWindow = std::chrono::milliseconds(12);
+  static constexpr auto kPostSwapDeferTimeout = std::chrono::milliseconds(8);
+  static constexpr auto kOverlayPassPresentInterval =
+      std::chrono::milliseconds(16);
 
   struct Decision {
     bool presentNow{false};
@@ -190,10 +213,25 @@ struct FrontBufferPacer {
     Clock::time_point deadline{};
   };
 
+  struct SwapDecision {
+    bool deferPresent{false};
+    Clock::time_point deadline{};
+  };
+
   Decision OnMutation(Clock::time_point now, bool forceImmediate,
-                      bool canUseAsyncThread) {
+                      bool canUseAsyncThread,
+                      bool fromFrontPassDraw = false) {
+    if (fromFrontPassDraw) {
+      m_frontBufferMutatedInPass = true;
+    }
     if (forceImmediate) {
       return Decision{true, false, {}};
+    }
+    // While a post-swap presentation is deferred waiting for the closing
+    // grRenderBuffer(FRONT -> BACK) transition (or timeout), do not present
+    // mid-pass on individual cursor-erase writes or draw calls.
+    if (m_deferredSwapPending) {
+      return Decision{false, false, {}};
     }
     const bool hasPrev = (m_lastPresentTime.time_since_epoch().count() != 0);
     const bool intervalElapsed =
@@ -235,35 +273,105 @@ struct FrontBufferPacer {
     return Decision{false, true, deadline};
   }
 
+  Decision OnFrontBufferPassEnd(Clock::time_point now, bool canUseAsyncThread) {
+    const bool hadDraw = m_frontBufferMutatedInPass;
+    m_frontBufferMutatedInPass = false;
+    if (!hadDraw) {
+      return Decision{false, false, {}};
+    }
+
+    if (m_awaitingPostSwapOverlay &&
+        m_lastSwapTime.time_since_epoch().count() != 0 &&
+        (now - m_lastSwapTime) <= kPostSwapOverlayWindow) {
+      m_postSwapOverlayDetected = true;
+      m_awaitingPostSwapOverlay = false;
+      if (m_deferredSwapPending) {
+        m_deferredSwapPending = false;
+        return Decision{true, false, {}};
+      }
+    }
+
+    // Static / un-swapped cursor or overlay pass (or first detected frame):
+    // present at ~60 Hz pacing once the closing grRenderBuffer(FRONT -> BACK)
+    // transition finishes rather than mid-erase during WriteLFB.
+    const bool hasPrev = (m_lastPresentTime.time_since_epoch().count() != 0);
+    if (!hasPrev || (now - m_lastPresentTime) >= kOverlayPassPresentInterval) {
+      return Decision{true, false, {}};
+    }
+    if (!canUseAsyncThread) {
+      return Decision{false, false, {}};
+    }
+    m_needsPresent = true;
+    return Decision{false, true, m_lastPresentTime + kOverlayPassPresentInterval};
+  }
+
+  SwapDecision OnSwapBuffersDeferrable(Clock::time_point now, bool allowDefer) {
+    if (m_awaitingPostSwapOverlay) {
+      // Previous frame completed a full swap cycle without drawing a
+      // post-swap front-buffer overlay -> auto-revert to immediate SwapBuffers.
+      m_postSwapOverlayDetected = false;
+    }
+    m_frontBufferMutatedInPass = false;
+    m_lastSwapTime = now;
+    if (allowDefer && m_postSwapOverlayDetected) {
+      m_deferredSwapPending = true;
+      m_needsPresent = true;
+      m_burstStart = now;
+      m_awaitingPostSwapOverlay = true;
+      return SwapDecision{true, now + kPostSwapDeferTimeout};
+    }
+    m_deferredSwapPending = false;
+    m_needsPresent = false;
+    m_burstStart = {};
+    m_lastPresentTime = now;
+    m_awaitingPostSwapOverlay = true;
+    return SwapDecision{false, {}};
+  }
+
   void ClearPending() {
     m_needsPresent = false;
     m_burstStart = {};
   }
 
-  void OnPresented(Clock::time_point now) {
+  void OnPresented(Clock::time_point now, bool fromTimer = false) {
+    if (fromTimer && m_deferredSwapPending) {
+      m_postSwapOverlayDetected = false;
+      m_awaitingPostSwapOverlay = false;
+    }
+    m_deferredSwapPending = false;
     m_needsPresent = false;
     m_burstStart = {};
     m_lastPresentTime = now;
   }
 
   void OnSwapBuffers(Clock::time_point now) {
-    m_needsPresent = false;
-    m_burstStart = {};
-    m_lastPresentTime = now;
+    (void)OnSwapBuffersDeferrable(now, /*allowDefer=*/false);
   }
 
   void Reset() {
     m_needsPresent = false;
     m_burstStart = {};
     m_lastPresentTime = {};
+    m_lastSwapTime = {};
+    m_postSwapOverlayDetected = false;
+    m_deferredSwapPending = false;
+    m_frontBufferMutatedInPass = false;
+    m_awaitingPostSwapOverlay = false;
   }
 
   bool NeedsPresent() const { return m_needsPresent; }
+  bool HasDeferredSwap() const { return m_deferredSwapPending; }
+  bool IsPostSwapOverlayDetected() const { return m_postSwapOverlayDetected; }
 
  private:
   bool m_needsPresent{false};
   Clock::time_point m_burstStart{};
   Clock::time_point m_lastPresentTime{};
+  Clock::time_point m_lastSwapTime{};
+  bool m_postSwapOverlayDetected{false};
+  bool m_deferredSwapPending{false};
+  bool m_frontBufferMutatedInPass{false};
+  bool m_awaitingPostSwapOverlay{false};
 };
 
 }  // namespace GlideWrapper

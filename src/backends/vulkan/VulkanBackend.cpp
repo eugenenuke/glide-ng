@@ -1906,6 +1906,7 @@ void VulkanBackend::SetConstantColor(uint32_t color) {
 
 void VulkanBackend::SetRenderBuffer(uint32_t target) {
   std::lock_guard<std::mutex> lock(m_mutex);
+  const uint32_t prevTarget = m_activeRenderBuffer;
   if (target != m_activeRenderBuffer) {
     FlushBatch(true);
     if (m_inRenderPass) {
@@ -1914,6 +1915,16 @@ void VulkanBackend::SetRenderBuffer(uint32_t target) {
     }
   }
   GlideStateTracker::SetRenderBuffer_Locked(target);
+  if (prevTarget == 0u && target != 0u && m_swapchain && !m_passthruSuspended &&
+      m_windowAttached) {
+    const auto d = m_frontPacer.OnFrontBufferPassEnd(
+        std::chrono::steady_clock::now(), /*canUseAsyncThread=*/true);
+    if (d.presentNow) {
+      PresentFrontBuffer_Locked(/*fromTimer=*/false);
+    } else if (d.armTimer) {
+      m_frontFlushTimer.ArmEarlier(d.deadline);
+    }
+  }
 }
 
 void VulkanBackend::SetPixelFormat(uint32_t format) {
@@ -2149,6 +2160,11 @@ bool VulkanBackend::SwapBuffers() {
 
   GLIDE_PROFILE_SCOPE("Vulkan::SwapBuffers");
 
+  // Disarm any previous frame's front-buffer timer before SyncBounds unlocks
+  // m_mutex so a late timer tick cannot race ahead of SwapBuffers().
+  m_frontPacer.ClearPending();
+  m_frontFlushTimer.Clear();
+
   // Sync child/standalone surface bounds with host window and recreate
   // swapchain cleanly on resize or recovery from minimized/pass-through state.
   if (m_surface) {
@@ -2217,9 +2233,11 @@ bool VulkanBackend::SwapBuffers() {
   const auto presentStart = std::chrono::steady_clock::now();
   bool useSwapchain =
       (static_cast<VkSwapchainKHR>(m_swapchain.get()) != VK_NULL_HANDLE);
+  const auto swapDecision = m_frontPacer.OnSwapBuffersDeferrable(
+      presentStart, /*allowDefer=*/useSwapchain && !m_passthruSuspended);
   uint32_t imageIdx = 0;
 
-  if (useSwapchain) {
+  if (useSwapchain && !swapDecision.deferPresent) {
     GLIDE_PROFILE_SCOPE("Vulkan::SwapBuffers_NativePresent");
 
     vk::Result acquireRes = vk::Result::eTimeout;
@@ -2471,8 +2489,6 @@ bool VulkanBackend::SwapBuffers() {
   m_lfbStaging.SwapBuffers();
   std::swap(m_lfbReadCacheValid[0], m_lfbReadCacheValid[1]);
   std::swap(m_lfbReadCacheGpuSlot[0], m_lfbReadCacheGpuSlot[1]);
-  m_frontPacer.OnSwapBuffers(std::chrono::steady_clock::now());
-  m_frontFlushTimer.Clear();
 
   // Swap the GPU color targets for physical double-buffering
   std::swap(m_headlessImages[0], m_headlessImages[1]);
@@ -2495,6 +2511,10 @@ bool VulkanBackend::SwapBuffers() {
   std::swap(m_clearStencilPending[0], m_clearStencilPending[1]);
   std::swap(m_clearStencilPendingSingle[0], m_clearStencilPendingSingle[1]);
   std::swap(m_clearStencilValue[0], m_clearStencilValue[1]);
+
+  if (swapDecision.deferPresent) {
+    m_frontFlushTimer.ArmEarlier(swapDecision.deadline);
+  }
 
   const auto presentUs = std::chrono::duration_cast<std::chrono::microseconds>(
                              std::chrono::steady_clock::now() - presentStart)

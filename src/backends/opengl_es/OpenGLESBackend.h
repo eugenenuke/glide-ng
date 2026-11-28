@@ -529,8 +529,9 @@ class OpenGLESBackend : public GlideStateTracker {
   bool WriteAuxDepthLFB_Locked(uint32_t dstX, uint32_t dstY, uint32_t srcWidth,
                                uint32_t srcHeight, int32_t srcStride,
                                const void* srcData, const void* refData);
-  void PresentFrontBufferGLES_Locked();
-  void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
+  void PresentFrontBufferGLES_Locked(bool fromTimer = false);
+  void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
+                                      bool fromFrontPassDraw = false);
   void ReleaseFrontPresentContext_Locked();
   struct ScopedFrontContextRelease {
     OpenGLESBackend& self;

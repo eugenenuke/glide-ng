@@ -658,8 +658,7 @@ void SoftwareBackendBase::FreeCpuBuffers_Locked() {
   GLIDE_LOG(INFO, "SoftwareBackendBase", "Freed CPU double buffers.");
 }
 
-void SoftwareBackendBase::SetRenderBuffer(uint32_t target) {
-  std::lock_guard<std::mutex> lock(m_mutex);
+void SoftwareBackendBase::SetRenderBuffer_Locked(uint32_t target) {
   GlideStateTracker::SetRenderBuffer_Locked(target);
   uint32_t slot = (m_activeRenderBuffer == 0) ? m_frontBufferIdx
                                               : m_backBufferIdx;
@@ -668,6 +667,11 @@ void SoftwareBackendBase::SetRenderBuffer(uint32_t target) {
   GLIDE_LOG(DEBUG, "SoftwareBackendBase",
             "SetRenderBuffer: target=" << target
                                        << ", map=" << m_headlessPixelMap);
+}
+
+void SoftwareBackendBase::SetRenderBuffer(uint32_t target) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  SetRenderBuffer_Locked(target);
 }
 
 void SoftwareBackendBase::ResolveAAMode(const std::string& aaMode) {

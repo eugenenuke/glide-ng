@@ -106,7 +106,8 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
       m_msaaDepthDirty = true;
     }
     if (doColorClear && m_activeRenderBuffer == 0u) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
     }
     return;
   }
@@ -207,7 +208,8 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   m_glesDirtyMask |= kGlesDirtySampleMask;
   InvalidateGlBindingCache();
   if (doColorClear && m_activeRenderBuffer == 0u) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -584,7 +586,8 @@ void OpenGLESBackend::DrawPoint(const ModernVertex& pt) {
 
   m_batchVertices.push_back(pt);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   } else if (__builtin_expect(m_frontPacer.NeedsPresent(), 0)) {
     ReleaseFrontPresentContext_Locked();
   }
@@ -620,7 +623,8 @@ void OpenGLESBackend::DrawLine(const ModernVertex& v0, const ModernVertex& v1) {
   m_batchVertices.push_back(v0);
   m_batchVertices.push_back(v1);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   } else if (__builtin_expect(m_frontPacer.NeedsPresent(), 0)) {
     ReleaseFrontPresentContext_Locked();
   }
@@ -679,7 +683,8 @@ void OpenGLESBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
 
   DrawTriangle_Locked(a, b, c);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   } else if (__builtin_expect(m_frontPacer.NeedsPresent(), 0)) {
     ReleaseFrontPresentContext_Locked();
   }
@@ -756,7 +761,8 @@ void OpenGLESBackend::DrawTriangleFan(const ModernVertex* verts,
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   } else if (__builtin_expect(m_frontPacer.NeedsPresent(), 0)) {
     ReleaseFrontPresentContext_Locked();
   }
@@ -832,7 +838,8 @@ void OpenGLESBackend::DrawTriangleList(const ModernVertex* verts,
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   } else if (__builtin_expect(m_frontPacer.NeedsPresent(), 0)) {
     ReleaseFrontPresentContext_Locked();
   }

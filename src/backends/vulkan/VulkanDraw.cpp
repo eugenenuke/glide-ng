@@ -151,7 +151,8 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
       }
     }
     if (doColorClear && m_activeRenderBuffer == 0u) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
     }
     return;
   }
@@ -203,7 +204,8 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
       }
     }
     if (doColorClear && m_activeRenderBuffer == 0u) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
     }
     return;
   }
@@ -250,7 +252,8 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
     }
   }
   if (doColorClear && m_activeRenderBuffer == 0u) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -485,7 +488,8 @@ void VulkanBackend::DrawPoint(const ModernVertex& pt) {
   m_batchedVertexCount += 1;
   m_vertexBufferOffset += sizeof(ModernVertex);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -555,7 +559,8 @@ void VulkanBackend::DrawLine(const ModernVertex& v1, const ModernVertex& v2) {
   m_batchedVertexCount += 2;
   m_vertexBufferOffset += 2 * sizeof(ModernVertex);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -610,7 +615,8 @@ void VulkanBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
     m_batchedVertexCount += 3;
     m_vertexBufferOffset += 3 * sizeof(ModernVertex);
     if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
     }
     return;
   }
@@ -671,7 +677,8 @@ void VulkanBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
   m_batchedVertexCount += 3;
   m_vertexBufferOffset += 3 * sizeof(ModernVertex);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -776,7 +783,8 @@ void VulkanBackend::DrawTriangleFan(const ModernVertex* verts,
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -871,7 +879,8 @@ void VulkanBackend::DrawTriangleList(const ModernVertex* verts,
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                 /*fromFrontPassDraw=*/true);
   }
 }
 

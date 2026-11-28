@@ -56,6 +56,7 @@ class SoftwareBackend : public SoftwareBackendBase {
                    uint32_t clearMask) override;
   void ClearBufferExt(uint32_t color, uint32_t alpha, float z, uint8_t stencil,
                       uint32_t clearMask) override;
+  void SetRenderBuffer(uint32_t target) override;
   void DrawTriangle(const ModernVertex& a, const ModernVertex& b,
                     const ModernVertex& c) override;
   void DrawTriangleFan(const ModernVertex* verts, uint32_t count) override;
@@ -89,8 +90,9 @@ class SoftwareBackend : public SoftwareBackendBase {
  private:
   void DetachWindow_Locked(std::unique_lock<std::mutex>& lock);
   void PresentResolvedFrontBuffer_Locked();
-  void PresentFrontBuffer_Locked();
-  void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
+  void PresentFrontBuffer_Locked(bool fromTimer = false);
+  void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
+                                      bool fromFrontPassDraw = false);
   void OnFrontBufferFlushTimer();
   void InitTileGrid();
   void BinTriangle(uint32_t cmdIdx, const ModernVertex& a,

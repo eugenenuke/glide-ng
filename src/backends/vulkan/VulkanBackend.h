@@ -912,8 +912,9 @@ class VulkanBackend : public GlideStateTracker {
                                uint32_t srcHeight, int32_t srcStride,
                                const void* srcData, const void* refData);
   void PresentGuestImageToSwapchain_Locked(uint32_t gpuIdx, uint32_t imageIdx);
-  void PresentFrontBuffer_Locked();
-  void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
+  void PresentFrontBuffer_Locked(bool fromTimer = false);
+  void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
+                                      bool fromFrontPassDraw = false);
   void OnFrontBufferFlushTimer();
   bool m_lfbReadCacheValid[2]{false, false};
   int8_t m_lfbReadCacheGpuSlot[2]{-1, -1};

@@ -1559,14 +1559,20 @@ bool SoftwareBackend::SwapBuffers() {
     std::exit(0);
   }
 
-  m_frontPacer.OnSwapBuffers(std::chrono::steady_clock::now());
-  m_frontFlushTimer.Clear();
-
   GLIDE_LOG(DEBUG, "Software", "Executing SwapBuffers presentation dispatch.");
 
   GLIDE_PROFILE_SCOPE("Software::SwapBuffers");
 
   const auto presentStart = std::chrono::steady_clock::now();
+  m_frontFlushTimer.Clear();
+  const bool canPresent =
+      (m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless &&
+       !m_config.forceNoWindow && !m_passthruSuspended &&
+       !m_cpuBuffers[m_backBufferIdx].empty());
+  const bool canUseAsyncThread =
+      (m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::StandaloneSDL2);
+  const auto swapDecision = m_frontPacer.OnSwapBuffersDeferrable(
+      presentStart, /*allowDefer=*/canPresent && canUseAsyncThread);
 
   // 1. Swap the front and back CPU buffer indices
   std::swap(m_frontBufferIdx, m_backBufferIdx);
@@ -1581,9 +1587,11 @@ bool SoftwareBackend::SwapBuffers() {
   // 2.5 Gamma LUT is applied non-destructively inside ResolveFrontBuffer()
   // during scanout so m_cpuBuffers stays linear pre-DAC VRAM across swaps.
 
-  // 3. Present to active native surface (no-op in Headless mode).
-  if (m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless &&
-      !m_cpuBuffers[m_frontBufferIdx].empty()) {
+  // 3. Present to active native surface (or defer briefly until closing of any
+  // post-swap GR_BUFFER_FRONTBUFFER cursor/overlay pass).
+  if (swapDecision.deferPresent) {
+    m_frontFlushTimer.ArmEarlier(swapDecision.deadline);
+  } else if (canPresent) {
     PresentResolvedFrontBuffer_Locked();
   }
 
@@ -1617,7 +1625,8 @@ void SoftwareBackend::ClearBuffer(uint32_t color, uint32_t alpha, float z,
   std::lock_guard<std::mutex> lock(m_mutex);
   ClearBufferExt_Locked(color, alpha, z, 0u, clearMask & ~0x4u);
   if ((clearMask & 1u) != 0u && m_activeRenderBuffer == 0u) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -1626,7 +1635,8 @@ void SoftwareBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   std::lock_guard<std::mutex> lock(m_mutex);
   ClearBufferExt_Locked(color, alpha, z, stencil, clearMask);
   if ((clearMask & 1u) != 0u && m_activeRenderBuffer == 0u) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -1678,7 +1688,8 @@ void SoftwareBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
   BinTriangle(cmdIdx, a_final, b_final, c_final);
   GLIDE_INCREMENT_TRIANGLES_DRAWN(1);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -1758,7 +1769,8 @@ void SoftwareBackend::DrawTriangleFan(const ModernVertex* verts,
   if (emitted > 0u) {
     GLIDE_INCREMENT_TRIANGLES_DRAWN(emitted);
     if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
     }
   }
 }
@@ -1831,7 +1843,8 @@ void SoftwareBackend::DrawTriangleList(const ModernVertex* verts,
   if (emitted > 0u) {
     GLIDE_INCREMENT_TRIANGLES_DRAWN(emitted);
     if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-      NoteFrontBufferMutation_Locked();
+      NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
     }
   }
 }
@@ -1868,7 +1881,8 @@ void SoftwareBackend::DrawLine(const ModernVertex& v1, const ModernVertex& v2) {
 
   BinLine(cmdIdx, v1_final, v2_final);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -1899,7 +1913,8 @@ void SoftwareBackend::DrawPoint(const ModernVertex& pt) {
 
   BinPoint(cmdIdx, pt_final);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
-    NoteFrontBufferMutation_Locked();
+    NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
+                                   /*fromFrontPassDraw=*/true);
   }
 }
 
@@ -2450,7 +2465,30 @@ void SoftwareBackend::PresentResolvedFrontBuffer_Locked() {
   }
 }
 
-void SoftwareBackend::PresentFrontBuffer_Locked() {
+void SoftwareBackend::SetRenderBuffer(uint32_t target) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const uint32_t prevTarget = m_activeRenderBuffer;
+  if (target != prevTarget) {
+    FlushBins_Locked();
+  }
+  SetRenderBuffer_Locked(target);
+  const auto mode = m_surfaceHost.GetMode();
+  if (prevTarget == 0u && target != 0u && m_windowAttached &&
+      !m_passthruSuspended && !m_config.forceNoWindow &&
+      mode != NativeSurfaceHost::Mode::Headless) {
+    const bool canUseAsyncThread =
+        (mode != NativeSurfaceHost::Mode::StandaloneSDL2);
+    const auto d = m_frontPacer.OnFrontBufferPassEnd(
+        std::chrono::steady_clock::now(), canUseAsyncThread);
+    if (d.presentNow) {
+      PresentFrontBuffer_Locked(/*fromTimer=*/false);
+    } else if (d.armTimer) {
+      m_frontFlushTimer.ArmEarlier(d.deadline);
+    }
+  }
+}
+
+void SoftwareBackend::PresentFrontBuffer_Locked(bool fromTimer) {
   if (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::Headless ||
       m_config.forceNoWindow || m_passthruSuspended ||
       m_cpuBuffers[m_frontBufferIdx].empty()) {
@@ -2461,11 +2499,12 @@ void SoftwareBackend::PresentFrontBuffer_Locked() {
   FlushBins_Locked();
   MaterializeLazyCpuClear_Locked(m_frontBufferIdx);
   PresentResolvedFrontBuffer_Locked();
-  m_frontPacer.OnPresented(std::chrono::steady_clock::now());
+  m_frontPacer.OnPresented(std::chrono::steady_clock::now(), fromTimer);
   m_frontFlushTimer.Clear();
 }
 
-void SoftwareBackend::NoteFrontBufferMutation_Locked(bool forceImmediate) {
+void SoftwareBackend::NoteFrontBufferMutation_Locked(bool forceImmediate,
+                                                     bool fromFrontPassDraw) {
   const auto mode = m_surfaceHost.GetMode();
   if (mode == NativeSurfaceHost::Mode::Headless || m_config.forceNoWindow ||
       m_passthruSuspended || !m_windowAttached) {
@@ -2474,13 +2513,14 @@ void SoftwareBackend::NoteFrontBufferMutation_Locked(bool forceImmediate) {
   const bool canUseAsyncThread =
       (mode != NativeSurfaceHost::Mode::StandaloneSDL2);
   const auto d = m_frontPacer.OnMutation(std::chrono::steady_clock::now(),
-                                         forceImmediate, canUseAsyncThread);
+                                         forceImmediate, canUseAsyncThread,
+                                         fromFrontPassDraw);
   if (d.presentNow) {
-    PresentFrontBuffer_Locked();
+    PresentFrontBuffer_Locked(/*fromTimer=*/false);
     return;
   }
   if (d.armTimer) {
-    m_frontFlushTimer.Arm(d.deadline);
+    m_frontFlushTimer.ArmEarlier(d.deadline);
   }
 }
 
@@ -2490,7 +2530,7 @@ void SoftwareBackend::OnFrontBufferFlushTimer() {
       !m_frontPacer.NeedsPresent()) {
     return;
   }
-  PresentFrontBuffer_Locked();
+  PresentFrontBuffer_Locked(/*fromTimer=*/true);
 }
 
 bool SoftwareBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
