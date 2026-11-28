@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`SST-1`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 + `auto` CRT) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + `auto` CRT) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 + `auto` CRT) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -164,6 +164,7 @@ Captures below show *Screamer Rally* (`SR3DFX2.EXE` / `STRT3FX.EXE`, `640×480` 
 
 ### Recommended Settings & Backends
 * **`glide-ng.hq.ini` (`4× MSAA`, `presentation_filter = linear`, `no_dither_sub = true`) is recommended:** Smooths road shoulders, guardrails, checkpoints, and chassis silhouettes cleanly across races without disturbing 2D LFB menu overlays.
+* **CRT presentation (`crt_shader = auto`):** [`glide-ng.ini`](./glide-ng.ini), [`glide-ng.hq.ini`](./glide-ng.hq.ini), and [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) enable Hyllian's optional CRT scanline/phosphor shader by default on Vulkan and OpenGL ES (no-op on Software). Disable with `crt_shader = off`, `GLIDE_NG_CRT_SHADER=off`, or `glide-dosbox --crt=off`.
 * **`Voodoo2` (`2.56`) or `VoodooGraphics` (`2.48`):** Both `SR3DFX2.EXE` and `STRT3FX.EXE` dynamically resolve `GLIDE2X.OVL` without blocking on board revision IDs and work cleanly under both presets. Cross-backend pixel parity is verified between `glide-ng` CPU Software and Vulkan (`MAE 0.13`, `37.05 dB PSNR` on matched starting-grid frames) as well as DOSBox-X `voodoo_card = software` and OpenGLide (`22.7–26.8 dB` across dynamic flag frames).
 * **Native gamma (`0.9`):** The executable applies `grGammaCorrectionValue(0.9)` shortly after window creation (`grSstWinOpen`). Leave `[display] gamma` unset in `glide-ng.ini` so the title controls RAMDAC gamma natively.
 
