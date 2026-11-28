@@ -8,7 +8,8 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Status** | Verified |
 
 ---
@@ -34,7 +35,9 @@ Inside the pit garage and on the oval track, `NAS3DFX.EXE` converts crisp photor
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=nascar-2 --cdimg=/path/to/Nascar_Racing_2.iso`), then run `./run.sh install`, `./run.sh patch` (`pre_patch()` supports `N2-3DFX.EXE` natively via `extract_patch`), `./run.sh setup`, `./run.sh` (`--variant=3dfx` default launching `NAS3DFX.EXE` with `SET N2FXLOAD=0xffffffff`), or `./run.sh --variant=vga` (`N2.BAT`).
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Mount & Patch Notes:**
 > 1. **Do NOT mount the game folder directly as `C:\`!** `NAS3DFX.EXE` validates that **`NASCAR2.EXE`** lives inside `argv[0]`'s parent directory and fails with **`Unable to find nascar2.exe in ''`** if executed from the drive root `C:\`. Always mount the **parent** directory as `C:` and `cd` into a subfolder (e.g., `C:\NASCAR2` or `C:\game`).
@@ -158,6 +161,7 @@ All captures below show *NASCAR Racing 2* (`v1.03`, Goodwrench 400 at North Caro
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **Internal `30 FPS` frame-rate cap:** Both the simulation and 3dfx renderer are internally locked to `30 FPS`. Leave `max_fps` at the default `60` (or uncapped) rather than tightening `max_fps = 30` so host pacing never fights the engine clock and introduces dual-limiter jitter.
 * **`N2-3DFX.EXE` Wise Installation System (`GLBSSTUB`) packaging quirk:** `N2-3DFX.EXE` stores its patch payload inside CRC32-terminated raw-deflate Wise streams rather than PKZIP, CAB, or 7z SFX blocks, so generic archive tools (`unzip`, `7z`, `cabextract`) fail to open it. Use `extract_patch` in `tools/glide-dosbox` (or run [`extract_wise.py`](../../../../tools/glide-dosbox/lib/extract_wise.py) directly with Python 3) to extract its `%MAINDIR%` files (`NAS3DFX.EXE`, `GNS3DFX.EXE`, `Nas3dfx.bat`, `Gns3dfx.bat`, `.PIF` files, `readme3d.txt`) natively without Wine.
 * **Empty directory path crash (`Unable to find nascar2.exe in ''`):** Always launch `NAS3DFX.EXE` from inside a subdirectory on `C:` (e.g., `cd NASCAR2` before running `NAS3DFX.EXE`), never directly from `C:\`.
 * **Built-in TGA screenshot option:** Launching `NAS3DFX.EXE -3DFX` enables internal 3dfx `.tga` screenshot capture.
