@@ -8,7 +8,8 @@
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2; v1.30e patch) |
 | **Recommended Card Profile** | `VoodooGraphics` (default) · `Voodoo2` (optional / `4× MSAA` HQ) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Frame Pacing** | `30 FPS` 3D gameplay / `15 FPS` menus (internal engine caps); presets set `max_fps = 0` and `vsync = false` for smooth `15 Hz` `.VQA` cutscenes under DOSBox |
 | **Status** | Verified |
 
 ---
@@ -36,7 +37,9 @@ Only the patched **DOS executable (`LOLG.EXE` + `LOLG.DAT` v1.30e)** uses 3dfx G
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=lands-of-lore-2 --cdimg=/path/to/LOLG_CD1.iso`, which also copies [`dosbox-override.conf`](./dosbox-override.conf) and all `glide-ng*.ini` presets), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Set `[dosbox] memsize = 63`:**
 > `LOLG.EXE` allocates large in-memory `.MIX` / `CDCACHE.MIX` caches and patched DOS/4GW virtual swap space (`32M`). Setting `memsize = 63` ensures smooth loading and prevents out-of-memory stalls with high-resolution textures enabled (`Video_Texture_Resolution=High`, `Video_Texture_Cache=Large`).
@@ -183,6 +186,7 @@ Acceleration_VGA_Automap=No
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **`.VQA` cutscene frame-pacing quirk (`max_fps = 0`, `vsync = false`):** `LOLG.EXE` internally caps 3D gameplay at `~30 FPS` and menus at `~15 FPS`, but busy-swaps in a tight loop between `15 Hz` `.VQA` video frames without yielding. Under DOSBox, enabling a synchronous wrapper frame cap (`max_fps = 30` or `60`) or blocking VSync stalls DOSBox's single-threaded `Normal_Loop` inside `grBufferSwap()`, slowing DOS PIT timer progression and triggering `cycles = max` auto-throttling (`~7–11` VQA fps with heavy stuttering). All four presets pre-configure `max_fps = 0` and `vsync = false` so `.VQA` cutscenes run smoothly while gameplay and menus stay at their native internal caps.
 * **`LOLSETUP.INI` must use DOS `CRLF` (`\r\n`) line endings:** Hand-editing `LOLSETUP.INI` with Unix `LF` endings or overly long `DeviceName` strings can trigger a `DOS/4GW` page fault (`0Eh`) inside Westwood's INI reader. Standard Sound Blaster 16 (`0xE016`, `0x220`, IRQ `7`, DMA `1`) + OPL3 MIDI (`0xA002`, `0x388`) works directly inside DOSBox.
 * **Patched `LOLG.EXE` 32 MB DOS/4GW stub:** The 2-byte upgraded `LOLG.EXE` stub raises `VirtualSize` from `24M` to `32M`, preventing disk swap churn during 3dfx texture uploads.
 * **Unclean shutdown cache lock (`CDCACHE2.SMF`):** While running, the game holds an on-disk semaphore file `CDCACHE2.SMF` (`semiphore`). Always exit cleanly via **Main Menu → Quit**; if DOSBox is killed mid-session, delete `CDCACHE2.SMF` before relaunching so the game does not prompt to rebuild the `100 MB` `CDCACHE.MIX` archive (the launcher script clears any stale semaphore automatically only if not currently running).

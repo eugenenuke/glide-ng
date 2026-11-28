@@ -39,7 +39,7 @@ Keep the DOSBox configuration minimal — only non-default overrides are shown b
 > **Important Mount & Patch Notes:**
 > 1. **Do NOT mount the game folder directly as `C:\`!** `NAS3DFX.EXE` validates that **`NASCAR2.EXE`** lives inside `argv[0]`'s parent directory and fails with **`Unable to find nascar2.exe in ''`** if executed from the drive root `C:\`. Always mount the **parent** directory as `C:` and `cd` into a subfolder (e.g., `C:\NASCAR2` or `C:\game`).
 > 2. **Keep `NASCAR2.EXE` installed beside `NAS3DFX.EXE`**, update retail v1.00 using **`PATCH.EXE`** (`v1.03` RTPatch revision 2) first, and run **`SETUP.EXE`** to confirm Sound Blaster 16 Stereo (`220h`, `IRQ 7`, `DMA 1`).
-> 3. **Extract `N2-3DFX.EXE`:** The official `N2-3DFX.EXE` patch is a 16-bit Win3.1 Wise installer (`GLBSInstall`) containing `README3D.TXT`, `GNS3DFX.EXE`, and `NAS3DFX.EXE` as raw PKZIP deflate streams.
+> 3. **Extract `N2-3DFX.EXE` (16-bit Wise SFX):** The official `N2-3DFX.EXE` patch is a 16-bit Windows 3.1 Wise Installation System (`GLBSSTUB`) self-extractor wrapping CRC32-terminated raw-deflate streams (`README3D.TXT`, `GNS3DFX.EXE`, `NAS3DFX.EXE`, launch `.bat`/`.PIF` files), which standard `unzip`, `7z`, and `cabextract` cannot unpack. Inside `tools/glide-dosbox`, `extract_patch` (backed by pure-Python [`extract_wise.py`](../../../../tools/glide-dosbox/lib/extract_wise.py)) extracts its `%MAINDIR%` payload natively on Linux without Wine.
 > 4. **Always set `SET N2FXLOAD=0xffffffff`** before starting `NAS3DFX.EXE` so Papyrus loads full-resolution textures instead of the default 1 MB (`0x100000`) downsampled mipmaps meant for 2 MB Voodoo Graphics cards.
 > 5. Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) next to `NAS3DFX.EXE`.
 
@@ -158,6 +158,7 @@ All captures below show *NASCAR Racing 2* (`v1.03`, Goodwrench 400 at North Caro
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **`N2-3DFX.EXE` Wise Installation System (`GLBSSTUB`) packaging quirk:** `N2-3DFX.EXE` stores its patch payload inside CRC32-terminated raw-deflate Wise streams rather than PKZIP, CAB, or 7z SFX blocks, so generic archive tools (`unzip`, `7z`, `cabextract`) fail to open it. Use `extract_patch` in `tools/glide-dosbox` (or run [`extract_wise.py`](../../../../tools/glide-dosbox/lib/extract_wise.py) directly with Python 3) to extract its `%MAINDIR%` files (`NAS3DFX.EXE`, `GNS3DFX.EXE`, `Nas3dfx.bat`, `Gns3dfx.bat`, `.PIF` files, `readme3d.txt`) natively without Wine.
 * **Empty directory path crash (`Unable to find nascar2.exe in ''`):** Always launch `NAS3DFX.EXE` from inside a subdirectory on `C:` (e.g., `cd NASCAR2` before running `NAS3DFX.EXE`), never directly from `C:\`.
 * **Built-in TGA screenshot option:** Launching `NAS3DFX.EXE -3DFX` enables internal 3dfx `.tga` screenshot capture.
 * **Writable folders:** Ensure the `SEASONS` directory exists inside the game folder if copying manually from disc instead of running `INSTALL.EXE`.

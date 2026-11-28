@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`SST-1`, also verified) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 + `auto` CRT) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + `auto` CRT) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 + `auto` CRT) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,7 +37,9 @@ Two distinct official 3dfx DOS patches exist:
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=screamer-2 --cdimg=/path/to/SCREAM2.cue`, which also copies [`dosbox-override.conf`](./dosbox-override.conf) and all `glide-ng*.ini` presets and automatically applies `cycles fixed 75000` during `install` and `setup`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, `./run.sh` (`--variant=3dfx` default), or compare software modes via `./run.sh --variant=hires` and `./run.sh --variant=lowres`.
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Configuration Notes:**
 > 1. **Use `s2_3dfx.exe` (dynamic `GLIDE2X.OVL`), *not* `s23dfx.exe`:** Copy **`s2_3dfx.exe`** (`1,055,262` B) and `glide-ng`'s clean-room **`GLIDE2X.OVL`** directly into the game directory.
@@ -156,6 +158,7 @@ Captures below show *Screamer 2* (`s2_3dfx.exe`, `640×480` Arcade mode) and nat
 
 ### Recommended Settings & Backends
 * **`glide-ng.hq.ini` (`4× MSAA`, `no_dither_sub = true`) is recommended:** Smooths the sharp angled road edges, overhead `START` gantries, and opponent car bodies cleanly with no HUD or billboard artifacts.
+* **CRT presentation (`crt_shader = auto`):** [`glide-ng.ini`](./glide-ng.ini), [`glide-ng.hq.ini`](./glide-ng.hq.ini), and [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) enable Hyllian's optional CRT scanline/phosphor shader by default on Vulkan and OpenGL ES (no-op on Software). Disable with `crt_shader = off`, `GLIDE_NG_CRT_SHADER=off`, or `glide-dosbox --crt=off`.
 * **`Voodoo2` (`2.56`) or `VoodooGraphics` (`2.48`):** `s2_3dfx.exe` targets Glide 2.x dynamically and runs cleanly with zero warnings under both `Voodoo2` (`glide-ng.ini`) and `VoodooGraphics` (`glide-ng.voodoo1.ini`).
 * **Native gamma (`0.9`):** The game explicitly applies `grGammaCorrectionValue(0.9)` on boot; leave `[display] gamma` unset in `glide-ng.ini` so the title controls brightness natively.
 
