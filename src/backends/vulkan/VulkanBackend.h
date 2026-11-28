@@ -911,6 +911,7 @@ class VulkanBackend : public GlideStateTracker {
   bool WriteAuxDepthLFB_Locked(uint32_t dstX, uint32_t dstY, uint32_t srcWidth,
                                uint32_t srcHeight, int32_t srcStride,
                                const void* srcData, const void* refData);
+  void PresentGuestImageToSwapchain_Locked(uint32_t gpuIdx, uint32_t imageIdx);
   void PresentFrontBuffer_Locked();
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
   void OnFrontBufferFlushTimer();

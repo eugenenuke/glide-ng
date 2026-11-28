@@ -88,6 +88,7 @@ class SoftwareBackend : public SoftwareBackendBase {
 
  private:
   void DetachWindow_Locked(std::unique_lock<std::mutex>& lock);
+  void PresentResolvedFrontBuffer_Locked();
   void PresentFrontBuffer_Locked();
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false);
   void OnFrontBufferFlushTimer();

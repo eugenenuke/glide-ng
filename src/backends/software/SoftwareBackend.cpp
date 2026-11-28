@@ -1584,24 +1584,7 @@ bool SoftwareBackend::SwapBuffers() {
   // 3. Present to active native surface (no-op in Headless mode).
   if (m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless &&
       !m_cpuBuffers[m_frontBufferIdx].empty()) {
-    const uint32_t* srcPixels = nullptr;
-    uint32_t srcW = 0;
-    uint32_t srcH = 0;
-    ResolveFrontBuffer(srcPixels, srcW, srcH);
-    if (m_hudOverlay.IsEnabled() && srcPixels && srcW > 0 && srcH > 0) {
-      m_hudOverlay.Update(TelemetryManager::GetInstance().GetLastFrameMetrics());
-      const size_t pixelCount = static_cast<size_t>(srcW) * srcH;
-      if (m_hudPresentBuffer.size() != pixelCount) {
-        m_hudPresentBuffer.resize(pixelCount);
-      }
-      std::memcpy(m_hudPresentBuffer.data(), srcPixels,
-                  pixelCount * sizeof(uint32_t));
-      m_hudOverlay.CompositeOverBgra32(m_hudPresentBuffer.data(), srcW, srcH,
-                                       srcW);
-      PresentFrame(m_hudPresentBuffer.data(), srcW, srcH);
-    } else {
-      PresentFrame(srcPixels, srcW, srcH);
-    }
+    PresentResolvedFrontBuffer_Locked();
   }
 
   const auto presentUs = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -2446,6 +2429,27 @@ void SoftwareBackend::PurgeTextures() {
   m_textureUploadRevision.fetch_add(1, std::memory_order_release);
 }
 
+void SoftwareBackend::PresentResolvedFrontBuffer_Locked() {
+  const uint32_t* srcPixels = nullptr;
+  uint32_t srcW = 0;
+  uint32_t srcH = 0;
+  ResolveFrontBuffer(srcPixels, srcW, srcH);
+  if (m_hudOverlay.IsEnabled() && srcPixels && srcW > 0 && srcH > 0) {
+    m_hudOverlay.Update(TelemetryManager::GetInstance().GetLastFrameMetrics());
+    const size_t pixelCount = static_cast<size_t>(srcW) * srcH;
+    if (m_hudPresentBuffer.size() != pixelCount) {
+      m_hudPresentBuffer.resize(pixelCount);
+    }
+    std::memcpy(m_hudPresentBuffer.data(), srcPixels,
+                pixelCount * sizeof(uint32_t));
+    m_hudOverlay.CompositeOverBgra32(m_hudPresentBuffer.data(), srcW, srcH,
+                                     srcW);
+    PresentFrame(m_hudPresentBuffer.data(), srcW, srcH);
+  } else {
+    PresentFrame(srcPixels, srcW, srcH);
+  }
+}
+
 void SoftwareBackend::PresentFrontBuffer_Locked() {
   if (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::Headless ||
       m_config.forceNoWindow || m_passthruSuspended ||
@@ -2456,12 +2460,7 @@ void SoftwareBackend::PresentFrontBuffer_Locked() {
   }
   FlushBins_Locked();
   MaterializeLazyCpuClear_Locked(m_frontBufferIdx);
-  const uint32_t* pixels = nullptr;
-  uint32_t pw = 0, ph = 0;
-  ResolveFrontBuffer(pixels, pw, ph);
-  if (pixels && pw > 0 && ph > 0) {
-    PresentFrame(pixels, pw, ph);
-  }
+  PresentResolvedFrontBuffer_Locked();
   m_frontPacer.OnPresented(std::chrono::steady_clock::now());
   m_frontFlushTimer.Clear();
 }
