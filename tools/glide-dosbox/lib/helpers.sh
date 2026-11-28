@@ -45,6 +45,27 @@ extract_patch() {
         return 1
       fi
       ;;
+    *.exe)
+      local _helpers_dir _wise_extractor
+      _helpers_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+      _wise_extractor="${_helpers_dir}/extract_wise.py"
+      if command -v python3 >/dev/null 2>&1 && [[ -f "$_wise_extractor" ]]; then
+        local rc=0
+        python3 "$_wise_extractor" -q "$archive" "$dest" || rc=$?
+        if (( rc == 0 )); then
+          return 0
+        elif (( rc != 2 )); then
+          return "$rc"
+        fi
+      fi
+      if command -v unzip >/dev/null 2>&1 && unzip -oq "$archive" -d "$dest" 2>/dev/null; then
+        return 0
+      elif command -v 7z >/dev/null 2>&1 && 7z x -y "-o${dest}" "$archive" >/dev/null 2>&1; then
+        return 0
+      fi
+      echo "Error: unsupported .exe installer/archive '$archive' (not a recognized Wise or ZIP/7z SFX)." >&2
+      return 1
+      ;;
     *)
       echo "Error: unsupported archive format '$archive'." >&2
       return 1

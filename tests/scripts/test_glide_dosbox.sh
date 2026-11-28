@@ -321,6 +321,84 @@ echo "orig" > "${HELP_DIR}/target.exe"
   : > "${HELP_DIR}/dest/GLIDE2X.OVL"
   strip_glide_ovl "${HELP_DIR}/dest" >/dev/null 2>&1
   [[ ! -e "${HELP_DIR}/dest/GLIDE2X.OVL" ]]
+
+  # Synthetic 16-bit NE + Wise installer helper verification.
+  python3 - "${HELP_DIR}" <<'PYEOF'
+import pathlib, struct, sys, zlib
+
+help_dir = pathlib.Path(sys.argv[1])
+
+def raw_deflate(payload: bytes) -> bytes:
+    c = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+    return c.compress(payload) + c.flush()
+
+def build_wise_exe(out_path: pathlib.Path, items: list[tuple[bytes, bytes]]) -> None:
+    payloads_blob = bytearray()
+    script = bytearray(b"WISE0001")
+    for name, data in items:
+        d_start = len(payloads_blob)
+        crc = zlib.crc32(data) & 0xFFFFFFFF
+        payloads_blob += raw_deflate(data) + struct.pack("<I", crc)
+        d_end = len(payloads_blob)
+        script += struct.pack(
+            "<BHIIHHI20sI",
+            0x00, 0x0008, d_start, d_end, 0x246A, 0x8593, len(data), b"\x00" * 20, crc
+        ) + name + b"\x00"
+
+    script_crc = zlib.crc32(script) & 0xFFFFFFFF
+    s0_blob = raw_deflate(bytes(script)) + struct.pack("<I", script_crc)
+
+    stub = bytearray(0x110)
+    stub[0:2] = b"MZ"
+    struct.pack_into("<I", stub, 0x3C, 0x80)
+    stub[0x80:0x82] = b"NE"
+    struct.pack_into("<H", stub, 0x80 + 0x1C, 1)
+    struct.pack_into("<H", stub, 0x80 + 0x22, 0x40)
+    struct.pack_into("<H", stub, 0x80 + 0x24, 0x48)
+    struct.pack_into("<H", stub, 0x80 + 0x32, 4)
+    struct.pack_into("<HHHH", stub, 0x80 + 0x40, 0x10, 0x10, 0, 0x10)
+
+    out_path.write_bytes(bytes(stub) + (b"\x00" * 16) + s0_blob + bytes(payloads_blob))
+
+build_wise_exe(
+    help_dir / "wise_patch.exe",
+    [
+        (b"%TEMP%\\%READMEFILE%", b"temp readme"),
+        (b"%MAINDIR%\\PATCH.EXE", b"MZpatch"),
+        (b"%MAINDIR%\\sub\\README.TXT", b"hello wise"),
+    ],
+)
+build_wise_exe(
+    help_dir / "wise_traversal.exe",
+    [(b"%MAINDIR%\\..\\escape.txt", b"bad")],
+)
+(help_dir / "not_wise.exe").write_bytes(b"MZ" + (b"\x00" * 128))
+PYEOF
+
+  WISE_LIST="$(python3 "${LAUNCHER_DIR}/lib/extract_wise.py" --list "${HELP_DIR}/wise_patch.exe")"
+  [[ "$WISE_LIST" == *"%MAINDIR%\\PATCH.EXE"* ]]
+  [[ "$WISE_LIST" == *"%MAINDIR%\\sub\\README.TXT"* ]]
+  [[ "$WISE_LIST" == *"%TEMP%\\%READMEFILE%"* ]]
+
+  extract_patch "${HELP_DIR}/wise_patch.exe" "${HELP_DIR}/wise_dest"
+  [[ "$(cat "${HELP_DIR}/wise_dest/PATCH.EXE")" == "MZpatch" ]]
+  [[ "$(cat "${HELP_DIR}/wise_dest/sub/README.TXT")" == "hello wise" ]]
+  [[ ! -e "${HELP_DIR}/wise_dest/%TEMP%" ]]
+  [[ ! -e "${HELP_DIR}/wise_dest/%READMEFILE%" ]]
+
+  python3 "${LAUNCHER_DIR}/lib/extract_wise.py" -q --all "${HELP_DIR}/wise_patch.exe" "${HELP_DIR}/wise_all"
+  [[ "$(cat "${HELP_DIR}/wise_all/%MAINDIR%/PATCH.EXE")" == "MZpatch" ]]
+  [[ "$(cat "${HELP_DIR}/wise_all/%MAINDIR%/sub/README.TXT")" == "hello wise" ]]
+  [[ "$(cat "${HELP_DIR}/wise_all/%TEMP%/%READMEFILE%")" == "temp readme" ]]
+
+  if python3 "${LAUNCHER_DIR}/lib/extract_wise.py" -q "${HELP_DIR}/wise_traversal.exe" "${HELP_DIR}/wise_bad" 2>/dev/null; then
+    exit 1
+  fi
+  [[ ! -e "${HELP_DIR}/escape.txt" ]]
+
+  rc=0
+  python3 "${LAUNCHER_DIR}/lib/extract_wise.py" -q "${HELP_DIR}/not_wise.exe" "${HELP_DIR}/wise_none" 2>/dev/null || rc=$?
+  [[ "$rc" -eq 2 ]]
 )
 pass
 

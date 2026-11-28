@@ -47,7 +47,7 @@ GAME_ENV=()
 
 # Optional hooks executed by `install` and `patch`.
 # Available built-in helpers:
-#   extract_patch <archive> <dest_dir>   # extracts .tar.*, .zip, .7z, .rar
+#   extract_patch <archive> <dest_dir>   # extracts .tar.*, .zip, .7z, .rar, Wise/SFX .exe
 #   backup_file <path>                   # idempotent one-time <path>.bak backup
 #   strip_glide_ovl [dir]                # removes local GLIDE2X.OVL so V:\ takes effect
 #

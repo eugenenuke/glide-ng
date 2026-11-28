@@ -254,7 +254,7 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 
 `game.sh` can define optional Bash functions `post_install()`, `pre_patch()`, and `post_patch()`. Use `post_install()` for base CD-install fixups (such as generating a config file or stripping a CD-bundled OVL), and keep patch extraction, backups, and OVL cleanup inside `pre_patch()` / `PATCH_CMD` / `post_patch()` so both `./run.sh patch` and `./run.sh install --no-patch` behave consistently. Three helper functions are built into the launcher environment for use inside those hooks:
 
-- `extract_patch <archive> <dest_dir>` — extracts `.tar.*`, `.zip`, `.7z`, or `.rar` archives into `<dest_dir>`.
+- `extract_patch <archive> <dest_dir>` — extracts `.tar.*`, `.zip`, `.7z`, `.rar`, and Wise Installation System `.exe` self-extractors (extracting `%MAINDIR%` payloads via pure-Python `extract_wise.py`, with ZIP/7z SFX fallback) into `<dest_dir>`.
 - `backup_file <path>` — idempotently copies `<path>` to `<path>.bak` if no backup exists yet.
 - `strip_glide_ovl [dir]` — case-insensitively locates and removes local `GLIDE2X.OVL` copies under `[dir]` (default `.`) so the wrapper-managed `V:\GLIDE2X.OVL` is not shadowed.
 
@@ -298,6 +298,7 @@ The implementation under `tools/glide-dosbox/` is split into focused modules so 
 | `tools/glide-dosbox/lib/gpu.sh` | `--gpu=` parsing and Linux GLVND/PRIME/Mesa ICD lookup |
 | `tools/glide-dosbox/lib/debug.sh` | `--debug=` scenario defaults, `./logs/` path formatting, `GLIDE_NG_*` CLI env generation |
 | `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_patch`, `backup_file`, `strip_glide_ovl`), command extraction, `.bat` auto-`call` normalization, exit stripping, local OVL checks |
+| `tools/glide-dosbox/lib/extract_wise.py` | Pure-Python stdlib Wise Installation System (`GLBSSTUB`) `.exe` patch unpacker (`%MAINDIR%` default, `--list`, `--root`, `--all`) |
 | `tools/glide-dosbox/lib/variants.sh` | Runtime variant discovery, lookup, and `RUN_CMD_*` / `RUN_ENV_*` / `RUN_MODE_*` resolution |
 | `tools/glide-dosbox/lib/presets.sh` | Per-game `glide-ng*.ini` preset discovery, lookup, and `GLIDE_NG_CONFIG` resolution |
 | `tools/glide-dosbox/lib/commands.sh` | `--help`, `--install-completion`, `init`, and `doctor` |
