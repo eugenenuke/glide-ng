@@ -376,6 +376,61 @@ TEST_CASE("SIMD: Bit-Exact Kernels, Vectorized Fog/Stipple/Stencil & Multi-ISA P
         check32();
       }
     }
+
+    // ConvertDepthToAux16Float32 (Z and W modes + boundaries)
+    for (uint32_t len : {0u, 1u, 7u, 8u, 9u, 15u, 16u, 17u, 63u, 640u}) {
+      std::vector<float> src(len);
+      for (uint32_t idx = 0u; idx < len; ++idx) {
+        if (idx % 13u == 0u) {
+          src[idx] = -0.25f;
+        } else if (idx % 13u == 1u) {
+          src[idx] = 0.0f;
+        } else if (idx % 13u == 2u) {
+          src[idx] = 1.0f;
+        } else if (idx % 13u == 3u) {
+          src[idx] = 1.25f;
+        } else if (idx % 13u == 4u) {
+          src[idx] = std::numeric_limits<float>::quiet_NaN();
+        } else {
+          src[idx] = static_cast<float>((idx * 7919u) % 65536u) / 65535.0f;
+        }
+      }
+      for (uint32_t depthMode : {1u, 2u}) {
+        std::vector<uint16_t> ref(len, 0xA5A5u);
+        std::vector<uint16_t> got(len, 0xA5A5u);
+        scalar.ConvertDepthToAux16Float32(src.data(), ref.data(), len,
+                                          depthMode, 1.0f, 65528.0f);
+        simd.ConvertDepthToAux16Float32(src.data(), got.data(), len,
+                                        depthMode, 1.0f, 65528.0f);
+        REQUIRE(got == ref);
+      }
+    }
+
+    // RasterizeAuxDepthSpanZ across all 8 compareOps, unaligned lengths, +/- slopes
+    for (uint32_t compareOp = 0u; compareOp <= 7u; ++compareOp) {
+      for (uint32_t xStart : {0u, 3u, 15u}) {
+        for (uint32_t len : {0u, 1u, 7u, 8u, 9u, 15u, 16u, 17u, 63u, 640u}) {
+          for (float dzDx : {-312.5f, 0.0f, 127.375f, 4096.25f}) {
+            const uint32_t bufSize = xStart + len + 16u;
+            std::vector<uint16_t> ref(bufSize);
+            for (uint32_t k = 0u; k < bufSize; ++k) {
+              ref[k] = static_cast<uint16_t>((k * 4099u + 137u) & 0xFFFFu);
+            }
+            if (len > 4u) {
+              // Ensure exact equality triggers for EQUAL / NOTEQUAL / LEQUAL / GEQUAL.
+              ref[xStart + 2u] = 32768u;
+            }
+            std::vector<uint16_t> got = ref;
+            const float zStart = (dzDx < 0.0f) ? 65000.0f : 32768.0f - 512.0f;
+            scalar.RasterizeAuxDepthSpanZ(ref.data(), xStart, xStart + len,
+                                          zStart, dzDx, compareOp);
+            simd.RasterizeAuxDepthSpanZ(got.data(), xStart, xStart + len,
+                                        zStart, dzDx, compareOp);
+            REQUIRE(got == ref);
+          }
+        }
+      }
+    }
   }
   }
 

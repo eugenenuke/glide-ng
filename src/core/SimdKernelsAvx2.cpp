@@ -593,6 +593,193 @@ bool FindDirtySpan32Avx2(const uint32_t* row, uint32_t count, uint32_t sentinel,
   return true;
 }
 
+inline __m128i PackU32x8ToU16x8(__m256i v) {
+  const __m128i lo = _mm256_castsi256_si128(v);
+  const __m128i hi = _mm256_extracti128_si256(v, 1);
+  return _mm_packus_epi32(lo, hi);
+}
+
+void ConvertDepthToAux16Float32Avx2(const float* src, uint16_t* dst,
+                                    size_t count, uint32_t depthMode,
+                                    float depthNear, float depthFar) {
+  if (!src || !dst || count == 0u) return;
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  const __m256 vZero = _mm256_setzero_ps();
+  const __m256 vOne = _mm256_set1_ps(1.0f);
+  const __m256i vMaskFFFF = _mm256_set1_epi32(0xFFFF);
+
+  size_t i = 0u;
+  if (useW) {
+    const __m256 vNear = _mm256_set1_ps(depthNear);
+    const __m256 vSpan = _mm256_set1_ps(depthSpan);
+    const __m256 vWMax = _mm256_set1_ps(65528.0f);
+    const __m256i vExpMask = _mm256_set1_epi32(0xFF);
+    const __m256i v127 = _mm256_set1_epi32(127);
+    const __m256i vMantMask = _mm256_set1_epi32(0x7FFFFF);
+    const __m256i vRound = _mm256_set1_epi32(0x400);
+    const __m256i vMaxMant = _mm256_set1_epi32(0xFFF);
+
+    for (; i + 8u <= count; i += 8u) {
+      const __m256 norm = _mm256_loadu_ps(src + i);
+      const __m256i gt0 = _mm256_castps_si256(
+          _mm256_cmp_ps(norm, vZero, _CMP_GT_OQ));
+      const __m256i ge1 = _mm256_castps_si256(
+          _mm256_cmp_ps(norm, vOne, _CMP_GE_OQ));
+
+      const __m256 w = _mm256_add_ps(vNear, _mm256_mul_ps(norm, vSpan));
+      const __m256i wGt1 = _mm256_castps_si256(
+          _mm256_cmp_ps(w, vOne, _CMP_GT_OQ));
+      const __m256i wGeMax = _mm256_castps_si256(
+          _mm256_cmp_ps(w, vWMax, _CMP_GE_OQ));
+
+      const __m256i bits = _mm256_castps_si256(w);
+      const __m256i exp =
+          _mm256_sub_epi32(_mm256_and_si256(_mm256_srli_epi32(bits, 23), vExpMask), v127);
+      const __m256i mant = _mm256_min_epi32(
+          _mm256_srli_epi32(
+              _mm256_add_epi32(_mm256_and_si256(bits, vMantMask), vRound), 11),
+          vMaxMant);
+      __m256i val = _mm256_or_si256(_mm256_slli_epi32(exp, 12), mant);
+      val = _mm256_blendv_epi8(val, vMaskFFFF, wGeMax);
+      val = _mm256_and_si256(val, _mm256_and_si256(gt0, wGt1));
+      val = _mm256_blendv_epi8(val, vMaskFFFF, ge1);
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i),
+                       PackU32x8ToU16x8(val));
+    }
+  } else {
+    const __m256 vScale = _mm256_set1_ps(65535.0f);
+    const __m256 vHalf = _mm256_set1_ps(0.5f);
+    for (; i + 8u <= count; i += 8u) {
+      const __m256 norm = _mm256_loadu_ps(src + i);
+      const __m256 clamped =
+          _mm256_min_ps(_mm256_max_ps(norm, vZero), vOne);
+      const __m256 scaled =
+          _mm256_add_ps(_mm256_mul_ps(clamped, vScale), vHalf);
+      const __m256i u32 = _mm256_cvttps_epi32(scaled);
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i),
+                       PackU32x8ToU16x8(u32));
+    }
+  }
+
+  if (i < count) {
+    GetScalarKernelTable().ConvertDepthToAux16Float32(
+        src + i, dst + i, count - i, depthMode, depthNear, depthFar);
+  }
+}
+
+template <uint32_t CompareOp>
+void RasterizeAuxDepthSpanZLoopAvx2(uint16_t* dstRow, uint32_t xStart,
+                                    uint32_t xEnd, float zStart, float dzDx) {
+  const uint32_t count = xEnd - xStart;
+  const __m256 vZStart = _mm256_set1_ps(zStart);
+  const __m256 vDzDx = _mm256_set1_ps(dzDx);
+  const __m256 vZero = _mm256_setzero_ps();
+  const __m256 vMaxZ = _mm256_set1_ps(65535.0f);
+  const __m256 vHalf = _mm256_set1_ps(0.5f);
+  const __m128i vSignBias = _mm_set1_epi16(static_cast<short>(0x8000u));
+  const __m128i vAllOnes = _mm_set1_epi32(-1);
+  const __m256i vBaseIdx = _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);
+  const __m256i vStep8 = _mm256_set1_epi32(8);
+
+  __m256i vK = vBaseIdx;
+  uint32_t k = 0u;
+  for (; k + 8u <= count; k += 8u) {
+    const __m256 kf = _mm256_cvtepi32_ps(vK);
+    const __m256 zRaw = _mm256_add_ps(vZStart, _mm256_mul_ps(kf, vDzDx));
+    const __m256 zClamped = _mm256_min_ps(_mm256_max_ps(zRaw, vZero), vMaxZ);
+    const __m256i z32 = _mm256_cvttps_epi32(_mm256_add_ps(zClamped, vHalf));
+    const __m128i new16 = PackU32x8ToU16x8(z32);
+    __m128i* dstPtr = reinterpret_cast<__m128i*>(dstRow + xStart + k);
+
+    if constexpr (CompareOp == 7u) {
+      _mm_storeu_si128(dstPtr, new16);
+    } else {
+      const __m128i old16 = _mm_loadu_si128(dstPtr);
+      const __m128i newS = _mm_xor_si128(new16, vSignBias);
+      const __m128i oldS = _mm_xor_si128(old16, vSignBias);
+      __m128i passMask;
+      if constexpr (CompareOp == 1u) {
+        passMask = _mm_cmpgt_epi16(oldS, newS);
+      } else if constexpr (CompareOp == 2u) {
+        passMask = _mm_cmpeq_epi16(new16, old16);
+      } else if constexpr (CompareOp == 3u) {
+        passMask = _mm_xor_si128(_mm_cmpgt_epi16(newS, oldS), vAllOnes);
+      } else if constexpr (CompareOp == 4u) {
+        passMask = _mm_cmpgt_epi16(newS, oldS);
+      } else if constexpr (CompareOp == 5u) {
+        passMask = _mm_xor_si128(_mm_cmpeq_epi16(new16, old16), vAllOnes);
+      } else {  // 6u: GEQUAL
+        passMask = _mm_xor_si128(_mm_cmpgt_epi16(oldS, newS), vAllOnes);
+      }
+      _mm_storeu_si128(dstPtr, _mm_blendv_epi8(old16, new16, passMask));
+    }
+    vK = _mm256_add_epi32(vK, vStep8);
+  }
+  if (k < count) {
+    for (; k < count; ++k) {
+      float z = zStart + static_cast<float>(k) * dzDx;
+      if (!(z > 0.0f)) {
+        z = 0.0f;
+      } else if (z > 65535.0f) {
+        z = 65535.0f;
+      }
+      const uint16_t z16 = static_cast<uint16_t>(z + 0.5f);
+      const uint16_t cur = dstRow[xStart + k];
+      bool pass = false;
+      if constexpr (CompareOp == 1u) {
+        pass = (z16 < cur);
+      } else if constexpr (CompareOp == 2u) {
+        pass = (z16 == cur);
+      } else if constexpr (CompareOp == 3u) {
+        pass = (z16 <= cur);
+      } else if constexpr (CompareOp == 4u) {
+        pass = (z16 > cur);
+      } else if constexpr (CompareOp == 5u) {
+        pass = (z16 != cur);
+      } else if constexpr (CompareOp == 6u) {
+        pass = (z16 >= cur);
+      } else if constexpr (CompareOp == 7u) {
+        pass = true;
+      }
+      if (pass) {
+        dstRow[xStart + k] = z16;
+      }
+    }
+  }
+}
+
+void RasterizeAuxDepthSpanZAvx2(uint16_t* dstRow, uint32_t xStart,
+                                uint32_t xEnd, float zStart, float dzDx,
+                                uint32_t compareOp) {
+  if (!dstRow || xStart >= xEnd || compareOp == 0u) return;
+  switch (compareOp) {
+    case 1u:
+      RasterizeAuxDepthSpanZLoopAvx2<1u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 2u:
+      RasterizeAuxDepthSpanZLoopAvx2<2u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 3u:
+      RasterizeAuxDepthSpanZLoopAvx2<3u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 4u:
+      RasterizeAuxDepthSpanZLoopAvx2<4u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 5u:
+      RasterizeAuxDepthSpanZLoopAvx2<5u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 6u:
+      RasterizeAuxDepthSpanZLoopAvx2<6u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 7u:
+      RasterizeAuxDepthSpanZLoopAvx2<7u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    default:
+      break;
+  }
+}
+
 const SimdKernelTable kAvx2Kernels = {
     ResolveSsaa2x2RowAvx2,     ApplyGammaLutAvx2,
     ClearColorMaskedAvx2,      ClearColorTBufferRowAvx2,
@@ -602,6 +789,7 @@ const SimdKernelTable kAvx2Kernels = {
     ConvertBgra32ToRgb565Avx2, DecodeP8ToBgra32Avx2,
     SwapRB32Avx2,              HashBytes64Avx2,
     FindDirtySpan16Avx2,       FindDirtySpan32Avx2,
+    ConvertDepthToAux16Float32Avx2, RasterizeAuxDepthSpanZAvx2,
 };
 
 }  // namespace

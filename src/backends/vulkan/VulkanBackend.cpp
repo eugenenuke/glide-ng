@@ -579,6 +579,7 @@ void VulkanBackend::ResetState_Locked() {
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
   InvalidateAuxDepthShadow_Locked();
+  m_cpuAuxShadow.Reset();
   m_msaaDepthDirty = false;
   m_frontPacer.Reset();
   m_frontFlushTimer.Clear();
@@ -983,6 +984,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
   InvalidateAuxDepthShadow_Locked();
+  m_cpuAuxShadow.Reset();
   for (uint32_t i = 0; i < 2; ++i) {
     if (m_gpuStagingMaps[i]) {
       m_device->unmapMemory(m_headlessPixelMemories[i].get());
@@ -1672,6 +1674,7 @@ void VulkanBackend::SetDepthState(uint32_t depthMode, uint32_t compareOp,
   if (depthMode != m_depthMode || compareOp != m_depthCompareOp ||
       depthMask != m_depthMask || biasLevel != m_depthBiasLevel) {
     FlushBatch(true);
+    m_cpuAuxShadow.OnDepthModeChange(m_depthMode, depthMode);
     if (depthMode != m_depthMode) {
       InvalidateAuxDepthShadow_Locked();
     }
@@ -2503,6 +2506,7 @@ bool VulkanBackend::SwapBuffers() {
 
   // Swap CPU LFB staging indices for double-buffering (zero-cost when unused)
   m_lfbStaging.SwapBuffers();
+  m_cpuAuxShadow.OnSwapBuffers();
   std::swap(m_lfbReadCacheValid[0], m_lfbReadCacheValid[1]);
   std::swap(m_lfbReadCacheGpuSlot[0], m_lfbReadCacheGpuSlot[1]);
   BumpLfbReadGen_Locked(0u);

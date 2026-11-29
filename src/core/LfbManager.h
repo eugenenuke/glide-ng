@@ -219,6 +219,29 @@ public:
         // read-only locks observe all prior unlocked writes.
         FlushDeferredWriteLocks_Locked();
 
+        uint32_t directStride = 0u;
+        if (const void* directPtr = AcquireBackendDirectLfbReadPtr(
+                buffer, origin, pixelSize, stridePixels, directStride);
+            directPtr != nullptr && directStride >= stride) {
+            m_readLock.width = width;
+            m_readLock.height = height;
+            m_readLock.pixelSize = pixelSize;
+            m_readLock.stride = directStride;
+            m_readLock.origin = origin;
+            m_readLock.buffer = buffer;
+            m_readLock.cacheValid = false;
+            m_readLock.cachedGen = 0u;
+            m_readLock.isLocked = true;
+
+            info->size = sizeof(*info);
+            info->writeMode = static_cast<decltype(info->writeMode)>(resolvedMode);
+            info->origin = static_cast<decltype(info->origin)>(origin);
+            info->strideInBytes = directStride;
+            info->lfbPtr = const_cast<void*>(directPtr);
+            LogLockSuccess(type, buffer, writeMode, origin, byteSize);
+            return true;
+        }
+
         // Read-only lock uses an independent staging buffer so it never
         // disturbs a persistent write-only lock pointer (e.g. DOSBox LFB map).
         const uint64_t genBefore = GetBackendLfbReadGeneration(buffer);
@@ -406,6 +429,10 @@ private:
     uint32_t GetBackendHeight();
     void ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest);
     uint64_t GetBackendLfbReadGeneration(uint32_t buffer);
+    const void* AcquireBackendDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
+                                               uint32_t pixelSize,
+                                               uint32_t minStridePixels,
+                                               uint32_t& outStrideBytes);
     void FlipRows(uint8_t* data, uint32_t height, uint32_t stride);
     static void FillSentinel(uint8_t* dst, uint32_t pixelCount, uint32_t pixelSize);
     bool SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineConfig& config, bool keepLocked);

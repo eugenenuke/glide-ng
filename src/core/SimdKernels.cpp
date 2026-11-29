@@ -253,6 +253,114 @@ bool FindDirtySpan32Scalar(const uint32_t* row, uint32_t count,
   return FindDirtySpanScalar(row, count, sentinel, outMinX, outMaxX);
 }
 
+void ConvertDepthToAux16Float32Scalar(const float* src, uint16_t* dst,
+                                      size_t count, uint32_t depthMode,
+                                      float depthNear, float depthFar) {
+  if (!src || !dst || count == 0u) return;
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  if (useW) {
+    for (size_t i = 0; i < count; ++i) {
+      const float norm = src[i];
+      if (!(norm > 0.0f)) {
+        dst[i] = 0u;
+      } else if (norm >= 1.0f) {
+        dst[i] = 0xFFFFu;
+      } else {
+        const float w = depthNear + norm * depthSpan;
+        if (w <= 1.0f) {
+          dst[i] = 0u;
+        } else if (w >= 65528.0f) {
+          dst[i] = 0xFFFFu;
+        } else {
+          uint32_t bits = 0u;
+          std::memcpy(&bits, &w, sizeof(bits));
+          const uint32_t exp = ((bits >> 23u) & 0xFFu) - 127u;
+          uint32_t mant = ((bits & 0x7FFFFFu) + 0x400u) >> 11u;
+          if (mant > 0xFFFu) mant = 0xFFFu;
+          dst[i] = static_cast<uint16_t>((exp << 12u) | mant);
+        }
+      }
+    }
+  } else {
+    for (size_t i = 0; i < count; ++i) {
+      const float norm = src[i];
+      if (!(norm > 0.0f)) {
+        dst[i] = 0u;
+      } else if (norm >= 1.0f) {
+        dst[i] = 0xFFFFu;
+      } else {
+        dst[i] = static_cast<uint16_t>(norm * 65535.0f + 0.5f);
+      }
+    }
+  }
+}
+
+template <typename CmpFn>
+inline void RasterizeAuxDepthSpanLoop(uint16_t* dstRow, uint32_t xStart,
+                                      uint32_t xEnd, float zStart, float dzDx,
+                                      CmpFn&& cmp) {
+  const uint32_t count = xEnd - xStart;
+  for (uint32_t k = 0u; k < count; ++k) {
+    float z = zStart + static_cast<float>(k) * dzDx;
+    if (!(z > 0.0f)) {
+      z = 0.0f;
+    } else if (z > 65535.0f) {
+      z = 65535.0f;
+    }
+    const uint16_t z16 = static_cast<uint16_t>(z + 0.5f);
+    const uint16_t cur = dstRow[xStart + k];
+    if (cmp(z16, cur)) {
+      dstRow[xStart + k] = z16;
+    }
+  }
+}
+
+void RasterizeAuxDepthSpanZScalar(uint16_t* dstRow, uint32_t xStart,
+                                  uint32_t xEnd, float zStart, float dzDx,
+                                  uint32_t compareOp) {
+  if (!dstRow || xStart >= xEnd || compareOp == 0u) return;
+  switch (compareOp) {
+    case 1u:  // GR_CMP_LESS
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a < b; });
+      break;
+    case 2u:  // GR_CMP_EQUAL
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a == b; });
+      break;
+    case 3u:  // GR_CMP_LEQUAL
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a <= b; });
+      break;
+    case 4u:  // GR_CMP_GREATER
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a > b; });
+      break;
+    case 5u:  // GR_CMP_NOTEQUAL
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a != b; });
+      break;
+    case 6u:  // GR_CMP_GEQUAL
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t a, uint16_t b) noexcept { return a >= b; });
+      break;
+    case 7u:  // GR_CMP_ALWAYS
+      RasterizeAuxDepthSpanLoop(
+          dstRow, xStart, xEnd, zStart, dzDx,
+          [](uint16_t, uint16_t) noexcept { return true; });
+      break;
+    default:
+      break;
+  }
+}
+
 const SimdKernelTable kScalarKernels = {
     ResolveSsaa2x2RowScalar,     ApplyGammaLutScalar,
     ClearColorMaskedScalar,      ClearColorTBufferRowScalar,
@@ -262,6 +370,7 @@ const SimdKernelTable kScalarKernels = {
     ConvertBgra32ToRgb565Scalar, DecodeP8ToBgra32Scalar,
     SwapRB32Scalar,              HashBytes64Scalar,
     FindDirtySpan16Scalar,       FindDirtySpan32Scalar,
+    ConvertDepthToAux16Float32Scalar, RasterizeAuxDepthSpanZScalar,
 };
 
 }  // namespace

@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "core/BackendManager.h"
+#include "core/CpuAuxDepthShadow.h"
 #include "core/IniConfigLoader.h"
 #include "core/LfbManager.h"
 #include "core/Logger.h"
@@ -2400,6 +2401,429 @@ TEST_CASE("Glide 2.x: AUXBUFFER Depth Encoder Parity & Interleaved Readback",
 
     grSstWinClose();
     grGlideShutdown();
+  }
+#endif
+}
+
+TEST_CASE("Glide 2.x: Adaptive CpuAuxDepthShadow Lifecycle & Parity",
+          "[Glide2][LFB][Depth]") {
+  // Part A: Direct unit verification of GlideWrapper::CpuAuxDepthShadow
+  {
+    GlideWrapper::CpuAuxDepthShadow shadow;
+    CHECK_FALSE(shadow.IsArmed());
+    CHECK_FALSE(shadow.IsLive());
+    CHECK(shadow.GetBufferPtr() == nullptr);
+
+    // 1. Arming threshold: kArmReadThreshold (4) reads arm the shadow.
+    for (uint32_t i = 0;
+         i + 1u < GlideWrapper::CpuAuxDepthShadow::kArmReadThreshold; ++i) {
+      shadow.NoteAuxReadAccess();
+      CHECK_FALSE(shadow.IsArmed());
+    }
+    shadow.NoteAuxReadAccess();
+    REQUIRE(shadow.IsArmed());
+    CHECK_FALSE(shadow.IsLive());
+
+    // 2. Full-clip OnDepthClear transitions !live -> live with 1024-px stride.
+    shadow.OnDepthClear(0xFFFFu, 640u, 480u, 0u, 0u, 640u, 480u, true);
+    REQUIRE(shadow.IsLive());
+    CHECK(shadow.GetStridePixels() >= 1024u);
+    CHECK(shadow.GetStrideBytes() >= 2048u);
+    REQUIRE(shadow.GetBufferPtr() != nullptr);
+
+    auto makeV = [](float x, float y, float zNorm, float oow = 1.0f) {
+      GlideWrapper::ModernVertex v{};
+      v.pos[0] = x;
+      v.pos[1] = y;
+      v.pos[2] = zNorm;
+      v.pos[3] = oow;
+      return v;
+    };
+
+    // 3. Standard Z (GR_CMP_LESS=1) with depth bias + occlusion rejection.
+    shadow.EnqueueTriangle(makeV(100.0f, 100.0f, 0.5f),
+                           makeV(200.0f, 100.0f, 0.5f),
+                           makeV(150.0f, 200.0f, 0.5f),
+                           /*cullMode=*/0u, /*sstOrigin=*/0u,
+                           /*depthMode=*/1u, /*compareOp=*/1u,
+                           /*biasLevel=*/100, 1.0f, 65535.0f, 0u, 0u, 640u,
+                           480u);
+    // Farther triangle at same center (depth 0.8) must be rejected by LESS.
+    shadow.EnqueueTriangle(makeV(100.0f, 100.0f, 0.8f),
+                           makeV(200.0f, 100.0f, 0.8f),
+                           makeV(150.0f, 200.0f, 0.8f), 0u, 0u, 1u, 1u, 0,
+                           1.0f, 65535.0f, 0u, 0u, 640u, 480u);
+    shadow.FlushPending();
+    const uint32_t stridePx = shadow.GetStridePixels();
+    const uint16_t* ptr = shadow.GetBufferPtr();
+    const uint16_t expectedBiasedZ = static_cast<uint16_t>(
+        (0.5f + 100.0f / 65535.0f) * 65535.0f + 0.5f);
+    CHECK(std::abs(static_cast<int>(ptr[130u * stridePx + 150u]) -
+                   static_cast<int>(expectedBiasedZ)) <= 2);
+    CHECK(ptr[20u * stridePx + 20u] == 0xFFFFu);
+
+    // 4. Disable<->Z mode toggle preserves live shadow; Z<->W aborts.
+    shadow.OnDepthModeChange(1u, 0u);
+    CHECK(shadow.IsLive());
+    shadow.OnDepthModeChange(0u, 1u);
+    CHECK(shadow.IsLive());
+    shadow.OnDepthModeChange(1u, 2u);
+    CHECK_FALSE(shadow.IsLive());
+
+    // 5. ActivateFromSnapshot + clipped clear preserves outside-clip border.
+    std::vector<uint16_t> snap(640u * 480u, 11111u);
+    shadow.ActivateFromSnapshot(640u, 480u, 640u * sizeof(uint16_t),
+                                snap.data());
+    REQUIRE(shadow.IsLive());
+    shadow.OnDepthClear(0u, 640u, 480u, 0u, 40u, 640u, 440u, false);
+    // Reverse-Z (compareOp=6 GR_CMP_GEQUAL) inside (0,40..640,440).
+    shadow.EnqueueTriangle(makeV(200.0f, 100.0f, 0.4f),
+                           makeV(360.0f, 100.0f, 0.4f),
+                           makeV(280.0f, 260.0f, 0.4f), 0u, 0u, 1u, 6u, 0,
+                           1.0f, 65535.0f, 0u, 40u, 640u, 440u);
+    shadow.FlushPending();
+    ptr = shadow.GetBufferPtr();
+    CHECK(ptr[20u * stridePx + 320u] == 11111u);
+    CHECK(ptr[460u * stridePx + 320u] == 11111u);
+    CHECK(ptr[50u * stridePx + 20u] == 0u);
+    CHECK(std::abs(static_cast<int>(ptr[150u * stridePx + 280u]) - 26214) <=
+          2);
+
+    // 6. WriteMaskedRegion + CopyRegionTo parity.
+    uint16_t patch[4] = {0xFFFFu, 44444u, 44444u, 0xFFFFu};
+    uint16_t ref[4] = {0xFFFFu, 0u, 0u, 0xFFFFu};
+    shadow.WriteMaskedRegion(280u, 150u, 4u, 1u, 8, patch, ref);
+    uint16_t readBack[4]{};
+    shadow.CopyRegionTo(280u, 150u, 4u, 1u, 8u, readBack);
+    CHECK(std::abs(static_cast<int>(readBack[0]) - 26214) <= 2);
+    CHECK(readBack[1] == 44444u);
+    CHECK(readBack[2] == 44444u);
+    CHECK(std::abs(static_cast<int>(readBack[3]) - 26214) <= 2);
+
+    // 7. W-buffer with non-positive oow discards cleanly without encoding depthFar.
+    shadow.OnDepthClear(0xFFFFu, 640u, 480u, 0u, 0u, 640u, 480u, true);
+    shadow.EnqueueTriangle(makeV(100.0f, 100.0f, 0.5f, -0.05f),
+                           makeV(220.0f, 100.0f, 0.5f, -0.05f),
+                           makeV(160.0f, 220.0f, 0.5f, -0.05f), 0u, 0u, 2u, 1u,
+                           0, 1.0f, 65535.0f, 0u, 0u, 640u, 480u);
+    shadow.FlushPending();
+    CHECK(shadow.GetBufferPtr()[140u * stridePx + 160u] == 0xFFFFu);
+
+    // 8. Finish the read frame, then 60 zero-read frames disarm and release.
+    shadow.OnSwapBuffers();
+    CHECK(shadow.IsArmed());
+    for (uint32_t f = 0;
+         f < GlideWrapper::CpuAuxDepthShadow::kDisarmZeroReadFrames; ++f) {
+      shadow.OnSwapBuffers();
+    }
+    CHECK_FALSE(shadow.IsArmed());
+    CHECK_FALSE(shadow.IsLive());
+    CHECK(shadow.GetBufferPtr() == nullptr);
+  }
+
+#ifdef __linux__
+  // Part B: Multi-frame Glide 2.x E2E parity across software, vulkan, opengl_es
+  struct EnvGuard {
+    std::string key;
+    bool had{false};
+    std::string saved;
+    explicit EnvGuard(const char* k) : key(k) {
+      if (const char* v = std::getenv(k)) {
+        had = true;
+        saved = v;
+      }
+    }
+    ~EnvGuard() {
+      if (had) {
+        ::setenv(key.c_str(), saved.c_str(), 1);
+      } else {
+        ::unsetenv(key.c_str());
+      }
+    }
+  };
+  EnvGuard backendGuard("GLIDE_NG_BACKEND");
+  EnvGuard msaaGuard("GLIDE_NG_MSAA");
+  ::setenv("GLIDE_NG_MSAA", "1", 1);
+
+  auto makeZ = [](float x, float y, float ooz, float alpha = 255.0f) {
+    GrVertex v{};
+    v.x = x;
+    v.y = y;
+    v.ooz = ooz;
+    v.oow = 1.0f;
+    v.r = 200.0f;
+    v.g = 120.0f;
+    v.b = 80.0f;
+    v.a = alpha;
+    return v;
+  };
+  auto lockAuxPixel = [](GrOriginLocation_t origin, uint32_t x, uint32_t y,
+                         FxU32* outStride = nullptr) -> uint16_t {
+    GrLfbInfo_t info{};
+    info.size = sizeof(info);
+    REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER,
+                      GR_LFBWRITEMODE_ANY, origin, FXFALSE, &info) == FXTRUE);
+    CHECK(info.strideInBytes >= 2048u);
+    if (outStride) *outStride = info.strideInBytes;
+    const auto* base = static_cast<const uint8_t*>(info.lfbPtr);
+    const uint16_t val =
+        reinterpret_cast<const uint16_t*>(base + y * info.strideInBytes)[x];
+    REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+    return val;
+  };
+
+  struct ParitySample {
+    uint16_t tri1;
+    uint16_t tri2AfterCutout;
+    uint16_t patched;
+    uint16_t lowerLeftTri1;
+    uint16_t lineVal;
+    uint16_t revBorderBefore;
+    uint16_t revWall;
+    uint16_t revCloser;
+    uint16_t revSky;
+    uint16_t revWeapon;
+    uint16_t revBorderAfter;
+  };
+
+  ParitySample swRef{};
+  const char* backends[] = {"software", "vulkan", "opengl_es"};
+  for (const char* be : backends) {
+    CAPTURE(be);
+    ::setenv("GLIDE_NG_BACKEND", be, 1);
+
+    // Scenario 1: Standard Z, full clear, DISABLE toggle, alpha cutout, LFB
+    // write, lower-left read, and depth-writing line fallback.
+    ParitySample cur{};
+    {
+      grGlideInit();
+      REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                           GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                           1) == FXTRUE);
+      grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                     GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                     GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+      grDepthBufferFunction(GR_CMP_LESS);
+      grDepthMask(FXTRUE);
+
+      // Frame 1: 6 interleaved draws + AUX reads arm GPU CpuAuxDepthShadow.
+      grBufferClear(0u, 0xFFu, 0xFFFFu);
+      for (uint32_t j = 0; j < 6u; ++j) {
+        const float dx = static_cast<float>(40u + j * 80u);
+        GrVertex a = makeZ(dx, 60.0f, 10000.0f + j * 1500.0f);
+        GrVertex b = makeZ(dx + 60.0f, 60.0f, 10000.0f + j * 1500.0f);
+        GrVertex c = makeZ(dx + 30.0f, 140.0f, 10000.0f + j * 1500.0f);
+        grDrawTriangle(&a, &b, &c);
+        (void)lockAuxPixel(GR_ORIGIN_UPPER_LEFT,
+                           static_cast<uint32_t>(dx) + 30u, 90u);
+      }
+      grBufferSwap(0);
+
+      // Frame 2: full clear makes CpuAuxDepthShadow live!
+      grBufferClear(0u, 0xFFu, 0xFFFFu);
+      {
+        GrVertex a = makeZ(80.0f, 80.0f, 24000.0f);
+        GrVertex b = makeZ(240.0f, 80.0f, 24000.0f);
+        GrVertex c = makeZ(160.0f, 220.0f, 24000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      {
+        // Overlapping closer triangle inside same region (15000 < 24000).
+        GrVertex a = makeZ(120.0f, 100.0f, 15000.0f);
+        GrVertex b = makeZ(200.0f, 100.0f, 15000.0f);
+        GrVertex c = makeZ(160.0f, 180.0f, 15000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      // Temporary GR_DEPTHBUFFER_DISABLE HUD overlay + re-enable ZBUFFER.
+      grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+      grDepthMask(FXFALSE);
+      {
+        GrVertex a = makeZ(10.0f, 10.0f, 500.0f);
+        GrVertex b = makeZ(260.0f, 10.0f, 500.0f);
+        GrVertex c = makeZ(160.0f, 260.0f, 500.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+      grDepthMask(FXTRUE);
+
+      // Alpha-tested cutout triangle with alpha=0 must not alter depth at
+      // (340,140).
+      {
+        GrVertex a = makeZ(260.0f, 80.0f, 31000.0f);
+        GrVertex b = makeZ(420.0f, 80.0f, 31000.0f);
+        GrVertex c = makeZ(340.0f, 220.0f, 31000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      grAlphaTestFunction(GR_CMP_GREATER);
+      grAlphaTestReferenceValue(128u);
+      {
+        GrVertex a = makeZ(280.0f, 90.0f, 5000.0f, 0.0f);
+        GrVertex b = makeZ(400.0f, 90.0f, 5000.0f, 0.0f);
+        GrVertex c = makeZ(340.0f, 210.0f, 5000.0f, 0.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      grAlphaTestFunction(GR_CMP_ALWAYS);
+
+      // Patch a 4x4 AUX region via grLfbWriteRegion.
+      uint16_t auxPatch[16];
+      std::fill_n(auxPatch, 16, static_cast<uint16_t>(42000u));
+      REQUIRE(grLfbWriteRegion(GR_BUFFER_AUXBUFFER, 100u, 300u,
+                               GR_LFB_SRC_FMT_ZA16, 4u, 4u, 8,
+                               auxPatch) == FXTRUE);
+
+      cur.tri1 = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 160u, 130u);
+      cur.tri2AfterCutout = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 340u, 140u);
+      cur.patched = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 102u, 302u);
+      cur.lowerLeftTri1 =
+          lockAuxPixel(GR_ORIGIN_LOWER_LEFT, 160u, 479u - 130u);
+
+      // Depth-writing DrawLine triggers clean fallback to GPU depth.
+      {
+        GrVertex l0 = makeZ(480.5f, 100.5f, 18000.0f);
+        GrVertex l1 = makeZ(560.5f, 100.5f, 18000.0f);
+        grDrawLine(&l0, &l1);
+      }
+      cur.lineVal = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 520u, 100u);
+
+      grBufferSwap(0);
+      grSstWinClose();
+      grGlideShutdown();
+    }
+
+    // Scenario 2: Pyl-style clipped viewport (0,40..640,440), Reverse-Z
+    // (clear=0, GR_CMP_GEQUAL + GR_CMP_EQUAL), and grColorMask(0,0) second
+    // clear.
+    {
+      grGlideInit();
+      REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                           GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                           1) == FXTRUE);
+      grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                     GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+      grDepthMask(FXTRUE);
+
+      // Frame 1: seed outside-clip marker at (320, 20), then clip to
+      // (0,40..640,440) and run 6 Reverse-Z interleaved draws + AUX reads.
+      grClipWindow(0u, 0u, 640u, 480u);
+      grDepthBufferFunction(GR_CMP_GEQUAL);
+      grBufferClear(0u, 0xFFu, 0u);
+      {
+        GrVertex a = makeZ(240.0f, 4.0f, 22000.0f);
+        GrVertex b = makeZ(400.0f, 4.0f, 22000.0f);
+        GrVertex c = makeZ(320.0f, 36.0f, 22000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      grClipWindow(0u, 40u, 640u, 440u);
+      grDepthBufferFunction(GR_CMP_GEQUAL);
+      for (uint32_t j = 0; j < 6u; ++j) {
+        const float dx = static_cast<float>(40u + j * 85u);
+        GrVertex a = makeZ(dx, 80.0f, 15000.0f + j * 1000.0f);
+        GrVertex b = makeZ(dx + 70.0f, 80.0f, 15000.0f + j * 1000.0f);
+        GrVertex c = makeZ(dx + 35.0f, 160.0f, 15000.0f + j * 1000.0f);
+        grDrawTriangle(&a, &b, &c);
+        (void)lockAuxPixel(GR_ORIGIN_UPPER_LEFT,
+                           static_cast<uint32_t>(dx) + 35u, 110u);
+      }
+      grBufferSwap(0);
+
+      // Frame 2: clipped clear activates CpuAuxDepthShadow via
+      // ActivateFromSnapshot!
+      grBufferClear(0u, 0xFFu, 0u);
+      {
+        // Primary wall triangle (GR_CMP_GEQUAL, ooz=30000) + coplanar lightmap
+        // triangle (GR_CMP_EQUAL, ooz=30000).
+        GrVertex a = makeZ(100.0f, 100.0f, 30000.0f);
+        GrVertex b = makeZ(340.0f, 100.0f, 30000.0f);
+        GrVertex c = makeZ(220.0f, 340.0f, 30000.0f);
+        grDrawTriangle(&a, &b, &c);
+        grDepthBufferFunction(GR_CMP_EQUAL);
+        grDrawTriangle(&a, &b, &c);
+        grDepthBufferFunction(GR_CMP_GEQUAL);
+      }
+      {
+        // Farther occluded triangle (12000 < 30000) -> rejected by GEQUAL.
+        GrVertex a = makeZ(150.0f, 120.0f, 12000.0f);
+        GrVertex b = makeZ(290.0f, 120.0f, 12000.0f);
+        GrVertex c = makeZ(220.0f, 260.0f, 12000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      {
+        // Closer prop triangle (45000 >= 30000) inside right sub-region.
+        GrVertex a = makeZ(220.0f, 130.0f, 45000.0f);
+        GrVertex b = makeZ(310.0f, 130.0f, 45000.0f);
+        GrVertex c = makeZ(265.0f, 230.0f, 45000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      cur.revBorderBefore = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 320u, 20u);
+      cur.revWall = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 190u, 150u);
+      cur.revCloser = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 265u, 170u);
+      cur.revSky = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 550u, 200u);
+
+      // Second mid-frame depth-only clear (weapon pass) inside (0,40..640,440).
+      grColorMask(FXFALSE, FXFALSE);
+      grBufferClear(0u, 0u, 0u);
+      grColorMask(FXTRUE, FXFALSE);
+      {
+        GrVertex a = makeZ(180.0f, 120.0f, 20000.0f);
+        GrVertex b = makeZ(320.0f, 120.0f, 20000.0f);
+        GrVertex c = makeZ(250.0f, 260.0f, 20000.0f);
+        grDrawTriangle(&a, &b, &c);
+      }
+      cur.revWeapon = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 250u, 180u);
+      cur.revBorderAfter = lockAuxPixel(GR_ORIGIN_UPPER_LEFT, 320u, 20u);
+
+      grBufferSwap(0);
+      grSstWinClose();
+      grGlideShutdown();
+    }
+
+    if (std::strcmp(be, "software") == 0) {
+      swRef = cur;
+      CHECK(cur.tri1 >= 14990u);
+      CHECK(cur.tri1 <= 15010u);
+      CHECK(cur.tri2AfterCutout >= 30990u);
+      CHECK(cur.tri2AfterCutout <= 31010u);
+      CHECK(cur.patched == 42000u);
+      CHECK(cur.lowerLeftTri1 == cur.tri1);
+      CHECK(cur.lineVal >= 17900u);
+      CHECK(cur.lineVal <= 18100u);
+      CHECK(cur.revBorderBefore >= 21990u);
+      CHECK(cur.revBorderBefore <= 22010u);
+      CHECK(cur.revWall >= 29990u);
+      CHECK(cur.revWall <= 30010u);
+      CHECK(cur.revCloser >= 44990u);
+      CHECK(cur.revCloser <= 45010u);
+      CHECK(cur.revSky == 0u);
+      CHECK(cur.revWeapon >= 19990u);
+      CHECK(cur.revWeapon <= 20010u);
+      CHECK(cur.revBorderAfter == cur.revBorderBefore);
+    } else {
+      CHECK(std::abs(static_cast<int>(cur.tri1) -
+                     static_cast<int>(swRef.tri1)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.tri2AfterCutout) -
+                     static_cast<int>(swRef.tri2AfterCutout)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.patched) -
+                     static_cast<int>(swRef.patched)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.lowerLeftTri1) -
+                     static_cast<int>(swRef.lowerLeftTri1)) <= 2);
+      // Line fallback reads back GPU depth where D24/D16 tolerance applies.
+      CHECK(std::abs(static_cast<int>(cur.lineVal) -
+                     static_cast<int>(swRef.lineVal)) <= 160);
+      CHECK(std::abs(static_cast<int>(cur.revBorderBefore) -
+                     static_cast<int>(swRef.revBorderBefore)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.revWall) -
+                     static_cast<int>(swRef.revWall)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.revCloser) -
+                     static_cast<int>(swRef.revCloser)) <= 2);
+      CHECK(cur.revSky == swRef.revSky);
+      CHECK(std::abs(static_cast<int>(cur.revWeapon) -
+                     static_cast<int>(swRef.revWeapon)) <= 2);
+      CHECK(std::abs(static_cast<int>(cur.revBorderAfter) -
+                     static_cast<int>(swRef.revBorderAfter)) <= 2);
+    }
   }
 #endif
 }

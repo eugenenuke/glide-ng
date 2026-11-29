@@ -40,6 +40,29 @@ uint64_t VulkanBackend::GetLfbReadGeneration(uint32_t buffer) {
   return m_lfbReadGen[slot];
 }
 
+const void* VulkanBackend::AcquireDirectLfbReadPtr(uint32_t buffer,
+                                                  uint32_t origin,
+                                                  uint32_t pixelSize,
+                                                  uint32_t minStridePixels,
+                                                  uint32_t& outStrideBytes) {
+  outStrideBytes = 0u;
+  if (buffer != kLfbBufferAux || origin != 0u || pixelSize != 2u) {
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_initialized || !m_windowAttached || !m_cpuAuxShadow.IsLive()) {
+    return nullptr;
+  }
+  if (m_cpuAuxShadow.GetStridePixels() < minStridePixels ||
+      m_cpuAuxShadow.GetBufferPtr() == nullptr) {
+    return nullptr;
+  }
+  m_cpuAuxShadow.NoteAuxReadAccess();
+  m_cpuAuxShadow.FlushPending();
+  outStrideBytes = m_cpuAuxShadow.GetStrideBytes();
+  return m_cpuAuxShadow.GetBufferPtr();
+}
+
 bool VulkanBackend::InitLfbOverlayPipeline_Locked(
     CpuLfbStaging::OverlayBlendMode mode) {
   if (!m_device || !m_renderPass) {
@@ -584,6 +607,12 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
   }
   if (modifiedCount == 0) {
     return true;
+  }
+  if (m_cpuAuxShadow.IsLive()) {
+    m_cpuAuxShadow.WriteMaskedRegion(
+        dstX, dstY, copyW, copyH, srcStride,
+        reinterpret_cast<const uint16_t*>(srcData),
+        reinterpret_cast<const uint16_t*>(refData));
   }
   const bool coversFullUnmasked =
       (dstX == 0u && dstY == 0u && copyW == m_headlessWidth &&
@@ -1584,6 +1613,13 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
   if (buffer == kLfbBufferAux) {
     if (!dstData || srcWidth == 0 || srcHeight == 0) return true;
+    m_cpuAuxShadow.NoteAuxReadAccess();
+    if (m_cpuAuxShadow.IsLive()) {
+      m_cpuAuxShadow.FlushPending();
+      m_cpuAuxShadow.CopyRegionTo(srcX, srcY, srcWidth, srcHeight, dstStride,
+                                  dstData);
+      return true;
+    }
     // Flush any buffered 3D vertices BEFORE checking cache validity so newly
     // submitted triangles invalidate m_auxDepthShadowValid first.
     if (m_batchedVertexCount > 0) {

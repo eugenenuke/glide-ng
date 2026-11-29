@@ -11,6 +11,7 @@
 #include "backends/CpuLfbStaging.h"
 #include "backends/FrontBufferFlushTimer.h"
 #include "backends/GlideStateTracker.h"
+#include "core/CpuAuxDepthShadow.h"
 #include "core/HashUtils.h"
 #include "core/HudOverlay.h"
 #include "core/NativeSurfaceHost.h"
@@ -60,6 +61,10 @@ class OpenGLESBackend : public GlideStateTracker {
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
   uint64_t GetLfbReadGeneration(uint32_t buffer) override;
+  const void* AcquireDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
+                                      uint32_t pixelSize,
+                                      uint32_t minStridePixels,
+                                      uint32_t& outStrideBytes) override;
   void DrawPoint(const ModernVertex& pt) override;
   void DrawLine(const ModernVertex& v0, const ModernVertex& v1) override;
   void DrawTriangle(const ModernVertex& a, const ModernVertex& b,
@@ -523,7 +528,11 @@ class OpenGLESBackend : public GlideStateTracker {
   std::vector<float> m_auxDepthFloatScratch;
   bool m_auxDepthShadowValid{false};
   bool m_msaaDepthDirty{false};
+  CpuAuxDepthShadow m_cpuAuxShadow;
   FrontBufferPacer m_frontPacer{};
+  void RecordAuxShadowTriangle_Locked(const ModernVertex& a,
+                                      const ModernVertex& b,
+                                      const ModernVertex& c);
   bool InitLfbDepthProgram_Locked();
   bool InitDepthReadProgram_Locked();
   bool ReadbackAuxDepthToShadow_Locked();

@@ -31,6 +31,30 @@ using PfnGlBufferStorageProc = void (*)(GLenum, GLsizeiptr, const void*,
 #endif
 }  // namespace
 
+void OpenGLESBackend::RecordAuxShadowTriangle_Locked(const ModernVertex& a,
+                                                     const ModernVertex& b,
+                                                     const ModernVertex& c) {
+  if (!m_cpuAuxShadow.IsLive() || m_depthMode == 0u || !m_depthMask ||
+      m_depthCompareOp == 0u || m_depthCompareOp == 2u) {
+    return;
+  }
+  if (m_depthMode == 3u || m_depthMode == 4u || m_stencilEnabled ||
+      (m_tbufferWriteMask & 0x0Fu) != 0x0Fu) {
+    m_cpuAuxShadow.AbortFrame();
+    return;
+  }
+  if (m_alphaTestOp != 7u || m_chromakeyMode != 0u || m_stippleMode != 0u) {
+    return;
+  }
+  uint32_t x0 = 0u, y0 = 0u, x1 = 0u, y1 = 0u;
+  if (!ComputeClipRectTopDown_Locked(x0, y0, x1, y1)) {
+    return;
+  }
+  m_cpuAuxShadow.EnqueueTriangle(a, b, c, m_cullMode, m_sstOrigin, m_depthMode,
+                                 m_depthCompareOp, m_depthBiasLevel,
+                                 m_depthNear, m_depthFar, x0, y0, x1, y1);
+}
+
 void OpenGLESBackend::ClearBuffer(uint32_t color, uint32_t alpha, float z,
                                   uint32_t clearMask) {
   ClearBufferExt(color, alpha, z, 0u, clearMask & ~0x4u);
@@ -41,6 +65,38 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   std::lock_guard<std::mutex> lock(m_mutex);
   ScopedFrontContextRelease releaseGuard{*this};
   if (!m_initialized || !m_windowAttached || !EnsureContextCurrent()) return;
+  uint32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  if (!ComputeClipRectTopDown_Locked(x0, y0, x1, y1)) {
+    return;
+  }
+  const bool fullClip =
+      (x0 == 0 && y0 == 0 && x1 == m_headlessWidth && y1 == m_headlessHeight);
+
+  const uint32_t fullSampleMask =
+      (m_msaaSamples >= 32) ? 0xFFFFFFFFu : ((1u << m_msaaSamples) - 1u);
+  const uint32_t effSampleMask = GetEffectiveSampleMask_Locked();
+  const bool isMaskedClear =
+      (m_msaaSamples > 1 && m_msaaFBOs[0] != 0 && effSampleMask != fullSampleMask);
+
+  // Flush any pending geometry before clearing (or reading snapshot) of buffers!
+  FlushBatch();
+
+  if ((clearMask & 2u) && m_depthMask && !(isMaskedClear && effSampleMask == 0u) &&
+      !isMaskedClear && m_cpuAuxShadow.IsArmed() && !m_cpuAuxShadow.IsLive() &&
+      !fullClip) {
+    const size_t totalPx =
+        static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
+    if (!m_auxDepthShadowValid || m_auxDepthShadow16.size() != totalPx) {
+      (void)ReadbackAuxDepthToShadow_Locked();
+    }
+    if (m_auxDepthShadowValid && m_auxDepthShadow16.size() == totalPx) {
+      m_cpuAuxShadow.ActivateFromSnapshot(
+          m_headlessWidth, m_headlessHeight,
+          m_headlessWidth * static_cast<uint32_t>(sizeof(uint16_t)),
+          m_auxDepthShadow16.data());
+    }
+  }
+
   if (clearMask & 1u) {
     m_lfbReadCacheValid[(m_activeRenderBuffer == 0u) ? 0u : 1u] = false;
     BumpLfbReadGen_Locked(m_activeRenderBuffer);
@@ -49,16 +105,6 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
     m_auxDepthShadowValid = false;
     BumpLfbReadGen_Locked(kLfbBufferAux);
   }
-
-  uint32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-  if (!ComputeClipRectTopDown_Locked(x0, y0, x1, y1)) {
-    return;
-  }
-  const bool fullClip =
-      (x0 == 0 && y0 == 0 && x1 == m_headlessWidth && y1 == m_headlessHeight);
-
-  // Flush any pending geometry before clearing the buffers!
-  FlushBatch();
 
   GLbitfield mask = 0;
   GLboolean oldDepthMask = m_depthMask ? GL_TRUE : GL_FALSE;
@@ -91,14 +137,21 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   // Check if VSA-100 grTBufferWriteMaskExt restricts this clear to a subset of
   // MSAA samples. glClear ignores GL_SAMPLE_MASK, so partial sample-mask clears
   // must execute as a sample-masked fullscreen quad (matching VSA-100 H5).
-  const uint32_t fullSampleMask =
-      (m_msaaSamples >= 32) ? 0xFFFFFFFFu : ((1u << m_msaaSamples) - 1u);
-  const uint32_t effSampleMask = GetEffectiveSampleMask_Locked();
-  const bool isMaskedClear =
-      (m_msaaSamples > 1 && m_msaaFBOs[0] != 0 && effSampleMask != fullSampleMask);
-
   if (isMaskedClear) {
     if (effSampleMask == 0u) return;
+  }
+  if (doDepthClear) {
+    if (isMaskedClear || (m_tbufferWriteMask & 0x0Fu) != 0x0Fu) {
+      m_cpuAuxShadow.AbortFrame();
+    } else {
+      const uint16_t clearVal16 =
+          EncodeNormDepthToAux16(z, m_depthMode, m_depthNear, m_depthFar);
+      m_cpuAuxShadow.OnDepthClear(clearVal16, m_headlessWidth, m_headlessHeight,
+                                  x0, y0, x1, y1, fullClip);
+    }
+  }
+
+  if (isMaskedClear) {
     if (doColorClear && m_lfbStaging.IsOverlayDirty(m_activeRenderBuffer)) {
       FlushLFBToGPU_Locked();
     }
@@ -566,6 +619,10 @@ void OpenGLESBackend::DrawPoint(const ModernVertex& pt) {
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
   }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive() && m_depthMode != 0u && m_depthMask,
+                       0)) {
+    m_cpuAuxShadow.AbortFrame();
+  }
 
   bool incomingIs2D = (pt.pos[3] == 1.0f);
 
@@ -601,6 +658,10 @@ void OpenGLESBackend::DrawLine(const ModernVertex& v0, const ModernVertex& v1) {
 
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive() && m_depthMode != 0u && m_depthMask,
+                       0)) {
+    m_cpuAuxShadow.AbortFrame();
   }
 
   bool incomingIs2D = (v0.pos[3] == 1.0f && v1.pos[3] == 1.0f);
@@ -682,6 +743,9 @@ void OpenGLESBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
   }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    RecordAuxShadowTriangle_Locked(a, b, c);
+  }
 
   DrawTriangle_Locked(a, b, c);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
@@ -700,6 +764,11 @@ void OpenGLESBackend::DrawTriangleFan(const ModernVertex* verts,
 
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    for (uint32_t i = 1u; i + 1u < count; ++i) {
+      RecordAuxShadowTriangle_Locked(verts[0], verts[i], verts[i + 1u]);
+    }
   }
 
   const uint32_t numTris = count - 2u;
@@ -781,6 +850,13 @@ void OpenGLESBackend::DrawTriangleList(const ModernVertex* verts,
 
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    for (uint32_t t = 0u; t < numTris; ++t) {
+      const uint32_t baseIdx = t * 3u;
+      RecordAuxShadowTriangle_Locked(verts[baseIdx], verts[baseIdx + 1u],
+                                     verts[baseIdx + 2u]);
+    }
   }
 
   auto triIs2D = [](const ModernVertex& a, const ModernVertex& b,

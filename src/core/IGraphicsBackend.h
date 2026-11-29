@@ -163,6 +163,19 @@ class IGraphicsBackend {
     (void)buffer;
     return 0u;
   }
+  // Optional zero-copy read-only LFB view for synchronized CPU shadow buffers
+  // (e.g., AUXBUFFER). Returns nullptr when a copy into LfbManager staging is required.
+  virtual const void* AcquireDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
+                                              uint32_t pixelSize,
+                                              uint32_t minStridePixels,
+                                              uint32_t& outStrideBytes) {
+    (void)buffer;
+    (void)origin;
+    (void)pixelSize;
+    (void)minStridePixels;
+    outStrideBytes = 0u;
+    return nullptr;
+  }
 
   // Phase 5: Virtual TMU & Programmable Uber-Shader Entry Declarations
   virtual void BindTexture(uint32_t tmu, uint32_t startAddress, uint32_t clampS,

@@ -68,6 +68,16 @@ struct SimdKernelTable {
   bool (*FindDirtySpan32)(const uint32_t* row, uint32_t count,
                           uint32_t sentinel, uint32_t& outMinX,
                           uint32_t& outMaxX);
+
+  // Convert normalized [0, 1] float32 depth values into 16-bit ZA16 AUXBUFFER words
+  void (*ConvertDepthToAux16Float32)(const float* src, uint16_t* dst,
+                                     size_t count, uint32_t depthMode,
+                                     float depthNear, float depthFar);
+
+  // Rasterize a 16-bit Z-buffer scanline span [xStart, xEnd) into dstRow
+  void (*RasterizeAuxDepthSpanZ)(uint16_t* dstRow, uint32_t xStart,
+                                 uint32_t xEnd, float zStart, float dzDx,
+                                 uint32_t compareOp);
 };
 
 // Returns kernel table matching the active runtime SwSimdLevel.

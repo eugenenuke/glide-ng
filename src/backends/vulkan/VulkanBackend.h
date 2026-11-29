@@ -31,6 +31,7 @@
 #include "backends/FrontBufferFlushTimer.h"
 #include "backends/GlideStateTracker.h"
 #include "backends/vulkan/VulkanTextureMemoryPool.h"
+#include "core/CpuAuxDepthShadow.h"
 #include "core/HashUtils.h"
 #include "core/HudOverlay.h"
 #include "core/NativeSurfaceHost.h"
@@ -461,6 +462,10 @@ class VulkanBackend : public GlideStateTracker {
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
   uint64_t GetLfbReadGeneration(uint32_t buffer) override;
+  const void* AcquireDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
+                                      uint32_t pixelSize,
+                                      uint32_t minStridePixels,
+                                      uint32_t& outStrideBytes) override;
   void PollEvents() override;
   void SstIdle() override;
 
@@ -928,6 +933,9 @@ class VulkanBackend : public GlideStateTracker {
     m_auxDepthShadowValid = false;
     m_auxDepthShadowGpuSlot = -1;
   }
+  void RecordAuxShadowTriangle_Locked(const ModernVertex& a,
+                                      const ModernVertex& b,
+                                      const ModernVertex& c);
   void PresentGuestImageToSwapchain_Locked(uint32_t gpuIdx, uint32_t imageIdx);
   void PresentFrontBuffer_Locked(bool fromTimer = false);
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
@@ -940,6 +948,7 @@ class VulkanBackend : public GlideStateTracker {
   std::vector<uint16_t> m_auxDepthShadow16;
   bool m_auxDepthShadowValid{false};
   int8_t m_auxDepthShadowGpuSlot{-1};
+  CpuAuxDepthShadow m_cpuAuxShadow;
   vk::UniqueImage m_lfbOverlayImage;
   vk::UniqueDeviceMemory m_lfbOverlayImageMemory;
   vk::UniqueImageView m_lfbOverlayImageView;

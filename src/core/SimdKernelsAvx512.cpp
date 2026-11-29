@@ -561,6 +561,180 @@ bool FindDirtySpan32Avx512(const uint32_t* row, uint32_t count,
   return true;
 }
 
+void ConvertDepthToAux16Float32Avx512(const float* src, uint16_t* dst,
+                                      size_t count, uint32_t depthMode,
+                                      float depthNear, float depthFar) {
+  if (!src || !dst || count == 0u) return;
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  const __m512 vZero = _mm512_setzero_ps();
+  const __m512 vOne = _mm512_set1_ps(1.0f);
+  const __m512i vMaskFFFF = _mm512_set1_epi32(0xFFFF);
+
+  size_t i = 0u;
+  if (useW) {
+    const __m512 vNear = _mm512_set1_ps(depthNear);
+    const __m512 vSpan = _mm512_set1_ps(depthSpan);
+    const __m512 vWMax = _mm512_set1_ps(65528.0f);
+    const __m512i vExpMask = _mm512_set1_epi32(0xFF);
+    const __m512i v127 = _mm512_set1_epi32(127);
+    const __m512i vMantMask = _mm512_set1_epi32(0x7FFFFF);
+    const __m512i vRound = _mm512_set1_epi32(0x400);
+    const __m512i vMaxMant = _mm512_set1_epi32(0xFFF);
+    const __m512i vAllZero = _mm512_setzero_si512();
+
+    for (; i + 16u <= count; i += 16u) {
+      const __m512 norm = _mm512_loadu_ps(src + i);
+      const __mmask16 gt0 = _mm512_cmp_ps_mask(norm, vZero, _CMP_GT_OQ);
+      const __mmask16 ge1 = _mm512_cmp_ps_mask(norm, vOne, _CMP_GE_OQ);
+
+      const __m512 w = _mm512_add_ps(vNear, _mm512_mul_ps(norm, vSpan));
+      const __mmask16 wGt1 = _mm512_cmp_ps_mask(w, vOne, _CMP_GT_OQ);
+      const __mmask16 wGeMax = _mm512_cmp_ps_mask(w, vWMax, _CMP_GE_OQ);
+
+      const __m512i bits = _mm512_castps_si512(w);
+      const __m512i exp =
+          _mm512_sub_epi32(_mm512_and_si512(_mm512_srli_epi32(bits, 23), vExpMask), v127);
+      const __m512i mant = _mm512_min_epi32(
+          _mm512_srli_epi32(
+              _mm512_add_epi32(_mm512_and_si512(bits, vMantMask), vRound), 11),
+          vMaxMant);
+      __m512i val = _mm512_or_si512(_mm512_slli_epi32(exp, 12), mant);
+      val = _mm512_mask_mov_epi32(val, wGeMax, vMaskFFFF);
+      val = _mm512_mask_mov_epi32(vAllZero, static_cast<__mmask16>(gt0 & wGt1), val);
+      val = _mm512_mask_mov_epi32(val, ge1, vMaskFFFF);
+      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + i),
+                          _mm512_cvtepi32_epi16(val));
+    }
+  } else {
+    const __m512 vScale = _mm512_set1_ps(65535.0f);
+    const __m512 vHalf = _mm512_set1_ps(0.5f);
+    for (; i + 16u <= count; i += 16u) {
+      const __m512 norm = _mm512_loadu_ps(src + i);
+      const __m512 clamped =
+          _mm512_min_ps(_mm512_max_ps(norm, vZero), vOne);
+      const __m512 scaled =
+          _mm512_add_ps(_mm512_mul_ps(clamped, vScale), vHalf);
+      const __m512i u32 = _mm512_cvttps_epi32(scaled);
+      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + i),
+                          _mm512_cvtepi32_epi16(u32));
+    }
+  }
+
+  if (i < count) {
+    GetAvx2KernelTable().ConvertDepthToAux16Float32(
+        src + i, dst + i, count - i, depthMode, depthNear, depthFar);
+  }
+}
+
+template <uint32_t CompareOp>
+void RasterizeAuxDepthSpanZLoopAvx512(uint16_t* dstRow, uint32_t xStart,
+                                      uint32_t xEnd, float zStart, float dzDx) {
+  const uint32_t count = xEnd - xStart;
+  const __m512 vZStart = _mm512_set1_ps(zStart);
+  const __m512 vDzDx = _mm512_set1_ps(dzDx);
+  const __m512 vZero = _mm512_setzero_ps();
+  const __m512 vMaxZ = _mm512_set1_ps(65535.0f);
+  const __m512 vHalf = _mm512_set1_ps(0.5f);
+  const __m512i vBaseIdx = _mm512_setr_epi32(
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+  const __m512i vStep16 = _mm512_set1_epi32(16);
+
+  __m512i vK = vBaseIdx;
+  uint32_t k = 0u;
+  for (; k + 16u <= count; k += 16u) {
+    const __m512 kf = _mm512_cvtepi32_ps(vK);
+    const __m512 zRaw = _mm512_add_ps(vZStart, _mm512_mul_ps(kf, vDzDx));
+    const __m512 zClamped = _mm512_min_ps(_mm512_max_ps(zRaw, vZero), vMaxZ);
+    const __m512i z32 = _mm512_cvttps_epi32(_mm512_add_ps(zClamped, vHalf));
+    const __m256i new16 = _mm512_cvtepi32_epi16(z32);
+    __m256i* dstPtr = reinterpret_cast<__m256i*>(dstRow + xStart + k);
+
+    if constexpr (CompareOp == 7u) {
+      _mm256_storeu_si256(dstPtr, new16);
+    } else {
+      const __m256i old16 = _mm256_loadu_si256(dstPtr);
+      __mmask16 passMask = 0u;
+      if constexpr (CompareOp == 1u) {
+        passMask = _mm256_cmplt_epu16_mask(new16, old16);
+      } else if constexpr (CompareOp == 2u) {
+        passMask = _mm256_cmpeq_epu16_mask(new16, old16);
+      } else if constexpr (CompareOp == 3u) {
+        passMask = _mm256_cmple_epu16_mask(new16, old16);
+      } else if constexpr (CompareOp == 4u) {
+        passMask = _mm256_cmpgt_epu16_mask(new16, old16);
+      } else if constexpr (CompareOp == 5u) {
+        passMask = _mm256_cmpneq_epu16_mask(new16, old16);
+      } else {  // 6u: GEQUAL
+        passMask = _mm256_cmpge_epu16_mask(new16, old16);
+      }
+      _mm256_storeu_si256(dstPtr,
+                          _mm256_mask_blend_epi16(passMask, old16, new16));
+    }
+    vK = _mm512_add_epi32(vK, vStep16);
+  }
+  for (; k < count; ++k) {
+    float z = zStart + static_cast<float>(k) * dzDx;
+    if (!(z > 0.0f)) {
+      z = 0.0f;
+    } else if (z > 65535.0f) {
+      z = 65535.0f;
+    }
+    const uint16_t z16 = static_cast<uint16_t>(z + 0.5f);
+    const uint16_t cur = dstRow[xStart + k];
+    bool pass = false;
+    if constexpr (CompareOp == 1u) {
+      pass = (z16 < cur);
+    } else if constexpr (CompareOp == 2u) {
+      pass = (z16 == cur);
+    } else if constexpr (CompareOp == 3u) {
+      pass = (z16 <= cur);
+    } else if constexpr (CompareOp == 4u) {
+      pass = (z16 > cur);
+    } else if constexpr (CompareOp == 5u) {
+      pass = (z16 != cur);
+    } else if constexpr (CompareOp == 6u) {
+      pass = (z16 >= cur);
+    } else if constexpr (CompareOp == 7u) {
+      pass = true;
+    }
+    if (pass) {
+      dstRow[xStart + k] = z16;
+    }
+  }
+}
+
+void RasterizeAuxDepthSpanZAvx512(uint16_t* dstRow, uint32_t xStart,
+                                  uint32_t xEnd, float zStart, float dzDx,
+                                  uint32_t compareOp) {
+  if (!dstRow || xStart >= xEnd || compareOp == 0u) return;
+  switch (compareOp) {
+    case 1u:
+      RasterizeAuxDepthSpanZLoopAvx512<1u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 2u:
+      RasterizeAuxDepthSpanZLoopAvx512<2u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 3u:
+      RasterizeAuxDepthSpanZLoopAvx512<3u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 4u:
+      RasterizeAuxDepthSpanZLoopAvx512<4u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 5u:
+      RasterizeAuxDepthSpanZLoopAvx512<5u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 6u:
+      RasterizeAuxDepthSpanZLoopAvx512<6u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    case 7u:
+      RasterizeAuxDepthSpanZLoopAvx512<7u>(dstRow, xStart, xEnd, zStart, dzDx);
+      break;
+    default:
+      break;
+  }
+}
+
 const SimdKernelTable kAvx512Kernels = {
     ResolveSsaa2x2RowAvx512,     ApplyGammaLutAvx512,
     ClearColorMaskedAvx512,      ClearColorTBufferRowAvx512,
@@ -570,6 +744,7 @@ const SimdKernelTable kAvx512Kernels = {
     ConvertBgra32ToRgb565Avx512, DecodeP8ToBgra32Avx512,
     SwapRB32Avx512,              HashBytes64Avx512,
     FindDirtySpan16Avx512,       FindDirtySpan32Avx512,
+    ConvertDepthToAux16Float32Avx512, RasterizeAuxDepthSpanZAvx512,
 };
 
 }  // namespace

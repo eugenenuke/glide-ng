@@ -17,6 +17,30 @@ static uint32_t PackRGBA(float r, float g, float b, float a) {
   return (ur << 0) | (ug << 8) | (ub << 16) | (ua << 24);
 }
 
+void VulkanBackend::RecordAuxShadowTriangle_Locked(const ModernVertex& a,
+                                                   const ModernVertex& b,
+                                                   const ModernVertex& c) {
+  if (!m_cpuAuxShadow.IsLive() || m_depthMode == 0u || !m_depthMask ||
+      m_depthCompareOp == 0u || m_depthCompareOp == 2u) {
+    return;
+  }
+  if (m_depthMode == 3u || m_depthMode == 4u || m_stencilEnabled ||
+      (m_tbufferWriteMask & 0x0Fu) != 0x0Fu) {
+    m_cpuAuxShadow.AbortFrame();
+    return;
+  }
+  if (m_alphaTestOp != 7u || m_chromakeyMode != 0u || m_stippleMode != 0u) {
+    return;
+  }
+  uint32_t x0 = 0u, y0 = 0u, x1 = 0u, y1 = 0u;
+  if (!ComputeClipRectTopDown_Locked(x0, y0, x1, y1)) {
+    return;
+  }
+  m_cpuAuxShadow.EnqueueTriangle(a, b, c, m_cullMode, m_sstOrigin, m_depthMode,
+                                 m_depthCompareOp, m_depthBiasLevel,
+                                 m_depthNear, m_depthFar, x0, y0, x1, y1);
+}
+
 void VulkanBackend::ClearBuffer(uint32_t color, uint32_t alpha, float z,
                                 uint32_t clearMask) {
   ClearBufferExt(color, alpha, z, 0u, clearMask & ~0x4u);
@@ -43,6 +67,46 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
                                      << "," << clipRect.offset.y << " "
                                      << clipRect.extent.width << "x"
                                      << clipRect.extent.height << ")");
+
+  const uint32_t fullSampleMask =
+      (m_msaaSamples >= 32) ? 0xFFFFFFFFu : ((1u << m_msaaSamples) - 1u);
+  const uint32_t effSampleMask = GetEffectiveSampleMask_Locked();
+  const bool isSampleMaskedClear =
+      (m_msaaSamples > 1 && effSampleMask != fullSampleMask);
+  const bool doDepthClearPreview =
+      ((clearMask & 2u) != 0u) && m_depthMask &&
+      !(isSampleMaskedClear && effSampleMask == 0u);
+
+  if (doDepthClearPreview && !isSampleMaskedClear && m_cpuAuxShadow.IsArmed() &&
+      !m_cpuAuxShadow.IsLive() && !fullClip) {
+    if (m_batchedVertexCount > 0) {
+      FlushBatch();
+    }
+    const size_t totalPx =
+        static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
+    auto resolveSnapPtr = [&]() -> const uint16_t* {
+      if (!m_auxDepthShadowValid) return nullptr;
+      if (m_auxDepthShadowGpuSlot >= 0 &&
+          m_gpuStagingMaps[m_auxDepthShadowGpuSlot]) {
+        return reinterpret_cast<const uint16_t*>(
+            m_gpuStagingMaps[m_auxDepthShadowGpuSlot]);
+      }
+      if (m_auxDepthShadow16.size() == totalPx) {
+        return m_auxDepthShadow16.data();
+      }
+      return nullptr;
+    };
+    const uint16_t* snapPtr = resolveSnapPtr();
+    if (!snapPtr) {
+      (void)ReadbackAuxDepthToShadow_Locked();
+      snapPtr = resolveSnapPtr();
+    }
+    if (snapPtr) {
+      m_cpuAuxShadow.ActivateFromSnapshot(
+          m_headlessWidth, m_headlessHeight,
+          m_headlessWidth * static_cast<uint32_t>(sizeof(uint16_t)), snapPtr);
+    }
+  }
 
   if (clearMask & 1) {
     InvalidateLfbReadCache_Locked((m_activeRenderBuffer == 0) ? 0u : 1u);
@@ -96,17 +160,30 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   // MSAA samples, OR if grColorMaskExt masks any color channel, OR if
   // grStencilMaskExt masks stencil bits. vkCmdClearAttachments ignores all three,
   // so masked clears must execute as a masked fullscreen quad.
-  const uint32_t fullSampleMask =
-      (m_msaaSamples >= 32) ? 0xFFFFFFFFu : ((1u << m_msaaSamples) - 1u);
-  const uint32_t effSampleMask = GetEffectiveSampleMask_Locked();
-  const bool isSampleMaskedClear =
-      (m_msaaSamples > 1 && effSampleMask != fullSampleMask);
   const bool isChannelMaskedClear = (doColorClear && !IsFullColorMask());
   const bool isStencilMaskedClear =
       (doStencilClear && m_stencilWriteMask != 0xFFu);
 
   if (isSampleMaskedClear || isChannelMaskedClear || isStencilMaskedClear) {
     if (isSampleMaskedClear && effSampleMask == 0u) return;
+  }
+  if (doDepthClear) {
+    if (isSampleMaskedClear || (m_tbufferWriteMask & 0x0Fu) != 0x0Fu) {
+      m_cpuAuxShadow.AbortFrame();
+    } else {
+      const uint16_t clearVal16 =
+          EncodeNormDepthToAux16(z, m_depthMode, m_depthNear, m_depthFar);
+      m_cpuAuxShadow.OnDepthClear(
+          clearVal16, m_headlessWidth, m_headlessHeight,
+          static_cast<uint32_t>(clipRect.offset.x),
+          static_cast<uint32_t>(clipRect.offset.y),
+          static_cast<uint32_t>(clipRect.offset.x) + clipRect.extent.width,
+          static_cast<uint32_t>(clipRect.offset.y) + clipRect.extent.height,
+          fullClip);
+    }
+  }
+
+  if (isSampleMaskedClear || isChannelMaskedClear || isStencilMaskedClear) {
     if (doColorClear && m_lfbStaging.IsOverlayDirty(m_activeRenderBuffer)) {
       FlushLFBToGPU_Locked();
     }
@@ -433,6 +510,10 @@ void VulkanBackend::DrawPoint(const ModernVertex& pt) {
   if (m_lfbStaging.IsDirty()) {
     FlushLFBToGPU_Locked();
   }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive() && m_depthMode != 0u && m_depthMask,
+                       0)) {
+    m_cpuAuxShadow.AbortFrame();
+  }
 
   GLIDE_LOG(DEBUG, "Vulkan",
             "DrawPoint GPU draw. Pos: (" << pt.pos[0] << ", " << pt.pos[1]
@@ -500,6 +581,10 @@ void VulkanBackend::DrawLine(const ModernVertex& v1, const ModernVertex& v2) {
 
   if (m_lfbStaging.IsDirty()) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive() && m_depthMode != 0u && m_depthMask,
+                       0)) {
+    m_cpuAuxShadow.AbortFrame();
   }
 
   GLIDE_LOG(DEBUG, "Vulkan",
@@ -572,6 +657,9 @@ void VulkanBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
 
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    RecordAuxShadowTriangle_Locked(a, b, c);
   }
 
   GLIDE_LOG(TRACE, "Vulkan",
@@ -692,6 +780,11 @@ void VulkanBackend::DrawTriangleFan(const ModernVertex* verts,
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
   }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    for (uint32_t i = 1u; i + 1u < count; ++i) {
+      RecordAuxShadowTriangle_Locked(verts[0], verts[i], verts[i + 1u]);
+    }
+  }
 
   vk::Pipeline reqPipeline;
   vk::DescriptorSet reqDescSet;
@@ -800,6 +893,13 @@ void VulkanBackend::DrawTriangleList(const ModernVertex* verts,
 
   if (__builtin_expect(m_lfbStaging.IsDirty(), 0)) {
     FlushLFBToGPU_Locked();
+  }
+  if (__builtin_expect(m_cpuAuxShadow.IsLive(), 0)) {
+    for (uint32_t t = 0u; t < numTris; ++t) {
+      const uint32_t baseIdx = t * 3u;
+      RecordAuxShadowTriangle_Locked(verts[baseIdx], verts[baseIdx + 1u],
+                                     verts[baseIdx + 2u]);
+    }
   }
 
   vk::Pipeline reqPipeline;

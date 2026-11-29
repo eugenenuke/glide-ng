@@ -27,6 +27,7 @@ set(CORE_SOURCES
     core/3dfParser.cpp
     core/MathUtils.cpp
     core/LfbManager.cpp
+    core/CpuAuxDepthShadow.cpp
     core/NativeSurfaceHost.cpp
     core/GlideEntryCommon.cpp
     backends/GlideStateTracker.cpp

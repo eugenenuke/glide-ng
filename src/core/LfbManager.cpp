@@ -38,6 +38,17 @@ uint64_t LfbManager::GetBackendLfbReadGeneration(uint32_t buffer) {
     return 0u;
 }
 
+const void* LfbManager::AcquireBackendDirectLfbReadPtr(
+    uint32_t buffer, uint32_t origin, uint32_t pixelSize,
+    uint32_t minStridePixels, uint32_t& outStrideBytes) {
+    if (auto* b = BackendManager::GetInstance().GetBackend()) {
+        return b->AcquireDirectLfbReadPtr(buffer, origin, pixelSize,
+                                          minStridePixels, outStrideBytes);
+    }
+    outStrideBytes = 0u;
+    return nullptr;
+}
+
 void LfbManager::FlipRows(uint8_t* data, uint32_t height, uint32_t stride) {
     std::vector<uint8_t> tempRow(stride);
     for (uint32_t y = 0; y < height / 2; ++y) {
