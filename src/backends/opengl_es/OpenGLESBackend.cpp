@@ -261,13 +261,11 @@ void OpenGLESBackend::ResetState_Locked() {
     m_geomVBOOffset = 0;
   }
   m_geomVboNeedsOrphan = true;
-  m_is2DGeometry = true;
   m_gammaCorrectionValue = 1.0f;
   m_useGammaLut = false;
   ClearAllGlesTextures_Locked(/*deleteGlObjects=*/false);  // Clear stale texture caches!
   m_batchVertices.clear();
   m_batchPrimitiveMode = BatchPrimitiveMode::None;
-  m_batchIs2DGeometry = false;
   m_glesDirtyMask = kGlesDirtyAll;
   for (uint32_t i = 0; i < kGeomProgCount; ++i) {
     m_glesProgDirtyMask[i] = kGlesDirtyAll;

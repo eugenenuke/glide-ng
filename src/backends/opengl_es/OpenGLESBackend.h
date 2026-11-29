@@ -478,7 +478,6 @@ class OpenGLESBackend : public GlideStateTracker {
   enum class BatchPrimitiveMode { None, Points, Lines, Triangles };
   BatchPrimitiveMode m_batchPrimitiveMode{BatchPrimitiveMode::None};
   std::vector<ModernVertex> m_batchVertices;
-  bool m_batchIs2DGeometry{false};
   void FlushBatch(bool fromStateFlush = false);
 
   // Unified GPU Framebuffer LFB Flushing (lazily allocated; caller holds m_mutex)
@@ -486,7 +485,6 @@ class OpenGLESBackend : public GlideStateTracker {
   CpuLfbStaging m_lfbStaging;
   std::vector<uint32_t> m_swizzleBuffer;
   uint32_t m_msaaSamples{1};
-  bool m_is2DGeometry{true};
   float m_gammaCorrectionValue{1.0f};
 
   // GLES Gamma LUT Texture Resources (m_useGammaLut and m_lutR/G/B inherited

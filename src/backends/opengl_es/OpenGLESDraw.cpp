@@ -624,23 +624,18 @@ void OpenGLESBackend::DrawPoint(const ModernVertex& pt) {
     m_cpuAuxShadow.AbortFrame();
   }
 
-  bool incomingIs2D = (pt.pos[3] == 1.0f);
-
   bool primitiveMismatch = (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
                             m_batchPrimitiveMode != BatchPrimitiveMode::Points);
-  bool projectionChanged = (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
-                            m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (m_batchVertices.size() + 1) * sizeof(ModernVertex) >
        GetGeomVboActiveEnd());
 
-  if (primitiveMismatch || projectionChanged || capacityReached) {
-    FlushBatch(primitiveMismatch || projectionChanged);
+  if (primitiveMismatch || capacityReached) {
+    FlushBatch(primitiveMismatch);
   }
 
   if (m_batchPrimitiveMode == BatchPrimitiveMode::None) {
     m_batchPrimitiveMode = BatchPrimitiveMode::Points;
-    m_batchIs2DGeometry = incomingIs2D;
   }
 
   m_batchVertices.push_back(pt);
@@ -664,23 +659,18 @@ void OpenGLESBackend::DrawLine(const ModernVertex& v0, const ModernVertex& v1) {
     m_cpuAuxShadow.AbortFrame();
   }
 
-  bool incomingIs2D = (v0.pos[3] == 1.0f && v1.pos[3] == 1.0f);
-
   bool primitiveMismatch = (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
                             m_batchPrimitiveMode != BatchPrimitiveMode::Lines);
-  bool projectionChanged = (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
-                            m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (m_batchVertices.size() + 2) * sizeof(ModernVertex) >
        GetGeomVboActiveEnd());
 
-  if (primitiveMismatch || projectionChanged || capacityReached) {
-    FlushBatch(primitiveMismatch || projectionChanged);
+  if (primitiveMismatch || capacityReached) {
+    FlushBatch(primitiveMismatch);
   }
 
   if (m_batchPrimitiveMode == BatchPrimitiveMode::None) {
     m_batchPrimitiveMode = BatchPrimitiveMode::Lines;
-    m_batchIs2DGeometry = incomingIs2D;
   }
 
   m_batchVertices.push_back(v0);
@@ -696,13 +686,10 @@ void OpenGLESBackend::DrawLine(const ModernVertex& v0, const ModernVertex& v1) {
 void OpenGLESBackend::DrawTriangle_Locked(const ModernVertex& a,
                                           const ModernVertex& b,
                                           const ModernVertex& c) {
-  const bool incomingIs2D =
-      (a.pos[3] == 1.0f && b.pos[3] == 1.0f && c.pos[3] == 1.0f);
   const size_t curVerts = m_batchVertices.size();
 
   if (__builtin_expect(
           m_batchPrimitiveMode == BatchPrimitiveMode::Triangles &&
-              m_batchIs2DGeometry == incomingIs2D &&
               m_geomVBOOffset + (curVerts + 3) * sizeof(ModernVertex) <=
                   GetGeomVboActiveEnd(),
           1)) {
@@ -715,19 +702,16 @@ void OpenGLESBackend::DrawTriangle_Locked(const ModernVertex& a,
   bool primitiveMismatch =
       (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
        m_batchPrimitiveMode != BatchPrimitiveMode::Triangles);
-  bool projectionChanged = (m_batchPrimitiveMode != BatchPrimitiveMode::None &&
-                            m_batchIs2DGeometry != incomingIs2D);
   bool capacityReached =
       (m_geomVBOOffset + (curVerts + 3) * sizeof(ModernVertex) >
        GetGeomVboActiveEnd());
 
-  if (primitiveMismatch || projectionChanged || capacityReached) {
-    FlushBatch(primitiveMismatch || projectionChanged);
+  if (primitiveMismatch || capacityReached) {
+    FlushBatch(primitiveMismatch);
   }
 
   if (m_batchPrimitiveMode == BatchPrimitiveMode::None) {
     m_batchPrimitiveMode = BatchPrimitiveMode::Triangles;
-    m_batchIs2DGeometry = incomingIs2D;
   }
 
   m_batchVertices.push_back(a);
@@ -772,63 +756,44 @@ void OpenGLESBackend::DrawTriangleFan(const ModernVertex* verts,
   }
 
   const uint32_t numTris = count - 2u;
-  bool uniform = true;
-  bool uniformIs2D = (verts[0].pos[3] == 1.0f);
-  if (uniformIs2D) {
-    for (uint32_t k = 1u; k < count; ++k) {
-      if (verts[k].pos[3] != 1.0f) {
-        uniform = false;
-        break;
+  uint32_t triIdx = 0u;
+  while (triIdx < numTris) {
+    if (m_batchPrimitiveMode != BatchPrimitiveMode::Triangles) {
+      if (m_batchPrimitiveMode != BatchPrimitiveMode::None) {
+        FlushBatch(/*fromStateFlush=*/true);
       }
+      m_batchPrimitiveMode = BatchPrimitiveMode::Triangles;
     }
-  }
 
-  if (__builtin_expect(!uniform, 0)) {
-    for (uint32_t i = 1u; i + 1u < count; ++i) {
-      DrawTriangle_Locked(verts[0], verts[i], verts[i + 1u]);
+    const size_t activeEnd = GetGeomVboActiveEnd();
+    const size_t curBytes =
+        m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
+    size_t roomVerts = 0u;
+    if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
+      roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
+    } else if (m_batchVertices.empty()) {
+      // FlushBatch rotates region / orphans when upload exceeds active end.
+      roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
+    } else {
+      FlushBatch(false);
+      continue;
     }
-  } else {
-    uint32_t triIdx = 0u;
-    while (triIdx < numTris) {
-      if (m_batchPrimitiveMode != BatchPrimitiveMode::Triangles ||
-          m_batchIs2DGeometry != uniformIs2D) {
-        if (m_batchPrimitiveMode != BatchPrimitiveMode::None) {
-          FlushBatch(/*fromStateFlush=*/true);
-        }
-        m_batchPrimitiveMode = BatchPrimitiveMode::Triangles;
-        m_batchIs2DGeometry = uniformIs2D;
-      }
 
-      const size_t activeEnd = GetGeomVboActiveEnd();
-      const size_t curBytes =
-          m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
-      size_t roomVerts = 0u;
-      if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
-        roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
-      } else if (m_batchVertices.empty()) {
-        // FlushBatch rotates region / orphans when upload exceeds active end.
-        roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
-      } else {
-        FlushBatch(false);
-        continue;
-      }
-
-      const uint32_t chunkTris = std::min<uint32_t>(
-          numTris - triIdx,
-          static_cast<uint32_t>(std::max<size_t>(1u, roomVerts / 3u)));
-      const size_t oldSize = m_batchVertices.size();
-      m_batchVertices.resize(oldSize + static_cast<size_t>(chunkTris) * 3u);
-      ModernVertex* dst = m_batchVertices.data() + oldSize;
-      const ModernVertex v0 = verts[0];
-      uint32_t vIdx = triIdx + 1u;
-      for (uint32_t k = 0; k < chunkTris; ++k, ++vIdx) {
-        dst[0] = v0;
-        dst[1] = verts[vIdx];
-        dst[2] = verts[vIdx + 1u];
-        dst += 3;
-      }
-      triIdx += chunkTris;
+    const uint32_t chunkTris = std::min<uint32_t>(
+        numTris - triIdx,
+        static_cast<uint32_t>(std::max<size_t>(1u, roomVerts / 3u)));
+    const size_t oldSize = m_batchVertices.size();
+    m_batchVertices.resize(oldSize + static_cast<size_t>(chunkTris) * 3u);
+    ModernVertex* dst = m_batchVertices.data() + oldSize;
+    const ModernVertex v0 = verts[0];
+    uint32_t vIdx = triIdx + 1u;
+    for (uint32_t k = 0; k < chunkTris; ++k, ++vIdx) {
+      dst[0] = v0;
+      dst[1] = verts[vIdx];
+      dst[2] = verts[vIdx + 1u];
+      dst += 3;
     }
+    triIdx += chunkTris;
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
@@ -859,60 +824,37 @@ void OpenGLESBackend::DrawTriangleList(const ModernVertex* verts,
     }
   }
 
-  auto triIs2D = [](const ModernVertex& a, const ModernVertex& b,
-                    const ModernVertex& c) {
-    return (a.pos[3] == 1.0f && b.pos[3] == 1.0f && c.pos[3] == 1.0f);
-  };
-  const bool uniformIs2D = triIs2D(verts[0], verts[1], verts[2]);
-  bool uniform = true;
-  for (uint32_t t = 1u; t < numTris; ++t) {
-    const ModernVertex* tri = verts + t * 3u;
-    if (triIs2D(tri[0], tri[1], tri[2]) != uniformIs2D) {
-      uniform = false;
-      break;
-    }
-  }
-
-  if (__builtin_expect(!uniform, 0)) {
-    for (uint32_t t = 0u; t < numTris; ++t) {
-      const ModernVertex* tri = verts + t * 3u;
-      DrawTriangle_Locked(tri[0], tri[1], tri[2]);
-    }
-  } else {
-    uint32_t triIdx = 0u;
-    while (triIdx < numTris) {
-      if (m_batchPrimitiveMode != BatchPrimitiveMode::Triangles ||
-          m_batchIs2DGeometry != uniformIs2D) {
-        if (m_batchPrimitiveMode != BatchPrimitiveMode::None) {
-          FlushBatch(/*fromStateFlush=*/true);
-        }
-        m_batchPrimitiveMode = BatchPrimitiveMode::Triangles;
-        m_batchIs2DGeometry = uniformIs2D;
+  uint32_t triIdx = 0u;
+  while (triIdx < numTris) {
+    if (m_batchPrimitiveMode != BatchPrimitiveMode::Triangles) {
+      if (m_batchPrimitiveMode != BatchPrimitiveMode::None) {
+        FlushBatch(/*fromStateFlush=*/true);
       }
-
-      const size_t activeEnd = GetGeomVboActiveEnd();
-      const size_t curBytes =
-          m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
-      size_t roomVerts = 0u;
-      if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
-        roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
-      } else if (m_batchVertices.empty()) {
-        roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
-      } else {
-        FlushBatch(false);
-        continue;
-      }
-
-      const uint32_t chunkTris = std::min<uint32_t>(
-          numTris - triIdx,
-          static_cast<uint32_t>(std::max<size_t>(1u, roomVerts / 3u)));
-      const size_t chunkVerts = static_cast<size_t>(chunkTris) * 3u;
-      const size_t oldSize = m_batchVertices.size();
-      m_batchVertices.resize(oldSize + chunkVerts);
-      std::memcpy(m_batchVertices.data() + oldSize, verts + triIdx * 3u,
-                  chunkVerts * sizeof(ModernVertex));
-      triIdx += chunkTris;
+      m_batchPrimitiveMode = BatchPrimitiveMode::Triangles;
     }
+
+    const size_t activeEnd = GetGeomVboActiveEnd();
+    const size_t curBytes =
+        m_geomVBOOffset + m_batchVertices.size() * sizeof(ModernVertex);
+    size_t roomVerts = 0u;
+    if (curBytes + 3u * sizeof(ModernVertex) <= activeEnd) {
+      roomVerts = (activeEnd - curBytes) / sizeof(ModernVertex);
+    } else if (m_batchVertices.empty()) {
+      roomVerts = GetGeomVboRegionSize() / sizeof(ModernVertex);
+    } else {
+      FlushBatch(false);
+      continue;
+    }
+
+    const uint32_t chunkTris = std::min<uint32_t>(
+        numTris - triIdx,
+        static_cast<uint32_t>(std::max<size_t>(1u, roomVerts / 3u)));
+    const size_t chunkVerts = static_cast<size_t>(chunkTris) * 3u;
+    const size_t oldSize = m_batchVertices.size();
+    m_batchVertices.resize(oldSize + chunkVerts);
+    std::memcpy(m_batchVertices.data() + oldSize, verts + triIdx * 3u,
+                chunkVerts * sizeof(ModernVertex));
+    triIdx += chunkTris;
   }
 
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
@@ -1263,10 +1205,6 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
   // Fine-grained lazy state synchronization (only touch dirty GL state &
   // uniforms; program-scoped dirty mask ensures inactive shader variants stay
   // synchronized across Early-Z <-> W-buffer transitions).
-  if (m_is2DGeometry != m_batchIs2DGeometry) {
-    m_is2DGeometry = m_batchIs2DGeometry;
-    m_glesDirtyMask |= kGlesDirtyDepth;
-  }
   if (m_glesDirtyMask != 0) {
     const uint32_t dirty = m_glesDirtyMask;
     m_glesProgDirtyMask[0] |= dirty;

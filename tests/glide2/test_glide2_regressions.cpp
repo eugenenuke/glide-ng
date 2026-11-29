@@ -1256,3 +1256,185 @@ TEST_CASE("Glide 2.x: RGB_565 Chromakey Uses 3dfx MSB-to-LSB Bit Replication",
 #endif
 }
 
+TEST_CASE("Glide 2.x: 2D GR_CMP_ALWAYS Sub-Viewport Depth Clear Quad Preserves "
+          "Reverse-Z Pass",
+          "[Glide2x][Depth][Regressions]") {
+#if !defined(_WIN32)
+  struct EnvGuard {
+    std::string key;
+    std::string saved;
+    bool had{false};
+    explicit EnvGuard(const char* k) : key(k) {
+      if (const char* v = std::getenv(k)) {
+        had = true;
+        saved = v;
+      }
+    }
+    ~EnvGuard() {
+      if (had) {
+        ::setenv(key.c_str(), saved.c_str(), 1);
+      } else {
+        ::unsetenv(key.c_str());
+      }
+    }
+  };
+  EnvGuard backendGuard("GLIDE_NG_BACKEND");
+  EnvGuard headlessGuard("GLIDE_NG_HEADLESS");
+  EnvGuard noSplashGuard("GLIDE_NG_NO_SPLASH");
+  EnvGuard plugGuard("GLIDE_NG_SHAMELESS_PLUG");
+  EnvGuard msaaGuard("GLIDE_NG_MSAA");
+
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
+  ::setenv("GLIDE_NG_SHAMELESS_PLUG", "0", 1);
+  ::setenv("GLIDE_NG_MSAA", "1", 1);
+
+  auto makeVtx = [](float x, float y, float ooz, float oow) {
+    GrVertex v{};
+    v.x = x;
+    v.y = y;
+    v.ooz = ooz;
+    v.oow = oow;
+    return v;
+  };
+  auto drawQuad = [&](float x0, float y0, float x1, float y1, float ooz,
+                      float oow) {
+    GrVertex q[4] = {
+        makeVtx(x0, y0, ooz, oow),
+        makeVtx(x1, y0, ooz, oow),
+        makeVtx(x1, y1, ooz, oow),
+        makeVtx(x0, y1, ooz, oow),
+    };
+    grDrawPolygonVertexList(4, q);
+  };
+  auto readRgb565 = [](const GrLfbInfo_t& info, uint32_t x, uint32_t y,
+                       uint32_t& outR, uint32_t& outG, uint32_t& outB) {
+    const auto* row = reinterpret_cast<const uint16_t*>(
+        static_cast<const uint8_t*>(info.lfbPtr) +
+        static_cast<size_t>(y) * info.strideInBytes);
+    const uint16_t px = row[x];
+    const uint32_t r5 = (px >> 11) & 0x1Fu;
+    const uint32_t g6 = (px >> 5) & 0x3Fu;
+    const uint32_t b5 = px & 0x1Fu;
+    outR = (r5 << 3) | (r5 >> 2);
+    outG = (g6 << 2) | (g6 >> 4);
+    outB = (b5 << 3) | (b5 >> 2);
+  };
+
+  int testedBackends = 0;
+  for (const char* backendName : {"software", "vulkan", "opengl_es"}) {
+    CAPTURE(backendName);
+    ::setenv("GLIDE_NG_BACKEND", backendName, 1);
+    grGlideInit();
+    grSstSelect(0);
+    if (grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                     GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                     1) == FXFALSE) {
+      grGlideShutdown();
+      continue;
+    }
+    ++testedBackends;
+
+    grCullMode(GR_CULL_DISABLE);
+    grFogMode(GR_FOG_DISABLE);
+    grAlphaTestFunction(GR_CMP_ALWAYS);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grColorMask(FXTRUE, FXTRUE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+    grDepthMask(FXTRUE);
+    grDepthBufferFunction(GR_CMP_GEQUAL);
+
+    grBufferClear(0xFF102030u, 0xFFu, 0u);
+
+    // 1. Reverse-Z red foreground scene across (100..540, 80..400).
+    grConstantColorValue(0xFFFF2020u);
+    drawQuad(100.0f, 80.0f, 540.0f, 400.0f, 40000.0f, 0.6f);
+
+    // 2. Pyl-style 2D sub-viewport depth clear quad (ooz=0, oow=1,
+    // GR_CMP_ALWAYS + grDepthMask(FXTRUE)) across (160..320, 120..280).
+    grDepthBufferFunction(GR_CMP_ALWAYS);
+    grConstantColorValue(0xFF000000u);
+    drawQuad(160.0f, 120.0f, 320.0f, 280.0f, 0.0f, 1.0f);
+
+    // 3. Zoomed Reverse-Z green 3D pass (ooz=12000 < 32768) inside the cleared
+    // sub-viewport. Must pass GR_CMP_GEQUAL against cleared depth 0.
+    grDepthBufferFunction(GR_CMP_GEQUAL);
+    grConstantColorValue(0xFF20E040u);
+    drawQuad(180.0f, 140.0f, 300.0f, 260.0f, 12000.0f, 0.2f);
+
+    // 4. Unclipped 2D overlay with depth writes disabled and far-out-of-range
+    // ooz (-50000): must render blue without clipping and without altering Z.
+    grDepthBufferFunction(GR_CMP_ALWAYS);
+    grDepthMask(FXFALSE);
+    grConstantColorValue(0xFF2040FFu);
+    drawQuad(400.0f, 140.0f, 460.0f, 200.0f, -50000.0f, 1.0f);
+    grDepthMask(FXTRUE);
+
+    GrLfbInfo_t colorInfo{};
+    colorInfo.size = sizeof(colorInfo);
+    REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_ANY, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                      &colorInfo) == FXTRUE);
+    REQUIRE(colorInfo.lfbPtr != nullptr);
+
+    uint32_t r = 0, g = 0, b = 0;
+    // Zoomed quad center (240, 200) -> green.
+    readRgb565(colorInfo, 240u, 200u, r, g, b);
+    CHECK(g >= 200u);
+    CHECK(r <= 48u);
+    CHECK(b <= 80u);
+
+    // Cleared sub-rect margin (168, 128) -> black.
+    readRgb565(colorInfo, 168u, 128u, r, g, b);
+    CHECK(r <= 16u);
+    CHECK(g <= 16u);
+    CHECK(b <= 16u);
+
+    // Outer red scene (120, 100) -> red.
+    readRgb565(colorInfo, 120u, 100u, r, g, b);
+    CHECK(r >= 220u);
+    CHECK(g <= 48u);
+    CHECK(b <= 48u);
+
+    // Read-only GR_CMP_ALWAYS overlay (430, 170) -> blue.
+    readRgb565(colorInfo, 430u, 170u, r, g, b);
+    CHECK(b >= 220u);
+    CHECK(r <= 48u);
+
+    REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    GrLfbInfo_t auxInfo{};
+    auxInfo.size = sizeof(auxInfo);
+    REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER,
+                      GR_LFBWRITEMODE_ANY, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                      &auxInfo) == FXTRUE);
+    REQUIRE(auxInfo.lfbPtr != nullptr);
+    auto readAux = [&](uint32_t x, uint32_t y) -> uint16_t {
+      const auto* row = reinterpret_cast<const uint16_t*>(
+          static_cast<const uint8_t*>(auxInfo.lfbPtr) +
+          static_cast<size_t>(y) * auxInfo.strideInBytes);
+      return row[x];
+    };
+    CHECK(readAux(168u, 128u) == 0u);
+    const uint16_t zoomedZ = readAux(240u, 200u);
+    CHECK(zoomedZ >= 11900u);
+    CHECK(zoomedZ <= 12100u);
+    const uint16_t overlayZ = readAux(430u, 170u);
+    CHECK(overlayZ >= 39900u);
+    CHECK(overlayZ <= 40100u);
+    REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+
+    grBufferSwap(0);
+    grSstWinClose();
+    grGlideShutdown();
+  }
+  CHECK(testedBackends >= 1);
+#endif
+}
+

@@ -257,10 +257,10 @@ void main() {
     
     float ndcZ;
     if (uDepthClipOverride == 1 || uDepthBufferMode == 2 || uDepthBufferMode == 4 || uDepthBufferMode == 5) {
-        // Depth-off/2D overlay or W-buffer / COMPARE_TO_BIAS Pass 1 (gl_FragDepth
-        // written per-fragment): keep clip-space Z strictly inside [-1, 1] so GLES
-        // (no GL_DEPTH_CLAMP) never clips oow > 1.0 (W < 1.0), negative depthBias,
-        // or stack garbage.
+        // Depth-off/read-only-ALWAYS or W-buffer / COMPARE_TO_BIAS Pass 1
+        // (gl_FragDepth written per-fragment): keep clip-space Z strictly inside
+        // [-1, 1] so GLES (no GL_DEPTH_CLAMP) never clips oow > 1.0 (W < 1.0),
+        // negative depthBias, or stack garbage.
         ndcZ = 0.0;
     } else if (uDepthBufferMode == 3) {
         // GR_DEPTHBUFFER_ZBUFFER_COMPARE_TO_BIAS Pass 2: unbiased fragment Z.
@@ -1215,16 +1215,13 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   if (dirtyMask & kGlesDirtyDepth) {
+    // Override clip-space Z to 0.0 only when the depth buffer is neither
+    // tested nor written (depth disabled, or GR_CMP_ALWAYS with depth writes
+    // disabled). When grDepthMask(FXTRUE) is active with GR_CMP_ALWAYS, honor
+    // the clamped vertex ooz (e.g. sub-viewport depth-clear quads such as
+    // Pyl's sniper scope pass), matching Vulkan, Software, and 3dfx hardware.
     const int depthClipOverride =
-        ((m_depthMode == 0) ||
-         (m_depthCompareOp == 7 &&
-          (!m_depthMask ||
-           m_is2DGeometry)))  // 7 = GR_CMP_ALWAYS (prevents uninitialized ooz
-                              // stack garbage clipping in text overlays, but only
-                              // if depth writes are disabled OR if it's 2D
-                              // geometry!)
-            ? 1
-            : 0;
+        ((m_depthMode == 0) || (m_depthCompareOp == 7 && !m_depthMask)) ? 1 : 0;
     if (c.depthClipOverride != depthClipOverride) {
       glUniform1i(u.uDepthClipOverride, depthClipOverride);
       c.depthClipOverride = depthClipOverride;
