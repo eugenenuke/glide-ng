@@ -12,8 +12,11 @@
 # Per-game source media directory (CD image + patch archives); pre-populated from global MEDIA_DIR:
 GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/MyGame"
 
-# Path to ISO/CUE image if needed (mounted as D: across run/install/patch/shell):
+# Path to ISO/CUE image (or mounted directory) if needed (mounted as D: across run/install/patch/shell):
 CDIMG=""  # e.g. "${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DISC.cue}"
+
+# Optional separate install-only disc image/directory (mounted as D: during `install` instead of CDIMG):
+# INSTALL_CDIMG=""  # e.g. "${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DISC1.iso}"
 
 # Optional host directory containing patch archives/EXEs (mounted as P: in install/patch/shell):
 # PATCH_DIR="${GAME_MEDIA_DIR}/patches"
@@ -21,10 +24,14 @@ CDIMG=""  # e.g. "${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/DISC.cue}"
 # Default DOS install directory relative to C:\ (update once if installed elsewhere):
 DOS_GAME_DIR=""  # e.g. "GAME" or "BLUEBYTE/AD"
 
+# Optional custom free space limit (in MB) passed to `mount c . -freesize N`:
+# C_FREESIZE=""  # e.g. "512" (needed for games checking >250 MB free disk space)
+
 # DOS commands executed via temporary [autoexec] config for each lifecycle action.
 # `.bat` files and extensionless commands are automatically wrapped with `call`, and
 # `run`/`install`/`patch`/`setup` append `exit` automatically (override with `--no-exit`).
 # Legacy `-c "..."` arrays remain supported for backwards compatibility.
+# Leaving INST_CMD=() empty while defining pre_install()/post_install() runs a host-only install without launching DOSBox.
 INST_CMD=()   # e.g. ("INSTALL.EXE") or ("set DOS16M=:8192" "INSTALL.BAT")
 CONF_CMD=()   # e.g. ("cd ${DOS_GAME_DIR}" "SETSOUND.BAT")
 PATCH_CMD=()  # e.g. ("cd ${DOS_GAME_DIR}" "PATCH12.EXE")
@@ -47,9 +54,15 @@ GAME_ENV=()
 
 # Optional hooks executed by `install` and `patch`.
 # Available built-in helpers:
-#   extract_patch <archive> <dest_dir>   # extracts .tar.*, .zip, .7z, .rar, Wise/SFX .exe
-#   backup_file <path>                   # idempotent one-time <path>.bak backup
-#   strip_glide_ovl [dir]                # removes local GLIDE2X.OVL so V:\ takes effect
+#   extract_iso <iso|dir> <dest> [targets...]     # copies/extracts ISO, CUE, or mounted disc dir
+#   extract_installshield <cab> <dest> [groups...] # unpacks DATA1.CAB via unshield
+#   extract_patch <archive> <dest_dir>            # extracts .tar.*, .zip, .7z, .rar, Wise/SFX .exe
+#   backup_file <path>                            # idempotent one-time <path>.bak backup
+#   strip_glide_ovl [dir]                         # removes local GLIDE2X.OVL so V:\ takes effect
+#
+# pre_install() {
+#   extract_iso "${INSTALL_CDIMG}" "./${DOS_GAME_DIR}"
+# }
 #
 # post_install() {
 #   strip_glide_ovl "./${DOS_GAME_DIR}"

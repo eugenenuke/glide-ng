@@ -92,7 +92,7 @@ mkdir -p ~/Games/tomb-raider && cd ~/Games/tomb-raider
 | :--- | :--- | :--- | :--- | :--- |
 | `run` *(default)* | — | Execute `RUN_CMD` | `C:` (`.` ), `D:` (`CDIMG`), `V:` (`OVL_DIR`) | `C:` (or `D:` with `--cd`) |
 | `shell` | `sh`, `dos`, `exec` | Open interactive DOS prompt (`SHELL_CMD`, empty `()` by default; never runs `RUN_CMD`) | `C:`, `D:`, `P:` (`PATCH_DIR`), `V:` | `C:` (or `D:` with `--cd`) |
-| `install` | — | Run `INST_CMD`, invoke `post_install()`, then chain `patch` unless `--no-patch` is set | `C:`, `D:`, `P:`, `V:` | `D:` if `CDIMG` set, else `C:` |
+| `install` | — | Run `pre_install()`, `INST_CMD` (skipping DOSBox when `INST_CMD=()` and install hooks exist), `post_install()`, then chain `patch` unless `--no-patch` is set | `C:` (`-freesize`), `D:` (`INSTALL_CDIMG` or `CDIMG`), `P:`, `V:` | `D:` if disc set, else `C:` |
 | `patch` | — | Run optional `--extract` / `pre_patch()`, `PATCH_CMD`, then `post_patch()` | `C:`, `D:`, `P:`, `V:` | `C:` (or `D:` with `--cd`) |
 | `setup` | `conf`, `reconfigure` | Run `CONF_CMD` (sound/controller setup) using `DEFAULT_ADMIN_MODE` | `C:`, `D:`, `V:` | `C:` |
 | `init` | — | Generate `./game.sh` (or copy catalog `game.sh`, all `glide-ng*.ini` presets, and optional `dosbox-override.conf` via `--catalog`) plus `./run.sh` symlink | — | — |
@@ -242,18 +242,22 @@ Each game directory contains a small Bash config file (`./game.sh`; see `tools/g
 | `DEFAULT_VARIANT` | String | Default key for `run` when `RUN_CMD_<NAME>` variants are defined (overridable via `DEFAULT_VARIANT=<NAME>` in env or `--variant=NAME`). |
 | `DEFAULT_PRESET` | String | Default `glide-ng*.ini` preset name or path (overridable via `DEFAULT_PRESET=<NAME>` in env or `--preset=NAME`). |
 | `GAME_MEDIA_DIR` | String | Per-game source media directory (CD image and patch archives), pre-populated from `MEDIA_DIR` and reusable across `CDIMG` and hook `extract_patch` calls without mounting `P:`. |
-| `CDIMG` | String | Path to ISO/CUE image mounted as `D:` (`imgmount d "..." -t iso`). Optional `MEDIA_DIR` / `GAME_MEDIA_DIR` values are available inside `game.sh`. |
+| `CDIMG` | String | Path to ISO/CUE image or mounted disc directory mounted as `D:` (`imgmount d "..." -t iso` for files, `mount d "..." -t cdrom` for directories). Optional `MEDIA_DIR` / `GAME_MEDIA_DIR` values are available inside `game.sh`. |
+| `INSTALL_CDIMG` | String | Optional install-only CD image or directory mounted as `D:` (and accessed inside `pre_install()`) during `install`, leaving `CDIMG` for the play disc on `run` / `shell`. |
 | `PATCH_DIR` | String | Host directory mounted as `P:` during `install`, `patch`, and `shell`. |
 | `DOS_GAME_DIR` | String | Default DOS install subdirectory relative to `C:\` (reused in `"cd ${DOS_GAME_DIR}"`, hook paths, and as default `--extract` target when `PATCH_DEST` is unset). |
-| `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOS commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). Executed via temporary `[autoexec]` conf; `.bat` files and extensionless commands auto-prepend `call`, `run`/`install`/`patch`/`setup` auto-append `exit`, and legacy `-c "..."` arrays remain backwards-compatible. |
+| `C_FREESIZE` | String | Optional positive integer (in MB) passed to `mount c . -freesize N` for DOS titles that fail under DOSBox's default `250 MB` free-space cap. |
+| `INST_CMD`, `CONF_CMD`, `PATCH_CMD`, `SHELL_CMD`, `RUN_CMD` | Arrays | DOS commands for each action (`SHELL_CMD=()` defaults to empty so `shell` drops directly to `C:\` or `D:\`). Leaving `INST_CMD=()` empty while defining `pre_install()` or `post_install()` runs host-only install hooks without spawning DOSBox. Executed via temporary `[autoexec]` conf; `.bat` files and extensionless commands auto-prepend `call`, `run`/`install`/`patch`/`setup` auto-append `exit`, and legacy `-c "..."` arrays remain backwards-compatible. |
 | `RUN_CMD_<NAME>`, `RUN_ENV_<NAME>`, `RUN_MODE_<NAME>` | Arrays / String | Named runtime variants selected by `--variant=NAME` or `DEFAULT_VARIANT`, with optional per-variant env overrides (applied after `GAME_ENV`) and default profile override. |
 | `PATCH_ARCHIVE` / `PATCH_ARCHIVES`, `PATCH_DEST` | String / Array | Optional archives extracted when `./run.sh patch --extract` is used (`PATCH_DEST` defaults to `DOS_GAME_DIR`, or `.` when unset). |
 | `GAME_ENV` | Array | Persistent environment variables (`KEY=VAL`) passed across every launcher mode (prefer `./glide-ng.ini` for `glide-ng` settings). |
 
 ### Built-in Hook Helpers & Local `GLIDE2X.OVL` Safety
 
-`game.sh` can define optional Bash functions `post_install()`, `pre_patch()`, and `post_patch()`. Use `post_install()` for base CD-install fixups (such as generating a config file or stripping a CD-bundled OVL), and keep patch extraction, backups, and OVL cleanup inside `pre_patch()` / `PATCH_CMD` / `post_patch()` so both `./run.sh patch` and `./run.sh install --no-patch` behave consistently. Three helper functions are built into the launcher environment for use inside those hooks:
+`game.sh` can define optional Bash functions `pre_install()`, `post_install()`, `pre_patch()`, and `post_patch()`. Use `pre_install()` with `INST_CMD=()` for pure-Linux installs that do not need DOSBox (such as extracting Win16 InstallShield CDs), `post_install()` for base CD-install fixups (such as generating a config file or stripping a CD-bundled OVL), and keep patch extraction, backups, and OVL cleanup inside `pre_patch()` / `PATCH_CMD` / `post_patch()` so both `./run.sh patch` and `./run.sh install --no-patch` behave consistently. Five helper functions are built into the launcher environment for use inside those hooks:
 
+- `extract_iso <iso|dir> <dest_dir> [target ...]` — copies or extracts files from a mounted CD directory or `.iso`/`.cue`/`.bin`/`.mds`/`.mdf` image (via `7z`, `scripts/dos_diag.py`, or `bsdtar`) and ensures user write permissions.
+- `extract_installshield <cab_path> <dest_dir> [group ...]` — unpacks InstallShield 5 cabinets (`DATA1.CAB`) with `unshield -L` and flattens group directories cleanly into `<dest_dir>`.
 - `extract_patch <archive> <dest_dir>` — extracts `.tar.*`, `.zip`, `.7z`, `.rar`, and Wise Installation System `.exe` self-extractors (extracting `%MAINDIR%` payloads via pure-Python `extract_wise.py`, with ZIP/7z SFX fallback) into `<dest_dir>`.
 - `backup_file <path>` — idempotently copies `<path>` to `<path>.bak` if no backup exists yet.
 - `strip_glide_ovl [dir]` — case-insensitively locates and removes local `GLIDE2X.OVL` copies under `[dir]` (default `.`) so the wrapper-managed `V:\GLIDE2X.OVL` is not shadowed.
@@ -297,7 +301,7 @@ The implementation under `tools/glide-dosbox/` is split into focused modules so 
 | `tools/glide-dosbox/lib/profiles.sh` | `--emu` × `--wrapper` matrix validation and preset mapping |
 | `tools/glide-dosbox/lib/gpu.sh` | `--gpu=` parsing and Linux GLVND/PRIME/Mesa ICD lookup |
 | `tools/glide-dosbox/lib/debug.sh` | `--debug=` scenario defaults, `./logs/` path formatting, `GLIDE_NG_*` CLI env generation |
-| `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_patch`, `backup_file`, `strip_glide_ovl`), command extraction, `.bat` auto-`call` normalization, exit stripping, local OVL checks |
+| `tools/glide-dosbox/lib/helpers.sh` | Hook utilities (`extract_iso`, `extract_installshield`, `extract_patch`, `backup_file`, `strip_glide_ovl`), command extraction, `.bat` auto-`call` normalization, exit stripping, local OVL checks |
 | `tools/glide-dosbox/lib/extract_wise.py` | Pure-Python stdlib Wise Installation System (`GLBSSTUB`) `.exe` patch unpacker (`%MAINDIR%` default, `--list`, `--root`, `--all`) |
 | `tools/glide-dosbox/lib/variants.sh` | Runtime variant discovery, lookup, and `RUN_CMD_*` / `RUN_ENV_*` / `RUN_MODE_*` resolution |
 | `tools/glide-dosbox/lib/presets.sh` | Per-game `glide-ng*.ini` preset discovery, lookup, and `GLIDE_NG_CONFIG` resolution |

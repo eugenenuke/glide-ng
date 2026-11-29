@@ -278,11 +278,11 @@ while [[ $# -gt 0 ]]; do
       OPT_EXTRACT=1
       shift
       ;;
-    --cdimg=*|--patch-dir=*|--media-dir=*|--game-media-dir=*|--dos-dir=*|--dos-game-dir=*|--catalog=*|--mode=*|--force|--no-symlink)
+    --cdimg=*|--install-cdimg=*|--patch-dir=*|--media-dir=*|--game-media-dir=*|--dos-dir=*|--dos-game-dir=*|--catalog=*|--mode=*|--force|--no-symlink)
       INIT_ARGS+=("$arg")
       shift
       ;;
-    --cdimg|--patch-dir|--media-dir|--game-media-dir|--dos-dir|--dos-game-dir|--catalog|--mode)
+    --cdimg|--install-cdimg|--patch-dir|--media-dir|--game-media-dir|--dos-dir|--dos-game-dir|--catalog|--mode)
       echo "Error: use ${arg}=VALUE." >&2
       exit 1
       ;;
@@ -523,9 +523,25 @@ build_and_run_dosbox() {
     conf_args+=("$CONF_FLAG" "${TOOL_DIR}/configs/dosbox-windowed.conf")
   fi
 
-  local autoexec_lines=("mount c .")
-  if [[ -n "${CDIMG:-}" ]]; then
-    autoexec_lines+=("imgmount d \"${CDIMG}\" -t iso")
+  local mount_c_cmd="mount c ."
+  if [[ -n "${C_FREESIZE:-}" ]]; then
+    if [[ ! "$C_FREESIZE" =~ ^[1-9][0-9]*$ ]]; then
+      echo "Error: invalid C_FREESIZE '${C_FREESIZE}' (expected positive integer MB, e.g. 512)." >&2
+      exit 1
+    fi
+    mount_c_cmd="mount c . -freesize ${C_FREESIZE}"
+  fi
+  local autoexec_lines=("$mount_c_cmd")
+  local active_cdimg="${CDIMG:-}"
+  if [[ "$phase_action" == "install" && -n "${INSTALL_CDIMG:-}" ]]; then
+    active_cdimg="$INSTALL_CDIMG"
+  fi
+  if [[ -n "$active_cdimg" ]]; then
+    if [[ -d "$active_cdimg" ]]; then
+      autoexec_lines+=("mount d \"${active_cdimg}\" -t cdrom")
+    else
+      autoexec_lines+=("imgmount d \"${active_cdimg}\" -t iso")
+    fi
   fi
   if (( include_patch_dir )) && [[ -n "${PATCH_DIR:-}" ]]; then
     if [[ ! -d "$PATCH_DIR" ]]; then
@@ -732,6 +748,59 @@ run_patch_phase() {
   return 0
 }
 
+run_install_phase() {
+  local has_pre=0 has_cmd=0 has_post=0
+  declare -F pre_install >/dev/null && has_pre=1
+  (( ${#INST_CMD[@]} > 0 || ${#EXEC_CMDS[@]} > 0 )) && has_cmd=1
+  declare -F post_install >/dev/null && has_post=1
+
+  local inst_cmds=()
+  if (( ${#EXEC_CMDS[@]} > 0 )); then
+    inst_cmds=("${EXEC_CMDS[@]}")
+  elif (( ${#INST_CMD[@]} > 0 )); then
+    inst_cmds=("${INST_CMD[@]}")
+  fi
+
+  # Allow host-only installation hooks (INST_CMD=() with pre_install()/post_install()) without launching DOSBox.
+  local run_dosbox=0
+  if (( has_cmd || ( ! has_pre && ! has_post ) )); then
+    run_dosbox=1
+  fi
+
+  local install_disc="${INSTALL_CDIMG:-${CDIMG:-}}"
+  local start_drive
+  start_drive="$([[ -n "$install_disc" ]] && echo 'd:' || echo 'c:')"
+  local auto_exit=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
+
+  if (( OPT_DRY_RUN )); then
+    (( has_pre )) && echo "[dry-run] would invoke hook pre_install()"
+    if (( run_dosbox )); then
+      build_and_run_dosbox "install" "$start_drive" 1 "$auto_exit" ${inst_cmds[@]+"${inst_cmds[@]}"}
+    else
+      echo "[dry-run] install phase has no INST_CMD; shell hooks only."
+    fi
+    (( has_post )) && echo "[dry-run] would invoke hook post_install()"
+    if (( ! OPT_NO_PATCH )); then
+      run_patch_phase || true
+    fi
+    return 0
+  fi
+
+  if (( has_pre )); then
+    pre_install
+  fi
+  if (( run_dosbox )); then
+    build_and_run_dosbox "install" "$start_drive" 1 "$auto_exit" ${inst_cmds[@]+"${inst_cmds[@]}"}
+  fi
+  if (( has_post )); then
+    post_install
+  fi
+  if (( ! OPT_NO_PATCH )); then
+    run_patch_phase || true
+  fi
+  return 0
+}
+
 case "$ACTION" in
   run)
     START_DRIVE="c:"
@@ -765,27 +834,7 @@ case "$ACTION" in
     build_and_run_dosbox "setup" "$START_DRIVE" 0 "$AUTO_EXIT" ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
     ;;
   install)
-    START_DRIVE="$([[ -n "${CDIMG:-}" ]] && echo 'd:' || echo 'c:')"
-    if (( ${#EXEC_CMDS[@]} > 0 )); then
-      ACTIVE_CMD=("${EXEC_CMDS[@]}")
-    else
-      ACTIVE_CMD=(${INST_CMD[@]+"${INST_CMD[@]}"})
-    fi
-    AUTO_EXIT=$(( ${#EXEC_CMDS[@]} == 0 ? 1 : 0 ))
-    build_and_run_dosbox "install" "$START_DRIVE" 1 "$AUTO_EXIT" ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"}
-    if (( OPT_DRY_RUN )); then
-      declare -F post_install >/dev/null && echo "[dry-run] would invoke hook post_install()"
-      if (( ! OPT_NO_PATCH )); then
-        run_patch_phase || true
-      fi
-    else
-      if declare -F post_install >/dev/null; then
-        post_install
-      fi
-      if (( ! OPT_NO_PATCH )); then
-        run_patch_phase || true
-      fi
-    fi
+    run_install_phase
     ;;
   patch)
     if ! run_patch_phase; then

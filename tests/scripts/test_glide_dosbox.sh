@@ -926,6 +926,138 @@ assert_contains "$OUT" "[OK  ] CDIMG" "catalog --media-dir doctor CDIMG"
 assert_contains "$OUT" "[INFO] DOS_GAME_DIR" "catalog --dos-dir doctor DOS_GAME_DIR"
 assert_contains "$OUT" "0 warnings" "catalog --media-dir --dos-dir doctor clean"
 
+# 13. C_FREESIZE, INSTALL_CDIMG, host-only pre_install() (INST_CMD=()), and extract_iso/extract_installshield helpers.
+ADV_GAME="${TMP_ROOT}/adv_install_game"
+ADV_CD1_DIR="${TMP_ROOT}/adv_cd1_dir"
+ADV_CD2_FILE="${TMP_ROOT}/adv_cd2.cue"
+mkdir -p "$ADV_GAME" "$ADV_CD1_DIR"
+: > "$ADV_CD2_FILE"
+echo "dummy_exe_payload" > "${ADV_CD1_DIR}/Rgfx.exe"
+chmod 0444 "${ADV_CD1_DIR}/Rgfx.exe"
+ln -sf "${STABLE_BIN}/glide-dosbox/glide-dosbox" "${ADV_GAME}/run.sh"
+cat > "${ADV_GAME}/game.sh" <<EOF
+INSTALL_CDIMG="${ADV_CD1_DIR}"
+CDIMG="${ADV_CD2_FILE}"
+DOS_GAME_DIR="GAME"
+C_FREESIZE="512"
+INST_CMD=()
+RUN_CMD=("cd GAME" "RGFX.EXE")
+pre_install() {
+  extract_iso "\$INSTALL_CDIMG" "./\${DOS_GAME_DIR}" Rgfx.exe
+}
+post_install() {
+  echo "post_ok" > "./\${DOS_GAME_DIR}/POST.TXT"
+  touch "./\${DOS_GAME_DIR}/GLIDE2X.OVL"
+  strip_glide_ovl "./\${DOS_GAME_DIR}"
+}
+EOF
+
+OUT="$("${ADV_GAME}/run.sh" --dry-run)"
+assert_contains "$OUT" "mount c . -freesize 512" "C_FREESIZE emits -freesize on mount c"
+assert_contains "$OUT" "imgmount d \"${ADV_CD2_FILE}\" -t iso" "run mounts CDIMG play disc"
+
+OUT="$("${ADV_GAME}/run.sh" install --no-patch --dry-run)"
+assert_contains "$OUT" "[dry-run] would invoke hook pre_install()" "install --dry-run notes pre_install"
+assert_contains "$OUT" "[dry-run] install phase has no INST_CMD; shell hooks only." "host-only install skips DOSBox in dry-run"
+assert_contains "$OUT" "[dry-run] would invoke hook post_install()" "install --dry-run notes post_install"
+assert_not_contains "$OUT" "action=install" "host-only install does not plan DOSBox run"
+
+OUT="$("${ADV_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[OK  ] INSTALL_CDIMG" "doctor checks INSTALL_CDIMG"
+assert_contains "$OUT" "[OK  ] C_FREESIZE" "doctor validates C_FREESIZE"
+assert_contains "$OUT" "0 warnings" "doctor clean with valid C_FREESIZE and INSTALL_CDIMG"
+
+# Host-only install execution must NOT invoke DOSBox even when DOSBOX_SVN fails on invocation.
+FAIL_BIN="${TMP_ROOT}/fail_dosbox"
+cat > "$FAIL_BIN" <<'EOF'
+#!/usr/bin/env bash
+echo "ERROR: DOSBox should not have been invoked" >&2
+exit 99
+EOF
+chmod +x "$FAIL_BIN"
+FAIL_LAUNCHER_CONF="${TMP_ROOT}/fail_launcher.conf"
+cat > "$FAIL_LAUNCHER_CONF" <<EOF
+GNG_LIBS="${FAKE_GNG_LIBS}"
+GNG_OVL_DIR="${FAKE_GNG_OVL}"
+DOSBOX_SVN="${FAIL_BIN}"
+EOF
+GLIDE_DOSBOX_CONF="$FAIL_LAUNCHER_CONF" "${ADV_GAME}/run.sh" install --no-patch
+assert_file_exists "${ADV_GAME}/GAME/Rgfx.exe" "pre_install extract_iso copied target"
+if [[ -w "${ADV_GAME}/GAME/Rgfx.exe" ]]; then
+  pass
+else
+  fail "extract_iso did not make copied 0444 file user-writable"
+fi
+assert_file_exists "${ADV_GAME}/GAME/POST.TXT" "post_install executed after pre_install"
+if [[ -e "${ADV_GAME}/GAME/GLIDE2X.OVL" ]]; then
+  fail "strip_glide_ovl in post_install should remove local GLIDE2X.OVL"
+else
+  pass
+fi
+
+# When game is already installed, missing INSTALL_CDIMG degrades to INFO (0 warnings).
+rm -rf "$ADV_CD1_DIR"
+OUT="$("${ADV_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[INFO] INSTALL_CDIMG" "doctor downgrades missing INSTALL_CDIMG after install"
+assert_contains "$OUT" "0 warnings" "doctor clean with missing INSTALL_CDIMG once installed"
+
+# INSTALL_CDIMG with non-empty INST_CMD overrides CDIMG on install phase (directory -> mount d ... -t cdrom, file -> imgmount d ... -t iso).
+INST_ISO_GAME="${TMP_ROOT}/inst_iso_game"
+INST_CD1_FILE="${TMP_ROOT}/inst_cd1.iso"
+: > "$INST_CD1_FILE"
+"${STABLE_BIN}/glide-dosbox/glide-dosbox" init \
+  --game-dir="$INST_ISO_GAME" \
+  --cdimg="$ADV_CD2_FILE" \
+  --install-cdimg="$INST_CD1_FILE" >/dev/null
+grep -qF "INSTALL_CDIMG=\"${INST_CD1_FILE}\"" "${INST_ISO_GAME}/game.sh" \
+  || fail "init --install-cdimg did not set INSTALL_CDIMG"
+pass
+cat >> "${INST_ISO_GAME}/game.sh" <<'EOF'
+INST_CMD=("INSTALL.EXE")
+RUN_CMD=("GAME.EXE")
+EOF
+OUT="$("${INST_ISO_GAME}/run.sh" install --no-patch --dry-run)"
+assert_contains "$OUT" "imgmount d \"${INST_CD1_FILE}\" -t iso" "install uses INSTALL_CDIMG file instead of CDIMG"
+OUT="$("${INST_ISO_GAME}/run.sh" --dry-run)"
+assert_contains "$OUT" "imgmount d \"${ADV_CD2_FILE}\" -t iso" "run still mounts CDIMG play disc"
+
+# Directory INSTALL_CDIMG emits mount d ... -t cdrom during install.
+INST_DIR_MOUNT="${TMP_ROOT}/inst_cd1_dir_mount"
+mkdir -p "$INST_DIR_MOUNT"
+printf 'INSTALL_CDIMG="%s"\n' "$INST_DIR_MOUNT" >> "${INST_ISO_GAME}/game.sh"
+OUT="$("${INST_ISO_GAME}/run.sh" install --no-patch --dry-run)"
+assert_contains "$OUT" "mount d \"${INST_DIR_MOUNT}\" -t cdrom" "directory INSTALL_CDIMG uses mount -t cdrom"
+
+# Invalid C_FREESIZE fails fast in --dry-run and warns in doctor.
+BAD_FREE_GAME="${TMP_ROOT}/bad_freesize_game"
+mkdir -p "$BAD_FREE_GAME"
+ln -sf "${STABLE_BIN}/glide-dosbox/glide-dosbox" "${BAD_FREE_GAME}/run.sh"
+cat > "${BAD_FREE_GAME}/game.sh" <<'EOF'
+C_FREESIZE="not_a_number"
+RUN_CMD=("GAME.EXE")
+EOF
+if "${BAD_FREE_GAME}/run.sh" --dry-run >/dev/null 2>&1; then
+  fail "invalid C_FREESIZE should fail --dry-run"
+else
+  pass
+fi
+OUT="$("${BAD_FREE_GAME}/run.sh" doctor)"
+assert_contains "$OUT" "[WARN] C_FREESIZE" "doctor warns on invalid C_FREESIZE"
+
+# extract_iso / extract_installshield fail cleanly on missing inputs, and completion exposes --install-cdimg.
+if ( source "${LAUNCHER_DIR}/lib/helpers.sh" && extract_iso "${TMP_ROOT}/no_such.iso" "${TMP_ROOT}/out_none" >/dev/null 2>&1 ); then
+  fail "extract_iso should fail on missing image"
+else
+  pass
+fi
+if ( source "${LAUNCHER_DIR}/lib/helpers.sh" && extract_installshield "${TMP_ROOT}/no_such.cab" "${TMP_ROOT}/out_cab" >/dev/null 2>&1 ); then
+  fail "extract_installshield should fail on missing cabinet"
+else
+  pass
+fi
+grep -q -- '--install-cdimg' "${LAUNCHER_DIR}/completions/glide-dosbox.bash" || fail "completion missing --install-cdimg"
+pass
+
 if (( FAIL_COUNT > 0 )); then
   echo "test_glide_dosbox.sh: ${PASS_COUNT} passed, ${FAIL_COUNT} failed." >&2
   exit 1

@@ -161,7 +161,7 @@ _glide_dosbox_complete() {
         mapfile -t COMPREPLY < <(compgen -d -- "$eq_val")
         return 0
         ;;
-      --cdimg|--log-file)
+      --cdimg|--install-cdimg|--log-file)
         mapfile -t COMPREPLY < <(compgen -f -- "$eq_val")
         return 0
         ;;
@@ -202,7 +202,7 @@ _glide_dosbox_complete() {
 
   local actions="run shell sh dos exec install patch setup conf reconfigure init doctor info"
   local profiles="gng og dbx dbx-og sw dbx-sw st staging"
-  local opts="--variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --exit --no-exit --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --dos-dir= --dos-game-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --emu= --wrapper= --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --exit --no-exit --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --install-cdimg= --patch-dir= --dos-dir= --dos-game-dir= --catalog= --mode= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
   local dosbox_flags="-c -conf --conf -fs -fullscreen -exit"
 
   if (( COMP_CWORD == 1 )); then

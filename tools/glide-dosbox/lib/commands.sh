@@ -4,14 +4,14 @@ usage() {
   cat <<'EOF'
 Usage:
   glide-dosbox [ACTION] [PROFILE] [OPTIONS...] [--] [extra dosbox args...]
-  glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]
+  glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--install-cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]
   glide-dosbox doctor
   glide-dosbox --install-completion
 
 Actions:
   run                      Launch game via RUN_CMD (default action)
   shell, sh, dos, exec     Open interactive DOSBox prompt (uses SHELL_CMD; empty () by default; never runs RUN_CMD)
-  install                  Run INST_CMD (D: if CDIMG set), post_install(), then auto-patch (unless --no-patch)
+  install                  Run pre_install(), INST_CMD (D: if INSTALL_CDIMG/CDIMG set; skips DOSBox when INST_CMD=() with hooks), post_install(), then auto-patch (unless --no-patch)
   patch                    Run pre_patch(), PATCH_CMD (mounts P: if PATCH_DIR set), and post_patch()
   setup, conf, reconfigure Run CONF_CMD using admin profile
   init                     Create starter ./game.sh (+ ./run.sh symlink; --catalog copies game.sh, glide-ng*.ini, dosbox-override.conf)
@@ -191,12 +191,13 @@ set_or_prepend_sh_var() {
 }
 
 cmd_init() {
-  local media_dir="" cdimg="" patch_dir="" dos_game_dir="" catalog="" mode="" force=0 no_symlink=0
+  local media_dir="" cdimg="" install_cdimg="" patch_dir="" dos_game_dir="" catalog="" mode="" force=0 no_symlink=0
   local arg
   for arg in "$@"; do
     case "$arg" in
       --media-dir=*|--game-media-dir=*) media_dir="${arg#*=}" ;;
       --cdimg=*) cdimg="${arg#*=}" ;;
+      --install-cdimg=*) install_cdimg="${arg#*=}" ;;
       --patch-dir=*) patch_dir="${arg#*=}" ;;
       --dos-dir=*|--dos-game-dir=*) dos_game_dir="${arg#*=}" ;;
       --catalog=*) catalog="${arg#*=}" ;;
@@ -205,7 +206,7 @@ cmd_init() {
       --no-symlink) no_symlink=1 ;;
       *)
         echo "Error: unknown init option '$arg'." >&2
-        echo "Usage: glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]" >&2
+        echo "Usage: glide-dosbox init [--media-dir=DIR] [--cdimg=PATH] [--install-cdimg=PATH] [--patch-dir=DIR] [--dos-dir=SUBDIR] [--catalog=SLUG] [--mode=PROFILE] [--force] [--no-symlink]" >&2
         exit 1
         ;;
     esac
@@ -239,6 +240,7 @@ cmd_init() {
 
   [[ -n "$media_dir" ]] && set_or_prepend_sh_var ./game.sh GAME_MEDIA_DIR "$media_dir"
   [[ -n "$cdimg" ]] && set_or_prepend_sh_var ./game.sh CDIMG "$cdimg"
+  [[ -n "$install_cdimg" ]] && set_or_prepend_sh_var ./game.sh INSTALL_CDIMG "$install_cdimg"
   [[ -n "$patch_dir" ]] && set_or_prepend_sh_var ./game.sh PATCH_DIR "$patch_dir"
   [[ -n "$dos_game_dir" ]] && set_or_prepend_sh_var ./game.sh DOS_GAME_DIR "$dos_game_dir"
   [[ -n "$mode" ]] && set_or_prepend_sh_var ./game.sh DEFAULT_MODE "$mode"
@@ -407,8 +409,19 @@ cmd_doctor() {
         issues=$((issues + 1))
       fi
     fi
+    if [[ -n "${INSTALL_CDIMG:-}" ]]; then
+      if [[ -f "$INSTALL_CDIMG" || -d "$INSTALL_CDIMG" ]]; then
+        print_check_row "OK" "INSTALL_CDIMG" "$INSTALL_CDIMG"
+      elif [[ -n "${DOS_GAME_DIR:-}" && -d "${GAME_DIR}/${DOS_GAME_DIR}" ]]; then
+        print_check_row "INFO" "INSTALL_CDIMG" "$INSTALL_CDIMG (missing; game already installed)"
+      else
+        print_check_row "WARN" "INSTALL_CDIMG" "$INSTALL_CDIMG (file/directory missing)"
+        issues=$((issues + 1))
+      fi
+    fi
+
     if [[ -n "${CDIMG:-}" ]]; then
-      if [[ -f "$CDIMG" ]]; then
+      if [[ -f "$CDIMG" || -d "$CDIMG" ]]; then
         print_check_row "OK" "CDIMG" "$CDIMG"
       else
         print_check_row "WARN" "CDIMG" "$CDIMG (file missing)"
@@ -416,6 +429,15 @@ cmd_doctor() {
       fi
     else
       print_check_row "INFO" "CDIMG" "(none)"
+    fi
+
+    if [[ -n "${C_FREESIZE:-}" ]]; then
+      if [[ "$C_FREESIZE" =~ ^[1-9][0-9]*$ ]]; then
+        print_check_row "OK" "C_FREESIZE" "${C_FREESIZE} MB"
+      else
+        print_check_row "WARN" "C_FREESIZE" "${C_FREESIZE} (expected positive integer MB)"
+        issues=$((issues + 1))
+      fi
     fi
 
     if [[ -n "${PATCH_DIR:-}" ]]; then

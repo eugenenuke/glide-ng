@@ -136,7 +136,9 @@ reset_game_vars() {
   DEFAULT_PRESET=""
   GAME_MEDIA_DIR="${MEDIA_DIR:-}"
   DOS_GAME_DIR=""
+  INSTALL_CDIMG=""
   CDIMG=""
+  C_FREESIZE=""
   PATCH_DIR=""
   PATCH_ARCHIVE=""
   PATCH_ARCHIVES=()
