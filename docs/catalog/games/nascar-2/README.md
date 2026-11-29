@@ -51,7 +51,7 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 ```ini
 # dosbox-svn.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [sdl]
 # Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
@@ -80,7 +80,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 ```ini
 # dosbox-x-pass.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -119,7 +119,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
 ```ini
 # dosbox-x-sw.conf
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max

@@ -6,12 +6,12 @@
 
 ## 1. Automated Test Suites (`tests/`)
 
-Whenever `Catch2` v3 is installed, CMake builds three Catch2 v3 test executables and registers all **78** tests (`76` Catch2 cases + `2` CLI/tool script suites) with `ctest`:
+Whenever `Catch2` v3 is installed, CMake builds three Catch2 v3 test executables and registers all **85** tests (`83` Catch2 cases + `2` CLI/tool script suites) with `ctest`:
 
 | Target / CTest | Source Layout | Coverage |
 | :--- | :--- | :--- |
 | **`Glide211WrapperTests`** *(3 test cases)* | `tests/glide211/test_glide211_abi.cpp` | Glide 2.11 (`libglide.so` / `glide.dll`) pre-2.3 SST-1 ABI: `grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr` in-place mode reconfiguration, `guFbReadRegion`/`guFbWriteRegion`, unsigned `1<<19`/`1<<20` snap biases, and 2 MB TMU0 VRAM budget enforcement. |
-| **`Glide2xWrapperTests`** *(31 test cases)* | `tests/glide2/*.cpp` (8 domain modules) | `test_glide2_abi.cpp` (exports, gating, registry), `test_glide2_core_units.cpp` (`gu*`, `MathUtils`, `LfbManager`, `VertexLayout`, `.3df`, `PALETTE6666`), `test_glide2_geometry.cpp` (lines, Gouraud, framebuffer/depth, unsnapping, 12.4 wrap, polygon fans), `test_glide2_pipeline.cpp` (alpha, fog, multi-pass fog, chromakey, text, state, gamma, combiner TMU1 gating), `test_glide2_lfb.cpp` (stride, aperture guard, persistent write-locks, blended overlay quads, `AUXBUFFER` depth readback), `test_glide2_textures.cpp`, `test_glide2_config_simd.cpp` (`GPU` selection fallback, SIMD tiering, tile scaling), and `test_glide2_regressions.cpp`. |
+| **`Glide2xWrapperTests`** *(38 test cases)* | `tests/glide2/*.cpp` (8 domain modules) | `test_glide2_abi.cpp` (exports, gating, registry), `test_glide2_core_units.cpp` (`gu*`, `MathUtils`, `LfbManager`, `VertexLayout`, `.3df`, `PALETTE6666`), `test_glide2_geometry.cpp` (lines, Gouraud, framebuffer/depth, unsnapping, 12.4 wrap, polygon fans), `test_glide2_pipeline.cpp` (alpha, fog, multi-pass fog, chromakey, text, state, gamma, combiner TMU1 gating), `test_glide2_lfb.cpp` (stride, aperture guard, persistent write-locks, dirty-span LFB coalescing, blended overlay quads, `AUXBUFFER` depth readback, `CpuAuxDepthShadow`), `test_glide2_textures.cpp`, `test_glide2_config_simd.cpp` (`GPU` selection fallback, SIMD tiering, tile scaling), and `test_glide2_regressions.cpp` (including 2D `GR_CMP_ALWAYS` `ooz` depth writes). |
 | **`Glide3xWrapperTests`** *(42 test cases)* | `tests/glide3/*.cpp` (9 domain modules) | `test_glide3_state.cpp` (`grGet`, caps, state save/restore, splash), `test_glide3_pipeline.cpp` (text, `grVertexLayout`, W-buffer, `GR_CLIP_COORDS`, pre-fog, `FOGCOORD`, `PARGB`/`RGBA`/`BGRA`, OpenGL ES uniform/sampler cache coherency, software Z-buffer/blend stack), `test_glide3_textures.cpp` (`.3df`, mipmapping, `TEXMIRROR`, `TEXCHROMA`, `GR_MIPMAP_NEAREST`, `MSAA` centroid/gradients, palette broadcast, Vulkan pool/slabs), `test_glide3_vsa100.cpp` (VSA-100 `PIXEXT`, `Stencil`, `TEXFMT`, `COMBINE`, `TEXTUREBUFFER`, `BC1–BC3`, `GETGAMMA`), `test_glide3_lfb_depth.cpp`, `test_glide3_infra.cpp` (`IniConfigLoader`, env vars, `NativeSurfaceHost`, `Logger`, `Telemetry`, `HUD`, `FrontBufferPacer`), `test_glide3_simd.cpp`, `test_glide3_simd_vec.cpp` (`-mavx2`), and `test_glide3_catalog.cpp` (`[Catalog]`, `[Version]`). |
 | **`GlideDosboxLauncherSmoke`** *(1 CTest)* | `tests/scripts/test_glide_dosbox.sh` | Non-interactive dry-run & `[autoexec]` generation regression suite for `tools/glide-dosbox/glide-dosbox` (profile orthogonality, auto-`call`, `--exit`/`--no-exit`, `DOS_GAME_DIR`/`GAME_MEDIA_DIR`, `--preset`, `--crt`, `doctor`, and `init --catalog`). |
 | **`DosDiagToolTests`** *(1 CTest)* | `tests/scripts/test_dos_diag.py` | Unit tests for `scripts/dos_diag.py` (MZ/LE/LX/PE parsing, disc inspection, image analysis, and `[autoexec]` script emission). |
@@ -21,7 +21,7 @@ Shared synthetic `.3df` texture builders, `OpenGlideLibrary`/`OpenGlideSelfHandl
 ### Running Tests
 
 ```bash
-# Discover all registered tests (78 total)
+# Discover all registered tests (85 total)
 ctest --test-dir build_release -N
 
 # Run full suite via CTest (headless Software backend)

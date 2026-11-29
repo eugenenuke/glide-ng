@@ -49,3 +49,7 @@ tests/software_dumps/
 /glide-ng.ini
 .glide-ng-vkcache.bin
 .glide-vulkan-cache.bin
+
+# Python bytecode
+__pycache__/
+*.py[cod]

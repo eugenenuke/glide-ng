@@ -43,7 +43,7 @@ cmake --build build_release -j$(nproc) --target win32_dlls
 Always use canonical `GLIDE_NG_*` environment variables with `GLIDE_NG_HEADLESS=1`:
 
 ```bash
-# Discover all registered CTest tests (78 tests including GlideDosboxLauncherSmoke and DosDiagToolTests)
+# Discover all registered CTest tests (85 tests including GlideDosboxLauncherSmoke and DosDiagToolTests)
 ctest --test-dir build -N
 
 # Run all CTest tests in parallel on Software backend
