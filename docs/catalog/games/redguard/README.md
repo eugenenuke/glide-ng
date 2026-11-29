@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default, unlocks `800×600`) · `VoodooGraphics` (authentic SST-1, `640×480`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 `4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 `4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (`memsize = 63`) |
 | **Status** | Verified |
 
 ---
@@ -32,7 +32,9 @@ Under `glide-ng`, the **unmodified retail `RGFX.EXE`** runs directly with `glide
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, audio setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset and [`dosbox-override.conf`](./dosbox-override.conf) (`glide-dosbox init --catalog=redguard --media-dir=/path/to/Redguard`), then run `./run.sh install` (extracts Disc 1 `DATA1.CAB` via `unshield` plus unmodified retail `Rgfx.exe`/`Rg.exe` directly on Linux with no Wine or root mount, while setting `C_FREESIZE="512"` automatically), `./run.sh setup` (`SOUND\SETSOUND.EXE`), and `./run.sh` (`RGFX.EXE` with Disc 2 mounted on `D:`, `--variant=vga` for `RG.EXE`, or `--preset=hq` paired with `resolution=8` in `REDGUARD/SYSTEM.INI` for native `800×600` + `4× MSAA`).
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Mandatory: Mount `C:` with `-freesize 512` and set `[dosbox] memsize = 63`:**
 > *Redguard* checks free disk space on `C:` at startup and aborts with `Critical Disk Error, RedGuard can not run.` under DOSBox's default 250 MB free-space cap. `SYSTEM.INI` also allocates `heap_kbytes=22000` plus `texture_kbytes=12000`, so always raise `memsize` to `63`.
@@ -104,7 +106,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option C: Best Visuals (`glide-ng.hq.ini` + Native `800×600`)
 
-Pair [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`Voodoo2`, `msaa = 4`, `no_dither_sub = true`) with native `800×600` in `REDGUARD\SYSTEM.INI`:
+Pair [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`Voodoo2`, `msaa = 4`, `no_dither_sub = true`) with native `800×600` in `REDGUARD/SYSTEM.INI` (`REDGUARD/system.ini` when unpacked with lowercase filenames via `unshield -L`; replace default `resolution=7`):
 
 ```ini
 [3dfx]
@@ -140,9 +142,10 @@ All captures below are taken on the opening sunset ship-deck duel (`RGFX.EXE` vs
 
 **Verdict**: Always play the **3dfx Glide (`RGFX.EXE`)** edition, paired with native **`800×600`** (`resolution=8`) and [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`Voodoo2`, `msaa = 4`).
 
-### Resolution, Gamma & Cutscene Tuning
-* **Native `800×600`:** `SYSTEM.INI` defaults to `resolution=7` (`640×480`). Under the default `Voodoo2` profile, switch to `resolution=8` for native `800×600` without losing fog accuracy or pause-menu snapshots.
+### Resolution, Gamma, Performance & Cutscene Tuning
+* **Native `800×600`:** `SYSTEM.INI` defaults to `resolution=7` (`640×480`). Under the default `Voodoo2` profile, set `[3dfx]` `resolution=8` in `REDGUARD/SYSTEM.INI` (or `REDGUARD/system.ini`) for native `800×600` without losing fog accuracy or pause-menu snapshots.
 * **Gamma (`1.0` default):** Leaving gamma app-controlled (`gamma = 1.0`) matches DOSBox-X's register-level SST-1 output closely without washing out sunset colors.
+* **Measured Vulkan `800×600` performance:** Active 3D gameplay (`RGFX.EXE`, `>= 500` triangles/frame) runs around `~22–24 FPS` median (`~0.51 ms/frame` wrapper CPU vs. `~43.8 ms/frame` DOSBox XnGine CPU emulation), with zero wrapper bottlenecks during gameplay and occasional `~15–38 ms` texture-upload bursts during scene transitions.
 * **Interlaced Smacker cutscenes:** `SYSTEM.INI` defaults to `smk_interlace=1`, intentionally drawing every second horizontal scanline during `.SMK` playback; set `smk_interlace=0` for solid scanline-doubled FMVs.
 
 ---
@@ -150,6 +153,16 @@ All captures below are taken on the opening sunset ship-deck duel (`RGFX.EXE` vs
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **Installing from Disc 1 without Wine (`unshield`):** Disc 1's `SETUP.EXE` is a 16-bit Win16 InstallShield 5 installer wrapping `DATA1.CAB` alongside loose DOS/4GW binaries `Rgfx.exe` and `Rg.exe` at CD1 root. On Linux, either run `./run.sh install` via [`game.sh`](./game.sh) or extract manually without Wine (legacy Windows XP `dgVoodoo` patches are not needed):
+  ```bash
+  mkdir -p REDGUARD
+  TMP_RG="$(mktemp -d)"
+  unshield -L -d "$TMP_RG" x /path/to/cd1/DATA1.CAB
+  cp -a "$TMP_RG"/common_files/. "$TMP_RG"/3dfx_art/. "$TMP_RG"/xngine_art/. ./REDGUARD/
+  rm -rf "$TMP_RG"
+  install -m 0644 /path/to/cd1/Rgfx.exe ./REDGUARD/RGFX.EXE
+  install -m 0644 /path/to/cd1/Rg.exe   ./REDGUARD/RG.EXE
+  ```
 * **Play CD (`D:`) and case-sensitive `.cue` paths:** `SYSTEM.INI` sets `animation_drive=d:\`. Mount Disc 2 (`Redguard.cue` / `redguard.bin`) as `D:` for `INTRO.SMK`, story cutscenes, and Redbook audio. On case-sensitive Linux filesystems, confirm the `FILE "..."` line inside `Redguard.cue` matches the exact filename casing of `redguard.bin`.
 * **Sound setup (`sound/DIG.INI` & `sound/MDI.INI`):** Run `sound\SETSOUND.EXE` inside DOSBox (or configure Sound Blaster at `220h / IRQ 7 / DMA 1` + MPU-401 at `330h`) for Miles Sound System v4.0d audio.
 * **Skipping `INTRO.SMK`:** `MENU.INI` defines three chapter keyframes (`movie_keys[0] = 1508,4502,5801`). Press **`Esc`** four times to skip past all three chapters into the opening ship-deck duel.
