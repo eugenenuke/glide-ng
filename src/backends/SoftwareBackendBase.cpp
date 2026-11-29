@@ -36,6 +36,8 @@ void SoftwareBackendBase::ResetState_Locked() {
   m_pendingCpuColorClear[1] = {};
   m_pendingCpuDepthClear = false;
   m_pendingCpuDepthValue = 1.0f;
+  m_binnedHasDepthWrite = false;
+  MarkAuxShadowFullDirty_Locked();
 }
 
 void SoftwareBackendBase::ClearBuffer(uint32_t color, uint32_t alpha, float z,
@@ -160,6 +162,7 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
     const uint32_t stride = m_headlessWidth;
     [[maybe_unused]] const uint32_t spanW = x1 - x0;
     if (fullClip && !isTbufMasked) {
+      MarkAuxShadowFullDirty_Locked();
       m_pendingCpuDepthClear = false;
       if (!m_headlessDepthBuffer.empty()) {
         float* depthData = m_headlessDepthBuffer.data();
@@ -176,6 +179,10 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
       }
     } else {
       MaterializeLazyCpuDepthClear_Locked();
+      MarkAuxShadowRectDirty_Locked(
+          x0 / m_ssaaScale, y0 / m_ssaaScale,
+          (x1 + m_ssaaScale - 1u) / m_ssaaScale,
+          (y1 + m_ssaaScale - 1u) / m_ssaaScale);
       if (!m_headlessDepthBuffer.empty()) {
         float* depthData = m_headlessDepthBuffer.data();
         const uint32_t rowCount = (y1 > y0) ? (y1 - y0) : 0u;
@@ -293,6 +300,7 @@ void SoftwareBackendBase::ScheduleLazyCpuClear(uint32_t color, uint32_t alpha,
 
   if ((clearMask & 0x2) && m_depthMask) {
     BumpLfbReadGen_Locked(kLfbBufferAux);
+    MarkAuxShadowFullDirty_Locked();
     m_pendingCpuDepthClear = true;
     m_pendingCpuDepthValue = z;
   }
@@ -373,11 +381,198 @@ uint64_t SoftwareBackendBase::GetLfbReadGeneration(uint32_t buffer) {
   return m_lfbReadGen[LfbGenSlot(buffer)];
 }
 
+void SoftwareBackendBase::MarkAuxShadowRectDirty_Locked(
+    uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) noexcept {
+  if (m_swAuxShadow16.empty() || m_swAuxShadowFullDirty ||
+      m_swAuxTileCols == 0u || m_swAuxTileRows == 0u ||
+      m_swAuxShadowW == 0u || m_swAuxShadowH == 0u) {
+    return;
+  }
+  const uint32_t cx0 = std::min(x0, m_swAuxShadowW);
+  const uint32_t cy0 = std::min(y0, m_swAuxShadowH);
+  const uint32_t cx1 = std::min(x1, m_swAuxShadowW);
+  const uint32_t cy1 = std::min(y1, m_swAuxShadowH);
+  if (cx0 >= cx1 || cy0 >= cy1) return;
+
+  const uint32_t tx0 = cx0 >> kSwAuxTileShift;
+  const uint32_t tx1 = (cx1 - 1u) >> kSwAuxTileShift;
+  const uint32_t ty0 = cy0 >> kSwAuxTileShift;
+  const uint32_t ty1 = (cy1 - 1u) >> kSwAuxTileShift;
+  for (uint32_t ty = ty0; ty <= ty1; ++ty) {
+    const uint32_t rowBase = ty * m_swAuxTileCols;
+    for (uint32_t tx = tx0; tx <= tx1; ++tx) {
+      const uint32_t idx = rowBase + tx;
+      if (m_swAuxDirtyTiles[idx] == 0u) {
+        m_swAuxDirtyTiles[idx] = 1u;
+        m_swAuxDirtyTileList.push_back(idx);
+      }
+    }
+  }
+}
+
+void SoftwareBackendBase::SyncSwAuxShadow_Locked() {
+  const uint32_t guestW = (m_guestWidth > 0u) ? m_guestWidth : m_headlessWidth;
+  const uint32_t guestH =
+      (m_guestHeight > 0u) ? m_guestHeight : m_headlessHeight;
+  if (guestW == 0u || guestH == 0u) return;
+
+  const uint32_t targetStride = std::max(guestW, 1024u);
+  const uint32_t allocRows = std::max(guestH + 64u, 1024u);
+  const size_t requiredWords = static_cast<size_t>(targetStride) * allocRows;
+
+  const bool layoutChanged =
+      (m_swAuxShadowW != guestW || m_swAuxShadowH != guestH ||
+       m_swAuxShadowStride != targetStride ||
+       m_swAuxShadow16.size() < requiredWords);
+  const bool depthMappingChanged =
+      (m_swAuxShadowDepthMode != m_depthMode ||
+       m_swAuxShadowNear != m_depthNear || m_swAuxShadowFar != m_depthFar);
+
+  if (layoutChanged) {
+    m_swAuxShadowW = guestW;
+    m_swAuxShadowH = guestH;
+    m_swAuxShadowStride = targetStride;
+    m_swAuxShadow16.assign(requiredWords, 0xFFFFu);
+    m_swAuxTileCols = (guestW + kSwAuxTileSize - 1u) >> kSwAuxTileShift;
+    m_swAuxTileRows = (guestH + kSwAuxTileSize - 1u) >> kSwAuxTileShift;
+    m_swAuxDirtyTiles.assign(
+        static_cast<size_t>(m_swAuxTileCols) * m_swAuxTileRows, 0u);
+    m_swAuxDirtyTileList.clear();
+    m_swAuxDirtyTileList.reserve(m_swAuxDirtyTiles.size());
+    m_swAuxShadowFullDirty = true;
+  } else if (depthMappingChanged) {
+    m_swAuxShadowFullDirty = true;
+  }
+
+  m_swAuxShadowDepthMode = m_depthMode;
+  m_swAuxShadowNear = m_depthNear;
+  m_swAuxShadowFar = m_depthFar;
+
+  if (!m_swAuxShadowFullDirty && m_swAuxDirtyTileList.empty()) {
+    return;
+  }
+
+  if (m_headlessDepthBuffer.empty()) {
+    if (m_swAuxShadowFullDirty) {
+      std::fill_n(m_swAuxShadow16.data(),
+                  static_cast<size_t>(guestH) * targetStride,
+                  static_cast<uint16_t>(0xFFFFu));
+      std::fill(m_swAuxDirtyTiles.begin(), m_swAuxDirtyTiles.end(), 0u);
+      m_swAuxDirtyTileList.clear();
+      m_swAuxShadowFullDirty = false;
+    } else {
+      for (uint32_t tileIdx : m_swAuxDirtyTileList) {
+        m_swAuxDirtyTiles[tileIdx] = 0u;
+        const uint32_t tx = tileIdx % m_swAuxTileCols;
+        const uint32_t ty = tileIdx / m_swAuxTileCols;
+        const uint32_t x0 = tx << kSwAuxTileShift;
+        const uint32_t y0 = ty << kSwAuxTileShift;
+        const uint32_t w = std::min(kSwAuxTileSize, guestW - x0);
+        const uint32_t h = std::min(kSwAuxTileSize, guestH - y0);
+        for (uint32_t y = y0; y < y0 + h; ++y) {
+          std::fill_n(m_swAuxShadow16.data() +
+                          static_cast<size_t>(y) * targetStride + x0,
+                      w, static_cast<uint16_t>(0xFFFFu));
+        }
+      }
+      m_swAuxDirtyTileList.clear();
+    }
+    return;
+  }
+
+  const float* depthBase = m_headlessDepthBuffer.data();
+  const uint32_t depthStride = m_headlessWidth;
+  uint16_t* shadowBase = m_swAuxShadow16.data();
+  const uint32_t ssaa = m_ssaaScale;
+  const uint32_t mode = m_depthMode;
+  const float dNear = m_depthNear;
+  const float dFar = m_depthFar;
+  const auto& kernels = GetSimdKernels();
+
+  if (m_swAuxShadowFullDirty) {
+    ParallelForRows_Locked(
+        guestH, static_cast<size_t>(guestW) * guestH,
+        [depthBase, depthStride, shadowBase, targetStride, guestW, ssaa, mode,
+         dNear, dFar, &kernels](uint32_t yStart, uint32_t yEnd) {
+          for (uint32_t y = yStart; y < yEnd; ++y) {
+            const float* dRow =
+                depthBase + static_cast<size_t>(y * ssaa) * depthStride;
+            uint16_t* sRow =
+                shadowBase + static_cast<size_t>(y) * targetStride;
+            if (ssaa == 1u) {
+              kernels.ConvertDepthToAux16Float32(dRow, sRow, guestW, mode,
+                                                 dNear, dFar);
+            } else {
+              for (uint32_t x = 0u; x < guestW; ++x) {
+                sRow[x] = EncodeNormDepthToAux16(dRow[x * ssaa], mode, dNear,
+                                                 dFar);
+              }
+            }
+          }
+        });
+    std::fill(m_swAuxDirtyTiles.begin(), m_swAuxDirtyTiles.end(), 0u);
+    m_swAuxDirtyTileList.clear();
+    m_swAuxShadowFullDirty = false;
+    return;
+  }
+
+  for (uint32_t tileIdx : m_swAuxDirtyTileList) {
+    m_swAuxDirtyTiles[tileIdx] = 0u;
+    const uint32_t tx = tileIdx % m_swAuxTileCols;
+    const uint32_t ty = tileIdx / m_swAuxTileCols;
+    const uint32_t x0 = tx << kSwAuxTileShift;
+    const uint32_t y0 = ty << kSwAuxTileShift;
+    const uint32_t w = std::min(kSwAuxTileSize, guestW - x0);
+    const uint32_t h = std::min(kSwAuxTileSize, guestH - y0);
+    for (uint32_t y = y0; y < y0 + h; ++y) {
+      const float* dRow =
+          depthBase + static_cast<size_t>(y * ssaa) * depthStride + x0 * ssaa;
+      uint16_t* sRow =
+          shadowBase + static_cast<size_t>(y) * targetStride + x0;
+      if (ssaa == 1u) {
+        kernels.ConvertDepthToAux16Float32(dRow, sRow, w, mode, dNear, dFar);
+      } else {
+        for (uint32_t dx = 0u; dx < w; ++dx) {
+          sRow[dx] =
+              EncodeNormDepthToAux16(dRow[dx * ssaa], mode, dNear, dFar);
+        }
+      }
+    }
+  }
+  m_swAuxDirtyTileList.clear();
+}
+
+const void* SoftwareBackendBase::AcquireDirectLfbReadPtr(
+    uint32_t buffer, uint32_t origin, uint32_t pixelSize,
+    uint32_t minStridePixels, uint32_t& outStrideBytes) {
+  outStrideBytes = 0u;
+  if (buffer != kLfbBufferAux || origin != 0u || pixelSize != 2u) {
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_windowAttached || m_cpuBuffers[0].empty()) {
+    return nullptr;
+  }
+  if (m_binnedHasDepthWrite) {
+    FlushBins_Locked();
+  }
+  MaterializeLazyCpuDepthClear_Locked();
+  SyncSwAuxShadow_Locked();
+  if (m_swAuxShadowStride < minStridePixels || m_swAuxShadow16.empty()) {
+    return nullptr;
+  }
+  outStrideBytes =
+      m_swAuxShadowStride * static_cast<uint32_t>(sizeof(uint16_t));
+  return m_swAuxShadow16.data();
+}
+
 bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                                   uint32_t srcWidth, uint32_t srcHeight,
                                   uint32_t dstStride, void* dstData) {
   std::lock_guard<std::mutex> lock(m_mutex);
-  FlushBins_Locked();
+  if (buffer != kLfbBufferAux || m_binnedHasDepthWrite) {
+    FlushBins_Locked();
+  }
   if (!dstData || m_cpuBuffers[0].empty()) return false;
 
   // GR_BUFFER_AUXBUFFER (2): read back the 16-bit depth/ZA16 buffer instead of
@@ -397,6 +592,7 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
     if (srcX >= guestW || srcY >= guestH) return true;
     const uint32_t copyW = std::min(srcWidth, guestW - srcX);
     const uint32_t copyH = std::min(srcHeight, guestH - srcY);
+    const auto& kernels = GetSimdKernels();
     auto* outBase = reinterpret_cast<uint8_t*>(dstData);
     for (uint32_t y = 0; y < copyH; ++y) {
       auto* rowOut = reinterpret_cast<uint16_t*>(outBase + static_cast<size_t>(y) * dstStride);
@@ -404,8 +600,9 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
       const float* depthRow =
           m_headlessDepthBuffer.data() + static_cast<size_t>(depthY) * m_headlessWidth;
       if (m_ssaaScale == 1u) {
-        ConvertDepthToAux16_Float32(depthRow + srcX, rowOut, copyW, m_depthMode,
-                                    m_depthNear, m_depthFar);
+        kernels.ConvertDepthToAux16Float32(depthRow + srcX, rowOut, copyW,
+                                           m_depthMode, m_depthNear,
+                                           m_depthFar);
       } else {
         for (uint32_t x = 0; x < copyW; ++x) {
           const float d = depthRow[(srcX + x) * m_ssaaScale];
@@ -525,6 +722,7 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
     }
     if (modifiedDepth > 0u) {
       BumpLfbReadGen_Locked(kLfbBufferAux);
+      MarkAuxShadowRectDirty_Locked(dstX, dstY, dstX + copyW, dstY + copyH);
     }
     GLIDE_LOG(DEBUG, "WriteLFB",
               "WriteAuxDepth (SW): rect=(" << dstX << "," << dstY << " "
@@ -673,6 +871,16 @@ void SoftwareBackendBase::FreeCpuBuffers_Locked() {
   m_headlessDepthBuffer.shrink_to_fit();
   m_headlessStencilBuffer.clear();
   m_headlessStencilBuffer.shrink_to_fit();
+  std::vector<uint16_t>{}.swap(m_swAuxShadow16);
+  std::vector<uint8_t>{}.swap(m_swAuxDirtyTiles);
+  std::vector<uint32_t>{}.swap(m_swAuxDirtyTileList);
+  m_swAuxShadowW = 0u;
+  m_swAuxShadowH = 0u;
+  m_swAuxShadowStride = 0u;
+  m_swAuxTileCols = 0u;
+  m_swAuxTileRows = 0u;
+  m_swAuxShadowFullDirty = true;
+  m_binnedHasDepthWrite = false;
   m_pendingCpuColorClear[0] = {};
   m_pendingCpuColorClear[1] = {};
   m_pendingCpuDepthClear = false;

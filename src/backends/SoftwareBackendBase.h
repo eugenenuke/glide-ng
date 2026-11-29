@@ -69,6 +69,10 @@ class SoftwareBackendBase : public GlideStateTracker {
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
   uint64_t GetLfbReadGeneration(uint32_t buffer) override;
+  const void* AcquireDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
+                                      uint32_t pixelSize,
+                                      uint32_t minStridePixels,
+                                      uint32_t& outStrideBytes) override;
 
  protected:
   void SetRenderBuffer_Locked(uint32_t target);
@@ -77,6 +81,7 @@ class SoftwareBackendBase : public GlideStateTracker {
     BumpLfbReadGen_Locked(m_activeRenderBuffer);
     if (m_depthMode != 0u && m_depthMask) {
       BumpLfbReadGen_Locked(kLfbBufferAux);
+      m_binnedHasDepthWrite = true;
     }
   }
   virtual ThreadPool* GetParallelPool_Locked() { return nullptr; }
@@ -114,6 +119,28 @@ class SoftwareBackendBase : public GlideStateTracker {
                              uint8_t stencil, uint32_t clearMask);
   void MaterializeLazyCpuClear_Locked(uint32_t bufferSlot);
   void MaterializeLazyCpuDepthClear_Locked();
+  void MarkAuxShadowFullDirty_Locked() noexcept {
+    m_swAuxShadowFullDirty = true;
+  }
+  void MarkAuxShadowRectDirty_Locked(uint32_t x0, uint32_t y0, uint32_t x1,
+                                     uint32_t y1) noexcept;
+  void SyncSwAuxShadow_Locked();
+
+  static constexpr uint32_t kSwAuxTileShift = 5u;
+  static constexpr uint32_t kSwAuxTileSize = 1u << kSwAuxTileShift;
+  std::vector<uint16_t> m_swAuxShadow16;
+  uint32_t m_swAuxShadowW{0};
+  uint32_t m_swAuxShadowH{0};
+  uint32_t m_swAuxShadowStride{0};
+  uint32_t m_swAuxShadowDepthMode{0};
+  float m_swAuxShadowNear{1.0f};
+  float m_swAuxShadowFar{65535.0f};
+  bool m_swAuxShadowFullDirty{true};
+  bool m_binnedHasDepthWrite{false};
+  uint32_t m_swAuxTileCols{0};
+  uint32_t m_swAuxTileRows{0};
+  std::vector<uint8_t> m_swAuxDirtyTiles;
+  std::vector<uint32_t> m_swAuxDirtyTileList;
 
   std::vector<uint8_t, AlignedAllocator<uint8_t, 64>> m_cpuBuffers[2];
   std::vector<uint8_t, AlignedAllocator<uint8_t, 64>> m_resolvedBuffer;

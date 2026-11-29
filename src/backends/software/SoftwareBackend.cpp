@@ -2085,45 +2085,60 @@ void SoftwareBackend::FlushBins_Locked() {
   GLIDE_PROFILE_SCOPE("Software::FlushBins");
   TelemetryManager::GetInstance().RecordDrawCall(false);
 
-  if (m_threadPool) {
-    std::vector<int> activeTiles;
-    activeTiles.reserve(m_tiles.size());
-    for (size_t i = 0; i < m_tiles.size(); ++i) {
-      if (!m_tiles[i].commandIndices.empty()) {
-        activeTiles.push_back(static_cast<int>(i));
-      }
+  m_activeTilesScratch.clear();
+  if (m_activeTilesScratch.capacity() < m_tiles.size()) {
+    m_activeTilesScratch.reserve(m_tiles.size());
+  }
+  for (size_t i = 0; i < m_tiles.size(); ++i) {
+    if (!m_tiles[i].commandIndices.empty()) {
+      m_activeTilesScratch.push_back(static_cast<int>(i));
     }
+  }
 
-    if (!activeTiles.empty()) {
+  if (!m_activeTilesScratch.empty()) {
+    if (m_threadPool) {
       const size_t maxExtraWorkers = SelectRasterExtraWorkers(
-          activeTiles.size(), m_binnedPixelArea,
+          m_activeTilesScratch.size(), m_binnedPixelArea,
           m_threadPool->GetThreadCount());
       if (maxExtraWorkers == 0u) {
-        for (int tileIdx : activeTiles) {
+        for (int tileIdx : m_activeTilesScratch) {
           RasterizeTile(tileIdx);
         }
       } else {
         m_threadPool->ParallelFor(
-            static_cast<int>(activeTiles.size()),
-            [this, &activeTiles](int taskIdx) {
-              RasterizeTile(activeTiles[taskIdx]);
+            static_cast<int>(m_activeTilesScratch.size()),
+            [this](int taskIdx) {
+              RasterizeTile(m_activeTilesScratch[taskIdx]);
             },
             maxExtraWorkers);
       }
+    } else {
+      for (int tileIdx : m_activeTilesScratch) {
+        RasterizeTile(tileIdx);
+      }
     }
-  } else {
-    for (size_t i = 0; i < m_tiles.size(); ++i) {
-      if (!m_tiles[i].commandIndices.empty()) {
-        RasterizeTile(i);
+
+    if (m_binnedHasDepthWrite && !m_swAuxShadow16.empty() &&
+        !m_swAuxShadowFullDirty) {
+      const uint32_t ssaa = m_ssaaScale;
+      for (int tileIdx : m_activeTilesScratch) {
+        const uint32_t col = static_cast<uint32_t>(tileIdx) % m_tileCols;
+        const uint32_t row = static_cast<uint32_t>(tileIdx) / m_tileCols;
+        const uint32_t gx0 = (col * m_tileSize) / ssaa;
+        const uint32_t gy0 = (row * m_tileSize) / ssaa;
+        const uint32_t gx1 = ((col + 1u) * m_tileSize + ssaa - 1u) / ssaa;
+        const uint32_t gy1 = ((row + 1u) * m_tileSize + ssaa - 1u) / ssaa;
+        MarkAuxShadowRectDirty_Locked(gx0, gy0, gx1, gy1);
       }
     }
   }
 
+  m_binnedHasDepthWrite = false;
   m_binnedCommands.clear();
   m_binnedPixelArea = 0.0f;
   m_stateCatalog.clear();
-  for (auto& tile : m_tiles) {
-    tile.commandIndices.clear();
+  for (int tileIdx : m_activeTilesScratch) {
+    m_tiles[tileIdx].commandIndices.clear();
   }
   m_activeStateId = 0;
   m_stateCacheDirty = true;

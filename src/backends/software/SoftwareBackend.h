@@ -175,6 +175,7 @@ class SoftwareBackend : public SoftwareBackendBase {
   float m_binnedPixelArea{0.0f};
   std::vector<RasterizerState> m_stateCatalog;
   std::vector<Tile> m_tiles;
+  std::vector<int> m_activeTilesScratch;
 
   uint32_t m_activeStateId{0};
   std::atomic<uint64_t> m_textureUploadRevision{0};
