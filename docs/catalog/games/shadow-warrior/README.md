@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default, supports `800×600`) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -32,10 +32,12 @@ First-time startup pre-converts game tile sets into `TX3DFX\*.3DF` (and animated
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, patching, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=shadow-warrior --cdimg=/path/to/sw.cue --patch-dir=/path/to/patches`), then run `./run.sh install`, `./run.sh patch` (runs `P:\SW3DFX11.EXE` and strips bundled `GLIDE2X.OVL`), `./run.sh setup` (`SET3DFX.EXE`), `./run.sh` (`--variant=3dfx` default launching `SW3DFX.EXE`), or `./run.sh --variant=vga` (`SW.EXE`). No `dosbox-override.conf` is required — `memsize = 32` is sufficient.
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Build Engine 3dfx Notes:**
-> 1. Set **`[dosbox] memsize = 63`** (the 3dfx patch requires ≥ 32 MB RAM and benefits from 63 MB to avoid disk thrashing).
+> 1. **DOSBox's `memsize = 32` default is sufficient** (`memsize = 63` is not needed for smooth play).
 > 2. Run **`SET3DFX.EXE`** once to create **`SW3DFX.CF2`** (`ScreenWidth = 640`, `ScreenHeight = 480`, or `800×600`, plus Sound Blaster 16). Keep **`3D sprites` (voxels) disabled** inside regular `SW.EXE` options before launching `SW3DFX.EXE`.
 > 3. Place `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) inside the game directory alongside `SW3DFX.EXE`.
 > 4. **Keep `msaa = 1` (and `aa = none` on Software).** Do **not** enable `4× MSAA` or `2×2 SSAA` — see the *Visual Quality & Performance Tuning* note below.
@@ -45,7 +47,7 @@ Keep the DOSBox configuration minimal — only non-default overrides are shown b
 ```ini
 # dosbox-svn.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [sdl]
 # Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
@@ -72,7 +74,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 ```ini
 # dosbox-x-pass.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -107,7 +109,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
 ```ini
 # dosbox-x-sw.conf
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -142,6 +144,7 @@ All captures below compare native *Shadow Warrior* (`v1.2`, 3dfx patch `v1.1`) u
 * **Live filtering toggle:** Press **`Alt+B`** (bilinear smooth) or **`Alt+P`** (pixelated point-sampled) in-game.
 
 ### Performance Notes
+* **Measured throughput (`vulkan` `1×` uncapped):** Active 3D gameplay averages **~113 FPS median** (`~72 FPS` p10, `~177 FPS` p90) with **`~0.51 ms/frame`** wrapper CPU overhead (`0` LFB reads/writes, `4` total PSOs). Occasional `~3–4 ms` wrapper CPU spikes correspond to Build Engine TMU texture-cache rotations and still maintain `55–70 FPS`.
 * **Heavy palette/fog state stream:** Every 3dfx frame swaps 256-entry `P_8` shade palettes (`grTexDownloadTable`), distance fog colors (`grFogColorValue`), and texture binds across hundreds of sector spans — no mid-frame LFB locks are needed in 3D view.
 * **First-run texture caching:** On first boot, `SW3DFX.EXE` converts tiles on disk into **`TX3DFX\*.3DF`** and intro movies into **`ANIM*\`**. Subsequent launches load directly from the cached `.3DF` files. Wait until conversion finishes before closing DOSBox; if interrupted mid-write, delete **`TX3DFX\`** and restart so it rebuilds cleanly.
 

@@ -8,7 +8,8 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Status** | Verified |
 
 ---
@@ -33,7 +34,9 @@ Inside the main menu (`OPCIONES`), `TENNIS.EXE` checks `grSstQueryBoards()` at b
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, audio setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=tie-break-tennis --cdimg="/path/to/Tie Break Tennis.cue"`), then run `./run.sh install` (`DOSINST.EXE` with automatic `strip_glide_ovl`), `./run.sh setup` (`SETUP.EXE`), and `./run.sh` (`TENNIS.EXE`). No `dosbox-override.conf` is required — `memsize = 32` is sufficient (`memsize = 63` is not needed).
+
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Configuration Notes:**
 > 1. **Replacing bundled `GLIDE2X.OVL`:** `PACKET.000` extracts a legacy `383,011`-byte SST-1 `GLIDE2X.OVL` (Glide 2.43). Always replace it with `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`).
@@ -46,7 +49,7 @@ Keep the DOSBox configuration minimal — only non-default overrides are shown b
 ```ini
 # dosbox-svn.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [sdl]
 # Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
@@ -73,7 +76,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 ```ini
 # dosbox-x-pass.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -108,7 +111,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
 ```ini
 # dosbox-x-sw.conf
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -146,6 +149,7 @@ All captures below show *Tie Break Tennis* (`TENNIS.EXE`, US Open hardcourt aren
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **Internal `30 FPS` frame-rate cap:** Court gameplay is internally capped to `30 FPS` by the engine. Leave `max_fps` at the default `60` (or uncapped) rather than tightening `max_fps = 30` so host pacing never fights the engine clock and introduces dual-limiter jitter.
 * **Click the option *label*, not its value:** In the 2D menu (`OPCIONES`, `MODALIDAD`, `PISTA`), mouse hits register over the **left-hand text label** (`RESOLUCION`), not over the yellow right-hand value (`640x480`). Right-clicking opens the **`SALIR`** confirmation modal (`Esta seguro? SI / NO`).
 * **Intro video delay:** The opening 3D *Tie Break* animation plays through DOSBox VGA; press **`Space`** / **`Esc`** sparingly to skip without accidentally triggering `SALIR`.
 * **No manual re-open flicker:** Keep **`ignore_reopen = true`** in `glide-ng.ini` because `TENNIS.EXE` calls `grSstWinOpen()` twice on match startup.

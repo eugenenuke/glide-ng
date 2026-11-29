@@ -8,7 +8,7 @@
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -17,7 +17,7 @@
 
 Optimus Nexus's 1998 Polish sci-fi first-person shooter *Pył* (*Dust*) runs on a custom DOS/4GW 3D engine supporting both native 16-bit VESA software rendering and **3dfx Glide 2.x** acceleration (`640×480×16`) via a single dynamic binary (`PYL.EXE` loading `GLIDE2X.OVL`). Under Glide 2.x, the industrial corridor scenes gain bilinear-filtered `GR_TEXFMT_ARGB_1555` and `GR_TEXFMT_ARGB_4444` textures, volumetric lens-flare lamp halos, dynamic real-time multi-pass shadows and lightmaps, and iterated-alpha fog (`GR_FOG_WITH_ITERATED_ALPHA`).
 
-Technically, `PYL.EXE -V1` is one of the most demanding late-DOS Glide 2.x blend-pipeline workloads: ~350–880 triangles/frame during active corridor gameplay using single-TMU (`TMU0`) multi-pass blending combining opaque base geometry (`ONE, ZERO`), multiplicative lightmaps (`DST_COLOR, ZERO`), subtractive lighting/shadow passes (`ZERO, ONE_MINUS_SRC_COLOR`), translucent glow/corona overlays (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), dynamic gamma transitions (`grGammaCorrectionValue(1.16)`), and menu-only `grLfbLock` writes (~750 KB/frame in the main console menu; zero LFB writes during 3D gameplay).
+Technically, `PYL.EXE -V1` is one of the most demanding late-DOS Glide 2.x blend-pipeline workloads: ~350–880 triangles/frame in lighter corridors scaling up to ~1,800–2,400 triangles/frame in heavy flare, smoke, and sniper-scope scenes using single-TMU (`TMU0`) multi-pass blending combining opaque base geometry (`ONE, ZERO`), multiplicative lightmaps (`DST_COLOR, ZERO`), subtractive lighting/shadow passes (`ZERO, ONE_MINUS_SRC_COLOR`), translucent glow/corona overlays (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), dynamic gamma transitions (`grGammaCorrectionValue(1.16)`), per-frame `AUXBUFFER` depth read locks (~48–61/frame in dense scenes) for volumetric lamp-flare occlusion, per-frame color read/write locks while the sniper scope is active, and menu `grLfbLock` writes (~750 KB/frame in the main console menu).
 
 ---
 
@@ -34,10 +34,12 @@ Technically, `PYL.EXE -V1` is one of the most demanding late-DOS Glide 2.x blend
 
 ## Recommended DOSBox Configurations
 
-Keep the DOSBox configuration minimal — only non-default overrides are shown below.
+For scripted installs, optional patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=pyl --cdimg=/path/to/Pyl.iso`), then run `./run.sh install` (copies the disc contents into `C:\PYL` and creates `PLAYER\`), optional `./run.sh patch` (`pre_patch()` comments show optional update/translation archive extraction), `./run.sh` (`--variant=3dfx` default launching `PYL.EXE -V1`), or `./run.sh --variant=vga` (`PYL.EXE -V2`). No `dosbox-override.conf` is required — *Pył* runs on `glide-dosbox`'s default `memsize = 32`.
 
-> **Set `[dosbox] memsize = 63`:**
-> *Pył* caches level textures, briefing slides, and dynamic lightmaps heavily in extended DOS/4GW memory. Raising `memsize` from DOSBox's default `16` MB to `63` MB ensures all levels load cleanly.
+If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
+
+> **Extended DOS/4GW Memory Note:**
+> Default `[dosbox] memsize = 32` is sufficient for booting and standard play (`memsize = 63` is not required). If extended-memory out-of-memory errors appear on later levels, raise `memsize` to `63` MB.
 
 Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`build/dos/glide2x.ovl`) inside the game directory alongside `PYL.EXE`.
 
@@ -46,7 +48,7 @@ Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`build/dos/glide2x
 ```ini
 # dosbox-svn.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [sdl]
 # Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
@@ -73,7 +75,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 ```ini
 # dosbox-x-pass.conf (minimal overrides)
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -112,7 +114,7 @@ When comparing against DOSBox-X's built-in low-level SST-1 software Voodoo emula
 ```ini
 # dosbox-x-sw.conf
 [dosbox]
-memsize = 63
+memsize = 32
 
 [cpu]
 cycles = max
@@ -122,7 +124,7 @@ voodoo_card = software
 glide = false
 ```
 
-Replace the pass-through `GLIDE2X.OVL` with a real SST-1 **Glide 2.42** `GLIDE2X.OVL` for hardware-register emulation.
+Replace the pass-through `GLIDE2X.OVL` with a real SST-1 **Glide 2.42** `GLIDE2X.OVL` for hardware-register emulation. Note that **DOSBox Staging's** built-in software Voodoo emulation is too slow for an enjoyable experience in *Pył*.
 
 ---
 
@@ -147,8 +149,9 @@ All captures below are native `640×480` frames from *Pył* running inside patch
 * **Single-level mipmaps:** `PYL.EXE` primarily downloads single-LOD `ARGB_1555` (`format=11`) and `ARGB_4444` (`format=12`) textures, so `force_trilinear` provides no additional benefit.
 
 ### Performance Notes
-* **GPU hosts (`vulkan` / `opengl_es`):** Easily hold 60 FPS with `msaa = 4` (`~350–880` triangles/frame in `PLAT1`).
+* **Typical play (`~50–60 FPS`) vs. heavy scenes (`~15 FPS` dips):** Standard corridor exploration runs smoothly closer to **`50–60 FPS`**. Scenes combining volumetric lamp flares, smoke particles, flickering lights, and the active sniper scope (`~1,800–2,400` triangles/frame, `~48–61` `AUXBUFFER` depth reads/frame, plus sniper-scope color readbacks) can drop to **`~15 FPS`** across all `glide-ng` backends (`vulkan`, `opengl_es`, and `software`). In those scenes, DOSBox's CPU emulation time (game logic, Glide pass-through, and per-frame readbacks) exceeds `~33.3 ms`, causing *Pył*'s quantized internal frame timer to step down from `30 Hz` to `15 Hz`.
 * **CPU-only hosts (`software`):** Measured during `PLAT1` starting corridor gameplay under AVX2 (`1×`), wrapper rasterization CPU cost averages **`~4.95 ms/frame`** (`~2.1 ms` draw, zero LFB write-stall during 3D play).
+* **DOSBox Staging software Voodoo:** Built-in low-level software Voodoo emulation in DOSBox Staging is too slow for an enjoyable experience in *Pył*; use Glide pass-through to `glide-ng` instead.
 
 ---
 
