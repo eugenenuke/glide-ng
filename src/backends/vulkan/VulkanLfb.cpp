@@ -9,6 +9,7 @@
 #include "core/Logger.h"
 #include "core/Telemetry.h"
 
+#include "aux_depth_pack_comp.spv.h"
 #include "hud_vert.spv.h"
 #include "lfb_depth_frag.spv.h"
 #include "lfb_overlay_frag.spv.h"
@@ -354,6 +355,15 @@ void VulkanBackend::DestroyLfbOverlayResources_Locked() {
   m_lfbOverlayTexW = 0;
   m_lfbOverlayTexH = 0;
 
+  m_auxDepthPackPipeline.reset();
+  m_auxDepthPackPipelineLayout.reset();
+  m_auxDepthPackDescSets[0] = vk::DescriptorSet{};
+  m_auxDepthPackDescSets[1] = vk::DescriptorSet{};
+  m_auxDepthPackDescPool.reset();
+  m_auxDepthPackDescSetLayout.reset();
+  m_auxDepthPackSampler.reset();
+  m_auxDepthPackDescDirty = true;
+
   m_msaaDepthResolvePipeline.reset();
   m_msaaDepthResolveDescSet = vk::DescriptorSet{};
   m_msaaDepthResolveDescPool.reset();
@@ -371,7 +381,7 @@ void VulkanBackend::DestroyLfbOverlayResources_Locked() {
   m_auxDepthScratch.shrink_to_fit();
   m_auxDepthShadow16.clear();
   m_auxDepthShadow16.shrink_to_fit();
-  m_auxDepthShadowValid = false;
+  InvalidateAuxDepthShadow_Locked();
   m_msaaDepthDirty = false;
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
@@ -399,6 +409,20 @@ void VulkanBackend::MaterializeGpuStagingSlot_Locked(uint32_t gpuSlot) {
       }
       m_lfbReadCacheGpuSlot[lb] = -1;
     }
+  }
+  if (m_auxDepthShadowValid &&
+      m_auxDepthShadowGpuSlot == static_cast<int8_t>(gpuSlot)) {
+    const size_t totalPx =
+        static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
+    if (m_gpuStagingMaps[gpuSlot] && totalPx > 0) {
+      if (m_auxDepthShadow16.size() != totalPx) {
+        m_auxDepthShadow16.resize(totalPx);
+      }
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+      std::memcpy(m_auxDepthShadow16.data(), m_gpuStagingMaps[gpuSlot],
+                  totalPx * sizeof(uint16_t));
+    }
+    m_auxDepthShadowGpuSlot = -1;
   }
 }
 
@@ -515,6 +539,10 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
 
   const size_t totalPx =
       static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
+  if (m_auxDepthShadowValid && m_auxDepthShadowGpuSlot >= 0) {
+    MaterializeGpuStagingSlot_Locked(
+        static_cast<uint32_t>(m_auxDepthShadowGpuSlot));
+  }
   if (m_auxDepthShadow16.size() != totalPx) {
     m_auxDepthShadow16.assign(totalPx, 0xFFFFu);
   }
@@ -561,6 +589,7 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
       (dstX == 0u && dstY == 0u && copyW == m_headlessWidth &&
        copyH == m_headlessHeight && refData == nullptr);
   if (coversFullUnmasked) {
+    m_auxDepthShadowGpuSlot = -1;
     m_auxDepthShadowValid = true;
     m_msaaDepthDirty = false;
   }
@@ -1127,6 +1156,138 @@ bool VulkanBackend::InitMsaaDepthResolvePipeline_Locked() {
   }
 }
 
+bool VulkanBackend::InitAuxDepthPackPipeline_Locked() {
+  if (!m_device || !m_depthSampleable || !m_depthSampleView ||
+      !m_headlessPixelBuffers[0] || !m_headlessPixelBuffers[1]) {
+    return false;
+  }
+  if (m_auxDepthPackPipeline && m_auxDepthPackDescPool &&
+      !m_auxDepthPackDescDirty) {
+    return true;
+  }
+
+  try {
+    if (!m_auxDepthPackSampler) {
+      vk::SamplerCreateInfo samplerInfo{};
+      samplerInfo.magFilter = vk::Filter::eNearest;
+      samplerInfo.minFilter = vk::Filter::eNearest;
+      samplerInfo.mipmapMode = vk::SamplerMipmapMode::eNearest;
+      samplerInfo.addressModeU = vk::SamplerAddressMode::eClampToEdge;
+      samplerInfo.addressModeV = vk::SamplerAddressMode::eClampToEdge;
+      samplerInfo.addressModeW = vk::SamplerAddressMode::eClampToEdge;
+      m_auxDepthPackSampler = m_device->createSamplerUnique(samplerInfo);
+    }
+
+    if (!m_auxDepthPackDescSetLayout) {
+      std::array<vk::DescriptorSetLayoutBinding, 2> bindings = {
+          vk::DescriptorSetLayoutBinding(
+              0, vk::DescriptorType::eCombinedImageSampler, 1,
+              vk::ShaderStageFlagBits::eCompute, nullptr),
+          vk::DescriptorSetLayoutBinding(
+              1, vk::DescriptorType::eStorageBuffer, 1,
+              vk::ShaderStageFlagBits::eCompute, nullptr),
+      };
+      vk::DescriptorSetLayoutCreateInfo layoutInfo(
+          {}, static_cast<uint32_t>(bindings.size()), bindings.data());
+      m_auxDepthPackDescSetLayout =
+          m_device->createDescriptorSetLayoutUnique(layoutInfo);
+    }
+
+    if (!m_auxDepthPackPipelineLayout) {
+      vk::PushConstantRange pcRange(vk::ShaderStageFlagBits::eCompute, 0,
+                                    20u);
+      vk::DescriptorSetLayout setLayout = m_auxDepthPackDescSetLayout.get();
+      vk::PipelineLayoutCreateInfo pipeLayoutInfo({}, 1, &setLayout, 1,
+                                                  &pcRange);
+      m_auxDepthPackPipelineLayout =
+          m_device->createPipelineLayoutUnique(pipeLayoutInfo);
+    }
+
+    if (!m_auxDepthPackPipeline) {
+      vk::UniqueShaderModule compMod = m_device->createShaderModuleUnique(
+          vk::ShaderModuleCreateInfo({}, aux_depth_pack_comp_spv_size,
+                                     aux_depth_pack_comp_spv));
+      vk::ComputePipelineCreateInfo pipeInfo{};
+      pipeInfo.stage = vk::PipelineShaderStageCreateInfo(
+          {}, vk::ShaderStageFlagBits::eCompute, compMod.get(), "main");
+      pipeInfo.layout = m_auxDepthPackPipelineLayout.get();
+      auto res = m_device->createComputePipelineUnique(
+          m_vkPipelineCache ? m_vkPipelineCache.get() : vk::PipelineCache{},
+          pipeInfo);
+      if (res.result != vk::Result::eSuccess) {
+        GLIDE_LOG(WARN, "Vulkan",
+                  "Failed to create AUXBUFFER depth compute pipeline: "
+                      << vk::to_string(res.result));
+        return false;
+      }
+      m_auxDepthPackPipeline = std::move(res.value);
+    }
+
+    if (!m_auxDepthPackDescPool) {
+      std::array<vk::DescriptorPoolSize, 2> poolSizes = {
+          vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler,
+                                 2u),
+          vk::DescriptorPoolSize(vk::DescriptorType::eStorageBuffer, 2u),
+      };
+      vk::DescriptorPoolCreateInfo poolInfo{};
+      poolInfo.maxSets = 2u;
+      poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+      poolInfo.pPoolSizes = poolSizes.data();
+      m_auxDepthPackDescPool = m_device->createDescriptorPoolUnique(poolInfo);
+
+      std::array<vk::DescriptorSetLayout, 2> setLayouts = {
+          m_auxDepthPackDescSetLayout.get(),
+          m_auxDepthPackDescSetLayout.get(),
+      };
+      vk::DescriptorSetAllocateInfo allocInfo{};
+      allocInfo.descriptorPool = m_auxDepthPackDescPool.get();
+      allocInfo.descriptorSetCount = 2u;
+      allocInfo.pSetLayouts = setLayouts.data();
+      auto sets = m_device->allocateDescriptorSets(allocInfo);
+      m_auxDepthPackDescSets[0] = sets[0];
+      m_auxDepthPackDescSets[1] = sets[1];
+      m_auxDepthPackDescDirty = true;
+    }
+
+    if (m_auxDepthPackDescDirty) {
+      vk::DescriptorImageInfo imgInfo(m_auxDepthPackSampler.get(),
+                                      m_depthSampleView.get(),
+                                      vk::ImageLayout::eShaderReadOnlyOptimal);
+      std::array<vk::DescriptorBufferInfo, 2> bufInfos = {
+          vk::DescriptorBufferInfo(m_headlessPixelBuffers[0].get(), 0,
+                                   VK_WHOLE_SIZE),
+          vk::DescriptorBufferInfo(m_headlessPixelBuffers[1].get(), 0,
+                                   VK_WHOLE_SIZE),
+      };
+      std::array<vk::WriteDescriptorSet, 4> writes{};
+      for (uint32_t i = 0; i < 2u; ++i) {
+        writes[i * 2u].dstSet = m_auxDepthPackDescSets[i];
+        writes[i * 2u].dstBinding = 0;
+        writes[i * 2u].descriptorCount = 1;
+        writes[i * 2u].descriptorType =
+            vk::DescriptorType::eCombinedImageSampler;
+        writes[i * 2u].pImageInfo = &imgInfo;
+
+        writes[i * 2u + 1u].dstSet = m_auxDepthPackDescSets[i];
+        writes[i * 2u + 1u].dstBinding = 1;
+        writes[i * 2u + 1u].descriptorCount = 1;
+        writes[i * 2u + 1u].descriptorType =
+            vk::DescriptorType::eStorageBuffer;
+        writes[i * 2u + 1u].pBufferInfo = &bufInfos[i];
+      }
+      m_device->updateDescriptorSets(static_cast<uint32_t>(writes.size()),
+                                     writes.data(), 0, nullptr);
+      m_auxDepthPackDescDirty = false;
+    }
+    return true;
+  } catch (const std::exception& e) {
+    GLIDE_LOG(WARN, "Vulkan",
+              "Failed to initialize AUXBUFFER depth compute pipeline: "
+                  << e.what());
+    return false;
+  }
+}
+
 bool VulkanBackend::ResolveMsaaDepthToSingle_Locked() {
   if (m_msaaSamples <= 1 || !m_msaaDepthDirty || !m_msaaDepthImage ||
       !m_depthImage || !m_singleSampleRenderPass ||
@@ -1183,9 +1344,6 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
   }
   const size_t totalPx =
       static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
-  if (m_auxDepthShadow16.size() != totalPx) {
-    m_auxDepthShadow16.resize(totalPx);
-  }
 
   // Flush any pending 3D draws so the depth buffer reflects exact API order.
   if (m_batchedVertexCount > 0) {
@@ -1204,9 +1362,13 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
     const bool msaaCleared =
         (m_msaaSamples > 1) ? m_clearDepthPending[activeIdx] : true;
     if (singleCleared && msaaCleared) {
+      if (m_auxDepthShadow16.size() != totalPx) {
+        m_auxDepthShadow16.resize(totalPx);
+      }
       const uint16_t packed = EncodeNormDepthToAux16(
           m_clearDepthValue[activeIdx], m_depthMode, m_depthNear, m_depthFar);
       std::fill(m_auxDepthShadow16.begin(), m_auxDepthShadow16.end(), packed);
+      m_auxDepthShadowGpuSlot = -1;
       m_auxDepthShadowValid = true;
       return true;
     }
@@ -1257,6 +1419,99 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
   const uint32_t slot = m_currentFrameSlot;
   MaterializeGpuStagingSlot_Locked(slot);
   vk::ImageSubresourceRange dsRange(DepthStencilAspectMask(), 0, 1, 0, 1);
+
+  const bool useComputePack =
+      m_depthSampleable && m_graphicsQueueSupportsCompute &&
+      ((m_headlessWidth & 1u) == 0u) && m_gpuStagingMaps[slot] != nullptr &&
+      InitAuxDepthPackPipeline_Locked();
+  if (useComputePack) {
+    struct AuxDepthPackPushConstants {
+      uint32_t width;
+      uint32_t height;
+      uint32_t useW;
+      float depthNear;
+      float depthSpan;
+    };
+    static_assert(sizeof(AuxDepthPackPushConstants) == 20u);
+
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+      vk::ImageMemoryBarrier preBarrier{};
+      preBarrier.oldLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+      preBarrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+      preBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+      preBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+      preBarrier.image = m_depthImage.get();
+      preBarrier.subresourceRange = dsRange;
+      preBarrier.srcAccessMask =
+          vk::AccessFlagBits::eDepthStencilAttachmentWrite |
+          vk::AccessFlagBits::eTransferWrite;
+      preBarrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+      m_commandBuffer->pipelineBarrier(
+          vk::PipelineStageFlagBits::eEarlyFragmentTests |
+              vk::PipelineStageFlagBits::eLateFragmentTests |
+              vk::PipelineStageFlagBits::eTransfer,
+          vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0,
+          nullptr, 1, &preBarrier);
+
+      m_commandBuffer->bindPipeline(vk::PipelineBindPoint::eCompute,
+                                    m_auxDepthPackPipeline.get());
+      m_commandBuffer->bindDescriptorSets(
+          vk::PipelineBindPoint::eCompute, m_auxDepthPackPipelineLayout.get(),
+          0, 1, &m_auxDepthPackDescSets[slot], 0, nullptr);
+
+      const float depthSpan = m_depthFar - m_depthNear;
+      const AuxDepthPackPushConstants pc{
+          m_headlessWidth,
+          m_headlessHeight,
+          ((m_depthMode == 2u || m_depthMode == 4u) && (depthSpan > 1e-6f))
+              ? 1u
+              : 0u,
+          m_depthNear,
+          depthSpan,
+      };
+      m_commandBuffer->pushConstants(m_auxDepthPackPipelineLayout.get(),
+                                     vk::ShaderStageFlagBits::eCompute, 0,
+                                     sizeof(pc), &pc);
+      m_commandBuffer->dispatch(((m_headlessWidth / 2u) + 15u) / 16u,
+                                (m_headlessHeight + 15u) / 16u, 1u);
+
+      vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eShaderWrite,
+                                        vk::AccessFlagBits::eHostRead);
+      vk::ImageMemoryBarrier postBarrier{};
+      postBarrier.oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+      postBarrier.newLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+      postBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+      postBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+      postBarrier.image = m_depthImage.get();
+      postBarrier.subresourceRange = dsRange;
+      postBarrier.srcAccessMask = vk::AccessFlagBits::eShaderRead;
+      postBarrier.dstAccessMask =
+          vk::AccessFlagBits::eDepthStencilAttachmentRead |
+          vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+      m_commandBuffer->pipelineBarrier(
+          vk::PipelineStageFlagBits::eComputeShader,
+          vk::PipelineStageFlagBits::eHost |
+              vk::PipelineStageFlagBits::eEarlyFragmentTests |
+              vk::PipelineStageFlagBits::eLateFragmentTests,
+          {}, 1, &hostReadBarrier, 0, nullptr, 1, &postBarrier);
+
+      SubmitMidFrameAndWaitIdle_Locked(true);
+    }
+
+    if (!m_headlessPixelCoherent[slot]) {
+      vk::MappedMemoryRange memRange(m_headlessPixelMemories[slot].get(), 0,
+                                     VK_WHOLE_SIZE);
+      m_device->invalidateMappedMemoryRanges(memRange);
+    }
+    m_auxDepthShadowGpuSlot = static_cast<int8_t>(slot);
+    m_auxDepthShadowValid = true;
+    return true;
+  }
+
+  if (m_auxDepthShadow16.size() != totalPx) {
+    m_auxDepthShadow16.resize(totalPx);
+  }
   {
     GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
     TransitionImageLayout(*m_commandBuffer, m_depthImage.get(),
@@ -1310,6 +1565,7 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
       std::fill(m_auxDepthShadow16.begin(), m_auxDepthShadow16.end(),
                 static_cast<uint16_t>(0xFFFFu));
     }
+    m_auxDepthShadowGpuSlot = -1;
     m_auxDepthShadowValid = true;
   }
 
@@ -1335,23 +1591,41 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
     }
     const size_t totalPx =
         static_cast<size_t>(m_headlessWidth) * m_headlessHeight;
-    if (!m_auxDepthShadowValid || m_auxDepthShadow16.size() != totalPx) {
+    auto resolveShadowPtr = [&]() -> const uint16_t* {
+      if (!m_auxDepthShadowValid) return nullptr;
+      if (m_auxDepthShadowGpuSlot >= 0 &&
+          m_gpuStagingMaps[m_auxDepthShadowGpuSlot]) {
+        return reinterpret_cast<const uint16_t*>(
+            m_gpuStagingMaps[m_auxDepthShadowGpuSlot]);
+      }
+      if (m_auxDepthShadow16.size() == totalPx) {
+        return m_auxDepthShadow16.data();
+      }
+      return nullptr;
+    };
+    const uint16_t* shadowPtr = resolveShadowPtr();
+    if (!shadowPtr) {
       (void)ReadbackAuxDepthToShadow_Locked();
+      shadowPtr = resolveShadowPtr();
     }
     auto* outBase = reinterpret_cast<uint8_t*>(dstData);
     const uint32_t copyW =
         (srcX < m_headlessWidth) ? std::min(srcWidth, m_headlessWidth - srcX) : 0u;
     const uint32_t copyH =
         (srcY < m_headlessHeight) ? std::min(srcHeight, m_headlessHeight - srcY) : 0u;
-    for (uint32_t y = 0; y < copyH; ++y) {
-      auto* rowOut = reinterpret_cast<uint16_t*>(
-          outBase + static_cast<size_t>(y) * dstStride);
-      if (m_auxDepthShadowValid && m_auxDepthShadow16.size() == totalPx) {
-        const uint16_t* sRow = m_auxDepthShadow16.data() +
-                               static_cast<size_t>(srcY + y) * m_headlessWidth;
-        std::memcpy(rowOut, sRow + srcX, static_cast<size_t>(copyW) * sizeof(uint16_t));
-      } else {
-        std::fill_n(rowOut, copyW, static_cast<uint16_t>(0xFFFFu));
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadCopy);
+      for (uint32_t y = 0; y < copyH; ++y) {
+        auto* rowOut = reinterpret_cast<uint16_t*>(
+            outBase + static_cast<size_t>(y) * dstStride);
+        if (shadowPtr) {
+          const uint16_t* sRow =
+              shadowPtr + static_cast<size_t>(srcY + y) * m_headlessWidth;
+          std::memcpy(rowOut, sRow + srcX,
+                      static_cast<size_t>(copyW) * sizeof(uint16_t));
+        } else {
+          std::fill_n(rowOut, copyW, static_cast<uint16_t>(0xFFFFu));
+        }
       }
     }
     return true;

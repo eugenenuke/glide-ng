@@ -442,6 +442,7 @@ void VulkanBackend::Shutdown() {
   m_vertexBufferMemory.reset();
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
+  InvalidateAuxDepthShadow_Locked();
   for (int i = 0; i < 2; ++i) {
     m_headlessPixelBuffers[i].reset();
     m_headlessPixelMemories[i].reset();
@@ -460,6 +461,9 @@ void VulkanBackend::Shutdown() {
     m_headlessImages[i].reset();
   }
 
+  m_depthSampleView.reset();
+  m_depthSampleable = false;
+  m_auxDepthPackDescDirty = true;
   m_depthImageView.reset();
   m_depthImageMemory.reset();
   m_depthImage.reset();
@@ -574,7 +578,7 @@ void VulkanBackend::ResetState_Locked() {
   m_lfbStaging.ResetPendingAndDirty();
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
-  m_auxDepthShadowValid = false;
+  InvalidateAuxDepthShadow_Locked();
   m_msaaDepthDirty = false;
   m_frontPacer.Reset();
   m_frontFlushTimer.Clear();
@@ -978,6 +982,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
 
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
+  InvalidateAuxDepthShadow_Locked();
   for (uint32_t i = 0; i < 2; ++i) {
     if (m_gpuStagingMaps[i]) {
       m_device->unmapMemory(m_headlessPixelMemories[i].get());
@@ -1001,6 +1006,9 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
 
   // Explicitly reset depth buffer resources to prevent leaks and shutdown
   // crashes!
+  m_depthSampleView.reset();
+  m_depthSampleable = false;
+  m_auxDepthPackDescDirty = true;
   m_depthImageView.reset();
   m_depthImageMemory.reset();
   m_depthImage.reset();
@@ -1665,7 +1673,7 @@ void VulkanBackend::SetDepthState(uint32_t depthMode, uint32_t compareOp,
       depthMask != m_depthMask || biasLevel != m_depthBiasLevel) {
     FlushBatch(true);
     if (depthMode != m_depthMode) {
-      m_auxDepthShadowValid = false;
+      InvalidateAuxDepthShadow_Locked();
     }
     if (depthMode != m_depthMode || compareOp != m_depthCompareOp ||
         depthMask != m_depthMask) {
@@ -1883,7 +1891,7 @@ void VulkanBackend::SetDepthRange(float nearVal, float farVal) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (nearVal != m_depthNear || farVal != m_depthFar) {
     FlushBatch(true);
-    m_auxDepthShadowValid = false;
+    InvalidateAuxDepthShadow_Locked();
   }
   GlideStateTracker::SetDepthRange_Locked(nearVal, farVal);
 }
@@ -2736,9 +2744,12 @@ bool VulkanBackend::CreateLogicalDevice() {
   auto queueFamilies = m_physicalDevice.getQueueFamilyProperties();
   int index = 0;
   bool found = false;
+  m_graphicsQueueSupportsCompute = false;
   for (const auto& q : queueFamilies) {
     if (q.queueFlags & vk::QueueFlagBits::eGraphics) {
       m_graphicsQueueFamilyIndex = index;
+      m_graphicsQueueSupportsCompute =
+          static_cast<bool>(q.queueFlags & vk::QueueFlagBits::eCompute);
       found = true;
       break;
     }
@@ -2930,12 +2941,20 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
       static_cast<vk::SampleCountFlagBits>(m_msaaSamples);
 
   // 1. Allocate depth image for hardware depth-testing support (Shared!)
+  const auto depthFmtProps = m_physicalDevice.getFormatProperties(m_depthFormat);
+  const bool canSampleDepth = static_cast<bool>(
+      depthFmtProps.optimalTilingFeatures &
+      vk::FormatFeatureFlagBits::eSampledImage);
+  vk::ImageUsageFlags depthUsage =
+      vk::ImageUsageFlagBits::eDepthStencilAttachment |
+      vk::ImageUsageFlagBits::eTransferSrc |
+      vk::ImageUsageFlagBits::eTransferDst;
+  if (canSampleDepth) {
+    depthUsage |= vk::ImageUsageFlagBits::eSampled;
+  }
   vk::ImageCreateInfo depthImageInfo(
       {}, vk::ImageType::e2D, m_depthFormat, vk::Extent3D(width, height, 1), 1,
-      1, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
-      vk::ImageUsageFlagBits::eDepthStencilAttachment |
-          vk::ImageUsageFlagBits::eTransferSrc |
-          vk::ImageUsageFlagBits::eTransferDst);
+      1, vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal, depthUsage);
   m_depthImage = m_device->createImageUnique(depthImageInfo);
 
   auto depthMemReqs = m_device->getImageMemoryRequirements(m_depthImage.get());
@@ -2950,16 +2969,26 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
       {DepthStencilAspectMask(), 0, 1, 0, 1});
   m_depthImageView = m_device->createImageViewUnique(depthViewInfo);
 
+  m_depthSampleView.reset();
+  m_depthSampleable = false;
+  m_auxDepthPackDescDirty = true;
+  if (canSampleDepth) {
+    // Single-aspect depth view required by Vulkan spec for sampler2D.
+    vk::ImageViewCreateInfo depthSampleInfo(
+        {}, m_depthImage.get(), vk::ImageViewType::e2D, m_depthFormat, {},
+        {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1});
+    m_depthSampleView = m_device->createImageViewUnique(depthSampleInfo);
+    m_depthSampleable = true;
+  }
+
   // 1.1 Allocate Multi-sampled Depth image if MSAA is enabled
   m_msaaDepthSampleable = false;
   m_msaaDepthSampleView.reset();
   m_msaaDepthDirty = false;
   if (m_msaaSamples > 1) {
-    const auto depthFmtProps = m_physicalDevice.getFormatProperties(m_depthFormat);
     const auto devProps = m_physicalDevice.getProperties();
     const bool canSampleMsaaDepth =
-        static_cast<bool>(depthFmtProps.optimalTilingFeatures &
-                          vk::FormatFeatureFlagBits::eSampledImage) &&
+        canSampleDepth &&
         static_cast<bool>(devProps.limits.sampledImageDepthSampleCounts &
                           samples);
     vk::ImageUsageFlags msaaDepthUsage =
@@ -3087,7 +3116,8 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
   // Create the CPU staging buffers (Double-Buffered)
   vk::BufferCreateInfo bufInfo({}, width * height * 4,
                                vk::BufferUsageFlagBits::eTransferDst |
-                                   vk::BufferUsageFlagBits::eTransferSrc);
+                                   vk::BufferUsageFlagBits::eTransferSrc |
+                                   vk::BufferUsageFlagBits::eStorageBuffer);
 
   for (uint32_t i = 0; i < 2; ++i) {
     m_headlessPixelBuffers[i] = m_device->createBufferUnique(bufInfo);
@@ -3133,6 +3163,7 @@ bool VulkanBackend::CreateHeadlessRenderTarget(uint32_t width,
   m_lfbStaging.Configure(width, height, /*allocateEagerly=*/false);
   InvalidateLfbReadCache_Locked(0);
   InvalidateLfbReadCache_Locked(1);
+  InvalidateAuxDepthShadow_Locked();
   m_activeRenderBuffer = 1;  // GR_BUFFER_BACKBUFFER
 
   return true;

@@ -1,0 +1,45 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D uDepthTex;
+layout(std430, binding = 1) writeonly buffer AuxOutBuffer {
+  uint packedPairs[];
+};
+
+layout(push_constant) uniform PackParams {
+  uint width;
+  uint height;
+  uint useW;
+  float depthNear;
+  float depthSpan;
+} pc;
+
+// Matches GlideStateTracker::EncodeNormDepthToAux16() bit-for-bit.
+uint encodeNormDepthToAux16(float norm) {
+  if (norm <= 0.0) return 0u;
+  if (norm >= 1.0) return 0xFFFFu;
+  if (pc.useW == 0u) {
+    return min(uint(norm * 65535.0 + 0.5), 0xFFFFu);
+  }
+  float w = pc.depthNear + norm * pc.depthSpan;
+  if (w <= 1.0) return 0u;
+  if (w >= 65528.0) return 0xFFFFu;
+  // w in (1.0, 65528.0) => IEEE-754 float32 unbiased exponent in [0..15].
+  uint bits = floatBitsToUint(w);
+  uint exp = ((bits >> 23u) & 0xFFu) - 127u;
+  uint mant = min(((bits & 0x7FFFFFu) + 0x400u) >> 11u, 0xFFFu);
+  return (exp << 12u) | mant;
+}
+
+void main() {
+  uint pairX = gl_GlobalInvocationID.x;
+  uint py = gl_GlobalInvocationID.y;
+  uint pairsPerRow = pc.width >> 1u;
+  if (pairX >= pairsPerRow || py >= pc.height) return;
+  uint px = pairX << 1u;
+  float d0 = texelFetch(uDepthTex, ivec2(int(px), int(py)), 0).r;
+  float d1 = texelFetch(uDepthTex, ivec2(int(px + 1u), int(py)), 0).r;
+  packedPairs[py * pairsPerRow + pairX] =
+      encodeNormDepthToAux16(d0) | (encodeNormDepthToAux16(d1) << 16u);
+}

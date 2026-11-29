@@ -2259,6 +2259,148 @@ TEST_CASE("Glide 2.x: AUXBUFFER Depth Encoder Parity & Interleaved Readback",
     grSstWinClose();
     grGlideShutdown();
   }
+
+  // 4. W-buffer GPU compute pack parity, mixed AUX+BACKBUFFER staging slot
+  //    handoff, sparse AUX writes, and resolution-switch descriptor rebind.
+  struct WCase {
+    const char* backend;
+    const char* msaa;
+  };
+  const WCase wCases[] = {
+      {"software", "1"},
+      {"vulkan", "1"},
+      {"vulkan", "4"},
+      {"opengl_es", "1"},
+  };
+  for (const auto& tc : wCases) {
+    CAPTURE(tc.backend, tc.msaa);
+    ::setenv("GLIDE_NG_BACKEND", tc.backend, 1);
+    ::setenv("GLIDE_NG_MSAA", tc.msaa, 1);
+
+    grGlideInit();
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+    grDepthBufferFunction(GR_CMP_LESS);
+    grDepthMask(FXTRUE);
+    grBufferClear(0xFF102030u, 0xFFu, GR_WDEPTHVALUE_FARTHEST);
+
+    auto makeWVtx = [](float x, float y, float wVal, float r, float g,
+                       float b) {
+      GrVertex v{};
+      v.x = x;
+      v.y = y;
+      v.oow = 1.0f / wVal;
+      v.r = r;
+      v.g = g;
+      v.b = b;
+      v.a = 255.0f;
+      return v;
+    };
+
+    const float w1 = 96.0f;
+    const float w2 = 1536.0f;
+    GrVertex a1 = makeWVtx(80.0f, 80.0f, w1, 255.0f, 0.0f, 0.0f);
+    GrVertex b1 = makeWVtx(240.0f, 80.0f, w1, 255.0f, 0.0f, 0.0f);
+    GrVertex c1 = makeWVtx(160.0f, 240.0f, w1, 255.0f, 0.0f, 0.0f);
+    grDrawTriangle(&a1, &b1, &c1);
+
+    GrVertex a2 = makeWVtx(320.0f, 80.0f, w2, 0.0f, 0.0f, 255.0f);
+    GrVertex b2 = makeWVtx(480.0f, 80.0f, w2, 0.0f, 0.0f, 255.0f);
+    GrVertex c2 = makeWVtx(400.0f, 240.0f, w2, 0.0f, 0.0f, 255.0f);
+    grDrawTriangle(&a2, &b2, &c2);
+
+    const uint16_t expW1 = GlideWrapper::EncodeNormDepthToAux16(
+        (w1 - 1.0f) / 65534.0f, 2u, 1.0f, 65535.0f);
+    const uint16_t expW2 = GlideWrapper::EncodeNormDepthToAux16(
+        (w2 - 1.0f) / 65534.0f, 2u, 1.0f, 65535.0f);
+
+    auto readAuxWord = [](uint32_t px, uint32_t py) -> uint16_t {
+      GrLfbInfo_t lfb{};
+      lfb.size = sizeof(lfb);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER,
+                        GR_LFBWRITEMODE_ANY, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &lfb) == FXTRUE);
+      const auto* base = static_cast<const uint8_t*>(lfb.lfbPtr);
+      const uint16_t val =
+          reinterpret_cast<const uint16_t*>(base + py * lfb.strideInBytes)[px];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+      return val;
+    };
+
+    const uint16_t gotW1 = readAuxWord(160u, 140u);
+    const uint16_t gotW2 = readAuxWord(400u, 140u);
+    const uint16_t gotSky = readAuxWord(20u, 20u);
+    CHECK(std::abs(static_cast<int>(gotW1) - static_cast<int>(expW1)) <= 8);
+    CHECK(std::abs(static_cast<int>(gotW2) - static_cast<int>(expW2)) <= 8);
+    CHECK(gotSky >= 0xFFFBu);
+
+    // Read BACKBUFFER color while AUX shadow is cached, then verify repeat
+    // AUX readback still preserves materialized shadow data.
+    {
+      GrLfbInfo_t colorInfo{};
+      colorInfo.size = sizeof(colorInfo);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &colorInfo) == FXTRUE);
+      const auto* base = static_cast<const uint8_t*>(colorInfo.lfbPtr);
+      const uint16_t red565 = reinterpret_cast<const uint16_t*>(
+          base + 140u * colorInfo.strideInBytes)[160u];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+      CHECK(red565 == 0xF800u);
+    }
+    CHECK(std::abs(static_cast<int>(readAuxWord(160u, 140u)) -
+                   static_cast<int>(expW1)) <= 8);
+    CHECK(std::abs(static_cast<int>(readAuxWord(400u, 140u)) -
+                   static_cast<int>(expW2)) <= 8);
+
+    // Sparse AUX write updates patched region and preserves untouched depth.
+    uint16_t patchZ[4] = {33333u, 33333u, 33333u, 33333u};
+    REQUIRE(grLfbWriteRegion(GR_BUFFER_AUXBUFFER, 159u, 139u,
+                             GR_LFB_SRC_FMT_ZA16, 2u, 2u, 4,
+                             patchZ) == FXTRUE);
+    const uint16_t patchedVal = readAuxWord(160u, 140u);
+    CHECK(patchedVal >= 33133u);
+    CHECK(patchedVal <= 33533u);
+    CHECK(std::abs(static_cast<int>(readAuxWord(400u, 140u)) -
+                   static_cast<int>(expW2)) <= 8);
+
+    grSstWinClose();
+
+    // Resolution switch rebinds AUX depth pack descriptors cleanly.
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_512x384, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+    grDepthBufferFunction(GR_CMP_LESS);
+    grDepthMask(FXTRUE);
+    grBufferClear(0xFF000000u, 0xFFu, 0xFFFFu);
+    GrVertex z0{};
+    z0.x = 120.0f;
+    z0.y = 100.0f;
+    z0.ooz = 20000.0f;
+    z0.oow = 1.0f;
+    z0.r = 255.0f;
+    z0.a = 255.0f;
+    GrVertex z1 = z0;
+    z1.x = 360.0f;
+    GrVertex z2 = z0;
+    z2.x = 240.0f;
+    z2.y = 300.0f;
+    grDrawTriangle(&z0, &z1, &z2);
+    const uint16_t resZ = readAuxWord(240u, 180u);
+    CHECK(resZ >= 19840u);
+    CHECK(resZ <= 20160u);
+    CHECK(readAuxWord(20u, 20u) >= 0xFFFBu);
+
+    grSstWinClose();
+    grGlideShutdown();
+  }
 #endif
 }
 

@@ -48,7 +48,7 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
     InvalidateLfbReadCache_Locked((m_activeRenderBuffer == 0) ? 0u : 1u);
   }
   if (clearMask & 2) {
-    m_auxDepthShadowValid = false;
+    InvalidateAuxDepthShadow_Locked();
     BumpLfbReadGen_Locked(kLfbBufferAux);
   }
 
@@ -905,7 +905,7 @@ void VulkanBackend::FlushBatch(bool fromStateFlush) {
   // geometry executes on it (zero overhead inside normal rendering loops).
   InvalidateLfbReadCache_Locked((m_activeRenderBuffer == 0) ? 0u : 1u);
   if (m_depthMode != 0 && m_depthMask) {
-    m_auxDepthShadowValid = false;
+    InvalidateAuxDepthShadow_Locked();
     BumpLfbReadGen_Locked(kLfbBufferAux);
     if (m_msaaSamples > 1) {
       m_msaaDepthDirty = !m_activePassIsSingleSample;

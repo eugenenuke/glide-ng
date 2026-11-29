@@ -573,6 +573,7 @@ class VulkanBackend : public GlideStateTracker {
   VulkanTextureMemoryPool m_texMemoryPool;
   vk::Queue m_graphicsQueue;
   uint32_t m_graphicsQueueFamilyIndex{0};
+  bool m_graphicsQueueSupportsCompute{false};
   bool m_depthClampEnabled{false};
   bool m_textureCompressionBcEnabled{false};
   bool m_isCpuVulkanDevice{false};
@@ -611,6 +612,8 @@ class VulkanBackend : public GlideStateTracker {
   vk::UniqueImage m_depthImage;
   vk::UniqueDeviceMemory m_depthImageMemory;
   vk::UniqueImageView m_depthImageView;
+  vk::UniqueImageView m_depthSampleView;  // Depth-only aspect view for compute pack
+  bool m_depthSampleable{false};
   vk::Format m_depthFormat{vk::Format::eD32Sfloat};
 
   // Multi-Sampled (MSAA) rendering resources
@@ -906,13 +909,25 @@ class VulkanBackend : public GlideStateTracker {
   vk::UniqueDescriptorPool m_msaaDepthResolveDescPool;
   vk::DescriptorSet m_msaaDepthResolveDescSet;
   vk::UniquePipeline m_msaaDepthResolvePipeline;
+  vk::UniqueSampler m_auxDepthPackSampler;
+  vk::UniqueDescriptorSetLayout m_auxDepthPackDescSetLayout;
+  vk::UniqueDescriptorPool m_auxDepthPackDescPool;
+  vk::DescriptorSet m_auxDepthPackDescSets[2]{};
+  vk::UniquePipelineLayout m_auxDepthPackPipelineLayout;
+  vk::UniquePipeline m_auxDepthPackPipeline;
+  bool m_auxDepthPackDescDirty{true};
   bool InitLfbDepthPipeline_Locked(bool msaa);
   bool InitMsaaDepthResolvePipeline_Locked();
+  bool InitAuxDepthPackPipeline_Locked();
   bool ResolveMsaaDepthToSingle_Locked();
   bool ReadbackAuxDepthToShadow_Locked();
   bool WriteAuxDepthLFB_Locked(uint32_t dstX, uint32_t dstY, uint32_t srcWidth,
                                uint32_t srcHeight, int32_t srcStride,
                                const void* srcData, const void* refData);
+  void InvalidateAuxDepthShadow_Locked() noexcept {
+    m_auxDepthShadowValid = false;
+    m_auxDepthShadowGpuSlot = -1;
+  }
   void PresentGuestImageToSwapchain_Locked(uint32_t gpuIdx, uint32_t imageIdx);
   void PresentFrontBuffer_Locked(bool fromTimer = false);
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
@@ -924,6 +939,7 @@ class VulkanBackend : public GlideStateTracker {
   std::vector<uint32_t> m_auxDepthScratch;
   std::vector<uint16_t> m_auxDepthShadow16;
   bool m_auxDepthShadowValid{false};
+  int8_t m_auxDepthShadowGpuSlot{-1};
   vk::UniqueImage m_lfbOverlayImage;
   vk::UniqueDeviceMemory m_lfbOverlayImageMemory;
   vk::UniqueImageView m_lfbOverlayImageView;
