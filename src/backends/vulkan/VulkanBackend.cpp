@@ -225,10 +225,12 @@ bool VulkanBackend::Initialize(const WrapperConfig& config) {
   if (!CreateInstance()) return false;
   if (!SelectPhysicalDevice()) return false;
 
-  // Select combined depth+stencil format for VSA-100 PIXEXT hardware stencil.
+  // Prefer full 32-bit float depth+stencil over packed D24S8: preserves 32-bit
+  // precision across vendors and avoids ~8 ms vkCmdCopyImageToBuffer(eDepth)
+  // driver conversion stalls on NVIDIA packed D24_UNORM_S8_UINT (~0.23 ms on D32S8).
   m_depthFormat = vk::Format::eD32Sfloat;
   for (vk::Format cand :
-       {vk::Format::eD24UnormS8Uint, vk::Format::eD32SfloatS8Uint}) {
+       {vk::Format::eD32SfloatS8Uint, vk::Format::eD24UnormS8Uint}) {
     auto fp = m_physicalDevice.getFormatProperties(cand);
     if (fp.optimalTilingFeatures &
         vk::FormatFeatureFlagBits::eDepthStencilAttachment) {
