@@ -4,11 +4,14 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #if defined(__unix__) || defined(__APPLE__)
 #include <dlfcn.h>
+#include <unistd.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -93,6 +96,79 @@ std::string FormatWallClockNow() {
     char buf[32];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tmBuf);
     return std::string(buf);
+}
+
+std::mutex s_processSessionEnvMutex;
+
+uint64_t GetCurrentPid() {
+#if defined(_WIN32)
+    return static_cast<uint64_t>(GetCurrentProcessId());
+#elif defined(__unix__) || defined(__APPLE__)
+    return static_cast<uint64_t>(::getpid());
+#else
+    return 0u;
+#endif
+}
+
+std::string NormalizeSessionPath(const std::string& filePath) {
+    std::error_code ec;
+    std::filesystem::path p(filePath);
+    const std::filesystem::path absPath = std::filesystem::absolute(p, ec);
+    std::string normalized =
+        !ec ? absPath.lexically_normal().string() : filePath;
+#if defined(_WIN32)
+    for (char& ch : normalized) {
+        if (ch == '\\') {
+            ch = '/';
+        } else if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+#endif
+    return normalized;
+}
+
+std::string BuildProcessSessionToken(const std::string& filePath) {
+    return std::to_string(GetCurrentPid()) + ":" + NormalizeSessionPath(filePath);
+}
+
+std::string ReadProcessEnvVarLocked(const char* key) {
+#if defined(_WIN32)
+    char stackBuf[512];
+    const DWORD len = GetEnvironmentVariableA(
+        key, stackBuf, static_cast<DWORD>(sizeof(stackBuf)));
+    if (len == 0) {
+        return {};
+    }
+    if (len < sizeof(stackBuf)) {
+        return std::string(stackBuf, len);
+    }
+    std::string dynBuf(len, '\0');
+    const DWORD written = GetEnvironmentVariableA(
+        key, dynBuf.data(), static_cast<DWORD>(dynBuf.size()));
+    if (written == 0 || written >= len) {
+        return {};
+    }
+    dynBuf.resize(written);
+    return dynBuf;
+#elif defined(__unix__) || defined(__APPLE__)
+    const char* v = std::getenv(key);
+    return v ? std::string(v) : std::string();
+#else
+    (void)key;
+    return {};
+#endif
+}
+
+void WriteProcessEnvVarLocked(const char* key, const std::string& value) {
+#if defined(_WIN32)
+    SetEnvironmentVariableA(key, value.c_str());
+#elif defined(__unix__) || defined(__APPLE__)
+    ::setenv(key, value.c_str(), 1);
+#else
+    (void)key;
+    (void)value;
+#endif
 }
 
 }  // namespace
@@ -246,6 +322,38 @@ const char* LogLevelToName(LogLevel level) {
     return "INFO";
 }
 
+bool ShouldAppendSameProcessOutput(const char* sessionEnvKey,
+                                   const std::string& filePath) {
+    if (!sessionEnvKey || sessionEnvKey[0] == '\0' || filePath.empty()) {
+        return false;
+    }
+    const std::string expected = BuildProcessSessionToken(filePath);
+    {
+        std::lock_guard<std::mutex> lock(s_processSessionEnvMutex);
+        if (ReadProcessEnvVarLocked(sessionEnvKey) != expected) {
+            return false;
+        }
+    }
+    std::error_code ec;
+    if (!std::filesystem::exists(filePath, ec) || ec) {
+        return false;
+    }
+    const uintmax_t size = std::filesystem::file_size(filePath, ec);
+    return !ec && size > 0;
+}
+
+void RecordSameProcessOutputSession(const char* sessionEnvKey,
+                                    const std::string& filePath) {
+    if (!sessionEnvKey || sessionEnvKey[0] == '\0' || filePath.empty()) {
+        return;
+    }
+    const std::string expected = BuildProcessSessionToken(filePath);
+    std::lock_guard<std::mutex> lock(s_processSessionEnvMutex);
+    if (ReadProcessEnvVarLocked(sessionEnvKey) != expected) {
+        WriteProcessEnvVarLocked(sessionEnvKey, expected);
+    }
+}
+
 Logger::Logger()
     : m_startTime(std::chrono::steady_clock::now()),
       m_lastFlushTime(m_startTime) {}
@@ -284,10 +392,21 @@ void Logger::Initialize(const std::string& logFilePath, LogLevel level, bool log
 
     if (level == LogLevel::OFF) return;
 
-    m_file.open(logFilePath, std::ios::out | std::ios::trunc);
+    const bool appendSession =
+        ShouldAppendSameProcessOutput(kProcessLogSessionEnvVar, logFilePath);
+    m_file.open(logFilePath,
+                std::ios::out |
+                    (appendSession ? std::ios::app : std::ios::trunc));
     if (m_file.is_open()) {
-        m_file << "--- " << WRAPPER_FULL_NAME << " (v" << WRAPPER_VERSION
-               << " | " << GLIDE_BUILD_TYPE << ") Log ---\n";
+        RecordSameProcessOutputSession(kProcessLogSessionEnvVar, logFilePath);
+        if (appendSession) {
+            m_file << "\n--- " << WRAPPER_FULL_NAME << " (v" << WRAPPER_VERSION
+                   << " | " << GLIDE_BUILD_TYPE
+                   << ") Log (Session Re-initialized) ---\n";
+        } else {
+            m_file << "--- " << WRAPPER_FULL_NAME << " (v" << WRAPPER_VERSION
+                   << " | " << GLIDE_BUILD_TYPE << ") Log ---\n";
+        }
         m_file << "Start Time: " << FormatWallClockNow() << "\n";
         m_file << "Module: " << GetLoadedModulePath() << "\n";
         m_file.flush();

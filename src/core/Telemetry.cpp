@@ -445,14 +445,21 @@ void TelemetryManager::ConfigurePerfLog(bool enabled,
   Logger::GetInstance().SetCurrentFrame(0);
 
   if (enabled && !csvPath.empty()) {
-    m_csvFile.open(csvPath, std::ios::out | std::ios::trunc);
+    const bool appendSession =
+        ShouldAppendSameProcessOutput(kProcessPerfSessionEnvVar, csvPath);
+    m_csvFile.open(csvPath,
+                   std::ios::out |
+                       (appendSession ? std::ios::app : std::ios::trunc));
     if (m_csvFile.is_open()) {
-      m_csvFile << "frame,timestamp_ms,frame_ms,render_ms,present_ms,"
-                   "cap_sleep_ms,fps,draw_calls,state_flushes,tris_processed,"
-                   "tris_drawn,lfb_reads,lfb_writes,lfb_read_bytes,"
-                   "lfb_write_bytes,tex_uploads,tex_upload_bytes,pso_builds,"
-                   "wrapper_cpu_ms,app_cpu_ms,draw_cpu_ms,tex_cpu_ms,"
-                   "lfb_cpu_ms,state_cpu_ms\n";
+      RecordSameProcessOutputSession(kProcessPerfSessionEnvVar, csvPath);
+      if (!appendSession) {
+        m_csvFile << "frame,timestamp_ms,frame_ms,render_ms,present_ms,"
+                     "cap_sleep_ms,fps,draw_calls,state_flushes,tris_processed,"
+                     "tris_drawn,lfb_reads,lfb_writes,lfb_read_bytes,"
+                     "lfb_write_bytes,tex_uploads,tex_upload_bytes,pso_builds,"
+                     "wrapper_cpu_ms,app_cpu_ms,draw_cpu_ms,tex_cpu_ms,"
+                     "lfb_cpu_ms,state_cpu_ms\n";
+      }
       m_csvFile.flush();
     } else {
       GLIDE_LOG(WARN, "Perf",

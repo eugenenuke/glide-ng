@@ -52,6 +52,22 @@ std::string FormatLogCategories(uint32_t mask);
 // Format a LogLevel enum value into its human-readable name.
 const char* LogLevelToName(LogLevel level);
 
+inline constexpr const char* kProcessLogSessionEnvVar =
+    "GLIDE_NG_INTERNAL_LOG_SESSION";
+inline constexpr const char* kProcessPerfSessionEnvVar =
+    "GLIDE_NG_INTERNAL_PERF_SESSION";
+
+// Returns true if the current OS process (PID) already opened `filePath` for
+// `sessionEnvKey` and the file still exists with non-zero size. Survives
+// DLL/DSO unload+reload (FreeLibrary/LoadLibrary, dlclose/dlopen) in the
+// same process while isolating child processes via PID matching.
+bool ShouldAppendSameProcessOutput(const char* sessionEnvKey,
+                                   const std::string& filePath);
+
+// Records `filePath` as opened by the current OS process for `sessionEnvKey`.
+void RecordSameProcessOutputSession(const char* sessionEnvKey,
+                                    const std::string& filePath);
+
 class Logger {
 public:
     static Logger& GetInstance();

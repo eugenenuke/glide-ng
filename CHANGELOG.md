@@ -10,6 +10,9 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+### Fixed
+- **Same-Process Log & Perf CSV Preservation (`Logger`, `TelemetryManager`, `Glide3xWrapperTests`):** Track active `GLIDE_NG_LOG_FILE` and `GLIDE_NG_PERF_LOG` sessions by OS process ID (`pid:normalized_path` in internal process environment keys) so subsequent same-process `grGlideInit()` calls and `FreeLibrary`/`LoadLibrary` or `dlclose`/`dlopen` reloads append with a `(Session Re-initialized)` divider and skip duplicate CSV headers instead of truncating earlier gameplay logs and performance rows (while still truncating stale files on new PIDs or deleted files).
+
 ---
 
 ## [0.9.3] - 2026-11-29

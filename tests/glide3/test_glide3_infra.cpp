@@ -2254,6 +2254,87 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     CHECK(content.find("debug_msg_visible") != std::string::npos);
     CHECK(content.find("trace_msg_hidden") == std::string::npos);
   }
+
+#ifdef __linux__
+  SECTION("Same-process Logger::Initialize appends across re-init and truncates foreign-PID stale logs") {
+    const std::string logPath = "/tmp/glide_ng_reinit_logger_test.log";
+    std::remove(logPath.c_str());
+
+    struct ScopedEnvRestore {
+      const char* name;
+      bool hadValue{false};
+      std::string oldValue;
+      explicit ScopedEnvRestore(const char* n) : name(n) {
+        if (const char* v = std::getenv(n)) {
+          hadValue = true;
+          oldValue = v;
+        }
+        ::unsetenv(n);
+      }
+      ~ScopedEnvRestore() {
+        if (hadValue) ::setenv(name, oldValue.c_str(), 1);
+        else ::unsetenv(name);
+      }
+    } sessionGuard(GlideWrapper::kProcessLogSessionEnvVar);
+
+    // Pre-populate stale file + foreign PID token from an unrelated process.
+    {
+      std::ofstream stale(logPath, std::ios::out | std::ios::trunc);
+      REQUIRE(stale.is_open());
+      stale << "STALE_PREVIOUS_RUN_LINE\n";
+    }
+    ::setenv(GlideWrapper::kProcessLogSessionEnvVar,
+             "999999999:/tmp/glide_ng_reinit_logger_test.log", 1);
+
+    auto& logger = Logger::GetInstance();
+    logger.Initialize(logPath, LogLevel::INFO, false);
+    GLIDE_LOG(INFO, "Frontend", "session_one_entry");
+    logger.Flush();
+
+    auto readFileText = [](const std::string& path) {
+      std::ifstream in(path);
+      REQUIRE(in.is_open());
+      return std::string((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+    };
+
+    {
+      const std::string c1 = readFileText(logPath);
+      CHECK(c1.find("STALE_PREVIOUS_RUN_LINE") == std::string::npos);
+      CHECK(c1.find("session_one_entry") != std::string::npos);
+      CHECK(c1.find("(Session Re-initialized)") == std::string::npos);
+    }
+
+    // Re-initializing in the same PID on the same log path appends with a separator.
+    logger.Initialize(logPath, LogLevel::INFO, false);
+    GLIDE_LOG(INFO, "Frontend", "session_two_entry");
+    logger.Flush();
+
+    {
+      const std::string c2 = readFileText(logPath);
+      CHECK(c2.find("session_one_entry") != std::string::npos);
+      CHECK(c2.find("session_two_entry") != std::string::npos);
+      CHECK(c2.find("(Session Re-initialized)") != std::string::npos);
+    }
+
+    // Removing the file starts a clean log with a normal first-session header.
+    std::remove(logPath.c_str());
+    logger.Initialize(logPath, LogLevel::INFO, false);
+    GLIDE_LOG(INFO, "Frontend", "session_three_fresh");
+    logger.Flush();
+
+    {
+      const std::string c3 = readFileText(logPath);
+      CHECK(c3.find("session_one_entry") == std::string::npos);
+      CHECK(c3.find("(Session Re-initialized)") == std::string::npos);
+      CHECK(c3.find("session_three_fresh") != std::string::npos);
+    }
+
+    std::remove(logPath.c_str());
+    logger.Initialize("/tmp/glide_ng_test_restore.log", LogLevel::WARN, false);
+    std::remove("/tmp/glide_ng_test_restore.log");
+  }
+#endif
   }
 
   SECTION("Per-frame telemetry config & CSV output") {
@@ -2283,6 +2364,9 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
   EnvGuardM2 gLogLevel("GLIDE_NG_LOG_LEVEL");
   EnvGuardM2 gHeadless("GLIDE_NG_HEADLESS");
   EnvGuardM2 gMaxFps("GLIDE_NG_MAX_FPS");
+  EnvGuardM2 gNoSplash("GLIDE_NG_NO_SPLASH");
+  EnvGuardM2 gLogSession(GlideWrapper::kProcessLogSessionEnvVar);
+  EnvGuardM2 gPerfSession(GlideWrapper::kProcessPerfSessionEnvVar);
 
   SECTION("INI & GLIDE_NG_* parsing for logCategories, traceFrames, perfLog") {
     const std::string cfgPath = "/tmp/glide_ng_m2_cfg_test.ini";
@@ -2440,6 +2524,108 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     CHECK(logContent.find("[app=") != std::string::npos);
     CHECK(logContent.find("wrap=") != std::string::npos);
     CHECK(logContent.find("Perf Telemetry       : ENABLED") != std::string::npos);
+
+    std::remove(csvPath.c_str());
+    std::remove(logPath.c_str());
+  }
+
+  SECTION("Same-process Glide 3.x DSO reload preserves log and appends perf CSV without duplicate header") {
+    const std::string csvPath = "/tmp/glide_ng_reinit_e2e.csv";
+    const std::string logPath = "/tmp/glide_ng_reinit_e2e.log";
+
+    // Pre-populate stale files from a prior process; first open in this PID
+    // must truncate them before subsequent reloads append.
+    {
+      std::ofstream staleCsv(csvPath, std::ios::out | std::ios::trunc);
+      REQUIRE(staleCsv.is_open());
+      staleCsv << "STALE_OLD_CSV\n";
+      std::ofstream staleLog(logPath, std::ios::out | std::ios::trunc);
+      REQUIRE(staleLog.is_open());
+      staleLog << "STALE_OLD_LOG\n";
+    }
+
+    ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+    ::setenv("GLIDE_NG_MAX_FPS", "0", 1);
+    ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
+    ::setenv("GLIDE_NG_LOG_FILE", logPath.c_str(), 1);
+    ::setenv("GLIDE_NG_LOG_LEVEL", "info", 1);
+    ::setenv("GLIDE_NG_PERF_LOG", csvPath.c_str(), 1);
+
+    auto runSession = [&](int frames) {
+      void* handle = OpenGlide3DsoHandle();
+      REQUIRE(handle != nullptr);
+
+      auto glideInit = reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideInit"));
+      auto glideShutdown = reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideShutdown"));
+      auto sstSelect = reinterpret_cast<void (*)(int)>(::dlsym(handle, "grSstSelect"));
+      auto winOpen = reinterpret_cast<FxU32 (*)(FxU32, FxU32, FxU32, FxU32, FxU32, int, int)>(
+          ::dlsym(handle, "grSstWinOpen"));
+      auto winClose = reinterpret_cast<FxBool (*)(FxU32)>(::dlsym(handle, "grSstWinClose"));
+      auto bufferClear = reinterpret_cast<void (*)(GrColor_t, GrAlpha_t, FxU32)>(
+          ::dlsym(handle, "grBufferClear"));
+      auto bufferSwap = reinterpret_cast<void (*)(FxU32)>(::dlsym(handle, "grBufferSwap"));
+
+      REQUIRE(glideInit != nullptr);
+      REQUIRE(glideShutdown != nullptr);
+      REQUIRE(sstSelect != nullptr);
+      REQUIRE(winOpen != nullptr);
+      REQUIRE(winClose != nullptr);
+      REQUIRE(bufferClear != nullptr);
+      REQUIRE(bufferSwap != nullptr);
+
+      glideInit();
+      sstSelect(0);
+      FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                          GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+      REQUIRE(ctx != 0);
+
+      for (int f = 0; f < frames; ++f) {
+        bufferClear(0x00000000, 0, 0xFFFF);
+        bufferSwap(0);
+      }
+
+      winClose(ctx);
+      glideShutdown();
+      ::dlclose(handle);
+    };
+
+    runSession(2);
+    runSession(3);
+
+    std::ifstream csvIn(csvPath);
+    REQUIRE(csvIn.is_open());
+    std::vector<std::string> csvLines;
+    std::string line;
+    while (std::getline(csvIn, line)) {
+      if (!line.empty()) csvLines.push_back(line);
+    }
+    csvIn.close();
+
+    REQUIRE(csvLines.size() == 6);  // 1 header + 2 Session 1 frames + 3 Session 2 frames
+    size_t headerCount = 0;
+    for (const auto& l : csvLines) {
+      CHECK(l.find("STALE_OLD_CSV") == std::string::npos);
+      if (l.rfind("frame,timestamp_ms,", 0) == 0) {
+        ++headerCount;
+      }
+    }
+    CHECK(headerCount == 1);
+    CHECK(csvLines[0].rfind("frame,timestamp_ms,", 0) == 0);
+
+    std::ifstream logIn(logPath);
+    REQUIRE(logIn.is_open());
+    std::string logContent((std::istreambuf_iterator<char>(logIn)),
+                           std::istreambuf_iterator<char>());
+    logIn.close();
+    CHECK(logContent.find("STALE_OLD_LOG") == std::string::npos);
+    CHECK(logContent.find("(Session Re-initialized)") != std::string::npos);
+    size_t summaryCount = 0;
+    size_t pos = 0;
+    while ((pos = logContent.find("[Perf] FPS=", pos)) != std::string::npos) {
+      ++summaryCount;
+      pos += 11;
+    }
+    CHECK(summaryCount >= 2);
 
     std::remove(csvPath.c_str());
     std::remove(logPath.c_str());
