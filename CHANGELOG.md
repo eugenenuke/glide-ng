@@ -10,6 +10,12 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+---
+
+## [0.9.3] - 2026-11-29
+
+Performance, tooling, and compatibility release featuring end-to-end Vulkan, OpenGL ES / WGL, and Software backend optimizations (adaptive `CpuAuxDepthShadow` and dirty-tile SIMD `AUXBUFFER` readbacks, `aux_depth_pack.comp` + `D32S8` depth format, generation-cached read locks, SIMD dirty-span and coalesced backbuffer write-lock bursts, SIMD `HashBytes64` texture hashing with zero-copy raw mip sharing, Vulkan device-local texture slab allocation, primary-CB upload coalescing, host-cached vertex/LFB buffers, `O(1)` IEEE-754 table fog shaders, immutable OpenGL ES sampler + uniform caching + Early-Z/W-buffer shader split, Software Early-Z depth rejection, and full OpenMP/`libgomp` removal onto `ThreadPool`), authentic 3dfx MSB-to-LSB channel replication, post-swap front-buffer overlay coalescing, optional Hyllian CRT shaders (`crt_shader`), headless EGL adapter enumeration (`GLIDE_NG_GPU`), standardized catalog presets (`188` INI files), pure-Python `dos_diag.py` and Wise/ISO/InstallShield unpackers, `glide-dosbox` `--preset` / `C_FREESIZE` / `INSTALL_CDIMG` / `pre_install()` support, and portable `game.sh` launcher configs across all **19** verified DOS catalog games (updating *Pył*, *Shadow Warrior*, *Tie Break Tennis*, and Wine-free *Redguard* installs).
+
 ### Added
 - **DOSBox Launcher Host-Side Disc/InstallShield Helpers & Drive Overrides (`tools/glide-dosbox/`, `docs/user-guide/dosbox-launcher.md`, `GlideDosboxLauncherSmoke`)**: Added `C_FREESIZE` (`mount c . -freesize N`), `INSTALL_CDIMG` (`install`-only `D:` override supporting both images and mounted directories, plus `init --install-cdimg=` and `doctor` validation/completion), host-only `pre_install()` execution when `INST_CMD=()` is empty alongside install hooks, and reusable `extract_iso` and `extract_installshield` (`unshield -L` group-flattening) helpers so two-disc and Win16 InstallShield DOS titles install cleanly without Wine while remaining backwards-compatible with existing `game.sh` configs.
 - **Pure-Python Wise Installer Extractor for `.exe` Patches (`tools/glide-dosbox/lib/extract_wise.py`, `helpers.sh`)**: Added a zero-dependency Python 3 stdlib Wise Installation System (`GLBSSTUB`) unpacker with CRC32/size verification, path-traversal protection, and DOS timestamp restoration (`--list`, `--root`, `--all`), and wired `*.exe` handling into `extract_patch` (extracting `%MAINDIR%` payloads by default with ZIP/7z SFX fallback) so self-extracting Windows 3.1/9x patch installers unpack cleanly without Wine.
@@ -300,7 +306,8 @@ First structured beta release of `glide-ng`, establishing a self-contained repos
 
 ---
 
-[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/eugenenuke/glide-ng/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/eugenenuke/glide-ng/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/eugenenuke/glide-ng/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/eugenenuke/glide-ng/compare/v0.8.0-beta.4...v0.9.0
