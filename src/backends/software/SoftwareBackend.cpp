@@ -1576,6 +1576,8 @@ bool SoftwareBackend::SwapBuffers() {
 
   // 1. Swap the front and back CPU buffer indices
   std::swap(m_frontBufferIdx, m_backBufferIdx);
+  BumpLfbReadGen_Locked(0u);
+  BumpLfbReadGen_Locked(1u);
 
   // 2. Update m_headlessPixelMap to point to the active render buffer's memory
   if (m_activeRenderBuffer == 0) {  // GR_BUFFER_FRONTBUFFER
@@ -1686,6 +1688,7 @@ void SoftwareBackend::DrawTriangle(const ModernVertex& a, const ModernVertex& b,
   uint32_t cmdIdx = m_binnedCommands.size() - 1;
 
   BinTriangle(cmdIdx, a_final, b_final, c_final);
+  BumpActiveDrawReadGens_Locked();
   GLIDE_INCREMENT_TRIANGLES_DRAWN(1);
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
     NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
@@ -1767,6 +1770,7 @@ void SoftwareBackend::DrawTriangleFan(const ModernVertex* verts,
   }
 
   if (emitted > 0u) {
+    BumpActiveDrawReadGens_Locked();
     GLIDE_INCREMENT_TRIANGLES_DRAWN(emitted);
     if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
       NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
@@ -1841,6 +1845,7 @@ void SoftwareBackend::DrawTriangleList(const ModernVertex* verts,
   }
 
   if (emitted > 0u) {
+    BumpActiveDrawReadGens_Locked();
     GLIDE_INCREMENT_TRIANGLES_DRAWN(emitted);
     if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
       NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
@@ -1880,6 +1885,7 @@ void SoftwareBackend::DrawLine(const ModernVertex& v1, const ModernVertex& v2) {
   uint32_t cmdIdx = m_binnedCommands.size() - 1;
 
   BinLine(cmdIdx, v1_final, v2_final);
+  BumpActiveDrawReadGens_Locked();
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
     NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
                                    /*fromFrontPassDraw=*/true);
@@ -1912,6 +1918,7 @@ void SoftwareBackend::DrawPoint(const ModernVertex& pt) {
   uint32_t cmdIdx = m_binnedCommands.size() - 1;
 
   BinPoint(cmdIdx, pt_final);
+  BumpActiveDrawReadGens_Locked();
   if (__builtin_expect(m_activeRenderBuffer == 0u, 0)) {
     NoteFrontBufferMutation_Locked(/*forceImmediate=*/false,
                                    /*fromFrontPassDraw=*/true);

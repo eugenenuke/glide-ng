@@ -133,6 +133,7 @@ void GlideStateTracker::ResetState_Locked() {
   m_aaEnabled = false;
   m_aaMultiSample = true;
   m_tbufferWriteMask = 0xFFFFFFFFu;
+  BumpAllLfbReadGens_Locked();
 }
 
 void GlideStateTracker::PollEvents() {
@@ -161,6 +162,10 @@ void GlideStateTracker::SetPixelFormat(uint32_t format) {
 }
 
 void GlideStateTracker::SetPixelFormat_Locked(uint32_t format) {
+  if (m_pixelFormatOverride != format) {
+    BumpLfbReadGen_Locked(0u);
+    BumpLfbReadGen_Locked(1u);
+  }
   MarkStateDirty();
   m_pixelFormatOverride = format;
   GLIDE_LOG(DEBUG, "Rasterizer",
@@ -186,6 +191,9 @@ void GlideStateTracker::SetDepthState(uint32_t depthMode, uint32_t compareOp,
 
 void GlideStateTracker::SetDepthState_Locked(uint32_t depthMode, uint32_t compareOp,
                                       bool depthMask, int32_t biasLevel) {
+  if (m_depthMode != depthMode) {
+    BumpLfbReadGen_Locked(kLfbBufferAux);
+  }
   MarkStateDirty();
   m_depthMode = depthMode;
   m_depthCompareOp = compareOp;
@@ -203,6 +211,9 @@ void GlideStateTracker::SetDepthRange(float nearVal, float farVal) {
 }
 
 void GlideStateTracker::SetDepthRange_Locked(float nearVal, float farVal) {
+  if (m_depthNear != nearVal || m_depthFar != farVal) {
+    BumpLfbReadGen_Locked(kLfbBufferAux);
+  }
   MarkStateDirty();
   m_depthNear = nearVal;
   m_depthFar = farVal;

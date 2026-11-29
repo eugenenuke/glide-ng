@@ -31,6 +31,13 @@ void LfbManager::ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, u
     }
 }
 
+uint64_t LfbManager::GetBackendLfbReadGeneration(uint32_t buffer) {
+    if (auto* b = BackendManager::GetInstance().GetBackend()) {
+        return b->GetLfbReadGeneration(buffer);
+    }
+    return 0u;
+}
+
 void LfbManager::FlipRows(uint8_t* data, uint32_t height, uint32_t stride) {
     std::vector<uint8_t> tempRow(stride);
     for (uint32_t y = 0; y < height / 2; ++y) {
@@ -435,6 +442,8 @@ void LfbManager::Reset() {
         slot.stagingClean = false;
     }
     m_readLock.isLocked = false;
+    m_readLock.cacheValid = false;
+    m_readLock.cachedGen = 0u;
     m_writeLocked.store(false, std::memory_order_release);
     s_hasDeferredWrites.store(false, std::memory_order_release);
     s_hasCoalescedPipelineLock.store(false, std::memory_order_release);

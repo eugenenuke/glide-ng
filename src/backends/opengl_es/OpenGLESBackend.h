@@ -59,6 +59,7 @@ class OpenGLESBackend : public GlideStateTracker {
                 uint32_t srcFmt, const void* srcData,
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
+  uint64_t GetLfbReadGeneration(uint32_t buffer) override;
   void DrawPoint(const ModernVertex& pt) override;
   void DrawLine(const ModernVertex& v0, const ModernVertex& v1) override;
   void DrawTriangle(const ModernVertex& a, const ModernVertex& b,

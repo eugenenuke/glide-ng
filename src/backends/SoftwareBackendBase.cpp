@@ -83,6 +83,7 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
   }
 
   if (clearMask & 0x1) {  // Color Clear
+    BumpLfbReadGen_Locked(m_activeRenderBuffer);
     if (fullClip && !isTbufMasked) {
       m_pendingCpuColorClear[activeSlot].pending = false;
     } else {
@@ -154,6 +155,7 @@ void SoftwareBackendBase::ClearBufferExt_Locked(uint32_t color, uint32_t alpha,
   }
 
   if ((clearMask & 0x2) && m_depthMask) {  // Depth Clear (obeys grDepthMask)
+    BumpLfbReadGen_Locked(kLfbBufferAux);
     const auto& kernels = GetSimdKernels();
     const uint32_t stride = m_headlessWidth;
     [[maybe_unused]] const uint32_t spanW = x1 - x0;
@@ -275,6 +277,7 @@ void SoftwareBackendBase::ScheduleLazyCpuClear(uint32_t color, uint32_t alpha,
   if (clearMask & 0x1) {
     const uint8_t mask4 = GetColorWriteMask4();
     if (mask4 != 0u) {
+      BumpLfbReadGen_Locked(m_activeRenderBuffer);
       auto& slotState = m_pendingCpuColorClear[activeSlot];
       if (slotState.pending && mask4 != 0xFu &&
           slotState.colorWriteMask4 != mask4) {
@@ -289,6 +292,7 @@ void SoftwareBackendBase::ScheduleLazyCpuClear(uint32_t color, uint32_t alpha,
   }
 
   if ((clearMask & 0x2) && m_depthMask) {
+    BumpLfbReadGen_Locked(kLfbBufferAux);
     m_pendingCpuDepthClear = true;
     m_pendingCpuDepthValue = z;
   }
@@ -355,10 +359,18 @@ void* SoftwareBackendBase::GetLfbWritePtr() {
   std::lock_guard<std::mutex> lock(m_mutex);
   MaterializeLazyCpuClear_Locked(m_frontBufferIdx);
   MaterializeLazyCpuClear_Locked(m_backBufferIdx);
+  BumpLfbReadGen_Locked(0u);
+  BumpLfbReadGen_Locked(1u);
   m_lfbDirty = true;
   m_lfbBufferDirty[0] = true;
   m_lfbBufferDirty[1] = true;
   return m_headlessPixelMap;
+}
+
+uint64_t SoftwareBackendBase::GetLfbReadGeneration(uint32_t buffer) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_windowAttached || m_cpuBuffers[0].empty()) return 0u;
+  return m_lfbReadGen[LfbGenSlot(buffer)];
 }
 
 bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
@@ -506,6 +518,9 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
         }
       }
     }
+    if (modifiedDepth > 0u) {
+      BumpLfbReadGen_Locked(kLfbBufferAux);
+    }
     GLIDE_LOG(DEBUG, "WriteLFB",
               "WriteAuxDepth (SW): rect=(" << dstX << "," << dstY << " "
                                            << copyW << "x" << copyH
@@ -595,6 +610,7 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
 
   const bool wrotePixel = (modifiedCount > 0);
   if (wrotePixel) {
+    BumpLfbReadGen_Locked(buffer);
     m_lfbDirty = true;
     m_lfbBufferDirty[buffer == 0 ? 0 : 1] = true;
   }
@@ -634,6 +650,7 @@ void SoftwareBackendBase::AllocateCpuBuffers_Locked(uint32_t width,
   m_backBufferIdx = 1;
   m_activeRenderBuffer = 1;  // BACKBUFFER
   m_headlessPixelMap = m_cpuBuffers[m_backBufferIdx].data();
+  BumpAllLfbReadGens_Locked();
   GLIDE_LOG(INFO, "SoftwareBackendBase",
             "Allocated CPU double buffers (padded for SIMD safety): "
                 << width << "x" << height << ", map=" << m_headlessPixelMap
@@ -655,6 +672,7 @@ void SoftwareBackendBase::FreeCpuBuffers_Locked() {
   m_pendingCpuColorClear[1] = {};
   m_pendingCpuDepthClear = false;
   m_headlessPixelMap = nullptr;
+  BumpAllLfbReadGens_Locked();
   GLIDE_LOG(INFO, "SoftwareBackendBase", "Freed CPU double buffers.");
 }
 

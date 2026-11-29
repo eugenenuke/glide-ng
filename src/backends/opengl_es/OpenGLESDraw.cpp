@@ -43,9 +43,11 @@ void OpenGLESBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
   if (!m_initialized || !m_windowAttached || !EnsureContextCurrent()) return;
   if (clearMask & 1u) {
     m_lfbReadCacheValid[(m_activeRenderBuffer == 0u) ? 0u : 1u] = false;
+    BumpLfbReadGen_Locked(m_activeRenderBuffer);
   }
   if (clearMask & 2u) {
     m_auxDepthShadowValid = false;
+    BumpLfbReadGen_Locked(kLfbBufferAux);
   }
 
   uint32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -1225,8 +1227,10 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
 
   // Invalidate cached CPU LFB readback for the target buffer on 3D draw.
   m_lfbReadCacheValid[(m_activeRenderBuffer == 0u) ? 0u : 1u] = false;
+  BumpLfbReadGen_Locked(m_activeRenderBuffer);
   if (m_depthMode != 0 && m_depthMask) {
     m_auxDepthShadowValid = false;
+    BumpLfbReadGen_Locked(kLfbBufferAux);
     if (m_msaaSamples > 1 && m_msaaFBOs[0] != 0) {
       m_msaaDepthDirty = !useSingle;
     }

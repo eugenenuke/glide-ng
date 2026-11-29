@@ -221,30 +221,65 @@ public:
 
         // Read-only lock uses an independent staging buffer so it never
         // disturbs a persistent write-only lock pointer (e.g. DOSBox LFB map).
-        m_readLock.width = width;
-        m_readLock.height = height;
-        m_readLock.pixelSize = pixelSize;
-        m_readLock.stride = stride;
-        m_readLock.stagingBuffer.assign(allocBytes, 0u);
+        const uint64_t genBefore = GetBackendLfbReadGeneration(buffer);
+        const bool geometryMatches =
+            (m_readLock.width == width && m_readLock.height == height &&
+             m_readLock.pixelSize == pixelSize && m_readLock.stride == stride &&
+             m_readLock.stagingBuffer.size() >= allocBytes);
+        const bool cacheHit =
+            (genBefore != 0u && m_readLock.cacheValid &&
+             m_readLock.cachedGen == genBefore &&
+             m_readLock.buffer == buffer &&
+             m_readLock.origin == origin &&
+             geometryMatches);
 
-        if (stridePixels > width) {
-            // Read packed rows first so CpuLfbStaging's stride-based 16/32-bit
-            // selection never misclassifies a padded 1024-pixel 16-bit stride
-            // (e.g. 2048 bytes at 512x384 or 320x200) as 32-bit BGRA.
-            const uint32_t packedStride = width * pixelSize;
-            std::vector<uint8_t> packed(static_cast<size_t>(packedStride) * height, 0u);
-            ReadLFBData(buffer, width, height, packedStride, packed.data());
-            for (uint32_t y = 0; y < height; ++y) {
-                std::memcpy(m_readLock.stagingBuffer.data() + static_cast<size_t>(y) * stride,
-                            packed.data() + static_cast<size_t>(y) * packedStride,
-                            packedStride);
+        if (!cacheHit) {
+            if (!geometryMatches) {
+                m_readLock.stagingBuffer.assign(allocBytes, 0u);
             }
-        } else {
-            ReadLFBData(buffer, width, height, stride, m_readLock.stagingBuffer.data());
-        }
 
-        if (origin == 1) { // GR_ORIGIN_LOWER_LEFT
-            FlipRows(m_readLock.stagingBuffer.data(), height, stride);
+            // Use packed intermediate copy only when reading 16-bit color with
+            // a wide padded stride (>= width * 4), so CpuLfbStaging's stride-
+            // based 16/32-bit heuristic never misclassifies it as 32-bit BGRA.
+            const bool needsPackedRead =
+                (buffer != kLfbBufferAux) && (stridePixels > width) &&
+                (pixelSize == 2u) && (stride >= width * 4u);
+            if (needsPackedRead) {
+                const uint32_t packedStride = width * pixelSize;
+                const size_t packedBytes =
+                    static_cast<size_t>(packedStride) * height;
+                if (m_readLock.packedScratch.size() < packedBytes) {
+                    m_readLock.packedScratch.resize(packedBytes, 0u);
+                }
+                ReadLFBData(buffer, width, height, packedStride,
+                            m_readLock.packedScratch.data());
+                for (uint32_t y = 0; y < height; ++y) {
+                    std::memcpy(
+                        m_readLock.stagingBuffer.data() +
+                            static_cast<size_t>(y) * stride,
+                        m_readLock.packedScratch.data() +
+                            static_cast<size_t>(y) * packedStride,
+                        packedStride);
+                }
+            } else {
+                ReadLFBData(buffer, width, height, stride,
+                            m_readLock.stagingBuffer.data());
+            }
+
+            if (origin == 1) { // GR_ORIGIN_LOWER_LEFT
+                FlipRows(m_readLock.stagingBuffer.data(), height, stride);
+            }
+
+            m_readLock.width = width;
+            m_readLock.height = height;
+            m_readLock.pixelSize = pixelSize;
+            m_readLock.stride = stride;
+            m_readLock.origin = origin;
+            m_readLock.buffer = buffer;
+
+            const uint64_t genAfter = GetBackendLfbReadGeneration(buffer);
+            m_readLock.cachedGen = genAfter;
+            m_readLock.cacheValid = (genAfter != 0u);
         }
 
         info->size = sizeof(*info);
@@ -254,7 +289,6 @@ public:
         info->lfbPtr = m_readLock.stagingBuffer.data();
 
         m_readLock.isLocked = true;
-        m_readLock.buffer = buffer;
 
         LogLockSuccess(type, buffer, writeMode, origin, byteSize);
         return true;
@@ -348,11 +382,15 @@ private:
     struct ReadLockState {
         bool isLocked{false};
         uint32_t buffer{0};
+        uint32_t origin{0};
         uint32_t width{0};
         uint32_t height{0};
         std::vector<uint8_t> stagingBuffer;
+        std::vector<uint8_t> packedScratch;
         uint32_t stride{0};
         uint32_t pixelSize{0};
+        uint64_t cachedGen{0};
+        bool cacheValid{false};
     };
 
     WriteLockState m_writeLocks[kNumWriteLockSlots];
@@ -367,6 +405,7 @@ private:
     uint32_t GetBackendWidth();
     uint32_t GetBackendHeight();
     void ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest);
+    uint64_t GetBackendLfbReadGeneration(uint32_t buffer);
     void FlipRows(uint8_t* data, uint32_t height, uint32_t stride);
     static void FillSentinel(uint8_t* dst, uint32_t pixelCount, uint32_t pixelSize);
     bool SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineConfig& config, bool keepLocked);

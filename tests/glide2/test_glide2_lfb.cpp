@@ -1783,4 +1783,294 @@ TEST_CASE("Glide 2.x: Deferred & Coalesced LFB Write-Lock Ordering",
 #endif
 }
 
+TEST_CASE("Glide 2.x: Read-Only LFB Lock Caching & Invalidation",
+          "[Glide2][LFB][Depth]") {
+#ifdef __linux__
+  struct EnvGuard {
+    std::string key;
+    bool had{false};
+    std::string saved;
+    explicit EnvGuard(const char* k) : key(k) {
+      if (const char* v = std::getenv(k)) {
+        had = true;
+        saved = v;
+      }
+    }
+    ~EnvGuard() {
+      if (had) {
+        ::setenv(key.c_str(), saved.c_str(), 1);
+      } else {
+        ::unsetenv(key.c_str());
+      }
+    }
+  };
+  EnvGuard backendGuard("GLIDE_NG_BACKEND");
+  EnvGuard msaaGuard("GLIDE_NG_MSAA");
+
+  auto makeVtx = [](float x, float y, float ooz, float r, float g, float b) {
+    GrVertex v{};
+    v.x = x;
+    v.y = y;
+    v.ooz = ooz;
+    v.oow = 1.0f;
+    v.r = r;
+    v.g = g;
+    v.b = b;
+    v.a = 255.0f;
+    return v;
+  };
+
+  auto readAux16 = [&](GrOriginLocation_t origin, uint32_t x, uint32_t y) {
+    GrLfbInfo_t lfb{};
+    lfb.size = sizeof(lfb);
+    REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER,
+                      GR_LFBWRITEMODE_ANY, origin, FXFALSE, &lfb) == FXTRUE);
+    REQUIRE(lfb.lfbPtr != nullptr);
+    const auto* base = static_cast<const uint8_t*>(lfb.lfbPtr);
+    const uint16_t val =
+        reinterpret_cast<const uint16_t*>(base + y * lfb.strideInBytes)[x];
+    REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+    return val;
+  };
+
+  const char* backends[] = {"software", "vulkan", "opengl_es"};
+  for (const char* be : backends) {
+    CAPTURE(be);
+    ::setenv("GLIDE_NG_BACKEND", be, 1);
+    ::setenv("GLIDE_NG_MSAA", "1", 1);
+
+    grGlideInit();
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+    auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
+    REQUIRE(backend != nullptr);
+
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+    grDepthBufferFunction(GR_CMP_LESS);
+    grDepthMask(FXTRUE);
+
+    // 1. Repeat AUXBUFFER read locks hit cache (generation stays stable), then
+    //    invalidate when depth-writing triangle draws.
+    grBufferClear(0xFF102030u, 0u, 0xFFFFu);
+    GrVertex t0 = makeVtx(160.0f, 100.0f, 32768.0f, 255.0f, 0.0f, 0.0f);
+    GrVertex t1 = makeVtx(480.0f, 100.0f, 32768.0f, 255.0f, 0.0f, 0.0f);
+    GrVertex t2 = makeVtx(320.0f, 400.0f, 32768.0f, 255.0f, 0.0f, 0.0f);
+    grDrawTriangle(&t0, &t1, &t2);
+
+    const uint16_t zFirst = readAux16(GR_ORIGIN_UPPER_LEFT, 320u, 220u);
+    const uint64_t auxGen1 = backend->GetLfbReadGeneration(GR_BUFFER_AUXBUFFER);
+    REQUIRE(auxGen1 != 0u);
+    const uint16_t zSecond = readAux16(GR_ORIGIN_UPPER_LEFT, 320u, 220u);
+    const uint64_t auxGen2 = backend->GetLfbReadGeneration(GR_BUFFER_AUXBUFFER);
+    CHECK(zSecond == zFirst);
+    CHECK(auxGen2 == auxGen1);
+    CHECK(zFirst >= 32600u);
+    CHECK(zFirst <= 32900u);
+
+    // 2. Non-depth-writing draw keeps AUXBUFFER generation intact while
+    //    advancing BACKBUFFER read generation.
+    {
+      GrLfbInfo_t cinfo{};
+      cinfo.size = sizeof(cinfo);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &cinfo) == FXTRUE);
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    }
+    grDepthMask(FXFALSE);
+    GrVertex g0 = makeVtx(10.0f, 10.0f, 16384.0f, 0.0f, 255.0f, 0.0f);
+    GrVertex g1 = makeVtx(80.0f, 10.0f, 16384.0f, 0.0f, 255.0f, 0.0f);
+    GrVertex g2 = makeVtx(45.0f, 80.0f, 16384.0f, 0.0f, 255.0f, 0.0f);
+    grDrawTriangle(&g0, &g1, &g2);
+    CHECK(backend->GetLfbReadGeneration(GR_BUFFER_AUXBUFFER) == auxGen2);
+    CHECK(readAux16(GR_ORIGIN_UPPER_LEFT, 40u, 30u) >= 0xFFFBu);
+    {
+      GrLfbInfo_t cinfo{};
+      cinfo.size = sizeof(cinfo);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &cinfo) == FXTRUE);
+      const auto* base = static_cast<const uint8_t*>(cinfo.lfbPtr);
+      const uint16_t green565 =
+          reinterpret_cast<const uint16_t*>(base + 30u * cinfo.strideInBytes)[40u];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+      CHECK(green565 == 0x07E0u);
+    }
+
+    // 3. Depth-writing draw invalidates AUXBUFFER cache and returns new depth.
+    grDepthMask(FXTRUE);
+    GrVertex f0 = makeVtx(160.0f, 100.0f, 12000.0f, 0.0f, 0.0f, 255.0f);
+    GrVertex f1 = makeVtx(480.0f, 100.0f, 12000.0f, 0.0f, 0.0f, 255.0f);
+    GrVertex f2 = makeVtx(320.0f, 400.0f, 12000.0f, 0.0f, 0.0f, 255.0f);
+    grDrawTriangle(&f0, &f1, &f2);
+    const uint16_t zNear = readAux16(GR_ORIGIN_UPPER_LEFT, 320u, 220u);
+    CHECK(backend->GetLfbReadGeneration(GR_BUFFER_AUXBUFFER) != auxGen2);
+    CHECK(zNear >= 11850u);
+    CHECK(zNear <= 12150u);
+
+    // 4. Write-lock & WriteRegion invalidate AUXBUFFER read cache.
+    {
+      GrLfbInfo_t winfo{};
+      winfo.size = sizeof(winfo);
+      REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_AUXBUFFER,
+                        GR_LFBWRITEMODE_ZA16, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &winfo) == FXTRUE);
+      auto* base = static_cast<uint8_t*>(winfo.lfbPtr);
+      reinterpret_cast<uint16_t*>(base + 220u * winfo.strideInBytes)[320u] =
+          22222u;
+      REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+    }
+    const uint16_t zWrittenLock = readAux16(GR_ORIGIN_UPPER_LEFT, 320u, 220u);
+    CHECK(zWrittenLock >= 22050u);
+    CHECK(zWrittenLock <= 22400u);
+
+    uint16_t patchZ[4] = {44444u, 44444u, 44444u, 44444u};
+    REQUIRE(grLfbWriteRegion(GR_BUFFER_AUXBUFFER, 319u, 219u,
+                             GR_LFB_SRC_FMT_ZA16, 2u, 2u, 4,
+                             patchZ) == FXTRUE);
+    const uint16_t zWrittenRegion = readAux16(GR_ORIGIN_UPPER_LEFT, 320u, 220u);
+    CHECK(zWrittenRegion >= 44250u);
+    CHECK(zWrittenRegion <= 44650u);
+
+    // 5. Color BACKBUFFER cache invalidation on clear / write lock / write
+    //    region / buffer swap + origin flip & writeMode switch.
+    grClipWindow(0u, 0u, 640u, 240u);
+    grBufferClear(0xFFFF0000u, 0xFFu, 0xFFFFu);
+    grClipWindow(0u, 240u, 640u, 480u);
+    grBufferClear(0xFF0000FFu, 0xFFu, 0xFFFFu);
+    grClipWindow(0u, 0u, 640u, 480u);
+
+    {
+      GrLfbInfo_t ul{};
+      ul.size = sizeof(ul);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &ul) == FXTRUE);
+      CHECK(ul.strideInBytes == 2048);
+      const auto* base = static_cast<const uint8_t*>(ul.lfbPtr);
+      const uint16_t top565 =
+          reinterpret_cast<const uint16_t*>(base + 20u * ul.strideInBytes)[100u];
+      const uint16_t bot565 =
+          reinterpret_cast<const uint16_t*>(base + 420u * ul.strideInBytes)[100u];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+      CHECK(top565 == 0xF800u);
+      CHECK(bot565 == 0x001Fu);
+    }
+
+    // Flip origin only (must bypass cache and return flipped rows).
+    {
+      GrLfbInfo_t ll{};
+      ll.size = sizeof(ll);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_LOWER_LEFT, FXFALSE,
+                        &ll) == FXTRUE);
+      const auto* base = static_cast<const uint8_t*>(ll.lfbPtr);
+      const uint16_t top565Flipped =
+          reinterpret_cast<const uint16_t*>(base + 20u * ll.strideInBytes)[100u];
+      const uint16_t bot565Flipped =
+          reinterpret_cast<const uint16_t*>(base + 420u * ll.strideInBytes)[100u];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+      CHECK(top565Flipped == 0x001Fu);
+      CHECK(bot565Flipped == 0xF800u);
+    }
+
+    // Switch writeMode 565 -> 8888 (must expand stride and return 32-bit ARGB).
+    {
+      GrLfbInfo_t argb{};
+      argb.size = sizeof(argb);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_8888, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &argb) == FXTRUE);
+      CHECK(argb.strideInBytes == 4096);
+      const auto* base = static_cast<const uint8_t*>(argb.lfbPtr);
+      const uint32_t top32 =
+          reinterpret_cast<const uint32_t*>(base + 20u * argb.strideInBytes)[100u];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+      CHECK((top32 & 0x00FFFFFFu) == 0x00FF0000u);
+    }
+
+    // Color write-lock + WriteRegion + SwapBuffers invalidation.
+    {
+      GrLfbInfo_t wl{};
+      wl.size = sizeof(wl);
+      REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &wl) == FXTRUE);
+      auto* base = static_cast<uint8_t*>(wl.lfbPtr);
+      reinterpret_cast<uint16_t*>(base + 20u * wl.strideInBytes)[100u] = 0x07E0u;
+      REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+      GrLfbInfo_t rl{};
+      rl.size = sizeof(rl);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &rl) == FXTRUE);
+      const auto* rbase = static_cast<const uint8_t*>(rl.lfbPtr);
+      CHECK(reinterpret_cast<const uint16_t*>(rbase + 20u * rl.strideInBytes)[100u] ==
+            0x07E0u);
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    }
+
+    uint16_t cyan565 = 0x07FFu;
+    REQUIRE(grLfbWriteRegion(GR_BUFFER_BACKBUFFER, 100u, 20u,
+                             GR_LFB_SRC_FMT_565, 1u, 1u, 2,
+                             &cyan565) == FXTRUE);
+    {
+      GrLfbInfo_t rl{};
+      rl.size = sizeof(rl);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &rl) == FXTRUE);
+      const auto* rbase = static_cast<const uint8_t*>(rl.lfbPtr);
+      CHECK(reinterpret_cast<const uint16_t*>(rbase + 20u * rl.strideInBytes)[100u] ==
+            0x07FFu);
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    }
+
+    // Prepare green in backbuffer, swap, clear new backbuffer to black, verify
+    // new backbuffer reads black (not cached cyan).
+    grBufferSwap(0);
+    grBufferClear(0xFF000000u, 0xFFu, 0xFFFFu);
+    {
+      GrLfbInfo_t rl{};
+      rl.size = sizeof(rl);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &rl) == FXTRUE);
+      const auto* rbase = static_cast<const uint8_t*>(rl.lfbPtr);
+      CHECK(reinterpret_cast<const uint16_t*>(rbase + 20u * rl.strideInBytes)[100u] ==
+            0x0000u);
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    }
+
+    grSstWinClose();
+
+    // 6. 512x384 padded 1024-px 16-bit stride (2048 B >= 512 * 4): verify
+    //    packedScratch path returns true RGB565 pixels (not 32-bit BGRA).
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_512x384, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+    grBufferClear(0xFFFF0000u, 0xFFu, 0xFFFFu);
+    {
+      GrLfbInfo_t rl{};
+      rl.size = sizeof(rl);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                        GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &rl) == FXTRUE);
+      CHECK(rl.strideInBytes == 2048);
+      const auto* rbase = static_cast<const uint8_t*>(rl.lfbPtr);
+      CHECK(reinterpret_cast<const uint16_t*>(rbase + 100u * rl.strideInBytes)[100u] ==
+            0xF800u);
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+    }
+    grSstWinClose();
+    grGlideShutdown();
+  }
+#endif
+}
+
+
 

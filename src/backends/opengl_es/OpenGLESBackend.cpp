@@ -772,6 +772,7 @@ void OpenGLESBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
 
   m_windowAttached = false;
   m_passthruSuspended.store(false, std::memory_order_relaxed);
+  BumpAllLfbReadGens_Locked();
 }
 
 void OpenGLESBackend::PresentToWindowSurface(uint32_t hostW, uint32_t hostH) {
@@ -1084,6 +1085,8 @@ bool OpenGLESBackend::SwapBuffers() {
   // Swap CPU LFB staging indices for double-buffering (zero-cost when unused)
   m_lfbStaging.SwapBuffers();
   std::swap(m_lfbReadCacheValid[0], m_lfbReadCacheValid[1]);
+  BumpLfbReadGen_Locked(0u);
+  BumpLfbReadGen_Locked(1u);
 
   // Swap the GPU color targets for physical double-buffering!
   std::swap(m_headlessFBOs[0], m_headlessFBOs[1]);
@@ -1171,7 +1174,24 @@ void OpenGLESBackend::SstIdle() {
 void* OpenGLESBackend::GetLfbWritePtr() {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_initialized || !m_windowAttached) return nullptr;
+  m_lfbReadCacheValid[0] = false;
+  m_lfbReadCacheValid[1] = false;
+  BumpLfbReadGen_Locked(0u);
+  BumpLfbReadGen_Locked(1u);
   return m_lfbStaging.GetWritePtr(m_activeRenderBuffer);
+}
+
+uint64_t OpenGLESBackend::GetLfbReadGeneration(uint32_t buffer) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_initialized || !m_windowAttached) return 0u;
+  const uint32_t slot = LfbGenSlot(buffer);
+  if (!m_batchVertices.empty()) {
+    const bool touchesBuffer =
+        (slot == 2u) ? (m_depthMode != 0u && m_depthMask)
+                     : (slot == ((m_activeRenderBuffer == 0u) ? 0u : 1u));
+    if (touchesBuffer) return 0u;
+  }
+  return m_lfbReadGen[slot];
 }
 
 bool OpenGLESBackend::EnsureCrtProgram_Locked() {
@@ -1428,6 +1448,7 @@ bool OpenGLESBackend::WriteAuxDepthLFB_Locked(
   if (m_msaaSamples > 1 && m_msaaFBOs[0] != 0) {
     emitPass(m_msaaFBOs[0]);
   }
+  BumpLfbReadGen_Locked(kLfbBufferAux);
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   glBindFramebuffer(GL_FRAMEBUFFER, prevFBO);
   InvalidateGlBindingCache();
@@ -1626,6 +1647,10 @@ bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
     }
   }
 
+  if (ok) {
+    BumpLfbReadGen_Locked(logicalSlot);
+  }
+
   if (ok && buffer == 0u &&
       m_surfaceHost.GetMode() != NativeSurfaceHost::Mode::Headless &&
       !m_config.forceNoWindow && !m_passthruSuspended) {
@@ -1694,6 +1719,8 @@ void OpenGLESBackend::FlushLFBToGPU_Locked() {
           }
         }
         m_lfbStaging.ClearBufferDirty(buf);
+        m_lfbReadCacheValid[buf] = false;
+        BumpLfbReadGen_Locked(buf);
       }
     }
   }
@@ -1828,6 +1855,7 @@ void OpenGLESBackend::FlushLFBToGPU_Locked() {
 
       m_lfbStaging.ClearOverlay(buf);
       m_lfbReadCacheValid[buf] = false;
+      BumpLfbReadGen_Locked(buf);
       if (m_msaaSamples > 1) {
         const uint32_t slot = (buf == 0) ? 1u : 0u;
         m_singleSampleColorDirty[slot] = true;
@@ -3746,6 +3774,7 @@ void OpenGLESBackend::SetDepthRange(float nearVal, float farVal) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (m_depthNear == nearVal && m_depthFar == farVal) return;
   FlushBatch(true);
+  m_auxDepthShadowValid = false;
   GlideStateTracker::SetDepthRange_Locked(nearVal, farVal);
   m_glesDirtyMask |= kGlesDirtyDepthRange;
 }
@@ -4005,6 +4034,9 @@ void OpenGLESBackend::SetDepthState(uint32_t depthMode, uint32_t compareOp,
     return;
   }
   FlushBatch(true);
+  if (m_depthMode != depthMode) {
+    m_auxDepthShadowValid = false;
+  }
   GlideStateTracker::SetDepthState_Locked(depthMode, compareOp, depthMask, biasLevel);
   m_glesDirtyMask |= kGlesDirtyDepth;
 }

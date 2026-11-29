@@ -460,6 +460,7 @@ class VulkanBackend : public GlideStateTracker {
                 uint32_t srcFmt, const void* srcData,
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
+  uint64_t GetLfbReadGeneration(uint32_t buffer) override;
   void PollEvents() override;
   void SstIdle() override;
 

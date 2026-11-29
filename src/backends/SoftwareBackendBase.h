@@ -68,10 +68,17 @@ class SoftwareBackendBase : public GlideStateTracker {
                 uint32_t srcFmt, const void* srcData,
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
+  uint64_t GetLfbReadGeneration(uint32_t buffer) override;
 
  protected:
   void SetRenderBuffer_Locked(uint32_t target);
   void ResetState_Locked() override;
+  void BumpActiveDrawReadGens_Locked() noexcept {
+    BumpLfbReadGen_Locked(m_activeRenderBuffer);
+    if (m_depthMode != 0u && m_depthMask) {
+      BumpLfbReadGen_Locked(kLfbBufferAux);
+    }
+  }
   virtual ThreadPool* GetParallelPool_Locked() { return nullptr; }
   void ParallelForRows_Locked(
       uint32_t rowCount, size_t pixelCount,

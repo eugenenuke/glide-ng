@@ -156,6 +156,13 @@ class IGraphicsBackend {
                         int32_t srcStride, uint32_t srcFmt, const void* srcData,
                         const void* refData = nullptr,
                         const LfbPipelineConfig& config = {}) = 0;
+  // Monotonically increasing content revision for LFB read-lock caching
+  // (0 = FRONT, 1 = BACK, 2 = AUX). Returns 0 when uncacheable or when
+  // un-flushed batched geometry could mutate `buffer`.
+  virtual uint64_t GetLfbReadGeneration(uint32_t buffer) {
+    (void)buffer;
+    return 0u;
+  }
 
   // Phase 5: Virtual TMU & Programmable Uber-Shader Entry Declarations
   virtual void BindTexture(uint32_t tmu, uint32_t startAddress, uint32_t clampS,

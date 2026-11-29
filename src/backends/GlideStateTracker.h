@@ -599,6 +599,22 @@ class GlideStateTracker : public IGraphicsBackend {
   void SetTexColorCombineExt_Locked(uint32_t tmu, uint32_t packed);
   void SetTexAlphaCombineExt_Locked(uint32_t tmu, uint32_t packed);
   void SetTmuConstantColor_Locked(uint32_t tmu, uint32_t color);
+
+  static constexpr uint32_t LfbGenSlot(uint32_t buffer) noexcept {
+    if (buffer == kLfbBufferAux) return 2u;
+    return (buffer == 0u) ? 0u : 1u;
+  }
+  void BumpLfbReadGen_Locked(uint32_t buffer) noexcept {
+    uint64_t& gen = m_lfbReadGen[LfbGenSlot(buffer)];
+    ++gen;
+    if (gen == 0u) gen = 1u;
+  }
+  void BumpAllLfbReadGens_Locked() noexcept {
+    BumpLfbReadGen_Locked(0u);
+    BumpLfbReadGen_Locked(1u);
+    BumpLfbReadGen_Locked(kLfbBufferAux);
+  }
+  uint64_t m_lfbReadGen[3]{1u, 1u, 1u};
 };
 
 }  // namespace GlideWrapper

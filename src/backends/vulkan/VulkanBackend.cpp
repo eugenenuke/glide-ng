@@ -907,6 +907,7 @@ void VulkanBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   m_msaaColorDirty[0] = m_msaaColorDirty[1] = false;
   m_singleSampleColorDirty[0] = m_singleSampleColorDirty[1] = false;
   m_activePassIsSingleSample = false;
+  BumpAllLfbReadGens_Locked();
 
   const bool hostWaylandDisconnected =
       (m_surfaceHost.GetMode() == NativeSurfaceHost::Mode::WaylandSubsurface &&
@@ -1660,6 +1661,9 @@ void VulkanBackend::SetDepthState(uint32_t depthMode, uint32_t compareOp,
   if (depthMode != m_depthMode || compareOp != m_depthCompareOp ||
       depthMask != m_depthMask || biasLevel != m_depthBiasLevel) {
     FlushBatch(true);
+    if (depthMode != m_depthMode) {
+      m_auxDepthShadowValid = false;
+    }
     if (depthMode != m_depthMode || compareOp != m_depthCompareOp ||
         depthMask != m_depthMask) {
       m_pipelineStateDirty = true;
@@ -1876,6 +1880,7 @@ void VulkanBackend::SetDepthRange(float nearVal, float farVal) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (nearVal != m_depthNear || farVal != m_depthFar) {
     FlushBatch(true);
+    m_auxDepthShadowValid = false;
   }
   GlideStateTracker::SetDepthRange_Locked(nearVal, farVal);
 }
@@ -2489,6 +2494,8 @@ bool VulkanBackend::SwapBuffers() {
   m_lfbStaging.SwapBuffers();
   std::swap(m_lfbReadCacheValid[0], m_lfbReadCacheValid[1]);
   std::swap(m_lfbReadCacheGpuSlot[0], m_lfbReadCacheGpuSlot[1]);
+  BumpLfbReadGen_Locked(0u);
+  BumpLfbReadGen_Locked(1u);
 
   // Swap the GPU color targets for physical double-buffering
   std::swap(m_headlessImages[0], m_headlessImages[1]);

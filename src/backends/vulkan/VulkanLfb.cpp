@@ -26,6 +26,19 @@ void* VulkanBackend::GetLfbWritePtr() {
   return m_lfbStaging.GetWritePtr(m_activeRenderBuffer);
 }
 
+uint64_t VulkanBackend::GetLfbReadGeneration(uint32_t buffer) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_initialized || !m_windowAttached) return 0u;
+  const uint32_t slot = LfbGenSlot(buffer);
+  if (m_batchedVertexCount > 0) {
+    const bool touchesBuffer =
+        (slot == 2u) ? (m_depthMode != 0u && m_depthMask)
+                     : (slot == ((m_activeRenderBuffer == 0u) ? 0u : 1u));
+    if (touchesBuffer) return 0u;
+  }
+  return m_lfbReadGen[slot];
+}
+
 bool VulkanBackend::InitLfbOverlayPipeline_Locked(
     CpuLfbStaging::OverlayBlendMode mode) {
   if (!m_device || !m_renderPass) {
@@ -369,6 +382,7 @@ void VulkanBackend::InvalidateLfbReadCache_Locked(uint32_t logicalSlot) {
   const uint32_t slot = (logicalSlot == 0u) ? 0u : 1u;
   m_lfbReadCacheValid[slot] = false;
   m_lfbReadCacheGpuSlot[slot] = -1;
+  BumpLfbReadGen_Locked(slot);
 }
 
 void VulkanBackend::MaterializeGpuStagingSlot_Locked(uint32_t gpuSlot) {
@@ -679,6 +693,7 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
     emitDepthPass(m_renderPass.get(), m_headlessFramebuffers[0].get(),
                   m_lfbDepthPipelineMsaa.get(), false);
   }
+  BumpLfbReadGen_Locked(kLfbBufferAux);
 
   GLIDE_LOG(DEBUG, "Vulkan",
             "WriteAuxDepthLFB: rect=(" << dstX << "," << dstY << " " << copyW
@@ -976,6 +991,10 @@ bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
                                  srcStride, srcFmt, srcData, refData, config,
                                  m_pixelFormatOverride);
     }
+  }
+
+  if (ok) {
+    BumpLfbReadGen_Locked(logicalSlot);
   }
 
   // On real 3dfx hardware, direct writes to GR_BUFFER_FRONTBUFFER (buffer == 0)
