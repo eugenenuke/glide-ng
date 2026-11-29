@@ -403,9 +403,14 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
       const uint32_t depthY = (srcY + y) * m_ssaaScale;
       const float* depthRow =
           m_headlessDepthBuffer.data() + static_cast<size_t>(depthY) * m_headlessWidth;
-      for (uint32_t x = 0; x < copyW; ++x) {
-        const float d = depthRow[(srcX + x) * m_ssaaScale];
-        rowOut[x] = EncodeNormDepthToAux16(d, m_depthMode, m_depthNear, m_depthFar);
+      if (m_ssaaScale == 1u) {
+        ConvertDepthToAux16_Float32(depthRow + srcX, rowOut, copyW, m_depthMode,
+                                    m_depthNear, m_depthFar);
+      } else {
+        for (uint32_t x = 0; x < copyW; ++x) {
+          const float d = depthRow[(srcX + x) * m_ssaaScale];
+          rowOut[x] = EncodeNormDepthToAux16(d, m_depthMode, m_depthNear, m_depthFar);
+        }
       }
     }
     return true;

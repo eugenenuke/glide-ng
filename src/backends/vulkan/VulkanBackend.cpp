@@ -533,6 +533,7 @@ void VulkanBackend::Shutdown() {
     m_commandPools[i].reset();
     m_fences[i].reset();
   }
+  m_midFrameFence.reset();
   m_singleSampleRenderPass.reset();
   m_renderPass.reset();
   m_vkPipelineCache.reset();
@@ -2886,6 +2887,7 @@ bool VulkanBackend::CreateLogicalDevice() {
 
     m_fences[i] = m_device->createFenceUnique(fenceInfo);
   }
+  m_midFrameFence = m_device->createFenceUnique(vk::FenceCreateInfo{});
 
   m_currentFrameSlot = 0;
   m_primaryCmdHasTexUploads = false;
@@ -3341,15 +3343,34 @@ void VulkanBackend::SubmitMidFrameAndWaitIdle_Locked(bool reopenDrawCmd) {
   m_primaryCmdHasTexUploads = false;
 
   vk::SubmitInfo submitInfo(0, nullptr, nullptr, submitCmdCount, submitCmds);
-  m_graphicsQueue.submit(submitInfo, {});
-  m_device->waitIdle();
+  if (m_midFrameFence) {
+    const vk::Fence fence = m_midFrameFence.get();
+    m_graphicsQueue.submit(submitInfo, fence);
+    if (m_device->waitForFences(1, &fence, VK_TRUE, UINT64_MAX) !=
+        vk::Result::eSuccess) {
+      GLIDE_LOG(CRITICAL, "Vulkan",
+                "Failed to wait for mid-frame fence on slot "
+                    << m_currentFrameSlot);
+    }
+    (void)m_device->resetFences(1, &fence);
+    ReclaimRetiredResources_Locked(m_currentFrameSlot);
+    const uint32_t otherSlot = (m_currentFrameSlot + 1u) % 2u;
+    if (m_fences[otherSlot] &&
+        m_device->getFenceStatus(m_fences[otherSlot].get()) ==
+            vk::Result::eSuccess) {
+      ReclaimRetiredResources_Locked(otherSlot);
+    }
+  } else {
+    m_graphicsQueue.submit(submitInfo, {});
+    m_device->waitIdle();
 
-  // The entire GPU queue is now idle across both frame slots; immediately
-  // reclaim retired textures and descriptor sets and reset the active command
-  // pool in one bulk call so mid-frame upload bursts do not hold pool slots
-  // captive until the next SwapBuffers().
-  ReclaimRetiredResources_Locked(0);
-  ReclaimRetiredResources_Locked(1);
+    // The entire GPU queue is now idle across both frame slots; immediately
+    // reclaim retired textures and descriptor sets and reset the active command
+    // pool in one bulk call so mid-frame upload bursts do not hold pool slots
+    // captive until the next SwapBuffers().
+    ReclaimRetiredResources_Locked(0);
+    ReclaimRetiredResources_Locked(1);
+  }
   m_device->resetCommandPool(m_commandPools[m_currentFrameSlot].get());
   m_uploadCmdHasWork[m_currentFrameSlot] = false;
   m_uploadCmdNeedsReset[m_currentFrameSlot] = false;

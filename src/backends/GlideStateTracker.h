@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 
+#include "core/GlideConstants.h"
 #include "core/IGraphicsBackend.h"
 #include "core/WrapperConfig.h"
 
@@ -80,28 +82,114 @@ inline float DecodeAuxDepth16ToNorm(uint16_t raw16, uint32_t depthMode,
   return std::max(clamped, 1.0f / 65535.0f);
 }
 
+namespace detail {
+
+template <bool IsW>
+inline uint16_t EncodeNormDepthToAux16Fast(float norm, float depthNear,
+                                           float depthSpan) noexcept {
+  if (norm <= 0.0f) return 0u;
+  if (norm >= 1.0f) return 0xFFFFu;
+  if constexpr (!IsW) {
+    return static_cast<uint16_t>(norm * 65535.0f + 0.5f);
+  } else {
+    const float w = depthNear + norm * depthSpan;
+    if (w <= 1.0f) return 0u;
+    if (w >= 65528.0f) return 0xFFFFu;
+    // w lies in (1.0f, 65528.0f), so IEEE-754 unbiased exponent is in [0..15].
+    uint32_t bits = 0u;
+    std::memcpy(&bits, &w, sizeof(bits));
+    const uint32_t exp = ((bits >> 23u) & 0xFFu) - 127u;
+    uint32_t mant = ((bits & 0x7FFFFFu) + 0x400u) >> 11u;
+    if (mant > 0xFFFu) mant = 0xFFFu;
+    return static_cast<uint16_t>((exp << 12u) | mant);
+  }
+}
+
+template <typename ReadNormFn>
+inline void ConvertDepthBufferToAux16(ReadNormFn&& readNorm, uint16_t* dst,
+                                      size_t count, uint32_t depthMode,
+                                      float depthNear,
+                                      float depthFar) noexcept {
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  if (useW) {
+    for (size_t i = 0; i < count; ++i) {
+      dst[i] = EncodeNormDepthToAux16Fast<true>(readNorm(i), depthNear,
+                                                depthSpan);
+    }
+  } else {
+    for (size_t i = 0; i < count; ++i) {
+      dst[i] = EncodeNormDepthToAux16Fast<false>(readNorm(i), depthNear,
+                                                 depthSpan);
+    }
+  }
+}
+
+}  // namespace detail
+
 // Reverse mapping: pack normalized [0, 1] depth to 16-bit ZA16 AUXBUFFER word.
 inline uint16_t EncodeNormDepthToAux16(float norm, uint32_t depthMode,
                                        float depthNear,
                                        float depthFar) noexcept {
-  if (norm <= 0.0f) return 0u;
-  if (norm >= 1.0f) return 0xFFFFu;
-  const bool isW = (depthMode == 2u || depthMode == 4u);
-  if (!isW || (depthFar - depthNear) <= 1e-6f) {
-    return static_cast<uint16_t>(norm * 65535.0f + 0.5f);
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  return useW ? detail::EncodeNormDepthToAux16Fast<true>(norm, depthNear,
+                                                         depthSpan)
+              : detail::EncodeNormDepthToAux16Fast<false>(norm, depthNear,
+                                                          depthSpan);
+}
+
+inline void ConvertDepthToAux16_Float32(const float* src, uint16_t* dst,
+                                        size_t count, uint32_t depthMode,
+                                        float depthNear,
+                                        float depthFar) noexcept {
+  detail::ConvertDepthBufferToAux16(
+      [src](size_t i) noexcept { return src[i]; }, dst, count, depthMode,
+      depthNear, depthFar);
+}
+
+inline void ConvertDepthToAux16_D24S8(const uint32_t* src, uint16_t* dst,
+                                      size_t count, uint32_t depthMode,
+                                      float depthNear,
+                                      float depthFar) noexcept {
+  detail::ConvertDepthBufferToAux16(
+      [src](size_t i) noexcept {
+        return static_cast<float>(src[i] & kDepth24MaxU32) * kInvDepth24MaxF;
+      },
+      dst, count, depthMode, depthNear, depthFar);
+}
+
+inline void ConvertDepthToAux16_D16(const uint16_t* src, uint16_t* dst,
+                                    size_t count, uint32_t depthMode,
+                                    float depthNear, float depthFar) noexcept {
+  const float depthSpan = depthFar - depthNear;
+  const bool useW = (depthMode == 2u || depthMode == 4u) && (depthSpan > 1e-6f);
+  if (!useW) {
+    std::memcpy(dst, src, count * sizeof(uint16_t));
+    return;
   }
-  const float w = depthNear + norm * (depthFar - depthNear);
-  if (w <= 1.0f) return 0u;
-  if (w >= 65528.0f) return 0xFFFFu;
-  uint32_t exp = 0;
-  float scaled = w;
-  while (scaled >= 2.0f && exp < 15u) {
-    scaled *= 0.5f;
-    ++exp;
-  }
-  uint32_t mant = static_cast<uint32_t>((scaled - 1.0f) * 4096.0f + 0.5f);
-  if (mant > 0xFFFu) mant = 0xFFFu;
-  return static_cast<uint16_t>((exp << 12u) | mant);
+  constexpr float kInvD16 = 1.0f / 65535.0f;
+  detail::ConvertDepthBufferToAux16(
+      [src, kInvD16](size_t i) noexcept {
+        return static_cast<float>(src[i]) * kInvD16;
+      },
+      dst, count, depthMode, depthNear, depthFar);
+}
+
+inline void ConvertDepthToAux16_Rgba24(const uint8_t* rgbaSrc, uint16_t* dst,
+                                       size_t count, uint32_t depthMode,
+                                       float depthNear,
+                                       float depthFar) noexcept {
+  detail::ConvertDepthBufferToAux16(
+      [rgbaSrc](size_t i) noexcept {
+        const size_t base = i * 4u;
+        const uint32_t u24 =
+            (static_cast<uint32_t>(rgbaSrc[base + 0u]) << 16u) |
+            (static_cast<uint32_t>(rgbaSrc[base + 1u]) << 8u) |
+            static_cast<uint32_t>(rgbaSrc[base + 2u]);
+        return static_cast<float>(u24) * kInvDepth24MaxF;
+      },
+      dst, count, depthMode, depthNear, depthFar);
 }
 
 /**

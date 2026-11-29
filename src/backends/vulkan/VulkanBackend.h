@@ -588,6 +588,7 @@ class VulkanBackend : public GlideStateTracker {
       nullptr};  // Non-owning pointer pointing to active command buffer
   vk::UniqueFence
       m_fences[2];  // Fences to track CPU-GPU synchronization per frame slot
+  vk::UniqueFence m_midFrameFence;
   uint32_t m_currentFrameSlot{0};  // Active frame slot (0 or 1)
 
   vk::CommandBuffer& BeginUploadCommandBuffer_Locked();

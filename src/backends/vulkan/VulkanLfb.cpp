@@ -900,7 +900,7 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer,
         vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
         {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
 
-    SubmitMidFrameAndWaitIdle_Locked(false);
+    SubmitMidFrameAndWaitIdle_Locked(true);
   }
 
   if (m_gpuStagingMaps[m_currentFrameSlot]) {
@@ -920,10 +920,6 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer,
       m_lfbReadCacheGpuSlot[logicalSlot] = -1;
     }
   }
-
-  m_commandBuffer->reset({});
-  m_commandBuffer->begin(vk::CommandBufferBeginInfo(
-      vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
 
   TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
                         vk::ImageLayout::eTransferSrcOptimal,
@@ -1261,28 +1257,32 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
   const uint32_t slot = m_currentFrameSlot;
   MaterializeGpuStagingSlot_Locked(slot);
   vk::ImageSubresourceRange dsRange(DepthStencilAspectMask(), 0, 1, 0, 1);
-  TransitionImageLayout(*m_commandBuffer, m_depthImage.get(),
-                        vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                        vk::ImageLayout::eTransferSrcOptimal, dsRange);
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+    TransitionImageLayout(*m_commandBuffer, m_depthImage.get(),
+                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                          vk::ImageLayout::eTransferSrcOptimal, dsRange);
 
-  vk::BufferImageCopy region{};
-  region.imageSubresource =
-      vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eDepth, 0, 0, 1);
-  region.imageExtent = vk::Extent3D(m_headlessWidth, m_headlessHeight, 1);
-  m_commandBuffer->copyImageToBuffer(
-      m_depthImage.get(), vk::ImageLayout::eTransferSrcOptimal,
-      m_headlessPixelBuffers[slot].get(), 1, &region);
+    vk::BufferImageCopy region{};
+    region.imageSubresource =
+        vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eDepth, 0, 0, 1);
+    region.imageExtent = vk::Extent3D(m_headlessWidth, m_headlessHeight, 1);
+    m_commandBuffer->copyImageToBuffer(
+        m_depthImage.get(), vk::ImageLayout::eTransferSrcOptimal,
+        m_headlessPixelBuffers[slot].get(), 1, &region);
 
-  vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
-                                    vk::AccessFlagBits::eHostRead);
-  m_commandBuffer->pipelineBarrier(
-      vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
-      {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
+    vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
+                                      vk::AccessFlagBits::eHostRead);
+    m_commandBuffer->pipelineBarrier(
+        vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+        {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
 
-  SubmitMidFrameAndWaitIdle_Locked(false);
+    SubmitMidFrameAndWaitIdle_Locked(true);
+  }
 
   const void* src = m_gpuStagingMaps[slot];
   if (src) {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
     if (!m_headlessPixelCoherent[slot]) {
       vk::MappedMemoryRange memRange(m_headlessPixelMemories[slot].get(), 0,
                                      VK_WHOLE_SIZE);
@@ -1293,29 +1293,19 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
     const float depthFar = m_depthFar;
     if (m_depthFormat == vk::Format::eD32Sfloat ||
         m_depthFormat == vk::Format::eD32SfloatS8Uint) {
-      const auto* fSrc = reinterpret_cast<const float*>(src);
-      for (size_t i = 0; i < totalPx; ++i) {
-        m_auxDepthShadow16[i] =
-            EncodeNormDepthToAux16(fSrc[i], depthMode, depthNear, depthFar);
-      }
+      ConvertDepthToAux16_Float32(reinterpret_cast<const float*>(src),
+                                  m_auxDepthShadow16.data(), totalPx, depthMode,
+                                  depthNear, depthFar);
     } else if (m_depthFormat == vk::Format::eD24UnormS8Uint ||
                m_depthFormat == vk::Format::eX8D24UnormPack32) {
-      const auto* uSrc = reinterpret_cast<const uint32_t*>(src);
-      for (size_t i = 0; i < totalPx; ++i) {
-        const float dNorm =
-            static_cast<float>(uSrc[i] & kDepth24MaxU32) * kInvDepth24MaxF;
-        m_auxDepthShadow16[i] =
-            EncodeNormDepthToAux16(dNorm, depthMode, depthNear, depthFar);
-      }
+      ConvertDepthToAux16_D24S8(reinterpret_cast<const uint32_t*>(src),
+                                m_auxDepthShadow16.data(), totalPx, depthMode,
+                                depthNear, depthFar);
     } else if (m_depthFormat == vk::Format::eD16Unorm ||
                m_depthFormat == vk::Format::eD16UnormS8Uint) {
-      const auto* u16Src = reinterpret_cast<const uint16_t*>(src);
-      constexpr float kInvD16 = 1.0f / 65535.0f;
-      for (size_t i = 0; i < totalPx; ++i) {
-        const float dNorm = static_cast<float>(u16Src[i]) * kInvD16;
-        m_auxDepthShadow16[i] =
-            EncodeNormDepthToAux16(dNorm, depthMode, depthNear, depthFar);
-      }
+      ConvertDepthToAux16_D16(reinterpret_cast<const uint16_t*>(src),
+                              m_auxDepthShadow16.data(), totalPx, depthMode,
+                              depthNear, depthFar);
     } else {
       std::fill(m_auxDepthShadow16.begin(), m_auxDepthShadow16.end(),
                 static_cast<uint16_t>(0xFFFFu));
@@ -1323,9 +1313,6 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
     m_auxDepthShadowValid = true;
   }
 
-  m_commandBuffer->reset({});
-  m_commandBuffer->begin(vk::CommandBufferBeginInfo(
-      vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
   TransitionImageLayout(*m_commandBuffer, m_depthImage.get(),
                         vk::ImageLayout::eTransferSrcOptimal,
                         vk::ImageLayout::eDepthStencilAttachmentOptimal,

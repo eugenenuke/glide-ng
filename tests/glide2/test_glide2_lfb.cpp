@@ -20,6 +20,7 @@
 #include "core/TextureManager.h"
 #include "core/VertexLayout.h"
 #include "core/WrapperConfig.h"
+#include "backends/GlideStateTracker.h"
 #include "software/SoftwareBackend.h"
 #ifdef __linux__
 #include <GLES3/gl32.h>
@@ -2066,6 +2067,195 @@ TEST_CASE("Glide 2.x: Read-Only LFB Lock Caching & Invalidation",
             0xF800u);
       REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
     }
+    grSstWinClose();
+    grGlideShutdown();
+  }
+#endif
+}
+
+TEST_CASE("Glide 2.x: AUXBUFFER Depth Encoder Parity & Interleaved Readback",
+          "[Glide2][LFB][Depth]") {
+  // 1. Reference scalar while-loop vs branchless IEEE-754 EncodeNormDepthToAux16
+  auto refEncode = [](float norm, uint32_t depthMode, float depthNear,
+                      float depthFar) -> uint16_t {
+    if (norm <= 0.0f) return 0u;
+    if (norm >= 1.0f) return 0xFFFFu;
+    const bool isW = (depthMode == 2u || depthMode == 4u);
+    if (!isW || (depthFar - depthNear) <= 1e-6f) {
+      return static_cast<uint16_t>(norm * 65535.0f + 0.5f);
+    }
+    const float w = depthNear + norm * (depthFar - depthNear);
+    if (w <= 1.0f) return 0u;
+    if (w >= 65528.0f) return 0xFFFFu;
+    uint32_t exp = 0;
+    float scaled = w;
+    while (scaled >= 2.0f && exp < 15u) {
+      scaled *= 0.5f;
+      ++exp;
+    }
+    uint32_t mant = static_cast<uint32_t>((scaled - 1.0f) * 4096.0f + 0.5f);
+    if (mant > 0xFFFu) mant = 0xFFFu;
+    return static_cast<uint16_t>((exp << 12u) | mant);
+  };
+
+  std::vector<float> norms;
+  norms.reserve(10200);
+  norms.push_back(-0.1f);
+  norms.push_back(0.0f);
+  norms.push_back(1.0f);
+  norms.push_back(1.25f);
+  for (uint32_t exp = 0; exp < 16u; ++exp) {
+    const float baseW = static_cast<float>(1u << exp);
+    for (int d = -2; d <= 2; ++d) {
+      const float w = baseW + static_cast<float>(d) * (baseW / 8192.0f);
+      norms.push_back((w - 1.0f) / 65534.0f);
+    }
+  }
+  for (uint32_t i = 0; i < 10000u; ++i) {
+    norms.push_back(static_cast<float>(i) / 9999.0f);
+  }
+
+  for (uint32_t mode : {1u, 2u}) {
+    CAPTURE(mode);
+    for (float n : norms) {
+      const uint16_t got =
+          GlideWrapper::EncodeNormDepthToAux16(n, mode, 1.0f, 65535.0f);
+      const uint16_t expected = refEncode(n, mode, 1.0f, 65535.0f);
+      REQUIRE(got == expected);
+    }
+
+    // 2. Bulk converter parity (Float32, D24S8, D16, Rgba24)
+    const size_t nCount = 256u;
+    std::vector<float> fSrc(nCount);
+    std::vector<uint32_t> d24Src(nCount);
+    std::vector<uint16_t> d16Src(nCount);
+    std::vector<uint8_t> rgbaSrc(nCount * 4u);
+    std::vector<uint16_t> out(nCount);
+    for (size_t i = 0; i < nCount; ++i) {
+      const float fn = static_cast<float>(i) / 255.0f;
+      fSrc[i] = fn;
+      const uint32_t u24 = static_cast<uint32_t>(fn * 16777215.0f + 0.5f);
+      d24Src[i] = (0xA5u << 24u) | (u24 & 0x00FFFFFFu);
+      rgbaSrc[i * 4u + 0u] = static_cast<uint8_t>((u24 >> 16u) & 0xFFu);
+      rgbaSrc[i * 4u + 1u] = static_cast<uint8_t>((u24 >> 8u) & 0xFFu);
+      rgbaSrc[i * 4u + 2u] = static_cast<uint8_t>(u24 & 0xFFu);
+      rgbaSrc[i * 4u + 3u] = 0xFFu;
+      d16Src[i] = static_cast<uint16_t>(fn * 65535.0f + 0.5f);
+    }
+
+    GlideWrapper::ConvertDepthToAux16_Float32(fSrc.data(), out.data(), nCount,
+                                              mode, 1.0f, 65535.0f);
+    for (size_t i = 0; i < nCount; ++i) {
+      REQUIRE(out[i] == GlideWrapper::EncodeNormDepthToAux16(fSrc[i], mode,
+                                                             1.0f, 65535.0f));
+    }
+
+    GlideWrapper::ConvertDepthToAux16_D24S8(d24Src.data(), out.data(), nCount,
+                                            mode, 1.0f, 65535.0f);
+    for (size_t i = 0; i < nCount; ++i) {
+      const float dn =
+          static_cast<float>(d24Src[i] & 0x00FFFFFFu) * (1.0f / 16777215.0f);
+      REQUIRE(out[i] == GlideWrapper::EncodeNormDepthToAux16(dn, mode,
+                                                             1.0f, 65535.0f));
+    }
+
+    GlideWrapper::ConvertDepthToAux16_Rgba24(rgbaSrc.data(), out.data(), nCount,
+                                             mode, 1.0f, 65535.0f);
+    for (size_t i = 0; i < nCount; ++i) {
+      const float dn =
+          static_cast<float>(d24Src[i] & 0x00FFFFFFu) * (1.0f / 16777215.0f);
+      REQUIRE(out[i] == GlideWrapper::EncodeNormDepthToAux16(dn, mode,
+                                                             1.0f, 65535.0f));
+    }
+
+    GlideWrapper::ConvertDepthToAux16_D16(d16Src.data(), out.data(), nCount,
+                                          mode, 1.0f, 65535.0f);
+    for (size_t i = 0; i < nCount; ++i) {
+      const float dn = static_cast<float>(d16Src[i]) * (1.0f / 65535.0f);
+      REQUIRE(out[i] == GlideWrapper::EncodeNormDepthToAux16(dn, mode,
+                                                             1.0f, 65535.0f));
+    }
+  }
+
+#ifdef __linux__
+  // 3. Interleaved 16x depth-draw + AUXBUFFER lock stress in a single frame
+  struct EnvGuard {
+    std::string key;
+    bool had{false};
+    std::string saved;
+    explicit EnvGuard(const char* k) : key(k) {
+      if (const char* v = std::getenv(k)) {
+        had = true;
+        saved = v;
+      }
+    }
+    ~EnvGuard() {
+      if (had) {
+        ::setenv(key.c_str(), saved.c_str(), 1);
+      } else {
+        ::unsetenv(key.c_str());
+      }
+    }
+  };
+  EnvGuard backendGuard("GLIDE_NG_BACKEND");
+  EnvGuard msaaGuard("GLIDE_NG_MSAA");
+
+  const char* backends[] = {"software", "vulkan", "opengl_es"};
+  for (const char* be : backends) {
+    CAPTURE(be);
+    ::setenv("GLIDE_NG_BACKEND", be, 1);
+    ::setenv("GLIDE_NG_MSAA", "1", 1);
+
+    grGlideInit();
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+    grDepthBufferFunction(GR_CMP_LESS);
+    grDepthMask(FXTRUE);
+    grBufferClear(0xFF000000u, 0xFFu, 0xFFFFu);
+
+    auto makeVtx = [](float x, float y, float ooz) {
+      GrVertex v{};
+      v.x = x;
+      v.y = y;
+      v.ooz = ooz;
+      v.oow = 1.0f;
+      v.r = 255.0f;
+      v.g = 255.0f;
+      v.b = 255.0f;
+      v.a = 255.0f;
+      return v;
+    };
+
+    for (uint32_t j = 0; j < 16u; ++j) {
+      const float dx = static_cast<float>((j % 4u) * 100u + 40u);
+      const float dy = static_cast<float>((j / 4u) * 90u + 40u);
+      const uint32_t expectedZ = 16000u + j * 1000u;
+      const float ooz = static_cast<float>(expectedZ);
+      GrVertex a = makeVtx(dx, dy, ooz);
+      GrVertex b = makeVtx(dx + 80.0f, dy, ooz);
+      GrVertex c = makeVtx(dx + 40.0f, dy + 70.0f, ooz);
+      grDrawTriangle(&a, &b, &c);
+
+      GrLfbInfo_t lfb{};
+      lfb.size = sizeof(lfb);
+      REQUIRE(grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER,
+                        GR_LFBWRITEMODE_ANY, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                        &lfb) == FXTRUE);
+      const auto* base = static_cast<const uint8_t*>(lfb.lfbPtr);
+      const uint32_t px = static_cast<uint32_t>(dx) + 40u;
+      const uint32_t py = static_cast<uint32_t>(dy) + 30u;
+      const uint16_t gotZ =
+          reinterpret_cast<const uint16_t*>(base + py * lfb.strideInBytes)[px];
+      REQUIRE(grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_AUXBUFFER) == FXTRUE);
+      CHECK(gotZ >= expectedZ - 160u);
+      CHECK(gotZ <= expectedZ + 160u);
+    }
+
+    grBufferSwap(0);
     grSstWinClose();
     grGlideShutdown();
   }

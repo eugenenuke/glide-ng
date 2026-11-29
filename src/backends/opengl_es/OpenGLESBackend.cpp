@@ -1982,78 +1982,81 @@ bool OpenGLESBackend::ReadbackAuxDepthToShadow_Locked() {
   if (m_auxDepthFloatScratch.size() < totalPx) {
     m_auxDepthFloatScratch.resize(totalPx);
   }
-  glBindFramebuffer(GL_FRAMEBUFFER, m_headlessFBOs[0]);
-  glPixelStorei(GL_PACK_ALIGNMENT, 4);
-  glReadPixels(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
-               GL_DEPTH_COMPONENT, GL_FLOAT, m_auxDepthFloatScratch.data());
-  checkGLError("ReadbackAuxDepth glReadPixels");
-  for (size_t i = 0; i < totalPx; ++i) {
-    m_auxDepthShadow16[i] = EncodeNormDepthToAux16(
-        m_auxDepthFloatScratch[i], depthMode, depthNear, depthFar);
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_headlessFBOs[0]);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
+                 GL_DEPTH_COMPONENT, GL_FLOAT, m_auxDepthFloatScratch.data());
+    checkGLError("ReadbackAuxDepth glReadPixels");
   }
-  m_auxDepthShadowValid = true;
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+    ConvertDepthToAux16_Float32(m_auxDepthFloatScratch.data(),
+                                m_auxDepthShadow16.data(), totalPx, depthMode,
+                                depthNear, depthFar);
+    m_auxDepthShadowValid = true;
+  }
 #else
   if (m_sharedDepthTexture != 0 && InitDepthReadProgram_Locked()) {
-    if (m_depthReadFbo == 0 || m_depthReadWidth != w ||
-        m_depthReadHeight != h) {
-      if (m_depthReadTex == 0) glGenTextures(1, &m_depthReadTex);
-      glActiveTexture(GL_TEXTURE0);
-      glBindSampler(0, 0);
-      glBindTexture(GL_TEXTURE_2D, m_depthReadTex);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(w),
-                   static_cast<GLsizei>(h), 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                   nullptr);
-      if (m_depthReadFbo == 0) glGenFramebuffers(1, &m_depthReadFbo);
-      glBindFramebuffer(GL_FRAMEBUFFER, m_depthReadFbo);
-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                             GL_TEXTURE_2D, m_depthReadTex, 0);
-      m_depthReadWidth = w;
-      m_depthReadHeight = h;
-    }
-
-    glBindFramebuffer(GL_FRAMEBUFFER, m_depthReadFbo);
-    glViewport(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h));
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_BLEND);
-    if (m_supportsSampleMask) glDisable(GL_SAMPLE_MASK);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindSampler(0, 0);
-    glBindTexture(GL_TEXTURE_2D, m_sharedDepthTexture);
-    glUseProgram(m_glDepthReadProgram);
-    if (m_uDepthReadFlipYLoc != -1) glUniform1i(m_uDepthReadFlipYLoc, 0);
-    glBindVertexArray(m_glVAO);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
     if (m_auxDepthScratch.size() < totalPx) {
       m_auxDepthScratch.resize(totalPx);
     }
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
-                 GL_RGBA, GL_UNSIGNED_BYTE, m_auxDepthScratch.data());
-    checkGLError("ReadbackAuxDepth GLES pack");
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+      if (m_depthReadFbo == 0 || m_depthReadWidth != w ||
+          m_depthReadHeight != h) {
+        if (m_depthReadTex == 0) glGenTextures(1, &m_depthReadTex);
+        glActiveTexture(GL_TEXTURE0);
+        glBindSampler(0, 0);
+        glBindTexture(GL_TEXTURE_2D, m_depthReadTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(w),
+                     static_cast<GLsizei>(h), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     nullptr);
+        if (m_depthReadFbo == 0) glGenFramebuffers(1, &m_depthReadFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_depthReadFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, m_depthReadTex, 0);
+        m_depthReadWidth = w;
+        m_depthReadHeight = h;
+      }
 
-    const auto* bytes = reinterpret_cast<const uint8_t*>(m_auxDepthScratch.data());
-    constexpr float kInvD24 = kInvDepth24MaxF;
-    for (size_t i = 0; i < totalPx; ++i) {
-      const uint32_t u24 = (static_cast<uint32_t>(bytes[i * 4 + 0]) << 16u) |
-                           (static_cast<uint32_t>(bytes[i * 4 + 1]) << 8u) |
-                           static_cast<uint32_t>(bytes[i * 4 + 2]);
-      const float dNorm = static_cast<float>(u24) * kInvD24;
-      m_auxDepthShadow16[i] =
-          EncodeNormDepthToAux16(dNorm, depthMode, depthNear, depthFar);
+      glBindFramebuffer(GL_FRAMEBUFFER, m_depthReadFbo);
+      glViewport(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h));
+      glDisable(GL_SCISSOR_TEST);
+      glDisable(GL_DEPTH_TEST);
+      glDisable(GL_STENCIL_TEST);
+      glDepthMask(GL_FALSE);
+      glDisable(GL_CULL_FACE);
+      glDisable(GL_BLEND);
+      if (m_supportsSampleMask) glDisable(GL_SAMPLE_MASK);
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+      glActiveTexture(GL_TEXTURE0);
+      glBindSampler(0, 0);
+      glBindTexture(GL_TEXTURE_2D, m_sharedDepthTexture);
+      glUseProgram(m_glDepthReadProgram);
+      if (m_uDepthReadFlipYLoc != -1) glUniform1i(m_uDepthReadFlipYLoc, 0);
+      glBindVertexArray(m_glVAO);
+      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+      glBindTexture(GL_TEXTURE_2D, 0);
+
+      glPixelStorei(GL_PACK_ALIGNMENT, 4);
+      glReadPixels(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
+                   GL_RGBA, GL_UNSIGNED_BYTE, m_auxDepthScratch.data());
+      checkGLError("ReadbackAuxDepth GLES pack");
     }
-    m_auxDepthShadowValid = true;
+    {
+      GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+      ConvertDepthToAux16_Rgba24(
+          reinterpret_cast<const uint8_t*>(m_auxDepthScratch.data()),
+          m_auxDepthShadow16.data(), totalPx, depthMode, depthNear, depthFar);
+      m_auxDepthShadowValid = true;
+    }
     m_glesDirtyMask |= kGlesDirtyScissor | kGlesDirtyColorMask |
                        kGlesDirtyDepth | kGlesDirtyStencil | kGlesDirtyCull |
                        kGlesDirtyBlend | kGlesDirtySampleMask;
