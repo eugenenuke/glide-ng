@@ -111,6 +111,7 @@ Captures below depict *Diablo II* (v1.13d) title screens, `D2VidTst.exe`, charac
 
 ### Resolution, Gamma & Card Profiles
 * **Classic resolution:** Original *Diablo II* (without the *Lord of Destruction* expansion) renders at `640×480` scaled inside Glide's `800×600` (`Res=8`) swapchain.
+* **Single Player frame-rate cap (`25 FPS`):** Single Player gameplay is hard-capped at **`25 FPS`** (`40 ms`/tick) by `Game.exe`'s internal simulation loop, even with `vsync = false` and `max_fps = 0`. Menus and multiplayer sessions can render faster; a steady `25 FPS` in Single Player gameplay is native engine behavior, not a `glide-ng` bottleneck.
 * **Gamma & contrast:** Leave `[glide] gamma` unset in `glide-ng.ini` so the in-game **Video Options → Gamma / Contrast** sliders control the hardware LUT via `grLoadGammaTable`.
 * **`Voodoo2` (`3.03`) vs. `Voodoo3` (`3.10`):** Both profiles produce identical output across titles, towns, automap overlays, and skill trees.
 
