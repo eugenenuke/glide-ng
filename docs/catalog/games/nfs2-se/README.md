@@ -43,7 +43,7 @@ Copy the CD payload into a local folder (`game/`), copy `INSTALL.NFS` → `insta
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix wineboot -u
 WINEARCH=win32 WINEPREFIX=/path/to/prefix wine reg add \
-  'HKCU\Software\Wine' /v Version /t REG_SZ /d winxp /f
+  'HKCU\Software\Wine' /v Version /t REG_SZ /d win98 /f
 
 # Create separate CD-ROM symlink directory and volume label
 mkdir -p /path/to/cd_drive
@@ -115,6 +115,7 @@ All captures are `640×480` live frames on the **Proving Grounds** night circuit
 ## Quirks, Known Issues & Controls
 
 ### Installation & Wine Audio Notes
+* **Wine `win98` version & CD-ROM block-symlink hygiene:** Set `HKCU\Software\Wine|Version=win98` so Wine clamps `GetDiskFreeSpaceA` free space below `2 GiB`, preventing `NFS2SEA.EXE`'s signed 32-bit multiplication from overflowing and reporting `"Your hard drive has less than 1MB free space"` on modern hosts. When using a directory symlink as `D:`, also remove any leftover `dosdevices/d::` block-device symlink if a host optical/CDEmu disc is mounted so Wine does not overwrite `dosdevices/d:` on launch.
 * **DirectSound audio on legacy / Wine hosts:** `EACSND.DLL` uses legacy DirectSound 3D streaming buffers. On desktops with active PipeWire / PulseAudio sinks, audio initializes automatically; if sound crackles or drops out, the community `dsound.dll` replacement can be dropped next to `NFS2SEA.EXE` with `WINEDLLOVERRIDES="glide2x,dsound=n"`. On headless systems without an audio daemon, `EACSND.DLL` can stall waiting on the audio device until a dummy sink is running or the Wine audio driver is disabled.
 * **Keep `game/` off the `D:` CD-ROM mount path:** Mounting `game/` itself as a Wine CD-ROM drive causes `NFS2SEA.EXE` to fail with `"To play Need For Speed II SE, you must first install it on your computer"`. Launch from the fixed-drive path (`Z:\...\game`) while mapping a separate symlink folder as `D:` (`cdrom`).
 * **DirectDraw menu transition:** The frontend menu (`640×480`) executes in DirectDraw before opening the Glide 2.x surface (`grSstWinOpen`). Under Wine, launching inside `explorer /desktop=NFS2SE,640x480` avoids unwanted mode-switch flicker on high-resolution displays.
