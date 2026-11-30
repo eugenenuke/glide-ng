@@ -2132,6 +2132,29 @@ TEST_CASE("Architecture: GPU Backend GlideStateTracker Separation", "[Architectu
   }
 }
 
+TEST_CASE("Vulkan: Dynamic Vertex Buffer Slot Sizing",
+          "[Vulkan][VertexBuffer]") {
+  using namespace GlideWrapper;
+  CHECK(VulkanBackend::ComputeVertexSlotBudgetBytes(4u) ==
+        4u * 1024u * 1024u);
+  CHECK(VulkanBackend::ComputeVertexSlotBudgetBytes(8u) ==
+        8u * 1024u * 1024u);
+
+  const uint32_t verts32 = VulkanBackend::ComputeVertexSlotCapacityVerts(4u);
+  CHECK(verts32 >= 69000u);
+  CHECK((verts32 / 3u) >= 23000u);
+  CHECK(verts32 * static_cast<uint32_t>(sizeof(ModernVertex)) * 2u <=
+        8u * 1024u * 1024u);
+
+  CHECK((VulkanBackend::GetVertexSlotBytes() %
+         static_cast<uint32_t>(sizeof(ModernVertex))) == 0u);
+  CHECK(VulkanBackend::GetVertexSlotBytes() <=
+        VulkanBackend::GetVertexSlotBudgetBytes());
+  CHECK(VulkanBackend::GetVertexSlotBytes() ==
+        VulkanBackend::GetVertexSlotCapacityVerts() *
+            static_cast<uint32_t>(sizeof(ModernVertex)));
+}
+
 TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Telemetry][HUD]") {
   SECTION("Tiered logger levels, categories & trace windowing") {
   using namespace GlideWrapper;

@@ -353,6 +353,18 @@ struct PipelineCacheKeyHash {
   }
 };
 
+inline constexpr uint32_t ComputeVulkanVertexSlotBudgetBytes(
+    size_t pointerSizeBytes) {
+  return (pointerSizeBytes <= 4u) ? (4u * 1024u * 1024u)
+                                  : (8u * 1024u * 1024u);
+}
+
+inline constexpr uint32_t ComputeVulkanVertexSlotCapacityVerts(
+    size_t pointerSizeBytes) {
+  return ComputeVulkanVertexSlotBudgetBytes(pointerSizeBytes) /
+         static_cast<uint32_t>(sizeof(ModernVertex));
+}
+
 /**
  * @brief Concrete production Vulkan translation engine.
  * Inherits pure pipeline state tracking from GlideStateTracker and composes
@@ -383,6 +395,21 @@ class VulkanBackend : public GlideStateTracker {
   }
   uint64_t GetTexturePoolReuseCount() const { return m_texturePoolReuses; }
   static constexpr size_t GetMaxPooledTextures() { return kMaxPooledTextures; }
+  static constexpr uint32_t ComputeVertexSlotBudgetBytes(
+      size_t pointerSizeBytes) {
+    return ComputeVulkanVertexSlotBudgetBytes(pointerSizeBytes);
+  }
+  static constexpr uint32_t ComputeVertexSlotCapacityVerts(
+      size_t pointerSizeBytes) {
+    return ComputeVulkanVertexSlotCapacityVerts(pointerSizeBytes);
+  }
+  static constexpr uint32_t GetVertexSlotBudgetBytes() {
+    return kVertexSlotBudgetBytes;
+  }
+  static constexpr uint32_t GetVertexSlotCapacityVerts() {
+    return kVertexSlotCapacityVerts;
+  }
+  static constexpr uint32_t GetVertexSlotBytes() { return kVertexSlotBytes; }
   uint64_t GetTextureContentCacheHitCount() const {
     return m_textureContentCacheHits;
   }
@@ -694,14 +721,16 @@ class VulkanBackend : public GlideStateTracker {
 
   // Dynamic Ring Vertex Buffer (partitioned into two per-frame slots aligned to
   // sizeof(ModernVertex) so active GPU draws never collide with CPU writes and
-  // normal frames never stall on waitIdle()). Keep 32-bit processes lean to
-  // preserve Win32/Wine virtual address space (especially under CPU adapters).
+  // normal frames never stall on waitIdle()). Keep 32-bit processes modest
+  // (~8 MiB total ring -> ~23.3k tris/frame) to preserve Win32/Wine virtual
+  // address space while avoiding mid-frame overflow stalls on high-pass titles
+  // (e.g. Myth: The Fallen Lords between-swap backbuffer re-rendering).
   static constexpr uint32_t kVertexSlotBudgetBytes =
-      (sizeof(void*) <= 4) ? (2u * 1024u * 1024u) : (8u * 1024u * 1024u);
+      ComputeVulkanVertexSlotBudgetBytes(sizeof(void*));
   static constexpr uint32_t kVertexSlotCapacityVerts =
-      kVertexSlotBudgetBytes / sizeof(ModernVertex);
+      ComputeVulkanVertexSlotCapacityVerts(sizeof(void*));
   static constexpr uint32_t kVertexSlotBytes =
-      kVertexSlotCapacityVerts * sizeof(ModernVertex);
+      kVertexSlotCapacityVerts * static_cast<uint32_t>(sizeof(ModernVertex));
   vk::UniqueBuffer m_vertexBuffer;
   vk::UniqueDeviceMemory m_vertexBufferMemory;
   void* m_vertexBufferMap{nullptr};

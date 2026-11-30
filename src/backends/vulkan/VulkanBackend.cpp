@@ -646,7 +646,7 @@ bool VulkanBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
   }
 
   // Pipelines compile on demand and persist across runs via .glide-ng-vkcache.bin.
-  // Phase 2: Allocate dynamic ring Vertex Buffer (1MB)
+  // Phase 2: Allocate dynamic ring Vertex Buffer (2 per-frame slots)
   try {
     vk::BufferCreateInfo bufferInfo({}, m_vertexBufferSize,
                                     vk::BufferUsageFlagBits::eVertexBuffer);
@@ -693,10 +693,13 @@ bool VulkanBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
     m_cachedDescSet = vk::DescriptorSet{};
     GLIDE_LOG(
         INFO, "Vulkan",
-        "Allocated " << (m_vertexBufferSize / (1024 * 1024))
-                     << "MB host-visible dynamic ring vertex buffer (memoryType="
-                     << typeIndex << ", cached=" << (vtxCached ? "yes" : "no")
-                     << ") and reset batching state.");
+        "Allocated "
+            << ((m_vertexBufferSize + (512u * 1024u)) / (1024u * 1024u))
+            << "MB host-visible dynamic ring vertex buffer ("
+            << kVertexSlotCapacityVerts
+            << " verts/slot, memoryType=" << typeIndex
+            << ", cached=" << (vtxCached ? "yes" : "no")
+            << ") and reset batching state.");
   } catch (const std::exception& e) {
     GLIDE_LOG(CRITICAL, "Vulkan",
               "Failed to allocate Vulkan vertex buffer: " << e.what());
