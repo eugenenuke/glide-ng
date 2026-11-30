@@ -751,7 +751,8 @@ bool VulkanBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
     hostAttached = m_surfaceHost.Attach(
         nativeWindowHandle, width, height, windowed, m_config.forceNoWindow,
         "3dfx glide-ng Presentation Console (Vulkan)", extraHostFlags,
-        m_config.windowScale, m_config.fullscreen);
+        m_config.windowScale, m_config.fullscreen,
+        /*isolateWin32GpuSurface=*/true);
   }
   if (!hostAttached) {
     GLIDE_LOG(CRITICAL, "Vulkan",

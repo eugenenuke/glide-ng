@@ -150,6 +150,25 @@ class NativeSurfaceHost {
                                               uint32_t hitTest);
 
   /**
+   * @brief Returns true if `Win32Embedded` should create an owned top-level
+   *        `WS_POPUP` presentation overlay instead of binding Vulkan/WGL
+   *        directly onto the host application `HWND`.
+   *
+   * Isolating GPU surfaces onto a transient owned popup prevents irreversible
+   * Win32 `SetPixelFormat()` and Wine/Gamescope Vulkan `client_window`
+   * mutations from breaking applications that reuse the same host `HWND` for
+   * `IDirectDraw` menus after `grSstWinClose()` (e.g. Myth: The Fallen Lords),
+   * while avoiding Wine's `WS_CHILD` offscreen blit fallback. Falls back to
+   * direct host attachment for CPU Software rendering, cross-thread worker
+   * `grSstWinOpen()` calls (no UI message loop), child host windows, and
+   * pre-`ShowWindow` hidden host windows.
+   */
+  static bool ShouldUseWin32OverlayWindow(bool isolateGpuSurface,
+                                          bool parentOnCurrentThread,
+                                          bool parentIsTopLevel,
+                                          bool parentVisible);
+
+  /**
    * @brief Marks whether a blocking automatic startup splash is currently
    *        running synchronously inside `grSstWinOpen()`.
    *
@@ -188,7 +207,8 @@ class NativeSurfaceHost {
   bool Attach(void* hostHandle, uint32_t guestW, uint32_t guestH, bool windowed,
               bool forceNoWindow, const std::string& title,
               uint32_t extraSdlWindowFlags = 0, uint32_t windowScale = 1,
-              bool fullscreen = false);
+              bool fullscreen = false,
+              bool isolateWin32GpuSurface = false);
 
   /**
    * @brief Destroys our owned surface/child window and resets state.
@@ -336,7 +356,8 @@ class NativeSurfaceHost {
                                SDL_Window* hostSdlWindow);
   bool AttachWin32Standalone(uint32_t guestW, uint32_t guestH,
                              const std::string& title, uint32_t windowScale);
-  bool AttachWin32Embedded(void* parentHwnd);
+  bool AttachWin32Embedded(void* parentHwnd, bool isolateGpuSurface);
+  void SyncWin32OverlayWindow(bool* outBecameVisible = nullptr);
   bool ApplyWin32EmbeddedFullscreenIfNeeded(bool restoreIfIconic = false);
   void RestoreWin32EmbeddedFullscreenIfSaved();
   void InstallWin32FullscreenSubclass();
@@ -380,6 +401,7 @@ class NativeSurfaceHost {
   void* m_win32ParentHwnd = nullptr;
   void* m_win32Hwnd = nullptr;
   bool m_win32OwnsHwnd = false;
+  bool m_win32OwnsOverlay = false;
   bool m_win32FullscreenSaved = false;
   bool m_win32FullscreenApplied = false;
   bool m_inWin32FullscreenAdjust = false;

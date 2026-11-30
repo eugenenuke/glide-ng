@@ -1813,6 +1813,25 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
   CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
       /*fullscreenActive=*/true, /*passthruSuspended=*/false,
       0xFFFFu /* HTERROR */));
+
+  // Owned Win32 top-level WS_POPUP overlay eligibility isolates Vulkan/WGL
+  // surfaces from host HWNDs without falling back on Software/cross-thread/
+  // child/hidden parents.
+  CHECK(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
+      /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/true,
+      /*parentIsTopLevel=*/true, /*parentVisible=*/true));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
+      /*isolateGpuSurface=*/false, /*parentOnCurrentThread=*/true,
+      /*parentIsTopLevel=*/true, /*parentVisible=*/true));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
+      /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/false,
+      /*parentIsTopLevel=*/true, /*parentVisible=*/true));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
+      /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/true,
+      /*parentIsTopLevel=*/false, /*parentVisible=*/true));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
+      /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/true,
+      /*parentIsTopLevel=*/true, /*parentVisible=*/false));
   }
 
 }
