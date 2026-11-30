@@ -200,6 +200,23 @@ class NativeSurfaceHost {
                                                      intptr_t& outResult);
 
   /**
+   * @brief Returns true if the wrapper DLL must be pinned in memory
+   *        (`GET_MODULE_HANDLE_EX_FLAG_PIN`) because a foreign DLL (e.g.
+   *        DirectDraw / `wined3d`) chained another `WndProc` above
+   *        `GlideWin32EmbeddedSubclassProc` and still holds our code pointer
+   *        while the host `HWND` remains alive.
+   *
+   * Without pinning, a subsequent `FreeLibrary("glide2x.dll")` unmaps our
+   * `WndProc` while the foreign chain (or its restored `GWLP_WNDPROC`) still
+   * references it, causing an unhandled page fault on exit or the next message.
+   */
+  static bool ShouldPinWin32ModuleOnSubclassDetach(bool entryFound,
+                                                   bool hwndAlive,
+                                                   bool origProcValid,
+                                                   uintptr_t curProc,
+                                                   uintptr_t ourProc);
+
+  /**
    * @brief Marks whether a blocking automatic startup splash is currently
    *        running synchronously inside `grSstWinOpen()`.
    *

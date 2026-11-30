@@ -77,6 +77,34 @@ HINSTANCE GetWin32ModuleInstance() {
   return GetModuleHandleA(nullptr);
 }
 
+void PinWin32ModuleForChainedSubclass(HWND hwnd, uintptr_t foreignProc,
+                                      const char* context) {
+  static std::atomic<bool> s_pinned{false};
+  if (s_pinned.load(std::memory_order_acquire)) {
+    return;
+  }
+  static int s_pinAnchor = 0;
+  HMODULE mod = nullptr;
+  if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                             GET_MODULE_HANDLE_EX_FLAG_PIN,
+                         reinterpret_cast<LPCSTR>(&s_pinAnchor), &mod) &&
+      mod != nullptr) {
+    if (!s_pinned.exchange(true, std::memory_order_acq_rel)) {
+      GLIDE_LOG(DEBUG, "WSI",
+                context << ": pinned wrapper module " << static_cast<void*>(mod)
+                        << " while foreign WndProc 0x" << std::hex << foreignProc
+                        << std::dec << " remains chained above ours on HWND "
+                        << static_cast<void*>(hwnd) << ".");
+    }
+  } else {
+    GLIDE_LOG(WARN, "WSI",
+              context << ": failed to pin wrapper module (err=" << GetLastError()
+                      << ") while foreign WndProc 0x" << std::hex << foreignProc
+                      << std::dec << " remains chained above ours on HWND "
+                      << static_cast<void*>(hwnd) << ".");
+  }
+}
+
 constexpr UINT kWmDestroyOverlay = WM_APP + 1;
 
 LRESULT CALLBACK GlideWin32StandaloneWndProc(HWND hwnd, UINT msg,
@@ -575,6 +603,36 @@ LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
   }
 
   if (msg == WM_NCDESTROY || !entry.active || entry.passthruSuspended) {
+    if (msg != WM_NCDESTROY && !entry.active) {
+      const LONG_PTR curProc = entry.isUnicode
+                                   ? GetWindowLongPtrW(hwnd, GWLP_WNDPROC)
+                                   : GetWindowLongPtrA(hwnd, GWLP_WNDPROC);
+      const LONG_PTR ourProc =
+          reinterpret_cast<LONG_PTR>(&GlideWin32EmbeddedSubclassProc);
+      if (curProc == ourProc) {
+        bool stillInactive = false;
+        {
+          std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
+          auto it = g_win32Subclasses.find(hwnd);
+          if (it != g_win32Subclasses.end() && !it->second.active) {
+            entry = it->second;
+            g_win32Subclasses.erase(it);
+            stillInactive = true;
+          }
+        }
+        if (stillInactive && entry.origProc) {
+          if (entry.isUnicode) {
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC,
+                              reinterpret_cast<LONG_PTR>(entry.origProc));
+          } else {
+            SetWindowLongPtrA(hwnd, GWLP_WNDPROC,
+                              reinterpret_cast<LONG_PTR>(entry.origProc));
+          }
+          traceMsg("passthrough-lazy-unhook");
+          return callOrig();
+        }
+      }
+    }
     traceMsg("passthrough");
     return callOrig();
   }
@@ -1554,6 +1612,13 @@ bool NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
   return false;
 }
 
+bool NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+    bool entryFound, bool hwndAlive, bool origProcValid, uintptr_t curProc,
+    uintptr_t ourProc) {
+  return entryFound && hwndAlive && origProcValid && curProc != 0u &&
+         ourProc != 0u && curProc != ourProc;
+}
+
 bool NativeSurfaceHost::Attach(void* hostHandle, uint32_t guestW,
                                uint32_t guestH, bool /*windowed*/,
                                bool forceNoWindow, const std::string& title,
@@ -2187,6 +2252,7 @@ void NativeSurfaceHost::UninstallWin32FullscreenSubclass() {
       isUnicode = it->second.isUnicode;
       it->second.overlayHwnd = nullptr;
       it->second.active = false;
+      it->second.passthruSuspended = false;
       it->second.inAdjust = false;
       it->second.hasDeactivateGrace = false;
       it->second.loggedDeactivateGrace = false;
@@ -2213,6 +2279,14 @@ void NativeSurfaceHost::UninstallWin32FullscreenSubclass() {
                     << std::hex << reinterpret_cast<uintptr_t>(origProc)
                     << std::dec << " on HWND " << static_cast<void*>(hwnd));
     } else {
+      if (ShouldPinWin32ModuleOnSubclassDetach(
+              found, /*hwndAlive=*/true, origProc != nullptr,
+              static_cast<uintptr_t>(curProc),
+              static_cast<uintptr_t>(ourProc))) {
+        PinWin32ModuleForChainedSubclass(
+            hwnd, static_cast<uintptr_t>(curProc),
+            "UninstallWin32FullscreenSubclass");
+      }
       GLIDE_LOG(DEBUG, "WSI",
                 "UninstallWin32FullscreenSubclass: foreign curProc=0x"
                     << std::hex << static_cast<uintptr_t>(curProc)
@@ -3376,6 +3450,17 @@ bool NativeSurfaceHost::SyncBounds(uint32_t& outPixelW, uint32_t& outPixelH) {
     const intptr_t curWndProc = static_cast<intptr_t>(
         IsWindowUnicode(parent) ? GetWindowLongPtrW(parent, GWLP_WNDPROC)
                                 : GetWindowLongPtrA(parent, GWLP_WNDPROC));
+    if (m_win32SubclassInstalled) {
+      const LONG_PTR ourProc =
+          reinterpret_cast<LONG_PTR>(&GlideWin32EmbeddedSubclassProc);
+      if (ShouldPinWin32ModuleOnSubclassDetach(
+              /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true,
+              static_cast<uintptr_t>(curWndProc),
+              static_cast<uintptr_t>(ourProc))) {
+        PinWin32ModuleForChainedSubclass(
+            parent, static_cast<uintptr_t>(curWndProc), "SyncBounds");
+      }
+    }
     int curPixelFormat = m_win32LastPixelFormat;
     if (!m_win32OwnsOverlay) {
       if (HDC hdc = GetDC(parent)) {

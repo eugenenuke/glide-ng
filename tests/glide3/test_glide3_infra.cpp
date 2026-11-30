@@ -1930,6 +1930,39 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
   CHECK_FALSE(
       GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
           0x0007u /* WM_SETFOCUS */, kOverlayHwnd, 0u, kOverlayHwnd, outRes));
+
+  // Pin wrapper DLL in memory only when a foreign WndProc (e.g., wined3d)
+  // remains chained above our subclass while the host HWND is alive.
+  constexpr uintptr_t kOurProc = 0x791BB240u;
+  constexpr uintptr_t kForeignProc = 0x7B15F800u;
+  CHECK(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true,
+          kForeignProc, kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true,
+          kOurProc, kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/false, /*hwndAlive=*/true, /*origProcValid=*/true,
+          kForeignProc, kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/false, /*origProcValid=*/true,
+          kForeignProc, kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/false,
+          kForeignProc, kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true, 0u,
+          kOurProc));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
+          /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true,
+          kForeignProc, 0u));
   }
 
 }
