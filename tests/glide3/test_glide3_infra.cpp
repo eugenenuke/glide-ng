@@ -1789,6 +1789,30 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
   CHECK((outStyle & 0x00CF0000u /* chrome */) == 0x00CF0000u);
   CHECK((outExStyle & 0x00000008u /* WS_EX_TOPMOST */) == 0u);
   CHECK((outExStyle & 0x00040100u /* WS_EX_APPWINDOW | WS_EX_WINDOWEDGE */) == 0x00040100u);
+
+  // Fullscreen Win32Embedded hides OS HTCLIENT cursor while active and not
+  // suspended in VGA pass-through, preserving windowed/menu/chrome cursors.
+  CHECK(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/false,
+      1u /* HTCLIENT */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/false, /*passthruSuspended=*/false,
+      1u /* HTCLIENT */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/true,
+      1u /* HTCLIENT */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/false,
+      2u /* HTCAPTION */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/false,
+      11u /* HTRIGHT */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/false,
+      0u /* HTNOWHERE */));
+  CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+      /*fullscreenActive=*/true, /*passthruSuspended=*/false,
+      0xFFFFu /* HTERROR */));
   }
 
 }

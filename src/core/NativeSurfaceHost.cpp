@@ -387,6 +387,38 @@ void LogWin32ProcessWindowsDebug(HWND attachedHwnd, const char* context) {
 std::mutex g_win32SubclassMutex;
 std::unordered_map<HWND, Win32FullscreenSubclassEntry> g_win32Subclasses;
 
+// Immediately hides or asynchronously asks Win32 to re-evaluate the
+// client-area cursor when entering/leaving fullscreen Glide or toggling
+// VGA pass-through (avoids stale cursor shapes before the next mouse move
+// and avoids synchronous WndProc re-entrancy on restore).
+void RefreshWin32ClientCursor(HWND hwnd, bool suppress) {
+  if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) {
+    return;
+  }
+  POINT pt{};
+  if (!GetCursorPos(&pt)) {
+    return;
+  }
+  RECT clientRc{};
+  if (!GetClientRect(hwnd, &clientRc) || clientRc.right <= clientRc.left ||
+      clientRc.bottom <= clientRc.top) {
+    return;
+  }
+  POINT clientPt = pt;
+  if (!ScreenToClient(hwnd, &clientPt) ||
+      !PtInRect(&clientRc, clientPt)) {
+    return;
+  }
+  if (suppress) {
+    if (GetWindowThreadProcessId(hwnd, nullptr) == GetCurrentThreadId()) {
+      SetCursor(nullptr);
+    }
+  } else {
+    PostMessageA(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd),
+                 MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+  }
+}
+
 LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
                                                 WPARAM wParam, LPARAM lParam) {
   Win32FullscreenSubclassEntry entry{};
@@ -477,6 +509,14 @@ LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
         return TRUE;
       case WM_ERASEBKGND:
         return 1;
+      case WM_SETCURSOR:
+        if (NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+                entry.active, entry.passthruSuspended,
+                static_cast<uint32_t>(LOWORD(lParam)))) {
+          SetCursor(nullptr);
+          return TRUE;
+        }
+        break;
       default:
         break;
     }
@@ -575,6 +615,14 @@ LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
       break;
     case WM_ERASEBKGND:
       return 1;
+    case WM_SETCURSOR:
+      if (NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+              entry.active, entry.passthruSuspended,
+              static_cast<uint32_t>(LOWORD(lParam)))) {
+        SetCursor(nullptr);
+        return TRUE;
+      }
+      break;
     default:
       break;
   }
@@ -1311,6 +1359,15 @@ void NativeSurfaceHost::ComputeRestoredWin32Styles(
   outExStyle = (savedExStyle & ~kWsExTopmost) | liveTopmost;
 }
 
+bool NativeSurfaceHost::ShouldSuppressWin32ClientCursor(
+    bool fullscreenActive, bool passthruSuspended, uint32_t hitTest) {
+  constexpr uint32_t kWin32HtClient = 1u;
+#if defined(_WIN32)
+  static_assert(kWin32HtClient == HTCLIENT, "HTCLIENT mismatch");
+#endif
+  return fullscreenActive && !passthruSuspended && hitTest == kWin32HtClient;
+}
+
 bool NativeSurfaceHost::Attach(void* hostHandle, uint32_t guestW,
                                uint32_t guestH, bool /*windowed*/,
                                bool forceNoWindow, const std::string& title,
@@ -1682,8 +1739,12 @@ void NativeSurfaceHost::InstallWin32FullscreenSubclass() {
   if (curProc == targetProc) {
     m_win32SubclassInstalled = true;
     SyncWin32SubclassState();
+    if (!m_win32PassthruSuspended.load(std::memory_order_relaxed)) {
+      RefreshWin32ClientCursor(hwnd, /*suppress=*/true);
+    }
     return;
   }
+  bool alreadyChained = false;
   {
     std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
     auto it = g_win32Subclasses.find(hwnd);
@@ -1698,18 +1759,25 @@ void NativeSurfaceHost::InstallWin32FullscreenSubclass() {
       it->second.guestW = m_guestWidth;
       it->second.guestH = m_guestHeight;
       m_win32SubclassInstalled = true;
-      return;
+      alreadyChained = true;
+    } else {
+      Win32FullscreenSubclassEntry e{};
+      e.origProc = reinterpret_cast<WNDPROC>(curProc);
+      e.isUnicode = isUnicode;
+      e.active = true;
+      e.passthruSuspended =
+          m_win32PassthruSuspended.load(std::memory_order_relaxed);
+      e.inAdjust = m_inWin32FullscreenAdjust;
+      e.guestW = m_guestWidth;
+      e.guestH = m_guestHeight;
+      g_win32Subclasses[hwnd] = e;
     }
-    Win32FullscreenSubclassEntry e{};
-    e.origProc = reinterpret_cast<WNDPROC>(curProc);
-    e.isUnicode = isUnicode;
-    e.active = true;
-    e.passthruSuspended =
-        m_win32PassthruSuspended.load(std::memory_order_relaxed);
-    e.inAdjust = m_inWin32FullscreenAdjust;
-    e.guestW = m_guestWidth;
-    e.guestH = m_guestHeight;
-    g_win32Subclasses[hwnd] = e;
+  }
+  if (alreadyChained) {
+    if (!m_win32PassthruSuspended.load(std::memory_order_relaxed)) {
+      RefreshWin32ClientCursor(hwnd, /*suppress=*/true);
+    }
+    return;
   }
   SetLastError(0);
   const LONG_PTR prev =
@@ -1731,6 +1799,9 @@ void NativeSurfaceHost::InstallWin32FullscreenSubclass() {
     }
   }
   m_win32SubclassInstalled = true;
+  if (!m_win32PassthruSuspended.load(std::memory_order_relaxed)) {
+    RefreshWin32ClientCursor(hwnd, /*suppress=*/true);
+  }
   GLIDE_LOG(DEBUG, "WSI",
             "InstallWin32FullscreenSubclass: installed on HWND "
                 << static_cast<void*>(hwnd) << " unicode=" << (isUnicode ? 1 : 0)
@@ -1797,6 +1868,9 @@ void NativeSurfaceHost::UninstallWin32FullscreenSubclass() {
   } else if (found) {
     std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
     g_win32Subclasses.erase(hwnd);
+  }
+  if (found && IsWindow(hwnd)) {
+    RefreshWin32ClientCursor(hwnd, /*suppress=*/false);
   }
   m_win32SubclassInstalled = false;
 #endif
@@ -1891,9 +1965,12 @@ bool NativeSurfaceHost::ApplyWin32EmbeddedFullscreenIfNeeded(
        curRc.right != monRc.right || curRc.bottom != monRc.bottom);
 
   // Even when the game window already occupies the exact monitor rectangle
-  // (e.g. inside a 800x600 virtual desktop), keep our subclass state fresh.
+  // (e.g. inside a 640x480 or 800x600 virtual desktop / gamescope), ensure the
+  // subclass is installed and keep its state fresh.
   if (!needStyleFix && !needRectFix) {
-    if (m_win32SubclassInstalled) {
+    if (!m_win32SubclassInstalled) {
+      InstallWin32FullscreenSubclass();
+    } else {
       SyncWin32SubclassState();
     }
     return false;
@@ -3089,6 +3166,10 @@ void NativeSurfaceHost::NotifyWin32PassthruReclaimed() {
     m_win32ResetFullscreenTracking.store(true, std::memory_order_relaxed);
     SyncWin32SubclassState();
     HideWin32EmbeddedChildren();
+    if (m_fullscreen && m_win32SubclassInstalled) {
+      RefreshWin32ClientCursor(static_cast<HWND>(m_win32ParentHwnd),
+                               /*suppress=*/true);
+    }
   }
 #endif
 }
@@ -3157,6 +3238,10 @@ void NativeSurfaceHost::SetWin32PassthruSuspended(bool suspended) {
       RestoreWin32EmbeddedChildren();
     } else {
       HideWin32EmbeddedChildren();
+    }
+    if (m_fullscreen && m_win32SubclassInstalled) {
+      RefreshWin32ClientCursor(static_cast<HWND>(m_win32ParentHwnd),
+                               /*suppress=*/!suspended);
     }
   }
 #else

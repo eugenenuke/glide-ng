@@ -133,6 +133,23 @@ class NativeSurfaceHost {
                                          uint32_t& outExStyle);
 
   /**
+   * @brief Returns true if `WM_SETCURSOR` on an attached `Win32Embedded`
+   *        host window should hide the OS client cursor
+   *        (`SetCursor(nullptr); return TRUE;`).
+   *
+   * Authentic 3dfx Voodoo pass-through hardware never composites the Windows
+   * GDI cursor over active 3dfx output, so fullscreen Win32 Glide titles
+   * (e.g. Myth: The Fallen Lords) draw their own Glide cursor without
+   * calling `ShowCursor(FALSE)`. Suppressing only `HTCLIENT` while
+   * borderless-fullscreen `Win32Embedded` is active and not suspended in VGA
+   * pass-through keeps the standard OS cursor visible in 2D DirectDraw
+   * menus, windowed mode, and non-client window chrome.
+   */
+  static bool ShouldSuppressWin32ClientCursor(bool fullscreenActive,
+                                              bool passthruSuspended,
+                                              uint32_t hitTest);
+
+  /**
    * @brief Marks whether a blocking automatic startup splash is currently
    *        running synchronously inside `grSstWinOpen()`.
    *
