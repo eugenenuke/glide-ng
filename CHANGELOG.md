@@ -11,6 +11,7 @@ For the pre-beta engineering narrative covering early architecture decisions and
 ## [Unreleased]
 
 ### Changed
+- **MDK Catalog Documentation & Presets (`docs/catalog/games/mdk/`, `docs/catalog/README.md`):** Documented *MDK*'s internal `30 FPS` (`33 ms`/tick) engine frame-rate cap in the game guide, catalog index row, and all four preset files (`glide-ng*.ini`) so uncapped `30 FPS` telemetry is not misread as a wrapper bottleneck.
 - **Diablo II Catalog Documentation & Presets (`docs/catalog/games/diablo-2/`, `docs/catalog/README.md`):** Documented *Diablo II*'s internal `25 FPS` (`40 ms`/tick) Single Player simulation frame-rate cap in the game guide, catalog index row, and all four preset files (`glide-ng*.ini`) so uncapped `25 FPS` telemetry is not misread as a wrapper bottleneck.
 
 ### Fixed

@@ -116,6 +116,9 @@ All captures depict the **Level 3** *Laguna Beach* drop (`FALL3D`) and outdoor c
 ### Atmospheric White Flash During `FALL3D` Entry
 The brief milky haze seen right as Kurt leaps out of the orbital shuttle is the game's authentic **white-lightning transition fade** before descending through clouds toward the *Laguna Beach* Minecrawler; within ~2 seconds full rich red-brown mountain contrast returns identically on every backend.
 
+### Frame Pacing (`30 FPS` Engine Cap)
+`MDK3DFX.EXE` enforces an internal **`30 FPS`** (`33 ms` integer tick, ~`30.3 FPS` measured) frame-rate limiter across gameplay and menus even with `vsync = false` and `max_fps = 0`. A steady `30 FPS` readout is native engine pacing, not a `glide-ng` bottleneck.
+
 ---
 
 ## Quirks, Known Issues & Controls
