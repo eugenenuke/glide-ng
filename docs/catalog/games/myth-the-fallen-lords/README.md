@@ -110,6 +110,10 @@ All captures are `640×480` frames from the opening campaign mission **Crow's Br
 * Both **`Voodoo2` (`2.56`)** and **`VoodooGraphics` (`2.48`)** single-TMU SST-1 profiles pass with zero warnings (all four texture banks consume <600 KB of the 2 MB TMU pool).
 * Leave `[glide] gamma` unset so the in-game **3Dfx Gamma** slider (`Preferences`) drives `grGammaCorrectionValue` directly.
 
+### Frame Pacing (`30 FPS` Engine Cap) & Wrapper Performance
+* `Myth_TFL.exe` enforces an internal **`30 FPS`** (`33.3 ms` simulation tick) `grBufferSwap` cap even with `vsync = false` and `max_fps = 0`. Between ticks, the main loop continues re-rendering the entire 3D scene to the backbuffer on every iteration (`~8–29×` redundant passes per presented frame depending on backend throughput).
+* A steady `30 FPS` readout is native engine pacing, not a `glide-ng` bottleneck. Because of the redundant draw flood between swaps, lighter low-overhead submission matters: `glide-ng` sustains locked `30 FPS` under Wine across **Vulkan**, **OpenGL 3.3 Core (WGL)**, and **CPU Software (AVX2)**, whereas higher-overhead Glide wrappers can fall well below playable speed on the same workload.
+
 ---
 
 ## Quirks, Known Issues & Controls
