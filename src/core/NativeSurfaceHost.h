@@ -169,6 +169,37 @@ class NativeSurfaceHost {
                                           bool parentVisible);
 
   /**
+   * @brief Returns true if Win32 keyboard/activation focus currently held by
+   *        our owned `GlideNGPresentOverlay` should be redirected back to its
+   *        owner host `HWND` (strictly scoped to overlay focus steals; never
+   *        steals focus from unrelated desktop applications during Alt+Tab).
+   */
+  static bool ShouldRedirectWin32OverlayFocus(bool overlayHasFocusOrActivation,
+                                              bool parentUsableForFocus,
+                                              bool passthruSuspended);
+
+  /**
+   * @brief Returns true if a Win32 message is a keyboard input message
+   *        (`WM_KEYDOWN`..`WM_SYSDEADCHAR`) that should be forwarded from
+   *        `GlideNGPresentOverlay` to its owner host `HWND` via `PostMessage`.
+   */
+  static bool IsWin32OverlayForwardedInputMessage(uint32_t msg);
+
+  /**
+   * @brief Returns true if a deactivation/focus-loss message arriving on the
+   *        attached host `HWND` was caused by our own `GlideNGPresentOverlay`
+   *        (`lParam == overlayHwnd` for `WM_NCACTIVATE(FALSE)` /
+   *        `WM_ACTIVATE(WA_INACTIVE)`, or `wParam == overlayHwnd` for
+   *        `WM_KILLFOCUS`) and should be swallowed so the host application
+   *        does not treat a Gamescope/X11 overlay bounce as an Alt+Tab.
+   */
+  static bool ShouldSuppressWin32OverlayDeactivation(uint32_t msg,
+                                                     uintptr_t wParam,
+                                                     uintptr_t lParam,
+                                                     uintptr_t overlayHwnd,
+                                                     intptr_t& outResult);
+
+  /**
    * @brief Marks whether a blocking automatic startup splash is currently
    *        running synchronously inside `grSstWinOpen()`.
    *

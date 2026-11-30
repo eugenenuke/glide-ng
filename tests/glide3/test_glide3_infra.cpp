@@ -1832,6 +1832,104 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
   CHECK_FALSE(GlideWrapper::NativeSurfaceHost::ShouldUseWin32OverlayWindow(
       /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/true,
       /*parentIsTopLevel=*/true, /*parentVisible=*/false));
+
+  // Owned Win32 overlay focus redirection: strictly bounces focus/activation
+  // back to an enabled, visible non-iconic owner HWND when Gamescope/X11
+  // shifts focus onto GlideNGPresentOverlay; never steals focus from external
+  // desktop windows during Alt+Tab or VGA pass-through.
+  for (int ov = 0; ov <= 1; ++ov) {
+    for (int par = 0; par <= 1; ++par) {
+      for (int passthru = 0; passthru <= 1; ++passthru) {
+        const bool expected = (ov != 0) && (par != 0) && (passthru == 0);
+        CHECK(GlideWrapper::NativeSurfaceHost::ShouldRedirectWin32OverlayFocus(
+                  ov != 0, par != 0, passthru != 0) == expected);
+      }
+    }
+  }
+
+  // Keyboard message range forwarded from GlideNGPresentOverlay to owner HWND.
+  for (uint32_t msg = 0x0100u; msg <= 0x0107u; ++msg) {
+    CHECK(GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+        msg));
+  }
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x000Fu /* WM_PAINT */));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x0200u /* WM_MOUSEMOVE */));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x0201u /* WM_LBUTTONDOWN */));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x0006u /* WM_ACTIVATE */));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x0010u /* WM_CLOSE */));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x00FFu));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::IsWin32OverlayForwardedInputMessage(
+          0x0108u));
+
+  // Suppress deactivation/focus-loss notifications on the host HWND caused
+  // specifically by our own owned overlay, without blocking real Alt+Tab.
+  constexpr uintptr_t kOverlayHwnd = 0x30080u;
+  constexpr uintptr_t kOtherHwnd = 0x40010u;
+  intptr_t outRes = -1;
+
+  outRes = -1;
+  CHECK(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+      0x0086u /* WM_NCACTIVATE */, 0u /* FALSE */, kOverlayHwnd, kOverlayHwnd,
+      outRes));
+  CHECK(outRes == 1);
+
+  outRes = -1;
+  CHECK(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+      0x0006u /* WM_ACTIVATE */, 0u /* WA_INACTIVE */, kOverlayHwnd,
+      kOverlayHwnd, outRes));
+  CHECK(outRes == 0);
+
+  outRes = -1;
+  CHECK(GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+      0x0008u /* WM_KILLFOCUS */, kOverlayHwnd, 0u, kOverlayHwnd, outRes));
+  CHECK(outRes == 0);
+
+  // Real Alt+Tab or zero overlay handle must never be suppressed.
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0086u, 0u, 0u, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0086u, 0u, kOtherHwnd, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0006u, 0u, 0u, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0006u, 0u, kOtherHwnd, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0008u, 0u, 0u, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0008u, kOtherHwnd, 0u, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0086u, 0u, kOverlayHwnd, 0u, outRes));
+
+  // Activation / focus-gain notifications must never be swallowed.
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0086u, 1u /* TRUE */, kOverlayHwnd, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0006u, 1u /* WA_ACTIVE */, kOverlayHwnd, kOverlayHwnd, outRes));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldSuppressWin32OverlayDeactivation(
+          0x0007u /* WM_SETFOCUS */, kOverlayHwnd, 0u, kOverlayHwnd, outRes));
   }
 
 }
