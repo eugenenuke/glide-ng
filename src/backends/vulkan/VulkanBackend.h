@@ -354,9 +354,8 @@ struct PipelineCacheKeyHash {
 };
 
 inline constexpr uint32_t ComputeVulkanVertexSlotBudgetBytes(
-    size_t pointerSizeBytes) {
-  return (pointerSizeBytes <= 4u) ? (4u * 1024u * 1024u)
-                                  : (8u * 1024u * 1024u);
+    [[maybe_unused]] size_t pointerSizeBytes) {
+  return 8u * 1024u * 1024u;
 }
 
 inline constexpr uint32_t ComputeVulkanVertexSlotCapacityVerts(
@@ -721,10 +720,12 @@ class VulkanBackend : public GlideStateTracker {
 
   // Dynamic Ring Vertex Buffer (partitioned into two per-frame slots aligned to
   // sizeof(ModernVertex) so active GPU draws never collide with CPU writes and
-  // normal frames never stall on waitIdle()). Keep 32-bit processes modest
-  // (~8 MiB total ring -> ~23.3k tris/frame) to preserve Win32/Wine virtual
-  // address space while avoiding mid-frame overflow stalls on high-pass titles
-  // (e.g. Myth: The Fallen Lords between-swap backbuffer re-rendering).
+  // normal frames never stall on waitIdle()). Keep ~16 MiB total ring
+  // (~46.6k tris/frame) across 32-bit and 64-bit builds, remaining modest
+  // alongside the 32 MiB texture staging ring inside Win32/Wine32 virtual
+  // address space while fitting high-pass workloads such as Myth: The Fallen
+  // Lords (~24k tris/frame) and 3dfx Kitty Hawk F9 split-screen (~27k
+  // tris/frame) without mid-frame overflow stalls.
   static constexpr uint32_t kVertexSlotBudgetBytes =
       ComputeVulkanVertexSlotBudgetBytes(sizeof(void*));
   static constexpr uint32_t kVertexSlotCapacityVerts =

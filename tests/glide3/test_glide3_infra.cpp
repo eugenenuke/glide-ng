@@ -2179,15 +2179,15 @@ TEST_CASE("Vulkan: Dynamic Vertex Buffer Slot Sizing",
           "[Vulkan][VertexBuffer]") {
   using namespace GlideWrapper;
   CHECK(VulkanBackend::ComputeVertexSlotBudgetBytes(4u) ==
-        4u * 1024u * 1024u);
+        8u * 1024u * 1024u);
   CHECK(VulkanBackend::ComputeVertexSlotBudgetBytes(8u) ==
         8u * 1024u * 1024u);
 
   const uint32_t verts32 = VulkanBackend::ComputeVertexSlotCapacityVerts(4u);
-  CHECK(verts32 >= 69000u);
-  CHECK((verts32 / 3u) >= 23000u);
+  CHECK(verts32 >= 139000u);
+  CHECK((verts32 / 3u) >= 46000u);
   CHECK(verts32 * static_cast<uint32_t>(sizeof(ModernVertex)) * 2u <=
-        8u * 1024u * 1024u);
+        16u * 1024u * 1024u);
 
   CHECK((VulkanBackend::GetVertexSlotBytes() %
          static_cast<uint32_t>(sizeof(ModernVertex))) == 0u);
