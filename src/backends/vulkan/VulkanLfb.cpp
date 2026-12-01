@@ -415,6 +415,7 @@ void VulkanBackend::InvalidateLfbReadCache_Locked(uint32_t logicalSlot) {
   const uint32_t slot = (logicalSlot == 0u) ? 0u : 1u;
   m_lfbReadCacheValid[slot] = false;
   m_lfbReadCacheGpuSlot[slot] = -1;
+  m_subRectReadbackCountThisFrame[slot] = 0u;
   BumpLfbReadGen_Locked(slot);
 }
 
@@ -982,6 +983,104 @@ void VulkanBackend::ReadbackGpuToStaging_Locked(uint32_t buffer,
   TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
                         vk::ImageLayout::eTransferSrcOptimal,
                         vk::ImageLayout::eColorAttachmentOptimal, range);
+}
+
+bool VulkanBackend::ReadbackGpuSubRect_Locked(uint32_t buffer, uint32_t srcX,
+                                              uint32_t srcY, uint32_t srcWidth,
+                                              uint32_t srcHeight,
+                                              uint32_t dstStride,
+                                              void* dstData) {
+  if (!dstData || srcWidth == 0u || srcHeight == 0u ||
+      !m_gpuStagingMaps[m_currentFrameSlot]) {
+    return false;
+  }
+  if (m_batchedVertexCount > 0) {
+    FlushBatch();
+  }
+  if (m_lfbStaging.IsDirty()) {
+    FlushLFBToGPU_Locked();
+  }
+
+  // Preserve any other buffer's zero-copy full-frame read cache living in this
+  // GPU staging slot before copying the sub-rect into offset 0.
+  MaterializeGpuStagingSlot_Locked(m_currentFrameSlot);
+
+  const uint32_t readIdx = (buffer == 0u) ? 1u : 0u;
+  if (!m_inRenderPass &&
+      (m_clearColorPending[readIdx] || m_clearDepthPending[readIdx] ||
+       m_clearDepthPendingSingle[readIdx])) {
+    uint32_t origActive = m_activeRenderBuffer;
+    m_activeRenderBuffer = buffer;
+    EnsureRenderPassActive();
+    m_commandBuffer->endRenderPass();
+    m_inRenderPass = false;
+    m_activeRenderBuffer = origActive;
+  }
+  if (m_inRenderPass) {
+    m_commandBuffer->endRenderPass();
+    m_inRenderPass = false;
+  }
+
+  ResolveMsaaToSingle_Locked(readIdx);
+
+  vk::ImageSubresourceRange range(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadGpuSync);
+    TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
+                          vk::ImageLayout::eColorAttachmentOptimal,
+                          vk::ImageLayout::eTransferSrcOptimal, range);
+
+    vk::BufferImageCopy region{};
+    region.bufferOffset = 0;
+    region.bufferRowLength = srcWidth;
+    region.bufferImageHeight = srcHeight;
+    region.imageSubresource =
+        vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+    region.imageOffset =
+        vk::Offset3D(static_cast<int32_t>(srcX), static_cast<int32_t>(srcY), 0);
+    region.imageExtent = vk::Extent3D(srcWidth, srcHeight, 1);
+    m_commandBuffer->copyImageToBuffer(
+        m_headlessImages[readIdx].get(), vk::ImageLayout::eTransferSrcOptimal,
+        m_headlessPixelBuffers[m_currentFrameSlot].get(), 1, &region);
+
+    vk::MemoryBarrier hostReadBarrier(vk::AccessFlagBits::eTransferWrite,
+                                      vk::AccessFlagBits::eHostRead);
+    m_commandBuffer->pipelineBarrier(
+        vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+        {}, 1, &hostReadBarrier, 0, nullptr, 0, nullptr);
+
+    SubmitMidFrameAndWaitIdle_Locked(true);
+  }
+
+  if (!m_headlessPixelCoherent[m_currentFrameSlot]) {
+    vk::MappedMemoryRange memRange(
+        m_headlessPixelMemories[m_currentFrameSlot].get(), 0, VK_WHOLE_SIZE);
+    m_device->invalidateMappedMemoryRanges(memRange);
+  }
+
+  TransitionImageLayout(*m_commandBuffer, m_headlessImages[readIdx].get(),
+                        vk::ImageLayout::eTransferSrcOptimal,
+                        vk::ImageLayout::eColorAttachmentOptimal, range);
+
+  bool readOk = false;
+  {
+    GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+    const auto* subPixels =
+        static_cast<const uint32_t*>(m_gpuStagingMaps[m_currentFrameSlot]);
+    readOk = CpuLfbStaging::ReadPixelsRegion(subPixels, srcWidth, srcHeight, 0u,
+                                             0u, srcWidth, srcHeight, dstStride,
+                                             dstData);
+    if (readOk && m_pixelFormatOverride != 0 && dstStride >= srcWidth * 4u) {
+      auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
+      for (uint32_t y = 0; y < srcHeight; ++y) {
+        auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
+        for (uint32_t x = 0; x < srcWidth; ++x) {
+          row32[x] = CanonicalArgbToGrColor(row32[x], m_pixelFormatOverride);
+        }
+      }
+    }
+  }
+  return readOk;
 }
 
 bool VulkanBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
@@ -1675,6 +1774,13 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
   const uint32_t logicalSlot = (buffer == 0u) ? 0u : 1u;
   if (!m_lfbReadCacheValid[logicalSlot]) {
+    if (CpuLfbStaging::ShouldUseSubRectColorReadback(
+            srcX, srcY, srcWidth, srcHeight, m_headlessWidth, m_headlessHeight,
+            m_subRectReadbackCountThisFrame[logicalSlot])) {
+      ++m_subRectReadbackCountThisFrame[logicalSlot];
+      return ReadbackGpuSubRect_Locked(buffer, srcX, srcY, srcWidth, srcHeight,
+                                       dstStride, dstData);
+    }
     ReadbackGpuToStaging_Locked(buffer, /*requireCpuBuffer=*/false);
     m_lfbReadCacheValid[logicalSlot] = true;
   }

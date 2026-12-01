@@ -926,6 +926,9 @@ class VulkanBackend : public GlideStateTracker {
   void MaterializeGpuStagingSlot_Locked(uint32_t gpuSlot);
   void ReadbackGpuToStaging_Locked(uint32_t buffer,
                                    bool requireCpuBuffer = false);
+  bool ReadbackGpuSubRect_Locked(uint32_t buffer, uint32_t srcX, uint32_t srcY,
+                                 uint32_t srcWidth, uint32_t srcHeight,
+                                 uint32_t dstStride, void* dstData);
   void CompositeLfbOverlay_Locked(uint32_t buffer, uint32_t targetGpuIdx,
                                   const uint32_t* pixels, uint32_t width,
                                   uint32_t height,
@@ -973,6 +976,7 @@ class VulkanBackend : public GlideStateTracker {
   void OnFrontBufferFlushTimer();
   bool m_lfbReadCacheValid[2]{false, false};
   int8_t m_lfbReadCacheGpuSlot[2]{-1, -1};
+  uint32_t m_subRectReadbackCountThisFrame[2]{0u, 0u};
   FrontBufferPacer m_frontPacer{};
   std::vector<uint32_t> m_auxDepthScratch;
   std::vector<uint16_t> m_auxDepthShadow16;

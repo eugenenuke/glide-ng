@@ -177,6 +177,12 @@ class CpuLfbStaging {
 
   // Shared static pixel-conversion helpers reused by SoftwareBackendBase
   static bool IsValidSrcFormat(uint32_t srcFmt);
+  static bool ShouldUseSubRectColorReadback(uint32_t srcX, uint32_t srcY,
+                                            uint32_t srcWidth,
+                                            uint32_t srcHeight,
+                                            uint32_t fbWidth,
+                                            uint32_t fbHeight,
+                                            uint32_t subRectReadsSinceDraw);
   static bool ReadPixelsRegion(const uint32_t* pixels, uint32_t width,
                                uint32_t height, uint32_t srcX, uint32_t srcY,
                                uint32_t srcWidth, uint32_t srcHeight,

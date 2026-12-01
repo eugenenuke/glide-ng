@@ -946,3 +946,31 @@ TEST_CASE("LFB: Multi-frame color readback and writeback coherency",
   shutdown();
 }
 
+TEST_CASE("LFB: Sub-rect GPU color readback eligibility", "[LFB]") {
+  // Small in-bounds probes on the first read after a draw/clear take the
+  // sub-rect vkCmdCopyImageToBuffer fast path (e.g. NFS5 4x4 flare probe).
+  CHECK(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 688u, 4u, 4u, 1600u, 1200u, /*subRectReadsSinceDraw=*/0u));
+  CHECK(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      316u, 120u, 8u, 1u, 640u, 480u, /*subRectReadsSinceDraw=*/0u));
+  CHECK(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 0u, 256u, 256u, 1600u, 1200u, /*subRectReadsSinceDraw=*/0u));
+
+  // Second consecutive sub-rect read without an intervening draw falls back to
+  // full-frame cached readback so multi-probe sweeps stay O(1) GPU syncs.
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 688u, 4u, 4u, 1600u, 1200u, /*subRectReadsSinceDraw=*/1u));
+
+  // Oversized, >= 25% of FB, zero-sized, or out-of-bounds rects use full path.
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 0u, 1600u, 1200u, 1600u, 1200u, 0u));
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 0u, 257u, 256u, 1600u, 1200u, 0u));
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 0u, 320u, 240u, 640u, 480u, 0u));
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      1598u, 688u, 4u, 4u, 1600u, 1200u, 0u));
+  CHECK_FALSE(GlideWrapper::CpuLfbStaging::ShouldUseSubRectColorReadback(
+      0u, 0u, 0u, 4u, 1600u, 1200u, 0u));
+}
+

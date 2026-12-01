@@ -1196,6 +1196,30 @@ bool CpuLfbStaging::IsValidSrcFormat(uint32_t srcFmt) {
   }
 }
 
+bool CpuLfbStaging::ShouldUseSubRectColorReadback(
+    uint32_t srcX, uint32_t srcY, uint32_t srcWidth, uint32_t srcHeight,
+    uint32_t fbWidth, uint32_t fbHeight, uint32_t subRectReadsSinceDraw) {
+  // Only bypass the full-frame readback cache on the first small in-bounds
+  // color probe after a draw/clear/swap (e.g. 4x4 lens-flare probes in NFS:
+  // Porsche Unleashed). A second consecutive probe without an intervening draw
+  // falls back to the full-frame cache so multi-probe sweeps stay O(1) syncs.
+  constexpr uint64_t kMaxSubRectColorReadbackPixels = 65536ull;  // 256x256
+  if (subRectReadsSinceDraw != 0u || srcWidth == 0u || srcHeight == 0u ||
+      fbWidth == 0u || fbHeight == 0u) {
+    return false;
+  }
+  if (static_cast<uint64_t>(srcX) + srcWidth > fbWidth ||
+      static_cast<uint64_t>(srcY) + srcHeight > fbHeight) {
+    return false;
+  }
+  const uint64_t rectPixels =
+      static_cast<uint64_t>(srcWidth) * static_cast<uint64_t>(srcHeight);
+  const uint64_t fbPixels =
+      static_cast<uint64_t>(fbWidth) * static_cast<uint64_t>(fbHeight);
+  return rectPixels <= kMaxSubRectColorReadbackPixels &&
+         rectPixels * 4ull < fbPixels;
+}
+
 bool CpuLfbStaging::ReadPixelsRegion(const uint32_t* pixels, uint32_t width,
                                      uint32_t height, uint32_t srcX,
                                      uint32_t srcY, uint32_t srcWidth,
