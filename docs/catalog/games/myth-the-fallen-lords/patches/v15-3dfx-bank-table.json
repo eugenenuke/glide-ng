@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "myth-the-fallen-lords/v15-3dfx-bank-table",
+  "title": "Myth v1.5 Build 264 3dfx Texture Bank Table Fix",
+  "category": "game-bugfix",
+  "summary": "Restores Myth v1.5 Build 264's static texture_bank_descriptor[4] table so bank[0] holds 32 slots and bank[2]/bank[3] match render_3dfx.c (fixing black terrain lightmaps and white subtitle blocks under 3dfx Glide).",
+  "notes": "Applies only to the Windows Project Magma v1.5 Build 264 update (Myth_TFL.exe). Official retail v1.2/v1.3 binaries and OpenGL rendering are unaffected.",
+  "variants": [
+    {
+      "name": "Project Magma v1.5 Build 264 (Myth_TFL.exe)",
+      "target": "Myth_TFL.exe",
+      "expected_size": 745472,
+      "orig_sha256": "e1f88ebba7721f9debdb086156b28359618614b8a953fbe68af45eb06f918da6",
+      "patched_sha256": "595831842e4f0ebfbc2646b2e2d8b9b7031809fe998d8b0d70c6850e1f682917",
+      "hunks": [
+        {
+          "offset": "0x0b0f70",
+          "orig": "0a004000",
+          "patch": "20004000",
+          "comment": "bank[0].count: 10 -> 32 (matches 32-slot status-bar updater loop)"
+        },
+        {
+          "offset": "0x0b0fc0",
+          "orig": "2000400040000300",
+          "patch": "0100000100010200",
+          "comment": "bank[2] descriptor: restore 256x256 ALPHA_8 font atlas (was swapped with bank[3])"
+        },
+        {
+          "offset": "0x0b0fe8",
+          "orig": "0100000100010200",
+          "patch": "2000400040000300",
+          "comment": "bank[3] descriptor: restore 64x64 INTENSITY_8 terrain lightmap bank (was swapped with bank[2])"
+        }
+      ]
+    }
+  ]
+}

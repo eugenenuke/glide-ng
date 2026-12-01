@@ -25,12 +25,22 @@ Unlike the flat, unlit **DirectDraw software build (`NFS2SEN.EXE`)**, the Glide 
 
 | Executable | Graphics API | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`NFS2SEA.EXE`** *(975,360 B, Sep 1997)* | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | Official 3dfx Special Edition executable. Dynamically loads `glide2x.dll` after spinning up the `640×480` DirectDraw golden globe frontend. |
-| **`NFS2SEN.EXE`** *(900,096 B, Sep 1997)* | DirectDraw Software | No *(Comparison baseline)* | Unaccelerated 16-bit software renderer shipped on the same disc. Crisp nearest-neighbor baseline without bilinear filtering, wet tarmac headlight cones, rain streaks, lens droplets, or live smooth fog shading. |
+| **`NFS2SEA.EXE`** *(975,360 B retail Sep 1997 / 984,576 B official Dec 1997 EA patch)* | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | Official 3dfx Special Edition executable. Dynamically loads `glide2x.dll` after spinning up the `640×480` DirectDraw golden globe frontend. The Dec 1997 EA update fixes compatibility issues and is recommended when available. |
+| **`NFS2SEN.EXE`** *(900,096 B retail / 909,312 B EA patch)* | DirectDraw Software | No *(Comparison baseline)* | Unaccelerated 16-bit software renderer shipped on the same disc. Crisp nearest-neighbor baseline without bilinear filtering, wet tarmac headlight cones, rain streaks, lens droplets, or live smooth fog shading. |
 
 > **Manual CD Installation (`install.win`):** When copying disc contents directly to a directory without running the 16-bit InstallShield installer, copy `INSTALL.NFS` verbatim to **`install.win`** (`cp INSTALL.NFS install.win`). **Do not strip the 3-character prefix tokens** from `INSTALL.NFS` — `NFS2SEA.EXE` parses and removes those tokens internally at launch.
 
-> **Multi-Core Movie Decoder Note (`SHOWDCT`):** On multi-core CPUs, `NFS2SEA.EXE`'s DCT video decoder can race and stall with `SHOWDCT: No DCT chunks found!`. Pin execution to a single logical CPU core using **`taskset -c 0`** under Linux/Wine (or CPU affinity mask `1` on Windows).
+> **Multi-Core Movie Decoder Note (`SHOWDCT`):** `NFS2SEA.EXE`'s DCT intro decoder uses a tight 2-second busy-spin startup timeout (`SHOWDCT: No DCT chunks found!`) without yielding the CPU. Pin execution to a single logical CPU core using **`taskset -c 0`** under Linux/Wine (or CPU affinity mask `1` on Windows); if startup CPU contention still triggers the dialog under software rendering, dismiss it and retry.
+
+> **Upstream Wine Bug 54807 (`TerminateThread` Deadlock Workaround):** In `CDSTREAM` worker teardown (`0x49399b`), `NFS2SEA.EXE` waits on its acknowledge event and immediately calls `TerminateThread(hThread, 0)` while the worker thread is still exiting (`LdrShutdownThread` / `NtClose`). Across Wine 6.5+ (including WoW64, `ntsync`, and Proton), terminating a thread holding Wine's internal `fd_cache_mutex` or `loader_section` permanently deadlocks handle operations across all Glide wrappers (`glide-ng` and nGlide alike). Pinning to core 0 reduces the race window on GPU backends, while the opt-in SHA-256-verified spec [`patches/cdstream-noterm.json`](./patches/cdstream-noterm.json) eliminates the deadlock by replacing that `TerminateThread` call in the Dec 1997 `NFS2SEA.EXE` build (`984,576 B`) with `WaitForMultipleObjectsEx(INFINITE)` + `CloseHandle` (saving `NFS2SEA.EXE.orig`):
+>
+> ```bash
+> python3 scripts/apply_catalog_patch.py \
+>   docs/catalog/games/nfs2-se/patches/cdstream-noterm.json \
+>   /path/to/NFS2SE/NFS2SEA.EXE
+> ```
+>
+> Pass `--revert` to restore the unpatched executable.
 
 ---
 

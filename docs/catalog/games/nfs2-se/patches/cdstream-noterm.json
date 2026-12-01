@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "nfs2-se/cdstream-noterm",
+  "title": "NFS II SE CDSTREAM Clean Thread Join Workaround (Wine Bug 54807)",
+  "category": "wine-compatibility",
+  "summary": "Replaces TerminateThread() in EA's CDSTREAM worker teardown (0x49399b) with WaitForMultipleObjectsEx(INFINITE) + CloseHandle() so exiting video/audio worker threads never trigger Wine Bug 54807 (orphaned fd_cache_mutex / loader_section deadlocks).",
+  "notes": "Workaround for upstream Wine Bug 54807 affecting SHOWDCT intro FMVs and race music transitions across Glide wrappers. Leaves final process-exit teardown (0x4301d0) untouched.",
+  "variants": [
+    {
+      "name": "Official Dec 1997 EA Patch (NFS2SEA.EXE)",
+      "target": "NFS2SEA.EXE",
+      "expected_size": 984576,
+      "orig_sha256": "705037f81768b3809f7d15b11b44ff53291e04a6eac018f41e13f619d5563fee",
+      "patched_sha256": "0b1094709a4bd5d657c0c4da9cd46fd33f00b6f8ce466b7fb9e45db13862b68c",
+      "hunks": [
+        {
+          "offset": "0x92d9b",
+          "orig": "e8d061ffff",
+          "patch": "e860190300",
+          "comment": "VA 0x49399b: redirect call 0x489b70 (TerminateThread) to clean wait helper at 0x4c5300"
+        },
+        {
+          "offset": "0xc4700",
+          "orig": "0000000000000000000000000000000000000000000000000000000000",
+          "patch": "5351528b1885db741089d8e84c4bfcff89d8e8d14bfcff31c05a595bc3",
+          "comment": "VA 0x4c5300 (unused AUTO tail): WaitForMultipleObjectsEx(hThread, INFINITE) + CloseHandle(hThread)"
+        }
+      ]
+    }
+  ]
+}

@@ -20,6 +20,25 @@ See [Configuration & Environment Variables](../user-guide/configuration.md), [Ha
 
 ---
 
+## Optional Binary Patch Specs (`patches/*.json`)
+
+Some catalog titles ship with upstream executable bugs or legacy Win32 threading quirks that wrappers cannot resolve safely inside `glide2x.dll`/`glide3x.dll` alone. Opt-in fixes for those cases live alongside each title's card under `docs/catalog/games/<slug>/patches/*.json` and are applied with [`scripts/apply_catalog_patch.py`](../../scripts/apply_catalog_patch.py):
+
+- **Strict SHA-256 verification:** Every spec declares exact file sizes, original/patched SHA-256 hashes, and byte hunks before writing, refusing regional or unknown builds without modifying them.
+- **Reversible with automatic backups:** The first apply saves a `<executable>.orig` backup and supports `--check`, `--dry-run`, and `--revert` across Linux, macOS, and Windows using Python 3's standard library only.
+
+```bash
+# List and inspect available catalog patch specs
+python3 scripts/apply_catalog_patch.py --list
+python3 scripts/apply_catalog_patch.py --check <slug>/<patch-name> /path/to/game/GAME.EXE
+
+# Apply (creates GAME.EXE.orig) or revert cleanly
+python3 scripts/apply_catalog_patch.py <slug>/<patch-name> /path/to/game/GAME.EXE
+python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/game/GAME.EXE
+```
+
+---
+
 ## 1. Commercial Games (`games/`)
 
 | Title | Year | Platform(s) | Glide API | Card Profile | Backends (VK / GL / SW) | Preset | Key Quirk / Recommended Build | Status |

@@ -157,6 +157,10 @@ if(Catch2_FOUND)
             NAME DosDiagToolTests
             COMMAND "${GLIDE_PYTHON3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_dos_diag.py"
         )
+        add_test(
+            NAME CatalogPatchToolTests
+            COMMAND "${GLIDE_PYTHON3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_catalog_patch.py"
+        )
     endif()
 else()
     message(STATUS "Catch2 not found; skipping automated Catch2 test suites")

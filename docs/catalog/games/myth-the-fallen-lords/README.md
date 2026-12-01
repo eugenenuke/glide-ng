@@ -36,7 +36,15 @@ When `glide2x.dll` is present next to the executable, *Myth* automatically enabl
 > 1. **`bank[2]` ↔ `bank[3]` index swap:** `render_3dfx.c` uploads `64×64` terrain lightmaps to **bank `3`** (`256×256` `ALPHA_8`, leaving rows `16..255` zeroed → black terrain on real Voodoo hardware and all wrappers alike) and the font atlas to **bank `2`** (`64×64` `INTENSITY_8`, `alpha = 0xFF` → solid white subtitle blocks).
 > 2. **`bank[0]` slot count (`10` vs `32`):** The status-bar updater loops `32` times (`0..31`) into a `10`-slot descriptor (`bank[0].count = 10`), passing out-of-bounds heap values as TMU `startAddress` entries on slots `10..31`.
 >
-> For testing stock **3Dfx Glide 2.x** with **Project Magma `v1.5`**, prefer **OpenGL** in stock `v1.5`, official retail **v1.3**, or restoring the matching `.data` descriptor layout (`bank[0].count = 32` and swapping the 40-byte `bank[2]`/`bank[3]` entries at `0x000b0fc0` ↔ `0x000b0fe8`).
+> For testing stock **3Dfx Glide 2.x** with **Project Magma `v1.5`**, prefer **OpenGL** in stock `v1.5`, official retail **v1.3**, or restoring the matching `.data` descriptor layout (`bank[0].count = 32` and swapping the 40-byte `bank[2]`/`bank[3]` entries at `0x000b0fc0` ↔ `0x000b0fe8`). An opt-in SHA-256-verified spec ([`patches/v15-3dfx-bank-table.json`](./patches/v15-3dfx-bank-table.json)) can apply or revert this change non-destructively (saving `Myth_TFL.exe.orig`):
+>
+> ```bash
+> python3 scripts/apply_catalog_patch.py \
+>   docs/catalog/games/myth-the-fallen-lords/patches/v15-3dfx-bank-table.json \
+>   /path/to/Myth/Myth_TFL.exe
+> ```
+>
+> Pass `--revert` to restore the original Project Magma `v1.5` binary.
 
 ---
 
