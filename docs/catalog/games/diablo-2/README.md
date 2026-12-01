@@ -10,6 +10,7 @@
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
 | **Frame Pacing** | `25 FPS` (internal engine cap in Single Player) |
+| **Glide Resolution(s)** | `640×480` (base) · `640×480` / `800×600` (*Lord of Destruction*, in-game `Options → Video Options`) |
 | **Status** | Verified |
 
 ---

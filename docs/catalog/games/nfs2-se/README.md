@@ -10,6 +10,7 @@
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
 | **Frame Pacing** | `~64–65 FPS` active racing (`128 Hz` engine tick / 2) / uncapped `300+ FPS` pause orbit camera; presets set `max_fps = 30` |
+| **Glide Resolution(s)** | Fixed `640×480` only |
 | **Status** | Verified |
 
 ---

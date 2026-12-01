@@ -9,6 +9,7 @@
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, dual-TMU **`GL_SGIS_multitexture`**, up to `1600×1200`) · `VoodooGraphics` (`2.48`, single-TMU fallback) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo2, **`gamma = 1.3`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 `2.48`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Glide Resolution(s)** | `512×384` · `640×480` · `800×600` · `960×720` · `1024×768` · `1280×1024` · `1600×1200` (via `-width W -height H` or Video Modes; bundled `3dfxgl.dll` unlocks up to `1600×1200` on default `Voodoo2` `16 MB` FB) |
 | **Status** | Verified |
 
 ---
