@@ -9,6 +9,7 @@
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Frame Pacing** | `~64–65 FPS` active racing (`128 Hz` engine tick / 2) / uncapped `300+ FPS` pause orbit camera; presets set `max_fps = 30` |
 | **Status** | Verified |
 
 ---
@@ -119,6 +120,10 @@ All captures are `640×480` live frames on the **Proving Grounds** night circuit
 ### Card Profiles & Gamma
 * Both **`Voodoo2` (`2.56`)** and **`VoodooGraphics` (`2.48`)** single-TMU SST-1 profiles run cleanly at the native fixed `640×480` framebuffer.
 * Leave **`gamma` untouched** (app-controlled) or adjust lightly in game options if night tracks appear dark on a low-brightness display.
+
+### Frame Pacing (`~64 Hz` Gameplay / Uncapped Pause Camera)
+* `NFS2SEA.EXE` initializes its master WinMM clock (`timeSetEvent` at `0x4dabcc`) to **`128 Hz`**, pacing active racing on 2 ticks/frame (**`~64–65 FPS`** even when `vsync = false` and `max_fps = 0`) while leaving the pause menu's orbiting camera uncapped (`300+ FPS`).
+* All catalog presets enable **`max_fps = 30`** so the pause orbit camera spins smoothly without wasting CPU/GPU power; testers wanting the full native `~64 Hz` race cadence can raise `max_fps = 60` (or `0` with VSync) via `GLIDE_NG_MAX_FPS`.
 
 ---
 
