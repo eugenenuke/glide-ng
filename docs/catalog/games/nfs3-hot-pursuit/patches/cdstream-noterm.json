@@ -1,23 +1,29 @@
 {
   "schema_version": 1,
   "id": "nfs3-hot-pursuit/cdstream-noterm",
-  "title": "NFS III: Hot Pursuit Clean Thread Join Workaround (Wine Bug 54807)",
+  "title": "NFS III: Hot Pursuit Clean Thread Join & Exit Workaround (Wine Bug 54807)",
   "category": "wine-compatibility",
-  "summary": "Replaces TerminateThread(hThread, 0) in EA's worker teardown (0x4df87e) with WaitForSingleObject(hThread, 100) + CloseHandle(hThread) so exiting video/audio worker threads never trigger Wine Bug 54807 (orphaned loader_section / fd_cache_mutex deadlocks on startup, menu transitions, and game exit).",
-  "notes": "Workaround for upstream Wine Bug 54807 affecting Need for Speed III: Hot Pursuit across Glide wrappers. Uses a bounded 100 ms WaitForSingleObject timeout so both CDSTREAM worker teardown (0x4e4b30) and process-exit teardown (0x4b6274) complete without deadlocking.",
+  "summary": "Replaces TerminateThread(hThread, 0) in EA's worker teardown (0x4df87e) with WaitForSingleObject(hThread, 100) + CloseHandle(hThread) to prevent Wine Bug 54807 loader_section deadlocks, and calls ExitProcess(0) directly at 0x4a3f4d after game teardown (0x4a33a0) so quitting never hangs in Watcom's post-shutdown CRT/console cleanup.",
+  "notes": "Workaround for upstream Wine Bug 54807 and post-shutdown CRT exit hang affecting Need for Speed III: Hot Pursuit across Glide wrappers.",
   "variants": [
     {
       "name": "Retail CD (Sep 1998, NFS3.EXE)",
       "target": "NFS3.EXE",
       "expected_size": 1589248,
       "orig_sha256": "b390be67925b2ad0857fc67dd6431ce68be597253eaa47c30789dc885a19d51b",
-      "patched_sha256": "f8ffb31557fb96e798a093eafa0e40e8fb63f35a3cf812b20e9f983cc36a117e",
+      "patched_sha256": "235b68f8bb8740e9c5e3a8fe80fbfa209ce66d787aa2691309f20ed497d089f9",
       "hunks": [
         {
           "offset": "0xdec7e",
           "orig": "6a00532eff1508465300",
           "patch": "6a64532eff1534465300",
           "comment": "VA 0x4df87e: push 100 + call [WaitForSingleObject] (IAT 0x534634) instead of push 0 + call [TerminateThread] (IAT 0x534608)"
+        },
+        {
+          "offset": "0xa334d",
+          "orig": "8855bce88b3d0500",
+          "patch": "6a00ff15c0445300",
+          "comment": "VA 0x4a3f4d: push 0 + call [ExitProcess] (IAT 0x5344c0) immediately after full game teardown 0x4a33a0 returns"
         }
       ]
     }
