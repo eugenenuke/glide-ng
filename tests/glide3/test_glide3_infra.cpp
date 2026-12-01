@@ -2380,25 +2380,29 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     logger.Initialize(cfg);
     REQUIRE(logger.GetLevel() == LogLevel::TRACE);
 
-    // Frame 1 (outside trace window [2,3]): TRACE suppressed, DEBUG on LFB passes
+    // Frame 1 (outside trace window [2,3]): TRACE and DEBUG suppressed; INFO/WARN follow category rules
     logger.SetCurrentFrame(1);
     GLIDE_LOG(TRACE, "LFB", "frame1_trace_should_skip");
-    GLIDE_LOG(DEBUG, "LFB", "frame1_debug_lfb_pass");
-    GLIDE_LOG(DEBUG, "Vulkan", "frame1_debug_draw_filtered");
+    GLIDE_LOG(DEBUG, "LFB", "frame1_debug_lfb_should_skip");
+    GLIDE_LOG(INFO, "LFB", "frame1_info_lfb_pass");
+    GLIDE_LOG(INFO, "Vulkan", "frame1_info_draw_filtered");
     GLIDE_LOG(WARN, "Vulkan", "frame1_warn_bypasses_category");
     GLIDE_LOG(INFO, "Startup", "frame1_startup_bypasses_category");
 
-    // Frame 2 & 3 (inside trace window [2,3]): TRACE on LFB passes, TRACE on State filtered
+    // Frame 2 & 3 (inside trace window [2,3]): DEBUG and TRACE on LFB/Perf pass, other categories filtered
     logger.SetCurrentFrame(2);
+    GLIDE_LOG(DEBUG, "LFB", "frame2_debug_lfb_pass");
+    GLIDE_LOG(DEBUG, "Vulkan", "frame2_debug_draw_filtered");
     GLIDE_LOG(TRACE, "LFB", "frame2_trace_lfb_pass");
     GLIDE_LOG(TRACE, "StateTracker", "frame2_trace_state_filtered");
 
     logger.SetCurrentFrame(3);
     GLIDE_TRACE(LOG_CAT_PERF, "Perf", "frame3_trace_perf_pass");
 
-    // Frame 4 (after trace window [2,3]): TRACE suppressed again
+    // Frame 4 (after trace window [2,3]): TRACE and DEBUG suppressed again
     logger.SetCurrentFrame(4);
     GLIDE_LOG(TRACE, "LFB", "frame4_trace_should_skip");
+    GLIDE_LOG(DEBUG, "LFB", "frame4_debug_should_skip");
     logger.Flush();
 
     std::ifstream in(logPath);
@@ -2413,14 +2417,18 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     std::remove("/tmp/glide_ng_test_restore.log");
 
     CHECK(content.find("frame1_trace_should_skip") == std::string::npos);
-    CHECK(content.find("frame1_debug_lfb_pass") != std::string::npos);
-    CHECK(content.find("frame1_debug_draw_filtered") == std::string::npos);
+    CHECK(content.find("frame1_debug_lfb_should_skip") == std::string::npos);
+    CHECK(content.find("frame1_info_lfb_pass") != std::string::npos);
+    CHECK(content.find("frame1_info_draw_filtered") == std::string::npos);
     CHECK(content.find("frame1_warn_bypasses_category") != std::string::npos);
     CHECK(content.find("frame1_startup_bypasses_category") != std::string::npos);
+    CHECK(content.find("frame2_debug_lfb_pass") != std::string::npos);
+    CHECK(content.find("frame2_debug_draw_filtered") == std::string::npos);
     CHECK(content.find("frame2_trace_lfb_pass") != std::string::npos);
     CHECK(content.find("frame2_trace_state_filtered") == std::string::npos);
     CHECK(content.find("frame3_trace_perf_pass") != std::string::npos);
     CHECK(content.find("frame4_trace_should_skip") == std::string::npos);
+    CHECK(content.find("frame4_debug_should_skip") == std::string::npos);
 
     // Verify monotonic microsecond timestamp + frame ID format:
     // [+SSSSSS.UUUUUU] [F000002] [TRCE] [LFB] frame2_trace_lfb_pass

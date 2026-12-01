@@ -83,7 +83,7 @@ See [Hardware Profiles & Glide Versions](hardware-and-versions.md) for the compl
 | `GLIDE_NG_LOG_CONSOLE` | `[logging] console` | `0`/`1`, `true`/`false` | `false` | Mirrors log output to `stdout` in addition to the log file. |
 | `GLIDE_NG_LOG_FILE` | `[logging] file` | File path | `glide-ng.log` | Log output file path. |
 | `GLIDE_NG_LOG_CATEGORIES` | `[logging] categories` | `all`, `none`, or comma-separated subset of `general`, `api`, `lfb`, `tex`, `state`, `draw`, `wsi`, `perf` (supports `-cat` negation, e.g. `-draw`) | `all` | Filters `INFO`/`DEBUG`/`TRACE` log entries by subsystem. `CRIT`, `WARN`, and the startup summary banner always emit. |
-| `GLIDE_NG_TRACE_FRAMES` | `[logging] trace_frames` | `N`, `A-B`, `A-`, `-B`, or `all` | *(unbounded)* | Restricts `TRACE` (`level=5`) output to the specified 0-indexed `grBufferSwap` frame window. |
+| `GLIDE_NG_TRACE_FRAMES` | `[logging] trace_frames` | `N`, `A-B`, `A-`, `-B`, or `all` | *(unbounded)* | Restricts `DEBUG` (`level=4`) and `TRACE` (`level=5`) output to the specified 0-indexed `grBufferSwap` frame window while keeping `INFO`, `WARN`, and `ERROR` active across all frames. |
 | `GLIDE_NG_PERF_LOG` | `[logging] perf_log` | `0`/`false`/`off`, `1`/`true`/`on`/`log` (periodic `[Perf]` summary), or a file path (periodic summary **plus** per-frame CSV) | `false` | Records per-frame telemetry: FPS, frame/render/present/cap-sleep ms, `wrapper_cpu_ms` vs. `app_cpu_ms`, `draw_cpu_ms`, `tex_cpu_ms`, `lfb_cpu_ms`, `state_cpu_ms`, draw calls, state flushes, triangles, LFB reads/writes & bytes, texture uploads & bytes, and Vulkan PSO builds. |
 
 #### Diagnostic Capture Examples

@@ -105,7 +105,7 @@ public:
         const uint32_t req = static_cast<uint32_t>(level);
         if (active < req) return false;
 
-        if (level == LogLevel::TRACE &&
+        if (req >= static_cast<uint32_t>(LogLevel::DEBUG) &&
             m_traceWindowActive.load(std::memory_order_relaxed)) {
             const uint64_t frame = m_currentFrame.load(std::memory_order_relaxed);
             const uint64_t start = m_traceFrameStart.load(std::memory_order_relaxed);
@@ -126,7 +126,7 @@ public:
         const uint32_t req = static_cast<uint32_t>(level);
         if (active < req) return false;
 
-        if (level == LogLevel::TRACE &&
+        if (req >= static_cast<uint32_t>(LogLevel::DEBUG) &&
             m_traceWindowActive.load(std::memory_order_relaxed)) {
             const uint64_t frame = m_currentFrame.load(std::memory_order_relaxed);
             const uint64_t start = m_traceFrameStart.load(std::memory_order_relaxed);
