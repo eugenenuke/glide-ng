@@ -6,11 +6,11 @@
 | **Year** | 2000 |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x** (`3.03` on Voodoo2 / `3.10` on Voodoo3) |
-| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via in-game Options (`ThrashDriver=glide3x`) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` (Voodoo2 max) · up to `1600×1200` on Voodoo3 (`ThrashDriver=glide3x`) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
-| **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`3.10`) |
+| **Recommended Card Profile** | `Voodoo3` (default, unlocks `>1024×768` & `PALETTE6666`) · `Voodoo2` (`3.03`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo3) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
 | **Status** | Verified |
 
 ---

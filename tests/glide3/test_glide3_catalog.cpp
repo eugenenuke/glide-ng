@@ -794,10 +794,11 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
                             .string(),
                         cfg));
     CHECK(cfg.backend == "vulkan");
-    CHECK(cfg.model == GlideWrapper::CardModel::Voodoo2);
-    CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_03);
+    CHECK(cfg.model == GlideWrapper::CardModel::Voodoo3);
+    CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_10);
     CHECK(cfg.msaaSamples == 1u);
     CHECK(cfg.presentationFilter == 0u);
+    CHECK(cfg.win32Overlay == false);
     CHECK(cfg.noDitherSub == true);
     CHECK(cfg.noSplash == false);
   }
@@ -808,10 +809,11 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
                             .string(),
                         cfg));
     CHECK(cfg.backend == "vulkan");
-    CHECK(cfg.model == GlideWrapper::CardModel::Voodoo2);
-    CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_03);
+    CHECK(cfg.model == GlideWrapper::CardModel::Voodoo3);
+    CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_10);
     CHECK(cfg.msaaSamples == 4u);
     CHECK(cfg.presentationFilter == 1u);
+    CHECK(cfg.win32Overlay == false);
     CHECK(cfg.noDitherSub == true);
     CHECK(cfg.noSplash == false);
   }
@@ -825,6 +827,7 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
     CHECK(cfg.model == GlideWrapper::CardModel::Voodoo3);
     CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_10);
     CHECK(cfg.msaaSamples == 1u);
+    CHECK(cfg.win32Overlay == false);
     CHECK(cfg.noDitherSub == true);
     CHECK(cfg.noSplash == false);
   }
