@@ -50,6 +50,7 @@ SoundDll Sound.dll
 ScriptDll GSC.dll
 LocaleDLL Locale.dll
 Resolution 1024x768
+DisablePAL
 ```
 
 4. Copy the desired preset (`glide-ng.ini` or `glide-ng.hq.ini`) next to `Hitman.exe`. Match the Wine virtual desktop dimensions to `Resolution` in `Hitman.ini`.
@@ -108,6 +109,22 @@ At `800×600` (`1×`), **Glide 3.x**, **Direct3D 7**, and **OpenGL** produce mat
 
 **Verdict**: **Glide 3.x (`Render3DFX.dll`) with [`glide-ng.hq.ini`](./glide-ng.hq.ini)** (`Resolution 1024x768`, `msaa = 4`, `presentation_filter = linear`) provides the best overall image quality. Neither stock `RenderD3D.dll` nor stock `RenderOpenGL.dll` exposes in-game MSAA, whereas `glide-ng` applies clean **`4× MSAA`** across every polygon edge with full Vulkan, OpenGL 3.3 Core (WGL), and Software backend parity.
 
+### Recommended In-Game Options (Glide 3.x)
+
+| Option | Recommended | `Hitman.ini` Key / Technical Note |
+| :--- | :---: | :--- |
+| **Resolution** | **`1024 × 768`** | `Resolution 1024x768` — maximum supported by `Render3DFX.dll` (higher values are silently clamped back to `1024×768`). |
+| **Colordepth** | **`16 bit`** | Fixed for Glide (`ColorDepth 16`); `no_dither_sub = true` in `glide-ng` presets preserves full 24-bit color without RGB565 dither speckle. |
+| **Shadows** | **`All`** | Enables full character and object shadows. |
+| **Texture quality** | **`Full`** | Uses full-resolution (`256×256` max) Glide textures. |
+| **Palette compression** | **Off (Unchecked)** | `DisablePAL` — disables 8-bit paletted (`GR_TEXFMT_P_8`) texture compression in favor of full 16-bit textures, eliminating palette banding. |
+| **Use vertex lighting** | **Off (Unchecked)** | Keeps full engine lighting; enabling it forces simpler Gouraud vertex lighting intended as a performance fallback on slow 1999/2000 GPUs. |
+| **Full screen** | **On (Checked)** | Standard fullscreen Glide presentation. |
+
+The remaining checkboxes (**Anisotropic filtering**, **Full-scene antialiasing**, **Texture compression**) are disabled under `Render3DFX.dll` because they apply only to `RenderD3D.dll` / `RenderOpenGL.dll`. Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = linear`) for anti-aliasing and smooth upscaling under Glide.
+
+> **Persisting settings:** In-game **Options** changes write back to `Hitman.ini` only when **Apply** is clicked (or when configured via `Setup.exe`). Any launcher wrapper that edits `DrawDll` before launch should update only the `DrawDll` line in place rather than rewriting `Hitman.ini` from scratch, otherwise `Resolution` and `DisablePAL` will be lost on the next run.
+
 ### Card Profiles & Resolution Limits
 * **`1024×768` resolution cap:** `Render3DFX.dll` internally clamps `Hitman.ini`'s `Resolution` line to Glide 3.x modes up to `GR_RESOLUTION_1024x768`. Requesting `1280x960` or higher is silently clamped back to `1024×768` by `Render3DFX.dll`.
 * **`Voodoo5` vs. `Voodoo3`:** Both `Voodoo5` (64 MB, `2048×2048` max texture) and `Voodoo3` (16 MB, `256×256` max texture) render with identical visual parity; `Voodoo5` is the default preset for generous texture headroom.
@@ -117,6 +134,7 @@ At `800×600` (`1×`), **Glide 3.x**, **Direct3D 7**, and **OpenGL** produce mat
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **Wine 10.x / Proton `dmsynth.dll` startup hang:** Wine builds using the FluidSynth-based builtin `dmsynth.dll` can deadlock on startup right after `Render3DFX.dll` initializes frame 0 (`synth_sink_wait_play_end` waiting forever after `IDirectSoundNotify` returns `E_NOINTERFACE`). Install Microsoft's native DirectMusic stack into the Wine prefix with `winetricks -q directmusic` to fix the hang while preserving the game's dynamic `.sgt`/`.dls` soundtrack. *(As a quick diagnostic without music, `WINEDLLOVERRIDES="dmsynth=d"` also bypasses the deadlock.)*
 * **Homogeneous clip space & RGBA color format:** `Render3DFX.dll` renders in `GR_CLIP_COORDS` with `GR_COLORFORMAT_RGBA` (`grSstWinOpen`), normalized `[0.0..1.0]` float vertex colors, and independent `GR_PARAM_W` (projection) and `GR_PARAM_Q` (table fog / W-buffer) streams. `glide-ng` implements homogeneous 3D frustum clipping, viewport projection, aspect-adjusted `[0..1]` texture coordinate scaling, and `GR_COLORFORMAT_RGBA` color unpacking natively across all three backends.
 * **Comparing Direct3D under Wine:** On digital releases that bundle `DDrawCompat` (`ddraw.dll`), pass `WINEDLLOVERRIDES="ddraw=b"` when running `DrawDll RenderD3D.dll` so Wine's built-in DirectDraw/Direct3D 7 driver is used.
 * **Startup splash:** `glide-ng` plays its procedural startup splash once automatically on `grSstWinOpen()`. Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to jump straight to the title screen.
