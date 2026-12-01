@@ -3228,7 +3228,7 @@ bool OpenGLESBackend::CreateGLContext(void* nativeWindowHandle, uint32_t width,
           nativeWindowHandle, width, height, windowed, m_config.forceNoWindow,
           "3dfx glide-ng Presentation Console (OpenGL)", extraFlags,
           m_config.windowScale, m_config.fullscreen,
-          /*isolateWin32GpuSurface=*/true)) {
+          /*isolateWin32GpuSurface=*/m_config.win32Overlay)) {
     GLIDE_LOG(CRITICAL, "GLES",
               "NativeSurfaceHost::Attach failed for OpenGLESBackend.");
     RestoreHostContextIfSaved();

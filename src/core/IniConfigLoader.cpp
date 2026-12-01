@@ -971,6 +971,15 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
                     outConfig.invalidConfigValues.push_back(
                         "display.fullscreen=" + val + " (expected auto|true|false)");
                 }
+            } else if (SectionMatches(sec, "display") && key == "win32_overlay") {
+                handled = true;
+                if (ParseBoolString(val, boolVal)) {
+                    outConfig.win32Overlay = boolVal;
+                    outConfig.settingSources["win32Overlay"] = "ini";
+                } else {
+                    outConfig.invalidConfigValues.push_back(
+                        "display.win32_overlay=" + val + " (expected true|false)");
+                }
             } else if (SectionMatches(sec, "display") && key == "presentation_filter") {
                 handled = true;
                 if (ParsePresentationFilterString(val, outConfig.presentationFilter)) {
@@ -1737,6 +1746,14 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
         } else if (ParseBoolString(envVal, b)) {
             outConfig.fullscreen = b;
             outConfig.settingSources["fullscreen"] = GLIDE_NG_ENV_FULLSCREEN;
+        }
+    }
+
+    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_WIN32_OVERLAY)) {
+        bool b = true;
+        if (ParseBoolString(envVal, b)) {
+            outConfig.win32Overlay = b;
+            outConfig.settingSources["win32Overlay"] = GLIDE_NG_ENV_WIN32_OVERLAY;
         }
     }
 

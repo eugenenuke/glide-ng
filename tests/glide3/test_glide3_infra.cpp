@@ -104,6 +104,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
   EnvGuard guardMsaa("GLIDE_NG_MSAA");
   EnvGuard guardScale("GLIDE_NG_WINDOW_SCALE");
   EnvGuard guardFullscreen("GLIDE_NG_FULLSCREEN");
+  EnvGuard guardWin32Overlay("GLIDE_NG_WIN32_OVERLAY");
   EnvGuard guardFilter("GLIDE_NG_PRESENTATION_FILTER");
   EnvGuard guardLogLevel("GLIDE_NG_LOG_LEVEL");
   EnvGuard guardConsole("GLIDE_NG_LOG_CONSOLE");
@@ -204,6 +205,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     ::setenv("GLIDE_NG_LOG_CONSOLE", "1", 1);
     ::setenv("GLIDE_NG_VSYNC", "0", 1);
     ::setenv("GLIDE_NG_FULLSCREEN", "0", 1);
+    ::setenv("GLIDE_NG_WIN32_OVERLAY", "0", 1);
 
     GlideWrapper::WrapperConfig envCfg;
     REQUIRE(loader.Load(tmpPath, envCfg));
@@ -212,12 +214,24 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(envCfg.vsync == false);
     CHECK(envCfg.fullscreen == false);
     CHECK(envCfg.settingSources["fullscreen"] == "GLIDE_NG_FULLSCREEN");
+    CHECK(envCfg.win32Overlay == false);
+    CHECK(envCfg.settingSources["win32Overlay"] == "GLIDE_NG_WIN32_OVERLAY");
 
     // Clean break: a raw JSON file must NOT be parsed as config.
     ::unsetenv("GLIDE_NG_BACKEND");
     ::unsetenv("GLIDE_NG_LOG_CONSOLE");
     ::unsetenv("GLIDE_NG_VSYNC");
     ::unsetenv("GLIDE_NG_FULLSCREEN");
+    ::unsetenv("GLIDE_NG_WIN32_OVERLAY");
+    {
+      std::ofstream out(tmpPath);
+      out << "[display]\nwin32_overlay = false\n";
+    }
+    GlideWrapper::WrapperConfig overlayIniCfg;
+    REQUIRE(loader.Load(tmpPath, overlayIniCfg));
+    CHECK(overlayIniCfg.win32Overlay == false);
+    CHECK(overlayIniCfg.settingSources["win32Overlay"] == "ini");
+
     {
       std::ofstream out(tmpPath);
       out << "{ \"backend\": \"software\", \"model\": \"Voodoo3\", \"vsync\": false }\n";
@@ -227,6 +241,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(jsonCfg.backend == "vulkan");
     CHECK(jsonCfg.model == GlideWrapper::CardModel::Voodoo2);
     CHECK(jsonCfg.vsync == true);
+    CHECK(jsonCfg.win32Overlay == true);
 
     std::remove(tmpPath.c_str());
   }

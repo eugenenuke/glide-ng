@@ -158,6 +158,7 @@ struct WrapperConfig {
 
     uint32_t windowScale{1};       // 1..8
     bool fullscreen{DefaultFullscreenForPlatform()}; // [display] fullscreen / GLIDE_NG_FULLSCREEN (auto|true|false)
+    bool win32Overlay{true};                         // [display] win32_overlay / GLIDE_NG_WIN32_OVERLAY (isolate Win32 GPU surfaces onto owned WS_POPUP overlay)
     uint32_t presentationFilter{0}; // 0 = Nearest-Neighbor, 1 = Linear/Bilinear
     CrtShaderMode crtShader{CrtShaderMode::Off}; // [display] crt_shader / GLIDE_NG_CRT_SHADER
 
