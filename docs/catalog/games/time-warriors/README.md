@@ -6,6 +6,8 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (glide.dll)` |
 | **Glide API & Version** | **Glide 2.11** (`2.11`, pre-2.3 SST-1 ABI) |
+| **Glide Resolution(s)** | Fixed `640×480` (`_ST_3DFX.EXE` Glide 2.11) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.11`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×` nearest) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -33,7 +35,7 @@ Using `_ST_3DFX.EXE` via `glide-ng`'s `glide.dll`, **full bilinear texture filte
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage the disc contents into a local `game/` directory (do **not** keep the retail disc's `GLIDE.DLL` or `SST1INIT.DLL`), write `_start.cdp` containing `D:\` (pointing to your mounted disc drive), drop `glide-ng`'s 32-bit **`glide.dll`** beside `_ST_3DFX.EXE`, and expose a separate symlink directory (`cd_drive/` with `.windows-label` = `TIMEWAR`) as Wine's `D:` **`cdrom`** drive.
 

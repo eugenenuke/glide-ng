@@ -6,11 +6,11 @@
 | **Year** | 2000 |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x** (`3.03` on Voodoo2 / `3.10` on Voodoo3) |
+| **Glide Resolution(s)** | `640×480` (base) · `640×480` / `800×600` (*Lord of Destruction*, in-game `Options → Video Options`) |
+| **Frame Pacing** | `25 FPS` (internal engine cap in Single Player) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`3.10`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `25 FPS` (internal engine cap in Single Player) |
-| **Glide Resolution(s)** | `640×480` (base) · `640×480` / `800×600` (*Lord of Destruction*, in-game `Options → Video Options`) |
 | **Status** | Verified |
 
 ---
@@ -37,7 +37,7 @@ Technically, `D2Glide.dll` is a paletted (`GR_TEXFMT_P_8`) dual-TMU Glide 3.x at
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy `glide-ng`'s 32-bit **`glide3x.dll`** directly alongside `Game.exe` in the *Diablo II* install directory, then place the chosen `glide-ng.ini` preset alongside it (or pass `GLIDE_NG_CONFIG=/path/to/glide-ng.ini`).
 

@@ -6,11 +6,12 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` only *(under 3Dfx Glide)* |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `30 FPS` (internal engine cap) |
-| **Glide Resolution(s)** | Fixed `640×480` only *(under 3Dfx Glide)* |
+| **Helper File(s)** | [`patches/v15-3dfx-bank-table.json`](./patches/v15-3dfx-bank-table.json) (Binary Patch Spec) |
 | **Status** | Verified |
 
 ---
@@ -49,7 +50,7 @@ When `glide2x.dll` is present next to the executable, *Myth* automatically enabl
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Drop `glide-ng`'s 32-bit **`glide2x.dll`** into the game folder next to `MYTH_TFL.EXE`, make sure `tags/` holds `artsound.gor`, `cutscene.gor`, `scrap.gor`, and `tags.gor`, remove `tags/local/flag/netonly`, and select **`3Dfx`** under **Preferences → Rendering** inside the main menu.
 

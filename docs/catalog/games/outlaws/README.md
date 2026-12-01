@@ -6,6 +6,8 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll / glide.dll)` |
 | **Glide API & Version** | **Glide 2.x (`LECGL23.DLL` → `glide2x.dll`)** · **Glide 2.11 (`LECGLIDE.DLL` → `glide.dll`)** |
+| **Glide Resolution(s)** | `512×384` · `640×480` (`Display Width` / `Height` registry keys or `olcfg.exe`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.11` for `LECGLIDE.DLL`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`LECGL23.DLL` `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) (`LECGLIDE.DLL` Glide 2.11) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -34,7 +36,7 @@ Both Glide drivers work natively through `glide-ng` (`glide2x.dll` and `glide.dl
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage the `OUTLAWS\` folder from CD 1 into `game/`, apply `v1.1`, `v2.0`, and `v2.01`, copy both **`glide2x.dll`** (`LECGL23.DLL`) and **`glide.dll`** (`LECGLIDE.DLL`) next to `olwin.exe`, and mount `cd_drive/` with `.windows-label` set to **`OUTLAWS_1`** as Wine's `D:` **`cdrom`** drive.
 

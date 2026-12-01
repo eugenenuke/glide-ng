@@ -6,6 +6,8 @@
 | **Year** | 1997 *(v2.09F patch: 1998)* |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | Fixed `640×480` (`FLIGHT3.DLE`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan — seamless cockpit) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -35,7 +37,7 @@ Through **`glide-ng`**, **`FLIGHT3.DLE`** launches straight from the airbase hub
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Install from **`CD1`** (`LB2_207F_1`) via `D:\SETUP.EXE` into `C:\Janes\Longbow2`, apply the official **`v2.09F`** patch (`lb2209e.exe` / `Patchit.exe`), and place **`glide-ng`'s** Win32 **`glide2x.dll`** next to **`LB2.EXE`**.
 

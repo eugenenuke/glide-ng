@@ -6,6 +6,8 @@
 | **Year** | 1999 |
 | **Platform(s)** | `Win32 / Wine (quake3.exe + 3dfxVGL.dll → glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x via standalone 3dfx OpenGL 1.1 ICD (`3dfxVGL.dll` → `glide3x.dll`)** |
+| **Glide Resolution(s)** | `640×480` (`r_mode 3`) · `800×600` (`r_mode 4`) · `1024×768` (`r_mode 6`, `Voodoo3`/`Voodoo5`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; engine `com_maxfps`) |
 | **Recommended Card Profile** | `Voodoo3` (`3.10`, 2 TMUs / 16 MB UMA) · `Voodoo5` (`3.10`, 64 MB UMA, `PIXEXT`/`COMBINE`/`TEXFMT`) · `Voodoo2` (`3.03`, 2 TMUs / 16 MB) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo3) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 `3.03`) · [`glide-ng.voodoo5.ini`](./glide-ng.voodoo5.ini) (Voodoo5 `3.10` / 64 MB) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -33,7 +35,7 @@ Because `quake3.exe` loads **`3dfxVGL.dll` by its own distinct filename** instea
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Place retail **`3dfxVGL.dll`** (`1,298,432 B`, standalone OpenGL ICD) and **`glide-ng`'s** Win32 **`glide3x.dll`** directly inside the **`Quake III Arena`** game folder next to **`quake3.exe`**.
 

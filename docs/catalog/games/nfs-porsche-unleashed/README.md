@@ -6,6 +6,8 @@
 | **Year** | 2000 |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x** (`3.03` on Voodoo2 / `3.10` on Voodoo3) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via in-game Options (`ThrashDriver=glide3x`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`3.10`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -35,7 +37,7 @@ On `Voodoo3` (`3.10`) and newer profiles advertising `PALETTE6666`, `voodoo2z.dl
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy `glide-ng`'s 32-bit **`glide3x.dll`** into **both** the game directory (next to `nfs5.exe`) **and** `Drivers/glide3x/glide3x.dll`, then configure `nfs5.ini`:
 

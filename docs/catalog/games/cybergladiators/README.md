@@ -6,10 +6,11 @@
 | **Year** | 1996 |
 | **Platform(s)** | `Win32 / Wine (glide.dll)` |
 | **Glide API & Version** | **Glide 2.11** (`glide.dll` — pre-2.3 SST-1 ABI) |
+| **Glide Resolution(s)** | Fixed `640×480` only |
+| **Frame Pacing** | `60 FPS` (`GetTickCount`-patched `CYBER.EXE` or `max_fps = 60`) |
 | **Recommended Card Profile** | `VoodooGraphics` (`SST-1`: 4 MB FB, 1× 2 MB TMU, API `2.11`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `60 FPS` (`GetTickCount`-patched `CYBER.EXE` or `max_fps = 60`) |
 | **Status** | Verified |
 
 ---
@@ -36,9 +37,9 @@ Under `glide-ng`'s dedicated **`glide.dll`** frontend:
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
-Copy `glide-ng`'s 32-bit **`glide.dll`** (from `build_release/win32/bin/glide.dll` or `build_win32/bin/glide.dll`) and your chosen preset (`glide-ng.ini`) into the game's install directory (`SIERRA/CYBER/` alongside `CYBER.EXE`).
+Copy `glide-ng`'s 32-bit **`glide.dll`** (from `win32/glide.dll` (from the `glide-ng` runtime bundle) or `build_win32/bin/glide.dll`) and your chosen preset (`glide-ng.ini`) into the game's install directory (`SIERRA/CYBER/` alongside `CYBER.EXE`).
 
 > **Use an `800×600` (or larger) Wine Virtual Desktop — Not `640×480`:**
 > `CYBER.EXE` opens an overlapped Win32 window with a ~22 px title bar around its `640×480` client area. Inside `/desktop=CG,640x480`, the title bar pushes the bottom ~22 px of the canvas off-screen (clipping the `"Ctrl + O for Options / Esc to Exit"` bar). Running `/desktop=CG,800x600` displays the full unclipped `640×480` canvas cleanly.

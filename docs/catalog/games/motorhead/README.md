@@ -6,6 +6,8 @@
 | **Year** | 1998 *(v3.0 / p3.1 patches: 1998–1999)* |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | `640×480` · `800×600` (`Voodoo2` unlocks `800×600`, in-game Options) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, unlocks `800×600`) · `VoodooGraphics` (`2.48`, `640×480`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -36,7 +38,7 @@ Under **`glide-ng`**, patched **`p3.1`** (`motor.exe`) launches cleanly at **`64
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Install base **`data1.cab`**, apply **`v3.0`** and **`p3.1`**, and copy **`glide-ng`'s** Win32 **`glide2x.dll`** into the **`Motorhead`** directory next to **`motor.exe`**.
 

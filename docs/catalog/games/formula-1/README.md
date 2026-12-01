@@ -6,6 +6,8 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | Fixed `640×480` only |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -33,7 +35,7 @@ Through `glide-ng`, **`f1win.exe`** turns flat nearest-neighbor Direct3D polygon
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Run the disc's Wise installer (**`D:\SETUP.EXE`**) inside a 32-bit prefix to populate the required **`Frontend/`**, **`ingame/`** (including the 17 track folders and **`lang.txt`** set to `ENG`), **`extra/`**, and **`hiscore/`** subdirectories. Do **not** run `SETUP.EXE /X` flat-extraction directly, because `f1win.exe` reads data from those exact relative subfolders. Replace the bundled 1997 `glide2x.dll` in the installation folder with `glide-ng`'s Win32 **`glide2x.dll`**.
 

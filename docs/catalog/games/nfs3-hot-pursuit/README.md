@@ -6,6 +6,8 @@
 | **Year** | 1998 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | `512×384` · `640×480` · `800×600` (`-voodoo2` / `voodoo2a.dll`, in-game `Options → Graphics`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -34,7 +36,7 @@ Unlike the flat **`softtria.dll` (`-softtri`)** software rasterizer and stock Di
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage the disc payload into a local `game/` folder with writable `fedata/config/`, `fedata/save/`, and `fedata/stats/`, write the 27-line Windows `install.win` path index (pointing audio/movie streams to `D:\`), drop `glide-ng`'s 32-bit **`glide2x.dll`** beside `nfs3.exe`, and mount a separate CD-ROM symlink directory (`cd_drive/` with `.windows-label` matching the disc label `980915_1453`) as Wine's `D:` **`cdrom`** drive.
 

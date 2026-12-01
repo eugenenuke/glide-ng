@@ -6,10 +6,11 @@
 | **Year** | 1995 *(`D1_3Dfx` Beta 01 port: August 1998)* |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`; requires `2.43+`)** |
+| **Glide Resolution(s)** | `640×480` (`VideoMode=0`) · `800×600` (`VideoMode=1` in `DESCENT.CFG`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended — `VSync=1` default) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`, also verified) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` recommended — `VSync=1` default) |
 | **Status** | Verified |
 
 ---
@@ -32,7 +33,7 @@ Unlike the DOS original, **`D1_3DFX.EXE`** unlocks bilinear-filtered **`640×480
 
 ---
 
-## Patching & Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 ### 1. Retail Staging Order
 

@@ -6,11 +6,11 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (MDK3DFX.EXE → glide2x.dll)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
+| **Glide Resolution(s)** | Fixed `640×480` only |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `VoodooGraphics` (default) · `Voodoo2` (optional / `4× MSAA` HQ) |
 | **Verified Backends** | Vulkan · OpenGL ES / WGL · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `30 FPS` (internal engine cap) |
-| **Glide Resolution(s)** | Fixed `640×480` only |
 | **Status** | Verified |
 
 ---
@@ -36,7 +36,7 @@ The retail CD-ROM includes three executables (`MDK.EXE` DOS software, `MDK95.EXE
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy `glide-ng`'s Win32 **`glide2x.dll`** into the *MDK* game directory alongside `MDK3DFX.EXE`. If unpacking manually from the CD-ROM instead of running `SETUP.EXE`, ensure three items exist in the game root before the first launch:
 

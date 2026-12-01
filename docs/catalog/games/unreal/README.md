@@ -6,6 +6,8 @@
 | **Year** | 1998 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics SST-1) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` (`GlideDrv.dll`, in-game Options / `Unreal.ini`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default, dual-TMU `800×600`) · `VoodooGraphics` (`2.48`, single-TMU `640×480`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -34,7 +36,7 @@ Technically, `GlideDrv.dll` mixes static paletted/16-bit world textures with tig
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy `glide-ng`'s 32-bit **`glide2x.dll`** into the game's **`System/`** directory (next to `Unreal.exe`). Edit **`System/Unreal.ini`** to disable the CD check (after installing all assets to disk) and enable `GlideDrv.GlideRenderDevice`:
 

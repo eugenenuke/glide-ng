@@ -6,10 +6,11 @@
 | **Year** | 1997 (PC Win95 / 3dfx port) |
 | **Platform(s)** | `Win32 / Wine (glide.dll)` |
 | **Glide API & Version** | **Glide 2.11** (`glide.dll` — pre-2.3 SST-1 ABI) |
+| **Glide Resolution(s)** | Fixed `640×480` (`PANDY3.EXE` Glide 2.11) |
+| **Frame Pacing** | `30 FPS` (engine target; presets enforce `max_fps = 30`) |
 | **Recommended Card Profile** | `VoodooGraphics` (`SST-1`: 4 MB FB, 1× 2 MB TMU, API `2.11`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1, `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `30 FPS` (engine target; presets enforce `max_fps = 30`) |
 | **Status** | Verified |
 
 ---
@@ -34,9 +35,9 @@ Under `glide-ng`'s **`glide.dll`** frontend (`grSstOpen`, `grSstPassthruMode`, f
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
-Copy `glide-ng`'s 32-bit **`glide.dll`** (from `build_release/win32/bin/glide.dll` or `build/win32/bin/glide.dll`) and the desired preset (`glide-ng.ini`) into the game directory alongside `PANDY3.EXE`, and remove the legacy `SST1INIT.DLL`.
+Copy `glide-ng`'s 32-bit **`glide.dll`** (from `win32/glide.dll` (from the `glide-ng` runtime bundle) or `win32/glide.dll`) and the desired preset (`glide-ng.ini`) into the game directory alongside `PANDY3.EXE`, and remove the legacy `SST1INIT.DLL`.
 
 ### Option A: Authentic Voodoo Graphics (`glide-ng.ini` — Vulkan or OpenGL 3.3 Core) *(Recommended)*
 

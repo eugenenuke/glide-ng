@@ -6,6 +6,8 @@
 | **Year** | 1999 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.60` on Voodoo3 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | `640×480` · `800×600` (`3dfxdll.dll`, in-game Options; `800×600` matches menu) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`2.60`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -34,7 +36,7 @@ Under **`glide-ng`**, the **`3dfxdll.dll`** rasterizer runs both the **`800×600
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy `nr3/` and `sierra.inf` from the retail CD into `game/`, install **`n3_1204.EXE`**, drop `glide-ng`'s 32-bit **`glide2x.dll`** beside `NASCAR Racing 3.exe`, and expose a separate symlink directory (`cd_drive/` with `.windows-label` = **`NASCAR3`**) mapped as Wine's `D:` **`cdrom`** drive.
 

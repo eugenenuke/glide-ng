@@ -6,6 +6,8 @@
 | **Year** | 1999 *(Acclaim / Iguana Entertainment PC port)* |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x (`glide3x.dll`, Voodoo2 `3.03` / Voodoo3 `3.10`)** |
+| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via `Options → Video` (`Video_3DFx.dll` on `Voodoo2`/`Voodoo3`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (`3.03`) · `Voodoo3` (`3.10`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `3.10`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -36,7 +38,7 @@ Under **`glide-ng`**, **`Turok2MP.exe`** auto-detects **`glide3x.dll`** cleanly 
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Install the base disc, place **`glide-ng`'s** Win32 **`glide3x.dll`** inside the **`Turok2`** folder next to **`Turok2.exe`** / **`Turok2MP.exe`**, and map the CD drive if launching single-player.
 

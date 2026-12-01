@@ -6,6 +6,8 @@
 | **Year** | 1998 |
 | **Platform(s)** | `Win32 / Wine (plugin/zglide.dll → glide2x.dll)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`plugin/zglide.dll`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
 | **Recommended Card Profile** | `Voodoo2` (default / `4× MSAA` HQ) · `VoodooGraphics` (optional) |
 | **Verified Backends** | Vulkan · OpenGL ES / WGL · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -36,7 +38,7 @@ Only the **16-bit Titanium Edition (`Install/16bit`)** contains the **`plugin/zg
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 The Titanium Edition uses a standalone Win32 launcher (`Mw2win.exe` / MechVM `realMW2Win.exe`) wrapped around `MW2SHELL.DLL` and the 3D simulation DLL (`mercsw.dll`). On modern hosts and Wine (`WINEARCH=win32`), use a 32-bit prefix with `glide-ng`'s `glide2x.dll` copied alongside the executable and loaded natively:
 

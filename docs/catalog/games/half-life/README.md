@@ -6,10 +6,11 @@
 | **Year** | 1998 *(v1.1.1.0 patch: Jun 2002)* |
 | **Platform(s)** | `Win32 / Wine (hw.dll + gldrv/3dfxgl.dll → glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x via 3dfx MiniGL (`gldrv/3dfxgl.dll` → `glide2x.dll`, Voodoo2 `2.56`)** |
+| **Glide Resolution(s)** | `512×384` · `640×480` · `800×600` · `960×720` · `1024×768` · `1280×1024` · `1600×1200` (via `-width W -height H` or Video Modes; bundled `3dfxgl.dll` unlocks up to `1600×1200` on default `Voodoo2` `16 MB` FB) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; engine `fps_max`) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, dual-TMU **`GL_SGIS_multitexture`**, up to `1600×1200`) · `VoodooGraphics` (`2.48`, single-TMU fallback) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo2, **`gamma = 1.3`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 `2.48`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
-| **Glide Resolution(s)** | `512×384` · `640×480` · `800×600` · `960×720` · `1024×768` · `1280×1024` · `1600×1200` (via `-width W -height H` or Video Modes; bundled `3dfxgl.dll` unlocks up to `1600×1200` on default `Voodoo2` `16 MB` FB) |
 | **Status** | Verified |
 
 ---
@@ -35,7 +36,7 @@ The **`1998` `gldrv/3dfxgl.dll` MiniGL (`137,728 B`)** explicitly targets **Vood
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Place `glide-ng`'s Win32 **`glide2x.dll`** directly inside the **`Half-Life/`** folder next to **`hl.exe`**, verify **`gldrv/3dfxgl.dll`** is present and selected under **`HKCU\Software\Valve\Half-Life\Settings\EngineGLDriver = "gldrv\3dfxgl.dll"`** (`Configuration → Video → Video Modes → OpenGL → 3Dfx Mini Driver`).
 

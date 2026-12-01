@@ -6,6 +6,8 @@
 | **Year** | 1996 *(October 1996 3Dfx Interactive OEM Edition)* |
 | **Platform(s)** | `Win32 / Wine (MW2.DLL → glide.dll)` |
 | **Glide API & Version** | **Glide 2.11** (`glide.dll`, pre-2.3 SST-1 ABI) |
+| **Glide Resolution(s)** | Fixed `640×480` (`MW2.DLL` Glide 2.11) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
 | **Recommended Card Profile** | `VoodooGraphics` (`api_version = 2.11`, 4 MB FB, 1 × 2 MB TMU) |
 | **Verified Backends** | Vulkan · OpenGL ES / WGL · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo1 + 4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -34,7 +36,7 @@ Start from the **original 1995/1996 Windows 95 release of *MechWarrior 2: 31st C
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 On modern systems and Wine (**`WINEARCH=win32`**), copy **`glide-ng`'s Win32 `glide.dll`** directly into the game folder next to **`MECH2.EXE`** and load it natively:
 

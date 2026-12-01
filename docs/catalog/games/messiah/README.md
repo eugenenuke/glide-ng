@@ -6,6 +6,8 @@
 | **Year** | 2000 *(v1.2 patch: 2000)* |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x (`glide3x.dll`, Voodoo5 `3.10` `PIXEXT` / Voodoo3 `3.10` / Voodoo2 `3.03`)** |
+| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via `OPTIONS → VIDEO SETTINGS` (`MessiahGlide3x.exe`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo5` (`3.10`, native **`PIXEXT` 4× FSAA** via `grSstWinOpenExt`) · `Voodoo3` (`3.10`) · `Voodoo2` (`3.03`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (**Voodoo5 `PIXEXT` `4×` AA** + Linear, recommended) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `3.10`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -32,7 +34,7 @@ Under **`glide-ng`**, **`MessiahGlide3x.exe`** runs reliably across **Vulkan** (
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Install CD1 **`DATA1.CAB`**, apply the **`v1.2`** update, and copy **`glide-ng`'s** Win32 **`glide3x.dll`** into the **`Messiah`** directory next to **`MessiahGlide3x.exe`**.
 

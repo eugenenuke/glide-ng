@@ -6,11 +6,12 @@
 | **Year** | 1997 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` only |
+| **Frame Pacing** | `~64–65 FPS` active racing (`128 Hz` engine tick / 2) / uncapped `300+ FPS` pause orbit camera; presets set `max_fps = 30` |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `~64–65 FPS` active racing (`128 Hz` engine tick / 2) / uncapped `300+ FPS` pause orbit camera; presets set `max_fps = 30` |
-| **Glide Resolution(s)** | Fixed `640×480` only |
+| **Helper File(s)** | [`patches/cdstream-noterm.json`](./patches/cdstream-noterm.json) (Binary Patch Spec) |
 | **Status** | Verified |
 
 ---
@@ -46,7 +47,7 @@ Unlike the flat, unlit **DirectDraw software build (`NFS2SEN.EXE`)**, the Glide 
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Copy the CD payload into a local folder (`game/`), copy `INSTALL.NFS` → `install.win`, drop `glide-ng`'s 32-bit **`glide2x.dll`** next to `NFS2SEA.EXE`, and expose a **separate symlink directory** (`cd_drive/`) holding `.windows-label` set to **`NFSIISE`** as Wine's `D:` **`cdrom`** drive. Keeping `game/` on a fixed drive (`Z:`) and `cd_drive/` mapped as `D:` satisfies the retail CD-ROM check without triggering the `"you must first install it on your computer"` error.
 

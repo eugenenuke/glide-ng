@@ -6,6 +6,8 @@
 | **Year** | 1997 *(v3.20 patch: Nov 1998)* |
 | **Platform(s)** | `Win32 / Wine (ref_gl.dll + 3dfxgl.dll → glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x via 3dfx MiniGL (`3dfxgl.dll` → `glide2x.dll`, Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | `640×480` (stock Nov 1997 `3dfxgl.dll`) · `800×600` / `1024×768` (`+set gl_mode` with MiniGL `1.4x+` on `Voodoo2`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.48`, **required** for bundled Nov 1997 `3dfxgl.dll`) · `Voodoo2` (`2.56`, for `1998+` MiniGL `1.4x+`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo1, **`gamma = 1.3`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 for MiniGL `1.4x+`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -34,7 +36,7 @@ The stock **November 16, 1997 `3dfxgl.dll`** (`142,336 B`) enables **`GL_EXT_sha
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage `quake2.exe` **`v3.20`**, `baseq2/pak0..2.pak`, `3dfxgl.dll`, `ref_gl.dll`, and **`glide-ng`'s** Win32 **`glide2x.dll`** in the same game folder.
 

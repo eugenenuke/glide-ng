@@ -6,10 +6,11 @@
 | **Year** | 1997 *(Gold 1.2 Accelerated patch: 1998)* |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | Fixed `640×480` (`ZGLIDE.DLL`) |
+| **Frame Pacing** | `20 FPS` (physics-tied; UCyborg patch limiter) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Frame Pacing** | `20 FPS` (physics-tied; UCyborg patch limiter) |
 | **Status** | Verified |
 
 ---
@@ -35,7 +36,7 @@ Through `glide-ng`, **`I76.EXE /glide`** (`ZGLIDE.DLL` → `glide2x.dll`) turns 
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage retail **`CD1`** (`I76_DISK1`) into `C:\Program Files\Activision\Interstate76\` (copying `I76MAX.ZIX` as `I76.ZIX` for a full install, plus any additional `MISSIONS/` and `CUTSCENE/` files from `CD2`). Apply **`i76gpat16.exe`**, overlay the **UCyborg AiO patch**, and copy **`glide-ng`'s** Win32 **`glide2x.dll`** alongside **`I76.EXE`**.
 

@@ -6,6 +6,8 @@
 | **Year** | 1996 *(WinQuake / GLQuake v0.95 & 3dfx MiniGL: 1997)* |
 | **Platform(s)** | `Win32 / Wine (3dfx MiniGL opengl32.dll → glide2x.dll)` · `DOS/32 (SW only)` |
 | **Glide API & Version** | **Glide 2.x via 3dfx MiniGL (`opengl32.dll` → `glide2x.dll`, Voodoo1 `2.48`)** |
+| **Glide Resolution(s)** | `640×480` (default SST-1 MiniGL) · `800×600`+ (`-width W -height H` with MiniGL `1.4x+` on `Voodoo2`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.48`, **required** for bundled Aug 1997 MiniGL) · `Voodoo2` (`2.56`, for `1998+` MiniGL `1.4x` only) |
 | **Verified Backends** | Vulkan · Software (AVX2 / AVX-512 / Scalar) *(OpenGL/WGL conflicts when an app replaces `opengl32.dll` in-process)* |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo1, **`gamma = 1.7`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 for MiniGL `1.4x+`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -36,7 +38,7 @@ Like *Demo Room* and *Wizard's Tower*, *GLQuake* was authored against **SST-1's 
 
 ---
 
-## Recommended Launch Configurations (Wine32 / Windows)
+## Setup & Launch
 
 Stage `GLQUAKE.EXE`, `id1/PAK0.PAK`, `id1/PAK1.PAK`, **3dfx MiniGL renamed to `opengl32.dll`**, and **`glide-ng`'s** Win32 **`glide2x.dll`** inside the same folder.
 
