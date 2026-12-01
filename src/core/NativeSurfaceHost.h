@@ -169,6 +169,28 @@ class NativeSurfaceHost {
                                           bool parentVisible);
 
   /**
+   * @brief Returns the Win32 extended style (`GWL_EXSTYLE`) bitmask for the
+   *        owned `GlideNGPresentOverlay` popup window.
+   *
+   * Includes `WS_EX_TOOLWINDOW` so desktop window managers (native Windows and
+   * Wine/X11/XWayland compositors such as GNOME Mutter) omit the internal
+   * presentation overlay from Alt+Tab switchers and taskbars, alongside
+   * `WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_NOPARENTNOTIFY` and optional
+   * `WS_EX_TOPMOST` mirroring the owner host `HWND`.
+   */
+  static uint32_t ComputeWin32OverlayExStyle(bool parentTopmost);
+
+  /**
+   * @brief Returns true if `SyncWin32OverlayWindow()` must update the overlay's
+   *        Z-order (omit `SWP_NOZORDER`) so `GlideNGPresentOverlay` stays
+   *        stacked above its owner host `HWND` after initial show, topmost
+   *        mirror changes, or owner foreground/focus raises.
+   */
+  static bool ShouldRestackWin32OverlayAboveOwner(bool wasVisible,
+                                                  bool sameTopmost,
+                                                  bool forceRestack);
+
+  /**
    * @brief Returns true if Win32 keyboard/activation focus currently held by
    *        our owned `GlideNGPresentOverlay` should be redirected back to its
    *        owner host `HWND` (strictly scoped to overlay focus steals; never
@@ -405,7 +427,8 @@ class NativeSurfaceHost {
   bool AttachWin32Standalone(uint32_t guestW, uint32_t guestH,
                              const std::string& title, uint32_t windowScale);
   bool AttachWin32Embedded(void* parentHwnd, bool isolateGpuSurface);
-  void SyncWin32OverlayWindow(bool* outBecameVisible = nullptr);
+  void SyncWin32OverlayWindow(bool* outBecameVisible = nullptr,
+                              bool forceRestack = false);
   bool ApplyWin32EmbeddedFullscreenIfNeeded(bool restoreIfIconic = false);
   void RestoreWin32EmbeddedFullscreenIfSaved();
   void InstallWin32FullscreenSubclass();
@@ -459,6 +482,7 @@ class NativeSurfaceHost {
   std::atomic<bool> m_win32PassthruSuspended{false};
   std::atomic<bool> m_win32PendingForeground{false};
   std::atomic<bool> m_win32PendingInitialFocus{false};
+  std::atomic<bool> m_win32PendingOverlayRestack{false};
   std::atomic<bool> m_win32ResetFullscreenTracking{false};
   intptr_t m_win32LastStyle = 0;
   intptr_t m_win32LastExStyle = 0;

@@ -385,6 +385,7 @@ struct Win32FullscreenSubclassEntry {
   bool hasDeactivateGrace = false;
   bool loggedDeactivateGrace = false;
   bool relativeMouseDetected = false;
+  bool pendingOverlayRestack = false;
   uint32_t deactivateDepth = 0;
   std::chrono::steady_clock::time_point deactivateGraceUntil{};
   uint32_t guestW = 0;
@@ -507,6 +508,17 @@ void LogWin32ProcessWindowsDebug(HWND attachedHwnd, const char* context) {
 
 std::mutex g_win32SubclassMutex;
 std::unordered_map<HWND, Win32FullscreenSubclassEntry> g_win32Subclasses;
+
+void ArmWin32DeactivateGrace(HWND hwnd) {
+  std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
+  auto it = g_win32Subclasses.find(hwnd);
+  if (it != g_win32Subclasses.end()) {
+    it->second.hasDeactivateGrace = true;
+    it->second.loggedDeactivateGrace = false;
+    it->second.deactivateGraceUntil =
+        std::chrono::steady_clock::now() + kWin32FullscreenDeactivateGrace;
+  }
+}
 
 // Immediately hides or asynchronously asks Win32 to re-evaluate the
 // client-area cursor when entering/leaving fullscreen Glide or toggling
@@ -651,6 +663,7 @@ LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
       case WM_DISPLAYCHANGE:
       case WM_ACTIVATE:
       case WM_ACTIVATEAPP:
+      case WM_CANCELMODE:
       case WM_SETFOCUS:
       case WM_KILLFOCUS:
         traceMsg("inAdjust-swallow");
@@ -684,6 +697,14 @@ LRESULT CALLBACK GlideWin32EmbeddedSubclassProc(HWND hwnd, UINT msg,
             overlayDeactivateResult)) {
       traceMsg("overlay-deactivate-swallow");
       return static_cast<LRESULT>(overlayDeactivateResult);
+    }
+    if ((msg == WM_ACTIVATE && LOWORD(wParam) != WA_INACTIVE) ||
+        (msg == WM_ACTIVATEAPP && wParam != FALSE)) {
+      std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
+      auto it = g_win32Subclasses.find(hwnd);
+      if (it != g_win32Subclasses.end()) {
+        it->second.pendingOverlayRestack = true;
+      }
     }
   }
 
@@ -1538,6 +1559,34 @@ bool NativeSurfaceHost::ShouldUseWin32OverlayWindow(
          parentVisible;
 }
 
+uint32_t NativeSurfaceHost::ComputeWin32OverlayExStyle(bool parentTopmost) {
+  constexpr uint32_t kWin32WsExNoParentNotify = 0x00000004u;
+  constexpr uint32_t kWin32WsExTopmost = 0x00000008u;
+  constexpr uint32_t kWin32WsExTransparent = 0x00000020u;
+  constexpr uint32_t kWin32WsExToolWindow = 0x00000080u;
+  constexpr uint32_t kWin32WsExNoActivate = 0x08000000u;
+#if defined(_WIN32)
+  static_assert(kWin32WsExNoParentNotify == WS_EX_NOPARENTNOTIFY,
+                "WS_EX_NOPARENTNOTIFY mismatch");
+  static_assert(kWin32WsExTopmost == WS_EX_TOPMOST, "WS_EX_TOPMOST mismatch");
+  static_assert(kWin32WsExTransparent == WS_EX_TRANSPARENT,
+                "WS_EX_TRANSPARENT mismatch");
+  static_assert(kWin32WsExToolWindow == WS_EX_TOOLWINDOW,
+                "WS_EX_TOOLWINDOW mismatch");
+  static_assert(kWin32WsExNoActivate == WS_EX_NOACTIVATE,
+                "WS_EX_NOACTIVATE mismatch");
+#endif
+  return kWin32WsExToolWindow | kWin32WsExNoActivate | kWin32WsExTransparent |
+         kWin32WsExNoParentNotify |
+         (parentTopmost ? kWin32WsExTopmost : 0u);
+}
+
+bool NativeSurfaceHost::ShouldRestackWin32OverlayAboveOwner(bool wasVisible,
+                                                            bool sameTopmost,
+                                                            bool forceRestack) {
+  return !wasVisible || !sameTopmost || forceRestack;
+}
+
 bool NativeSurfaceHost::ShouldRedirectWin32OverlayFocus(
     bool overlayHasFocusOrActivation, bool parentUsableForFocus,
     bool passthruSuspended) {
@@ -1923,6 +1972,7 @@ bool NativeSurfaceHost::AttachWin32Embedded(void* parentHwndPtr,
   m_win32PassthruSuspended.store(false, std::memory_order_relaxed);
   m_win32PendingForeground.store(false, std::memory_order_relaxed);
   m_win32PendingInitialFocus.store(false, std::memory_order_relaxed);
+  m_win32PendingOverlayRestack.store(false, std::memory_order_relaxed);
   m_win32ResetFullscreenTracking.store(false, std::memory_order_relaxed);
 
   bool appliedAtAttach = false;
@@ -1958,10 +2008,27 @@ bool NativeSurfaceHost::AttachWin32Embedded(void* parentHwndPtr,
                           : static_cast<int>(m_guestHeight);
       const bool parentTopmost =
           ((GetWindowLongA(parent, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0);
-      const DWORD ovExStyle = WS_EX_NOACTIVATE | WS_EX_TRANSPARENT |
-                              WS_EX_NOPARENTNOTIFY |
-                              (parentTopmost ? WS_EX_TOPMOST : 0u);
+      const DWORD ovExStyle =
+          static_cast<DWORD>(ComputeWin32OverlayExStyle(parentTopmost));
       const DWORD ovStyle = WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
+      // Guard overlay creation/mapping under inAdjust + post-show settle grace
+      // so transient X11/XWayland FocusOut bursts (WM_CANCELMODE /
+      // WM_ACTIVATEAPP(FALSE) / WM_KILLFOCUS) emitted while Wine maps the
+      // owned WS_POPUP cannot trick the host app into thinking it was
+      // Alt-Tabbed out (e.g. NFS: Porsche Unleashed pausing on a black screen).
+      struct OverlayAdjustGuard {
+        NativeSurfaceHost& host;
+        bool prevAdjust;
+        explicit OverlayAdjustGuard(NativeSurfaceHost& h)
+            : host(h), prevAdjust(h.m_inWin32FullscreenAdjust) {
+          host.m_inWin32FullscreenAdjust = true;
+          host.SyncWin32SubclassState();
+        }
+        ~OverlayAdjustGuard() {
+          host.m_inWin32FullscreenAdjust = prevAdjust;
+          host.SyncWin32SubclassState();
+        }
+      } overlayGuard(*this);
       HWND overlay = CreateWindowExA(ovExStyle, kWin32OverlayClass, "",
                                      ovStyle, topLeft.x, topLeft.y, ovW, ovH,
                                      parent, nullptr, hInst, nullptr);
@@ -1974,7 +2041,12 @@ bool NativeSurfaceHost::AttachWin32Embedded(void* parentHwndPtr,
         ShowWindow(overlay, SW_SHOWNOACTIVATE);
         MSG peekMsg{};
         PeekMessageA(&peekMsg, overlay, 0, 0, PM_NOREMOVE);
-        RedirectWin32OverlayFocusToOwner(overlay);
+        if (RedirectWin32OverlayFocusToOwner(overlay)) {
+          m_win32PendingOverlayRestack.store(true, std::memory_order_relaxed);
+        }
+        if (m_win32SubclassInstalled) {
+          ArmWin32DeactivateGrace(parent);
+        }
       } else {
         GLIDE_LOG(WARN, "WSI",
                   "NativeSurfaceHost: CreateWindowExA failed for Win32 GPU "
@@ -2024,7 +2096,8 @@ bool NativeSurfaceHost::AttachWin32Embedded(void* parentHwndPtr,
 #endif
 }
 
-void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible) {
+void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible,
+                                               bool forceRestack) {
   if (outBecameVisible) {
     *outBecameVisible = false;
   }
@@ -2073,6 +2146,7 @@ void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible) {
     return;
   }
 
+  bool redirectedFocus = false;
   const bool overlayHasFocusOrActivation =
       (GetForegroundWindow() == overlay || GetActiveWindow() == overlay ||
        GetFocus() == overlay);
@@ -2083,6 +2157,7 @@ void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible) {
           overlayHasFocusOrActivation, parentUsableForFocus,
           m_win32PassthruSuspended.load(std::memory_order_relaxed))) {
     if (RedirectWin32OverlayFocusToOwner(overlay)) {
+      redirectedFocus = true;
       GLIDE_LOG(DEBUG, "WSI",
                 "SyncWin32OverlayWindow: redirected focus from overlay "
                     << static_cast<void*>(overlay) << " back to parent HWND "
@@ -2109,24 +2184,50 @@ void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible) {
        (ovRc.bottom - ovRc.top) == targetH);
   const bool sameTopmost = (parentTopmost == overlayTopmost);
 
+  bool subclassPendingRestack = false;
+  {
+    std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
+    auto it = g_win32Subclasses.find(parent);
+    if (it != g_win32Subclasses.end() && it->second.pendingOverlayRestack) {
+      it->second.pendingOverlayRestack = false;
+      subclassPendingRestack = true;
+    }
+  }
+  const bool needRestack =
+      forceRestack || redirectedFocus || subclassPendingRestack ||
+      m_win32PendingOverlayRestack.exchange(false, std::memory_order_relaxed);
+  const bool needZOrderUpdate = ShouldRestackWin32OverlayAboveOwner(
+      wasVisible, sameTopmost, needRestack);
+
   SetWindowLongPtrA(overlay, GWLP_USERDATA, m_fullscreen ? 1 : 0);
 
-  if (wasVisible && sameRect && sameTopmost) {
+  if (wasVisible && sameRect && !needZOrderUpdate) {
     return;
   }
 
   UINT flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW;
-  HWND insertAfter = parentTopmost ? HWND_TOPMOST : HWND_NOTOPMOST;
-  if (sameTopmost) {
+  HWND insertAfter = nullptr;
+  if (!needZOrderUpdate) {
     flags |= SWP_NOZORDER;
-    insertAfter = nullptr;
+  } else if (!sameTopmost) {
+    insertAfter = parentTopmost ? HWND_TOPMOST : HWND_NOTOPMOST;
+  } else {
+    insertAfter = parentTopmost ? HWND_TOPMOST : HWND_TOP;
   }
   if (sameRect) {
     flags |= SWP_NOMOVE | SWP_NOSIZE;
   }
-  SetWindowPos(overlay, insertAfter, topLeft.x, topLeft.y, targetW, targetH,
-               flags);
   if (!wasVisible) {
+    const bool prevAdjust = m_inWin32FullscreenAdjust;
+    m_inWin32FullscreenAdjust = true;
+    SyncWin32SubclassState();
+    SetWindowPos(overlay, insertAfter, topLeft.x, topLeft.y, targetW, targetH,
+                 flags);
+    m_inWin32FullscreenAdjust = prevAdjust;
+    SyncWin32SubclassState();
+    if (m_win32SubclassInstalled) {
+      ArmWin32DeactivateGrace(parent);
+    }
     if (outBecameVisible) {
       *outBecameVisible = true;
     }
@@ -2135,7 +2236,18 @@ void NativeSurfaceHost::SyncWin32OverlayWindow(bool* outBecameVisible) {
                   << static_cast<void*>(overlay) << " (" << topLeft.x << ","
                   << topLeft.y << " " << targetW << "x" << targetH
                   << ") for parent HWND " << static_cast<void*>(parent));
+  } else {
+    SetWindowPos(overlay, insertAfter, topLeft.x, topLeft.y, targetW, targetH,
+                 flags);
+    if (needRestack) {
+      GLIDE_LOG(DEBUG, "WSI",
+                "SyncWin32OverlayWindow: restacked overlay "
+                    << static_cast<void*>(overlay) << " above parent HWND "
+                    << static_cast<void*>(parent));
+    }
   }
+#else
+  (void)forceRestack;
 #endif
 }
 
@@ -2533,14 +2645,7 @@ bool NativeSurfaceHost::ApplyWin32EmbeddedFullscreenIfNeeded(
   m_win32FullscreenApplied = true;
   SyncWin32SubclassState();
   if (m_win32SubclassInstalled) {
-    std::lock_guard<std::mutex> lock(g_win32SubclassMutex);
-    auto it = g_win32Subclasses.find(hwnd);
-    if (it != g_win32Subclasses.end()) {
-      it->second.hasDeactivateGrace = true;
-      it->second.loggedDeactivateGrace = false;
-      it->second.deactivateGraceUntil =
-          std::chrono::steady_clock::now() + kWin32FullscreenDeactivateGrace;
-    }
+    ArmWin32DeactivateGrace(hwnd);
   }
 
   GLIDE_LOG(DEBUG, "WSI",
@@ -3228,6 +3333,7 @@ void NativeSurfaceHost::Detach() {
   m_win32PassthruSuspended.store(false, std::memory_order_relaxed);
   m_win32PendingForeground.store(false, std::memory_order_relaxed);
   m_win32PendingInitialFocus.store(false, std::memory_order_relaxed);
+  m_win32PendingOverlayRestack.store(false, std::memory_order_relaxed);
   m_win32ResetFullscreenTracking.store(false, std::memory_order_relaxed);
   m_win32LastStyle = 0;
   m_win32LastExStyle = 0;
@@ -3515,6 +3621,7 @@ bool NativeSurfaceHost::SyncBounds(uint32_t& outPixelW, uint32_t& outPixelH) {
     const bool alreadyActiveFocused =
         IsWindowVisible(parent) && !IsIconic(parent) &&
         GetForegroundWindow() == parent && GetFocus() == parent;
+    bool parentRaised = false;
     if ((wantPassthruRaise ||
          (wantInitialFullscreenRaise && !alreadyActiveFocused)) &&
         !m_inWin32ForegroundRaise && !m_inWin32FullscreenAdjust &&
@@ -3552,6 +3659,7 @@ bool NativeSurfaceHost::SyncBounds(uint32_t& outPixelW, uint32_t& outPixelH) {
       BringWindowToTop(parent);
       SetForegroundWindow(parent);
       SetFocus(parent);
+      parentRaised = true;
       GLIDE_LOG(INFO, "WSI",
                 "NativeSurfaceHost: restored & focused Win32 HWND "
                     << m_win32ParentHwnd
@@ -3579,7 +3687,7 @@ bool NativeSurfaceHost::SyncBounds(uint32_t& outPixelW, uint32_t& outPixelH) {
     m_win32LastPixelFormat = curPixelFormat;
     bool overlayBecameVisible = false;
     if (m_win32OwnsOverlay) {
-      SyncWin32OverlayWindow(&overlayBecameVisible);
+      SyncWin32OverlayWindow(&overlayBecameVisible, parentRaised);
     }
     if (!IsWindowVisible(parent) || IsIconic(parent)) {
       // Skip WSI surface/swapchain recreation while the host HWND is hidden,

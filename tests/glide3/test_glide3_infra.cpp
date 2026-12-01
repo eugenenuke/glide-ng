@@ -1833,6 +1833,45 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
       /*isolateGpuSurface=*/true, /*parentOnCurrentThread=*/true,
       /*parentIsTopLevel=*/true, /*parentVisible=*/false));
 
+  // Owned Win32 overlay extended style must include WS_EX_TOOLWINDOW so
+  // Alt+Tab switchers and taskbars (Windows and Wine/X11/XWayland) never
+  // expose GlideNGPresentOverlay as a second top-level application window,
+  // while preserving non-activating, click-through, and optional topmost bits.
+  {
+    constexpr uint32_t kExNoParentNotify = 0x00000004u;
+    constexpr uint32_t kExTopmost = 0x00000008u;
+    constexpr uint32_t kExTransparent = 0x00000020u;
+    constexpr uint32_t kExToolWindow = 0x00000080u;
+    constexpr uint32_t kExNoActivate = 0x08000000u;
+    const uint32_t normalEx =
+        GlideWrapper::NativeSurfaceHost::ComputeWin32OverlayExStyle(
+            /*parentTopmost=*/false);
+    CHECK((normalEx & kExToolWindow) != 0u);
+    CHECK((normalEx & kExNoActivate) != 0u);
+    CHECK((normalEx & kExTransparent) != 0u);
+    CHECK((normalEx & kExNoParentNotify) != 0u);
+    CHECK((normalEx & kExTopmost) == 0u);
+
+    const uint32_t topmostEx =
+        GlideWrapper::NativeSurfaceHost::ComputeWin32OverlayExStyle(
+            /*parentTopmost=*/true);
+    CHECK(topmostEx == (normalEx | kExTopmost));
+  }
+
+  // Owned Win32 overlay Z-order restack: skip Z-order mutation on steady
+  // visible frames with matching topmost state, but restack above owner on
+  // initial show, topmost band mismatch, or after an owner raise/activation.
+  for (int vis = 0; vis <= 1; ++vis) {
+    for (int sameTop = 0; sameTop <= 1; ++sameTop) {
+      for (int force = 0; force <= 1; ++force) {
+        const bool expected = (vis == 0) || (sameTop == 0) || (force != 0);
+        CHECK(
+            GlideWrapper::NativeSurfaceHost::ShouldRestackWin32OverlayAboveOwner(
+                vis != 0, sameTop != 0, force != 0) == expected);
+      }
+    }
+  }
+
   // Owned Win32 overlay focus redirection: strictly bounces focus/activation
   // back to an enabled, visible non-iconic owner HWND when Gamescope/X11
   // shifts focus onto GlideNGPresentOverlay; never steals focus from external
