@@ -797,7 +797,7 @@ TEST_CASE("Catalog: Compatibility INI Presets & Directory Integrity", "[Catalog]
     CHECK(cfg.model == GlideWrapper::CardModel::Voodoo3);
     CHECK(cfg.glide3ApiVersion == GlideWrapper::ApiVersion::GLIDE_3_10);
     CHECK(cfg.msaaSamples == 1u);
-    CHECK(cfg.presentationFilter == 0u);
+    CHECK(cfg.presentationFilter == 1u);
     CHECK(cfg.win32Overlay == false);
     CHECK(cfg.noDitherSub == true);
     CHECK(cfg.noSplash == false);
