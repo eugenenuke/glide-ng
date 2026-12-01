@@ -11,7 +11,8 @@ Activate this skill when analyzing, modifying, or auditing Glide frontend entry 
 
 - **Texture Dimensions & MIP-mapping**:
   - **Voodoo Graphics (SST-1), Rush (SST-96), Voodoo2 (CVG):** Maximum texture size **256×256 pixels**; aspect ratios `1×1`, `1×2`, `1×4`, `1×8`, `2×1`, `4×1`, `8×1`.
-  - **Banshee / Voodoo3 (H3) / Voodoo4 / Voodoo5 (VSA-100):** Up to **2048×2048** textures via `PIXEXT` / `COMBINE` / `TEXFMT` / `TEXUMA` / `FOGCOORD` / `TEXMIRROR` / `PALETTE6666` / `CHROMARANGE` / `TEXCHROMA` / `TEXTUREBUFFER` (check extension gating per card profile in `grGetProcAddress`).
+  - **Banshee / Voodoo3 (H3):** Still capped at **256×256** max textures and 16-bit 3D color; adds `GETGAMMA`, `TEXUMA`, and `TEXTUREBUFFER` (no `PIXEXT` / `COMBINE` / `TEXFMT`).
+  - **Voodoo4 / Voodoo5 (VSA-100):** Up to **2048×2048** textures, 32-bit `ARGB_8888`, 24-bit Z + 8-bit stencil, `FXT1` / `DXT1`–`DXT5`, and T-Buffer FSAA via `PIXEXT` / `COMBINE` / `TEXFMT` (check extension gating per card profile in `grGetProcAddress`).
   - Glide 3.x uses signed `log2` integers for LOD bounds (`largeLod = 8` → 256, `11` → 2048, `0` → 1), whereas Glide 2.x uses canonical `GR_LOD_*` index constants.
 - **Color Precision**:
   - Classic pipeline operates in **16-bit color depth** (RGB565 / ARGB1555 / ARGB4444) with authentic 2×2 / 4×4 dithering (`FX_GLIDE_NO_DITHER_SUB=1` bypasses sub-dither quantization). VSA-100 (`Voodoo4`/`Voodoo5`) adds 32-bit RGBA/ARGB8888 extensions.
