@@ -6,10 +6,12 @@
 | **Year** | 1997 (Voodoo2 patch: June 1998) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`Voodo2C.exe` / `CARMAV.EXE`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` recommended for steady pacing) |
 | **Recommended Card Profile** | `Voodoo2` (default, for `Voodo2C.exe` / `voodo2S.exe`) · `VoodooGraphics` (authentic SST-1, for `CARMAV.EXE`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` recommended for steady pacing) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -40,38 +42,29 @@ Full releases (especially *Carmageddon Max Pack* and CD installs with community 
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=carmageddon --cdimg=/path/to/CARMA.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=carmageddon --cdimg=/path/to/CARMA.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important — Always set `[dosbox] memsize = 32` (or `64`):**
 > DOSBox defaults to `memsize = 16` (16 MB RAM), which triggers *Carmageddon*'s low-memory **"Austere Mode"** (`PDDoWeLeadAnAustereExistance`). In Austere Mode the game silently activates `DATA/PEDSUBS.TXT` (cloning all 33 pedestrian types into a single white-shirt sprite and halving pedestrian counts from `527` → `264`), disables Pratcam, skips the Select Grid Position screen, simplifies car models, and drops draw distance into thick close-in white fog. Raising `memsize` to `32` or `64` restores full visual fidelity immediately.
 
-The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place the DOSBox HLE pass-through `GLIDE2X.OVL` either in the game directory or on DOS `PATH`.
+The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place the DOSBox HLE pass-through `GLIDE2X.OVL` either in the game directory or on DOS `PATH`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat -> sdl2-compat -> SDL3 on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/carmageddon.cue -t iso" \
   -c "mount C /path/to/Carma" \
   -c "C:" \
@@ -83,22 +76,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "imgmount D /path/to/carmageddon.cue -t iso" \
   -c "mount C /path/to/Carma" \
   -c "C:" \
@@ -112,7 +92,7 @@ Combine the [`glide-ng.hq.ini`](./glide-ng.hq.ini) preset (`msaa = 4`, `presenta
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/carmageddon.cue -t iso" \
   -c "mount C /path/to/Carma" \
   -c "C:" \

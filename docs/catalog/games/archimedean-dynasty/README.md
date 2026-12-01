@@ -6,9 +6,12 @@
 | **Year** | 1996 (October 1997 3dfx Patch) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2; targets `2.42+`) |
+| **Glide Resolution(s)** | Fixed `640×480` (`AD3DFX.EXE` / `FIGHT3.EXE`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound in heavy combat) |
 | **Recommended Card Profile** | `VoodooGraphics` (default, SST-1) · `Voodoo2` (optional) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -41,7 +44,7 @@ Technically, `FIGHT3.EXE` is one of the most demanding DOS Glide 2.x LFB and dep
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=archimedean-dynasty --cdimg=/path/to/AD.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup` (`SETUP.EXE` with `DOS16M=:8192`), and `./run.sh`.
 
@@ -50,30 +53,20 @@ If configuring DOSBox manually, keep overrides minimal — only non-default sett
 > **Set `[dosbox] memsize = 32`:**
 > Blue Byte's 3dfx patch `README.TXT` specifies 16 MB minimum RAM and recommends **32 MB** (`memsize = 32`) to keep high-resolution textures enabled (`LORES_TEXTURE=1` is only needed on sub-16 MB systems).
 
-The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Copy the clean-room DOSBox HLE pass-through `glide2x.ovl` (`build/dos/glide2x.ovl`) into `C:\BLUEBYTE\AD\` or onto DOS `PATH` (replacing or shadowing the stock SST-1 `GLIDE2X.OVL`).
+The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Copy the clean-room DOSBox HLE pass-through `glide2x.ovl` (`dos/GLIDE2X.OVL`) into `C:\BLUEBYTE\AD\` or onto DOS `PATH` (replacing or shadowing the stock SST-1 `GLIDE2X.OVL`).
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects crashes under sdl12-compat -> sdl2-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/AD.cue -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \
@@ -83,24 +76,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-# DOSBox-X defaults auto to false, exiting dynamic_rec on every x87 FPU op (~7-9x slower)
-use dynamic core with fpu = true
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "imgmount D /path/to/AD.cue -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \
@@ -114,7 +92,7 @@ Launch with [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_fi
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/AD.cue -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \
@@ -181,7 +159,7 @@ All captures below depict the *Moghs* (*Svesda Wostock*) instant action mission 
 ### Installation & Engine Notes
 * **Direct combat launch requires `solo`:** Running `FIGHT3.EXE` with no argument aborts with `ERROR: please run ad.exe to play ARCHIMEDEAN DYNASTY`. Start normally through **`AD3DFX.EXE`**, or pass **`FIGHT3.EXE solo`** to jump directly into the active `DAT\SAVE\FIGHTIN.DES` mission.
 * **Wait for the briefing typewriter before pressing a key:** On the tactical briefing map (`MOGHS`), `FIGHT3.EXE` ignores keyboard input until the scrolling text concludes with `PRESS ANY KEY TO START`.
-* **Original `GLIDE2X.OVL` vs. pass-through:** The `VRUSH\` directory inside the 3dfx patch is not required under `glide-ng`. Back up the original SST-1 `GLIDE2X.OVL` and drop `glide-ng`'s `build/dos/glide2x.ovl` into `C:\BLUEBYTE\AD\` when using DOSBox Glide pass-through.
+* **Original `GLIDE2X.OVL` vs. pass-through:** The `VRUSH\` directory inside the 3dfx patch is not required under `glide-ng`. Back up the original SST-1 `GLIDE2X.OVL` and drop `glide-ng`'s `dos/GLIDE2X.OVL` into `C:\BLUEBYTE\AD\` when using DOSBox Glide pass-through.
 * **No `LORES_TEXTURE=1` needed:** Leave `LORES_TEXTURE` unset with `memsize = 32` so all submarine hulls and underwater stations load at full texture resolution.
 * **Sound setup XMS headroom (`SETSOUND.EXE` vs. `SETUP.EXE`):** Like *Extreme Assault*, `SETUP.EXE` (`DOS/4GW 1.97`) claims 100% of XMS at startup, leaving `0 KB` free XMS when it spawns the nested CauseWay `SFX\DRV\SETSOUND.EXE` utility. Running `set DOS16M=:8192` before `INSTALL.BAT` / `SETUP.EXE` (configured automatically in [`game.sh`](./game.sh) for `./run.sh install` and `./run.sh setup`) leaves free extended memory for `SETSOUND.EXE` while preserving full 32 MB XMS for `AD3DFX.EXE` (or invoke `SETSOUND.BAT` directly).
 * **Startup splash:** Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to skip the one-shot startup splash on `grSstWinOpen()`.

@@ -6,10 +6,12 @@
 | **Year** | 1996 (3dfx Rush patch: June 1997) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
+| **Glide Resolution(s)** | Fixed `640×480` (`TOMB.EXE` 3dfx patch) |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `VoodooGraphics` (authentic SST-1) · `Voodoo2` (for enhanced preset) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Recommended SST-1 + `auto` CRT) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + No-Dither + `auto` CRT) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `30 FPS` (internal engine cap) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Recommended SST-1 + `auto` CRT) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + No-Dither + `auto` CRT) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -32,34 +34,23 @@ All three official DOS releases ship with the default filename **`TOMB.EXE`** (d
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=tomb-raider --cdimg=/path/to/TOMBENG.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=tomb-raider --cdimg=/path/to/TOMBENG.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
-The commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place the DOSBox HLE pass-through `GLIDE2X.OVL` either in `TOMBRAID\` or in a directory listed on DOS `PATH`.
+The commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place the DOSBox HLE pass-through `GLIDE2X.OVL` either in `TOMBRAID\` or in a directory listed on DOS `PATH`.
+
+Base Glide pass-through settings in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf) work directly with no extra DOSBox INI overrides.
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
-
-```ini
-# dosbox-svn.conf (minimal overrides)
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat -> sdl2-compat -> SDL3 on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
 
 Launch with the game CD image mounted on `D:` and the Jun 1997 3dfx Rush-patched `TOMB.EXE`:
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf \
   -c "imgmount D /path/to/tomb_raider.cue -t iso" \
   -c "mount C /path/to/TombRaider" \
   -c "C:" \
@@ -71,21 +62,11 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 Launch with the HLE pass-through `GLIDE2X.OVL` in `TOMBRAID\` or on DOS `PATH`:
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -nopromptfolder \
   -c "imgmount D /path/to/tomb_raider.cue -t iso" \
   -c "mount C /path/to/TombRaider" \
   -c "C:" \
@@ -99,7 +80,7 @@ Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_filter = n
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf \
   -c "imgmount D /path/to/tomb_raider.cue -t iso" \
   -c "mount C /path/to/TombRaider" \
   -c "C:" \

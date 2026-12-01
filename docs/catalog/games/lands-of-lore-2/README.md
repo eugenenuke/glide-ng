@@ -6,10 +6,12 @@
 | **Year** | 1997 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2; v1.30e patch) |
+| **Glide Resolution(s)** | Fixed `640×480` (`v1.30e` `LOLG.EXE`) |
+| **Frame Pacing** | `30 FPS` 3D gameplay / `15 FPS` menus (internal engine caps); presets set `max_fps = 0` and `vsync = false` for smooth `15 Hz` `.VQA` cutscenes under DOSBox |
 | **Recommended Card Profile** | `VoodooGraphics` (default) · `Voodoo2` (optional / `4× MSAA` HQ) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `30 FPS` 3D gameplay / `15 FPS` menus (internal engine caps); presets set `max_fps = 0` and `vsync = false` for smooth `15 Hz` `.VQA` cutscenes under DOSBox |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 + 4× MSAA + Linear) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) |
 | **Status** | Verified |
 
 ---
@@ -28,14 +30,14 @@ Only the patched **DOS executable (`LOLG.EXE` + `LOLG.DAT` v1.30e)** uses 3dfx G
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`LOLG.EXE` + `LOLG.DAT` v1.30e** *(DOS 3dfx patch)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official patch adds `3Dfx` hardware acceleration (`[Acceleration]` section in `OPTIONS.INI`). Pair with the 32 MB DOS/4GW virtual-memory stub (`VirtualSize:32M` vs. stock `24M`) and `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`LOLG.EXE` + `LOLG.DAT` v1.30e** *(DOS 3dfx patch)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official patch adds `3Dfx` hardware acceleration (`[Acceleration]` section in `OPTIONS.INI`). Pair with the 32 MB DOS/4GW virtual-memory stub (`VirtualSize:32M` vs. stock `24M`) and `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`LOLG.EXE` v1.30e** *(`Acceleration_Toggle=Off`)* | DOS 8-bit Software (`640×400` VGA/VESA) | No (Software comparison) | Letterboxed 256-color software renderer; noticeably noisier pixelation and sky quantization compared with 3dfx Glide `640×480×16`. |
 | **`LOLG.EXE` v1.06** *(Unpatched retail CD)* | DOS 8-bit Software | No (Requires v1.30e) | Retail disc release predates Glide support. Apply the `1.30e` update (`LOLG.DAT`, `OPTTEXT.TRR`, `CREDITS.TRR`, `WOMS\`). |
 | **`LOLG95.EXE` v1.30e** *(Windows 95)* | DirectDraw / Direct3D 3.0 (`DDRAW.dll`) | **No (No Glide support)** | Uses legacy `P8` palettized DirectDraw surfaces that display as solid whitewashed output under Wine 10.0 `wined3d` (`glsl_blitter_upload_palette: P8 texture loaded without a palette`). Use the DOS **`LOLG.EXE`** build for both visual quality and reliability. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=lands-of-lore-2 --cdimg=/path/to/LOLG_CD1.iso`, which also copies [`dosbox-override.conf`](./dosbox-override.conf) and all `glide-ng*.ini` presets), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
 
@@ -44,29 +46,15 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 > **Set `[dosbox] memsize = 63`:**
 > `LOLG.EXE` allocates large in-memory `.MIX` / `CDCACHE.MIX` caches and patched DOS/4GW virtual swap space (`32M`). Setting `memsize = 63` ensures smooth loading and prevents out-of-memory stalls with high-resolution textures enabled (`Video_Texture_Resolution=High`, `Video_Texture_Cache=Large`).
 
-The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Copy the clean-room `build/dos/glide2x.ovl` into `C:\WESTWOOD\LOLG\GLIDE2X.OVL`.
+The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Copy the clean-room `dos/GLIDE2X.OVL` into `C:\WESTWOOD\LOLG\GLIDE2X.OVL`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf); title-specific overrides for this game live in [`dosbox-override.conf`](./dosbox-override.conf).
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 63
-
-[sdl]
-# Avoids SDL_UpdateRects crashes under sdl12-compat -> sdl2-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/LOLG_CD1.iso /path/to/LOLG_CD2.iso /path/to/LOLG_CD3.iso /path/to/LOLG_CD4.iso -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \
@@ -78,22 +66,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 63
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "imgmount D /path/to/LOLG_CD1.iso /path/to/LOLG_CD2.iso /path/to/LOLG_CD3.iso /path/to/LOLG_CD4.iso -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \
@@ -107,7 +82,7 @@ Launch with [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `presentation_fi
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "imgmount D /path/to/LOLG_CD1.iso -t iso" \
   -c "mount C /path/to/C_DRIVE" \
   -c "C:" \

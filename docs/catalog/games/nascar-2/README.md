@@ -6,10 +6,12 @@
 | **Year** | 1996 (Official 3dfx Beta Patch v1.03: 1997) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`NAS3DFX.EXE` / `GNS3DFX.EXE`) |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `30 FPS` (internal engine cap) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -26,14 +28,14 @@ Inside the pit garage and on the oval track, `NAS3DFX.EXE` converts crisp photor
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`NAS3DFX.EXE` (v1.03 3dfx Patch, `N2-3DFX.EXE`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Papyrus 3dfx beta executable (`1,374,731` B). Dynamically loads **`GLIDE2X.OVL`** (`grSstWinOpen`). Pair with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. Requires launching from a **subdirectory** (see mount note below). |
+| **`NAS3DFX.EXE` (v1.03 3dfx Patch, `N2-3DFX.EXE`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Papyrus 3dfx beta executable (`1,374,731` B). Dynamically loads **`GLIDE2X.OVL`** (`grSstWinOpen`). Pair with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. Requires launching from a **subdirectory** (see mount note below). |
 | **`GNS3DFX.EXE` (v1.03 3dfx Patch)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes** | Matching 3dfx binary (`1,382,131` B) for the *NASCAR Grand National Series* add-on pack (`N2-3DFX.EXE` bundles both). |
 | **`NASCAR2.EXE` (Retail / v1.03)** | DOS CPU Software (`SVGA 640×480`) | No (No 3dfx) | Non-accelerated fallback (`1,386,067` B). Unfiltered 8-bit paletted track and pit billboards (`NAS3DFX.EXE` checks for `NASCAR2.EXE` in the same folder at startup!). |
 | **`NASREND.EXE` (Retail)** | Rendition Vérité (`Speedy3D`) | No (Not Glide) | Legacy Speedy3D accelerator executable (`1,518,027` B). |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=nascar-2 --cdimg=/path/to/Nascar_Racing_2.iso`), then run `./run.sh install`, `./run.sh patch` (`pre_patch()` supports `N2-3DFX.EXE` natively via `extract_patch`), `./run.sh setup`, `./run.sh` (`--variant=3dfx` default launching `NAS3DFX.EXE` with `SET N2FXLOAD=0xffffffff`), or `./run.sh --variant=vga` (`N2.BAT`).
 
@@ -44,29 +46,20 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 > 2. **Keep `NASCAR2.EXE` installed beside `NAS3DFX.EXE`**, update retail v1.00 using **`PATCH.EXE`** (`v1.03` RTPatch revision 2) first, and run **`SETUP.EXE`** to confirm Sound Blaster 16 Stereo (`220h`, `IRQ 7`, `DMA 1`).
 > 3. **Extract `N2-3DFX.EXE` (16-bit Wise SFX):** The official `N2-3DFX.EXE` patch is a 16-bit Windows 3.1 Wise Installation System (`GLBSSTUB`) self-extractor wrapping CRC32-terminated raw-deflate streams (`README3D.TXT`, `GNS3DFX.EXE`, `NAS3DFX.EXE`, launch `.bat`/`.PIF` files), which standard `unzip`, `7z`, and `cabextract` cannot unpack. Inside `tools/glide-dosbox`, `extract_patch` (backed by pure-Python [`extract_wise.py`](../../../../tools/glide-dosbox/lib/extract_wise.py)) extracts its `%MAINDIR%` payload natively on Linux without Wine.
 > 4. **Always set `SET N2FXLOAD=0xffffffff`** before starting `NAS3DFX.EXE` so Papyrus loads full-resolution textures instead of the default 1 MB (`0x100000`) downsampled mipmaps meant for 2 MB Voodoo Graphics cards.
-> 5. Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) next to `NAS3DFX.EXE`.
+> 5. Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`dos/GLIDE2X.OVL`) next to `NAS3DFX.EXE`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/nascar2_parent -freesize 512" \
   -c "imgmount D /path/to/Nascar_Racing_2.iso -t iso" \
   -c "C:" \
@@ -77,22 +70,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/nascar2_parent -freesize 512" \
   -c "imgmount D /path/to/Nascar_Racing_2.iso -t iso" \
   -c "C:" \
@@ -105,7 +85,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/nascar2_parent -freesize 512" \
   -c "imgmount D /path/to/Nascar_Racing_2.iso -t iso" \
   -c "C:" \

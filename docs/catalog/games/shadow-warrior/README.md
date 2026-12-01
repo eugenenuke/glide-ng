@@ -6,9 +6,12 @@
 | **Year** | 1997 (3dfx patch v1.1: January 1998) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | `512×384` · `640×480` · `800×600` (`F5` cycles in-game; `800×600` requires `Voodoo2`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound on GPU) |
 | **Recommended Card Profile** | `Voodoo2` (default, supports `800×600`) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -25,12 +28,12 @@ First-time startup pre-converts game tile sets into `TX3DFX\*.3DF` (and animated
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`SW3DFX.EXE` (v1.2 / 3dfx Patch v1.1, `SW3DFX11.EXE`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Jan 1998 3dfx patch (`2,518,858` B). Supports `512×384`, `640×480`, and **`800×600`**, `F5` live resolution toggle, save/load (`GAME#.SA2`), and its own `SET3DFX.EXE` / `SW3DFX.CF2` config. Pair with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`SW3DFX.EXE` (v1.2 / 3dfx Patch v1.1, `SW3DFX11.EXE`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Jan 1998 3dfx patch (`2,518,858` B). Supports `512×384`, `640×480`, and **`800×600`**, `F5` live resolution toggle, save/load (`GAME#.SA2`), and its own `SET3DFX.EXE` / `SW3DFX.CF2` config. Pair with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`SW.EXE` (Retail v1.2)** | DOS CPU Software (`VESA 2.0`) | No (No 3dfx) | Non-accelerated fallback (`2,323,389` B). Crisp unfiltered 8-bit paletted pixels and voxels (`3D sprites`). |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=shadow-warrior --cdimg=/path/to/sw.cue --patch-dir=/path/to/patches`), then run `./run.sh install`, `./run.sh patch` (runs `P:\SW3DFX11.EXE` and strips bundled `GLIDE2X.OVL`), `./run.sh setup` (`SET3DFX.EXE`), `./run.sh` (`--variant=3dfx` default launching `SW3DFX.EXE`), or `./run.sh --variant=vga` (`SW.EXE`). No `dosbox-override.conf` is required — `memsize = 32` is sufficient.
 
@@ -39,30 +42,21 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 > **Important Build Engine 3dfx Notes:**
 > 1. **DOSBox's `memsize = 32` default is sufficient** (`memsize = 63` is not needed for smooth play).
 > 2. Run **`SET3DFX.EXE`** once to create **`SW3DFX.CF2`** (`ScreenWidth = 640`, `ScreenHeight = 480`, or `800×600`, plus Sound Blaster 16). Keep **`3D sprites` (voxels) disabled** inside regular `SW.EXE` options before launching `SW3DFX.EXE`.
-> 3. Place `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) inside the game directory alongside `SW3DFX.EXE`.
+> 3. Place `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`dos/GLIDE2X.OVL`) inside the game directory alongside `SW3DFX.EXE`.
 > 4. **Keep `msaa = 1` (and `aa = none` on Software).** Do **not** enable `4× MSAA` or `2×2 SSAA` — see the *Visual Quality & Performance Tuning* note below.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/shadow_warrior/game -freesize 512" \
   -c "imgmount D /path/to/sw.cue -t iso" \
   -c "C:" \
@@ -71,22 +65,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/shadow_warrior/game -freesize 512" \
   -c "imgmount D /path/to/sw.cue -t iso" \
   -c "C:" \
@@ -97,7 +78,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/shadow_warrior/game -freesize 512" \
   -c "imgmount D /path/to/sw.cue -t iso" \
   -c "C:" \

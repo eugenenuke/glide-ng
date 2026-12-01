@@ -6,9 +6,12 @@
 | **Year** | 1998 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
+| **Glide Resolution(s)** | Fixed `640×480` (`PGP.EXE` with `C:\PGP3DFX.INI`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound) |
 | **Recommended Card Profile** | `VoodooGraphics` (default, retail SST-1 target) · `Voodoo2` (also verified) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -25,46 +28,37 @@ A single unified binary (`PGP.EXE`, `987,726` B) supports both VESA 2.0 `640×40
 
 | Executable / Package | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`Sg\PGP.EXE` (Retail CD, 1998-04-29)** | Glide 2.x (`GLIDE2X.OVL`) & SVGA SW | **Yes (Recommended)** | Single unified DOS/4GW executable (`987,726` B). Dynamically loads `GLIDE2X.OVL` when **`C:\PGP3DFX.INI`** exists; falls back to `640×400` 8-bit SVGA when absent. Pair with `glide-ng`'s clean-room **`build/dos/glide2x.ovl`**. |
+| **`Sg\PGP.EXE` (Retail CD, 1998-04-29)** | Glide 2.x (`GLIDE2X.OVL`) & SVGA SW | **Yes (Recommended)** | Single unified DOS/4GW executable (`987,726` B). Dynamically loads `GLIDE2X.OVL` when **`C:\PGP3DFX.INI`** exists; falls back to `640×400` 8-bit SVGA when absent. Pair with `glide-ng`'s clean-room **`dos/GLIDE2X.OVL`**. |
 | **`Sg\SETUP.EXE`** | DOS VESA Installer | Setup tool | Installs game data (`Sg\`), creates **`SETUP.DAT`** (language index and km/h vs. mph units), and writes **`C:\PGP3DFX.INI`** when 3dfx acceleration is selected. |
 | **`Sg\SETSOUND.EXE`** | Miles Sound System | Setup tool | Configures `DIG.INI` (`SBLASTER.DIG` / `SB16.DIG`, matching DOSBox `A220 I7 D1`) and optional `MDI.INI` music output. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, audio setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=prost-grand-prix --cdimg=/path/to/Prost_Grand_Prix.iso`), then run `./run.sh install` (answer `Y` to the 3dfx card prompt and `N` to installing legacy v2.43 runtime libraries — `SETUP.BAT` writes `C:\PGP3DFX.INI` and `PGP\PGP.BAT` pointing to `D:\SG\pgp.exe`), `./run.sh setup` (`SETSOUND.EXE`), and `./run.sh` (`--variant=3dfx` default). No `dosbox-override.conf` is required: `PGP.EXE`'s entire DOS/4GW footprint is ~7.3 MiB (all five `ramalloc.c` static pools fit inside its 6.48 MiB `DGROUP`), so `glide-dosbox`'s built-in `memsize = 32` default provides ample headroom.
 
 If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Configuration Notes:**
-> 1. **Clean-room `GLIDE2X.OVL`:** Place `glide-ng`'s **`build/dos/glide2x.ovl`** directly inside the game folder next to `PGP.EXE`. Do **not** extract the legacy `383,011`-byte `GLIDE2X.OVL` shipped inside `Sg\3dfx\GLIDE\DRIVERS\VOODOO\DOS\`.
+> 1. **Clean-room `GLIDE2X.OVL`:** Place `glide-ng`'s **`dos/GLIDE2X.OVL`** directly inside the game folder next to `PGP.EXE`. Do **not** extract the legacy `383,011`-byte `GLIDE2X.OVL` shipped inside `Sg\3dfx\GLIDE\DRIVERS\VOODOO\DOS\`.
 > 2. **Enabling 3dfx (`C:\PGP3DFX.INI`):** `PGP.EXE` checks the exact path **`C:\PGP3DFX.INI`** on boot (`"rb"` open check). When mounting the game directory directly as `C:`, ensure an empty or 1-line `pgp3dfx.ini` exists at the root of `C:`. Remove it to run the native `640×400` software renderer.
 > 3. **Language selection (`SETUP.DAT`):** Create `SETUP.DAT` beside `PGP.EXE` with three CRLF lines: root path (`C:\`), language index (`0` = French, `1` = English, `2` = German, `3` = Italian, `4` = Spanish, `5` = Dutch), and speed unit (`0` = km/h, `1` = mph). For English + km/h: `C:\` / `1` / `0`.
 > 4. **Sound Blaster IRQ matching DOSBox:** The default `DIG.INI` on the disc sets `IRQ 5`; edit it to **`IRQ 7`** (or rerun `SETSOUND.EXE`) to match DOSBox's default `SET BLASTER=A220 I7 D1 H5 T6`.
 > 5. **Voodoo1 vs. Voodoo2 profile:** Although the retail `PGP README.txt` advises against real Voodoo2 cards, both **`VoodooGraphics` (`2.48`)** and **`Voodoo2` (`2.56`)** presets run cleanly under `glide-ng`.
 
-### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
 
 ```ini
-# dosbox-svn.conf (minimal overrides)
 [dosbox]
 memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
 ```
+
+### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/prost/game -freesize 512" \
   -c "C:" \
   -c "PGP.EXE"
@@ -72,22 +66,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/prost/game -freesize 512" \
   -c "C:" \
   -c "PGP.EXE"
@@ -97,7 +78,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/prost/game -freesize 512" \
   -c "C:" \
   -c "PGP.EXE"

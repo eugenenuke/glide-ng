@@ -6,10 +6,12 @@
 | **Year** | 1998 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`OPCIONES → RESOLUCION → 3DFX`) |
+| **Frame Pacing** | `30 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `30 FPS` (internal engine cap) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -26,45 +28,36 @@ Inside the main menu (`OPCIONES`), `TENNIS.EXE` checks `grSstQueryBoards()` at b
 
 | Executable / Package | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`TENNIS.EXE` (`DATA\PACKET.000` ARJ archive)** | Glide 2.x (`GLIDE2X.OVL`) & VESA 2.0 SW | **Yes (Recommended)** | Single unified executable (`887,810` B). Click **`OPCIONES`** → left-click the **`RESOLUCION`** label (`5` clicks from default `640x480`: `800x600` → `1024x768` → `320x240` → `640x400` → **`3DFX`**). Pair with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`TENNIS.EXE` (`DATA\PACKET.000` ARJ archive)** | Glide 2.x (`GLIDE2X.OVL`) & VESA 2.0 SW | **Yes (Recommended)** | Single unified executable (`887,810` B). Click **`OPCIONES`** → left-click the **`RESOLUCION`** label (`5` clicks from default `640x480`: `800x600` → `1024x768` → `320x240` → `640x400` → **`3DFX`**). Pair with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`SETUP.EXE`** | DOS VESA VGA | Setup tool | Sound card and volume utility (`236,808` B) configuring Sound Blaster compatible audio (`Configurar Tarjeta → Salir y Salvar`). |
 | **`DATA\PACKET.004` / `PACKET.005`** | Mirror multi-edition ARJ packs | **Yes** | Alternate packed builds (`887,890` B / `887,778` B) with dynamic `GLIDE2X.OVL` support. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, audio setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=tie-break-tennis --cdimg="/path/to/Tie Break Tennis.cue"`), then run `./run.sh install` (`DOSINST.EXE` with automatic `strip_glide_ovl`), `./run.sh setup` (`SETUP.EXE`), and `./run.sh` (`TENNIS.EXE`). No `dosbox-override.conf` is required — `memsize = 32` is sufficient (`memsize = 63` is not needed).
 
 If configuring DOSBox manually, keep the configuration minimal — only non-default overrides are shown below.
 
 > **Important Configuration Notes:**
-> 1. **Replacing bundled `GLIDE2X.OVL`:** `PACKET.000` extracts a legacy `383,011`-byte SST-1 `GLIDE2X.OVL` (Glide 2.43). Always replace it with `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`).
+> 1. **Replacing bundled `GLIDE2X.OVL`:** `PACKET.000` extracts a legacy `383,011`-byte SST-1 `GLIDE2X.OVL` (Glide 2.43). Always replace it with `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`dos/GLIDE2X.OVL`).
 > 2. **In-game `3DFX` activation:** `TENNIS.EXE` defaults to `640x480` software on first boot. Inside the main menu click **`OPCIONES`**, then click the **`RESOLUCION`** label (not the right-hand value text!) repeatedly until **`3DFX`** appears (`640x480` → `800x600` → `1024x768` → `320x240` → `640x400` → **`3DFX`**).
 > 3. **Duplicate `grSstWinOpen` suppression:** `TENNIS.EXE` calls `grSstWinOpen()` a second time when entering the court after the first match open. Keeping **`ignore_reopen = true`** inside `[glide]` prevents unnecessary surface teardown.
 > 4. **Mount the disc image as `D:`** so the CD-ROM / audio check succeeds cleanly (`DATA/PACKET.000` is a standard single-volume ARJ archive unpackable directly with `7z x` or `DOSINST.EXE`).
 
-### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
 
 ```ini
-# dosbox-svn.conf (minimal overrides)
 [dosbox]
 memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
 ```
+
+### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/tiebreak/game -freesize 512" \
   -c "imgmount D /path/to/tiebreak.iso -t iso" \
   -c "C:" \
@@ -73,22 +66,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/tiebreak/game -freesize 512" \
   -c "imgmount D /path/to/tiebreak.iso -t iso" \
   -c "C:" \
@@ -99,7 +79,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/tiebreak/game -freesize 512" \
   -c "imgmount D /path/to/tiebreak.iso -t iso" \
   -c "C:" \

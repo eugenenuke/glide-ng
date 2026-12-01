@@ -6,10 +6,12 @@
 | **Year** | 1997 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`XA_3DFX.EXE`) |
+| **Frame Pacing** | `30 FPS` (internal simulation tick) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `30 FPS` (internal simulation tick) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -26,12 +28,12 @@ Both versions composite the textured 3D mission viewport inside a brushed-steel 
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`XA_3DFX.EXE` (Retail `v1.1` / Patched `v1.23`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Native DOS/4GW 3dfx executable (`1,353,744` B on English CD-ROM release). Official sequential updates (`XA_E120.EXE` → `XA_A121.EXE` → `XA_A122.EXE` → `xa_a123.exe` Voodoo2 patch) are compatible as long as the bundled `GLIDE2X.OVL` is replaced with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`XA_3DFX.EXE` (Retail `v1.1` / Patched `v1.23`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Native DOS/4GW 3dfx executable (`1,353,744` B on English CD-ROM release). Official sequential updates (`XA_E120.EXE` → `XA_A121.EXE` → `XA_A122.EXE` → `xa_a123.exe` Voodoo2 patch) are compatible as long as the bundled `GLIDE2X.OVL` is replaced with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`XA.EXE` (Retail Software)** | DOS CPU Software (`VESA 2.0`) | No (No 3dfx) | Non-accelerated fallback (`1,355,376` B). Unfiltered chunky terrain, walls, and hangar lights. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=extreme-assault --cdimg=/path/to/EA.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup` (`SETUP.EXE` with `DOS16M=:8192`), and `./run.sh`.
 
@@ -40,29 +42,20 @@ If configuring DOSBox manually, keep overrides minimal — only non-default sett
 > **Mount the CD-ROM CUE/BIN image (`-t iso`) with `-freesize 512` and `[dosbox] memsize = 32`:**
 > *Extreme Assault* verifies CD audio tracks on `D:` before unlocking `New Game` / campaign missions. Mount the full `.cue` sheet (not a stripped data-only image) as `D:`.
 
-Replace the game directory's `GLIDE2X.OVL` with `glide-ng`'s clean-room HLE pass-through **`build/dos/glide2x.ovl`**.
+Replace the game directory's `GLIDE2X.OVL` with `glide-ng`'s clean-room HLE pass-through **`dos/GLIDE2X.OVL`**.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/extreme_assault/install -freesize 512" \
   -c "imgmount D /path/to/Extreme_Assault.cue -t iso" \
   -c "C:" \
@@ -71,22 +64,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/extreme_assault/install -freesize 512" \
   -c "imgmount D /path/to/Extreme_Assault.cue -t iso" \
   -c "C:" \
@@ -97,7 +77,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/extreme_assault/install -freesize 512" \
   -c "imgmount D /path/to/Extreme_Assault.cue -t iso" \
   -c "C:" \
@@ -154,7 +134,7 @@ All captures below are native `640×480` frames of *Extreme Assault* under patch
 
 ### Installation & Engine Notes
 * **Sound setup (`SETSOUND.BAT` vs. `SETUP.EXE`):** Running `SETSOUND.BAT` directly works out of the box to generate `DIG.INI` / `MDI.INI` (`Sound Blaster 16`: `IO 220h`, `IRQ 7`, `DMA 1`, 16-bit stereo; `MUSIC=MIDI` default in `INIT.CFG`, or CD audio when mounting `.cue`/`.bin`). Running **Setup sound** from inside `SETUP.EXE` (or at the end of `INSTALL.BAT`) requires **`set DOS16M=:8192`** beforehand: `SETUP.EXE` (`DOS/4GW 1.97`) otherwise claims 100% of XMS, starving the nested **CauseWay** `DRIVERS/SETSOUND.EXE` utility and causing its menu dialog to freeze before unfolding (on both DOSBox-SVN and DOSBox-X). [`game.sh`](./game.sh) sets `DOS16M=:8192` automatically for `./run.sh install` and `./run.sh setup` while keeping full 32 MB XMS for `XA_3DFX.EXE`.
-* **Official `v1.20`–`v1.23` patches:** If updating the retail install (`v1.1`) with the official Blue Byte updates (`XA_E120.EXE` → `XA_A121.EXE` → `XA_A122.EXE` → `xa_a123.exe`), back up and restore `glide-ng`'s `build/dos/glide2x.ovl` afterward because the Voodoo2 patch overwrites `GLIDE2X.OVL`.
+* **Official `v1.20`–`v1.23` patches:** If updating the retail install (`v1.1`) with the official Blue Byte updates (`XA_E120.EXE` → `XA_A121.EXE` → `XA_A122.EXE` → `xa_a123.exe`), back up and restore `glide-ng`'s `dos/GLIDE2X.OVL` afterward because the Voodoo2 patch overwrites `GLIDE2X.OVL`.
 * **Configuration overrides (`INIT.CFG`):** Confirm `DETAILFOG=1`, `DETAILTRANS=1`, `DETAILSIGHT=2`, and `DETAILOBJECT=2` in `INIT.CFG` for maximum visual distance and translucent effects.
 * **Startup splash:** Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to skip the one-shot startup splash on launch.
 

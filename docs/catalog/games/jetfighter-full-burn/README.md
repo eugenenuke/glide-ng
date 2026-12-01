@@ -6,9 +6,12 @@
 | **Year** | 1998 (Update #1 / v1.27: July 1998) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`Update #1` `v1.27` `JFFBX.DAT`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -25,13 +28,13 @@ When patched with **Update #1 (`fullburnupdate1.exe`, v1.27)** and paired with *
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`FB.EXE` → `JFFB.DAT` / `JFFBX.DAT` (v1.27, Update #1)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Update #1 (`fullburnupdate1.exe`, July 1998) patches Voodoo2 / Voodoo Rush rendering (`JFFB.DAT` `1,162,307` B menu front-end; `JFFBX.DAT` `3,942,263` B 3D sim engine — both standard DOS/4GW `MZ` executables spawned by `FB.EXE` `17,230` B). Pair with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`FB.EXE` → `JFFB.DAT` / `JFFBX.DAT` (v1.27, Update #1)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official Update #1 (`fullburnupdate1.exe`, July 1998) patches Voodoo2 / Voodoo Rush rendering (`JFFB.DAT` `1,162,307` B menu front-end; `JFFBX.DAT` `3,942,263` B 3D sim engine — both standard DOS/4GW `MZ` executables spawned by `FB.EXE` `17,230` B). Pair with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`INSTALL.EXE` (Setup Utility)** | DOS VGA | Setup tool | Interactive configurator (`353,060` B) supporting **`2 - SETUP 3D CARD`** (`Any 3Dfx Compatible Board` / Voodoo2 entries), **`3 - SETUP SOUNDS`**, **`4 - SETUP MUSIC`**, and **`5 - SETUP JOYSTICK`**. Writes settings to `JF3.CFG` (`1,108` B). |
 | **`JFFBX.DAT` (Software setting)** | DOS CPU Software (`320×200` VGA) | No (No 3dfx) | Same binary with `No 3Dfx accelerator card` chosen in `INSTALL.EXE`. Renders coarse `320×200` terrain, jagged disc sun, and low-resolution cockpit lettering. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, patching, and backend switching with `tools/glide-dosbox`, copy or initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=jetfighter-full-burn --cdimg=/path/to/FULLBURN1.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` (`FB.EXE`).
 
@@ -40,31 +43,22 @@ Keep the DOSBox configuration minimal — only non-default overrides are shown b
 > **Important Configuration Notes:**
 > 1. **Scenery tiles & `FULLBURN.INI`:** Extract the campaign scenery folders (`E000N60`–`E035N65` from Disc 1) into the **`C:`** game directory (otherwise `JFFBX` exits with `OUTSIDE GAMING AREA BOUNDARIES`). Ensure **`FULLBURN.INI`** defines `[PATHS]` pointing `scene`, `sound`, and `maps` to `D:\x\...` and `script`, `campaigns`, `interface`, `missions` to `C:\...`, with writable `USER\` and `SAVE\` subdirectories.
 > 2. **Run `INSTALL.EXE` once:** Select **`2 - SETUP 3D CARD`** → **`Any 3Dfx Compatible Board`**, **`3 - SETUP SOUNDS`** → **`Sound Blaster 16`** (`220h`, `IRQ 7`, `DMA 1`), and save with **`7 - EXIT AND SAVE`** (`JF3.CFG`).
-> 3. **Apply `GLIDE2X.OVL`:** Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`build/dos/glide2x.ovl`) next to `FB.EXE` and `JFFBX.DAT`.
+> 3. **Apply `GLIDE2X.OVL`:** Copy `glide-ng`'s clean-room HLE pass-through **`GLIDE2X.OVL`** (`dos/GLIDE2X.OVL`) next to `FB.EXE` and `JFFBX.DAT`.
 > 4. **Apply Update #1 (`fullburnupdate1.exe`):** Standard WinZip self-extractor (`unzip -o`) updating `JFFB.DAT`, `JFFBX.DAT`, `CAMPAIGN/30–33.CMP`, `CAMPAIGN/DATA.INI`, `SCRIPTS/JFFB.AEX`, and `README.TXT`.
 > 5. **Raw Alcohol 120% (`.mdf`/`.mds`) images:** The 4-disc images use **2448-byte raw sectors** (`2352` Mode 2/XA + `96` subchannel, `24`-byte sector header). Note that `mdf2iso` only skips `16` header bytes on some raw Mode 2 dumps (`CD001` shifted by 8 bytes); strip `24` header bytes per `2448`-byte sector when building ISO-9660 `.iso` files for DOSBox `imgmount`.
 
-### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
 
 ```ini
-# dosbox-svn.conf (minimal overrides)
 [dosbox]
 memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
 ```
+
+### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/jffb/game -freesize 512" \
   -c "imgmount D /path/to/FULLBURN1.iso -t iso" \
   -c "C:" \
@@ -73,22 +67,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/jffb/game -freesize 512" \
   -c "imgmount D /path/to/FULLBURN1.iso -t iso" \
   -c "C:" \
@@ -99,7 +80,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/jffb/game -freesize 512" \
   -c "imgmount D /path/to/FULLBURN1.iso -t iso" \
   -c "C:" \

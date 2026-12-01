@@ -6,9 +6,12 @@
 | **Year** | 1998 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`PYL.EXE -V1`) |
+| **Frame Pacing** | Uncapped (`50–60 FPS` typical; dips to `~15 FPS` in heavy flare/smoke scenes under DOSBox) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -25,14 +28,14 @@ Technically, `PYL.EXE -V1` is one of the most demanding late-DOS Glide 2.x blend
 
 | Executable / Flag | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`PYL.EXE -V1`** *(3dfx Voodoo)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Native `640×480×16` Glide 2.x path. Dynamically imports `GLIDE2X.OVL` (compatible with `glide-ng`'s clean-room `build/dos/glide2x.ovl`). Adds bilinear filtering, volumetric lamp flares, and smoother alpha effects over VESA 2.0. |
+| **`PYL.EXE -V1`** *(3dfx Voodoo)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Native `640×480×16` Glide 2.x path. Dynamically imports `GLIDE2X.OVL` (compatible with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`). Adds bilinear filtering, volumetric lamp flares, and smoother alpha effects over VESA 2.0. |
 | **`PYL.EXE -V2` / `-V3`** *(VESA 2.0 / 1.2 Software `640×480`)* | 16-bit CPU Software | No (No 3dfx) | High-color software renderer (`-V2` linear LFB, `-V3` banked). Renders the same dark backlit geometry and particle sparks with blocky unfiltered texels and omits 3dfx lens-flare coronas. |
 | **`PYL.EXE -V5` / `-V6`** *(VESA `320×200`)* | 16-bit CPU Software | No (No 3dfx) | Low-resolution software fallback (`320×200×16`). |
 | **`PYLstart.exe` + `PYLSTART.DAT`** *(Official update launcher)* | Win32 patcher | Optional | Official post-release launcher patch distributed for the Polish release; retail unpatched `PYL.EXE` already boots and plays directly under DOSBox pass-through. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, optional patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=pyl --cdimg=/path/to/Pyl.iso`), then run `./run.sh install` (copies the disc contents into `C:\PYL` and creates `PLAYER\`), optional `./run.sh patch` (`pre_patch()` comments show optional update/translation archive extraction), `./run.sh` (`--variant=3dfx` default launching `PYL.EXE -V1`), or `./run.sh --variant=vga` (`PYL.EXE -V2`). No `dosbox-override.conf` is required — *Pył* runs on `glide-dosbox`'s default `memsize = 32`.
 
@@ -41,29 +44,20 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 > **Extended DOS/4GW Memory Note:**
 > Default `[dosbox] memsize = 32` is sufficient for booting and standard play (`memsize = 63` is not required). If extended-memory out-of-memory errors appear on later levels, raise `memsize` to `63` MB.
 
-Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`build/dos/glide2x.ovl`) inside the game directory alongside `PYL.EXE`.
+Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`dos/GLIDE2X.OVL`) inside the game directory alongside `PYL.EXE`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/pyl/game" \
   -c "imgmount D /path/to/Pyl.iso -t iso" \
   -c "C:" \
@@ -72,22 +66,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/pyl/game" \
   -c "imgmount D /path/to/Pyl.iso -t iso" \
   -c "C:" \
@@ -98,7 +79,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/pyl/game" \
   -c "imgmount D /path/to/Pyl.iso -t iso" \
   -c "C:" \
@@ -158,7 +139,7 @@ All captures below are native `640×480` frames from *Pył* running inside patch
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
-* **Unpacking directly from ISO:** *Pył* installs directly from `Pyl.iso` (copy all files into a writable mounted `C:` directory and add `build/dos/glide2x.ovl` as `GLIDE2X.OVL`). Create/keep the `PLAYER\` subdirectory writable for saves and `PYL.INI`.
+* **Unpacking directly from ISO:** *Pył* installs directly from `Pyl.iso` (copy all files into a writable mounted `C:` directory and add `dos/GLIDE2X.OVL` as `GLIDE2X.OVL`). Create/keep the `PLAYER\` subdirectory writable for saves and `PYL.INI`.
 * **Opening logo timing:** The glowing metallic `PYŁ` animation is real-time-clock paced (`~15 s` in DOSBox) before the main console menu door slides open.
 * **Useful `PYL.EXE` CLI switches:**
   * `-V0` auto-detect · `-V1` 3dfx Voodoo `640×480` · `-V2` VESA 2.0 `640×480` · `-V5` VESA 2.0 `320×200`

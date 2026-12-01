@@ -6,10 +6,12 @@
 | **Year** | 1997 (3dfx Voodoo Beta patch: March 1998) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.48` on Voodoo Graphics / `2.56` on Voodoo2) |
+| **Glide Resolution(s)** | `512×384` · `640×480` (set `BUILD_640X480=1`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound on GPU) |
 | **Recommended Card Profile** | `VoodooGraphics` (authentic SST-1, default) · `Voodoo2` |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1, `1×`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional; DOSBox CPU-bound on GPU) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Authentic SST-1, `1×`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) |
 | **Status** | Verified |
 
 ---
@@ -24,52 +26,35 @@ Technically, `3DFX.EXE` is a demanding DOS Glide 2.x workload: it allocates **52
 
 ## Editions, Patches & Executables
 
-No native Windows 3dfx edition exists. Run `3DFX.EXE` inside DOSBox-SVN or DOSBox-X with `glide-ng`'s `libglide2x.so` and clean-room `build/dos/glide2x.ovl`:
+No native Windows 3dfx edition exists. Run `3DFX.EXE` inside DOSBox-SVN or DOSBox-X with `glide-ng`'s `libglide2x.so` and clean-room `dos/GLIDE2X.OVL`:
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`3DFX.EXE`** *(Blood 1.20 / Plasma Pack 3dfx Beta, Mar 1998)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official 3dfx Build Engine v1.0i executable. Requires `memsize = 63` and `glide-ng`'s clean-room GPL-3.0 `build/dos/glide2x.ovl` (legacy third-party `PASS/glide2x.ovl` omits 4 required `gu*` symbols). Launch with `BUILD_640X480=1` and `BUILD_GAMMA=1`. |
+| **`3DFX.EXE`** *(Blood 1.20 / Plasma Pack 3dfx Beta, Mar 1998)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official 3dfx Build Engine v1.0i executable. Requires `memsize = 63` and `glide-ng`'s clean-room GPL-3.0 `dos/GLIDE2X.OVL` (legacy third-party `PASS/glide2x.ovl` omits 4 required `gu*` symbols). Launch with `BUILD_640X480=1` and `BUILD_GAMMA=1`. |
 | **`BLOOD.EXE`** *(Stock DOS Release)* | DOS VGA / VESA 2.0 Software | No (No 3dfx) | Pure 256-color software renderer (`320×200` VGA and `640×480` VESA 2.0). Does not load `GLIDE2X.OVL` or use Glide. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
-For scripted installs, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=blood --cdimg=/path/to/BLOODCD1.cue`), then run `./run.sh install`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+For scripted installs, setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=blood --cdimg=/path/to/BLOODCD1.cue`), then run `./run.sh install`, `./run.sh setup`, and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Set `[dosbox] memsize = 63`:**
 > `3DFX.EXE` allocates **52 MB** of DPMI memory at startup before dynamically loading `GLIDE2X.OVL` via DOS/4GW's `LINEXE_LOADMODULE`. Under DOSBox's default `memsize = 16` or `32`, DPMI runs out of memory during DLL load and aborts with `Fatal error: unable to load DLL.`.
 
-The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place `glide-ng`'s clean-room **`build/dos/glide2x.ovl`** (built automatically when Open Watcom v2 is installed) either inside `BLOOD\` or on DOS `PATH`.
+The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place `glide-ng`'s clean-room **`dos/GLIDE2X.OVL`** (included in the `glide-ng-<version>-runtime` release bundle) either inside `BLOOD\` or on DOS `PATH`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf); title-specific overrides for this game live in [`dosbox-override.conf`](./dosbox-override.conf).
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat -> sdl2-compat -> SDL3 on modern Linux
-output = opengl
-
-[dosbox]
-memsize = 63
-
-[cpu]
-core = auto
-cycles = max
-
-[glide]
-glide = true
-lfb = full
-splash = false
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/Blood" \
-  -c "mount D /path/to/glide-ng/build/dos" \
+  -c "mount D /path/to/glide-ng-runtime/dos" \
   -c "imgmount E /path/to/Blood/BLOODCD1.cue -t iso" \
   -c "SET PATH=D:\;%PATH%" \
   -c "SET BUILD_640X480=1" \
@@ -81,24 +66,11 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 63
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/Blood" \
-  -c "mount D /path/to/glide-ng/build/dos" \
+  -c "mount D /path/to/glide-ng-runtime/dos" \
   -c "imgmount E /path/to/Blood/BLOODCD1.cue -t iso" \
   -c "SET PATH=D:\;%PATH%" \
   -c "SET BUILD_640X480=1" \
@@ -114,7 +86,7 @@ Because `3DFX.EXE` invokes `grTexDownloadTable()` hundreds of times per frame fo
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf ...
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf ...
 ```
 
 ---

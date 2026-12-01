@@ -6,10 +6,12 @@
 | **Year** | 1996 *(`D2_3DFX.EXE` Release 6 patch: March 1998)* |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics; requires `2.31+`) |
+| **Glide Resolution(s)** | Fixed `640×480` (`D2_3DFX.EXE`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` mandatory — >60 Hz timing bugs) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`SST-1`, also verified) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` mandatory — >60 Hz timing bugs) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) |
 | **Status** | Verified |
 
 ---
@@ -28,51 +30,33 @@ Two distinct 3dfx DOS executables exist — **pick the dynamic `GLIDE2X.OVL` bui
 
 | Executable / Package | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`D2_3DFX.EXE` (`1,374,737` B)** *(3dfx Unsupported Patch **Release 6**, Mar 1998)* | **Glide 2.x (`GLIDE2X.OVL`)** | **Yes (Recommended)** | Requires retail **`v1.2`** first (**`D2PTCH12.EXE`**). Copy `D2_3DFX.EXE`, the bundled **`DOS4GW.EXE`** (`265,396` B), and `glide-ng`'s clean-room **`GLIDE2X.OVL`** (`build_release/dos/glide2x.ovl`, `12,790` B) into the game directory. |
+| **`D2_3DFX.EXE` (`1,374,737` B)** *(3dfx Unsupported Patch **Release 6**, Mar 1998)* | **Glide 2.x (`GLIDE2X.OVL`)** | **Yes (Recommended)** | Requires retail **`v1.2`** first (**`D2PTCH12.EXE`**). Copy `D2_3DFX.EXE`, the bundled **`DOS4GW.EXE`** (`265,396` B), and `glide-ng`'s clean-room **`GLIDE2X.OVL`** (`dos/GLIDE2X.OVL`, `12,790` B) into the game directory. |
 | **`D2VOODOO.EXE` (`1,707,221` B)** *(Jan 1997 Voodoo Graphics patch)* | Statically linked SST-1 Glide (`CauseWay` v3.14) | No | Contains embedded `sst1Init` register code. Requires register-level Voodoo emulation (`voodoo_card = software` in DOSBox-X or PCem / 86Box). |
 | **`DESCENT2.EXE` (`1,507,821` B)** *(Retail DOS `v1.2`)* | DOS VGA / VESA software (`320×200` / `640×480`) | Software baseline | Patched from v1.1 (`1,484,297` B → `1,507,821` B) by `D2PTCH12.EXE`. Useful as a direct software comparison (`glide = false`). |
 | **`SETUP.EXE` (`802,783` B)** | DOS installer / sound configurator | Setup tool | Stages audio drivers (`DESCENT.CFG`) and data files (`Medium` 48 MB install keeps `.PIG`/`.HAM`/`.HOG`/`.S11`/`.S22` local). |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=descent-2 --cdimg=/path/to/DESCENT_II.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) and [`dosbox-override.conf`](./dosbox-override.conf) presets (`glide-dosbox init --catalog=descent-2 --cdimg=/path/to/DESCENT_II.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Important Configuration Notes:**
 > 1. **Patch retail to `v1.2` first:** Run **`D2PTCH12.EXE`** before overlaying **`D2_3DFX.EXE`** (`README.TXT` updates to `60,170` B, `DESCENT2.EXE` updates to `1,507,821` B).
-> 2. **Remove any old `GLIDE2X.OVL` and install `glide-ng`'s overlay:** Copy **`build_release/dos/glide2x.ovl`** (plus the patch's **`DOS4GW.EXE`**, `265,396` B) directly next to **`D2_3DFX.EXE`**.
+> 2. **Remove any old `GLIDE2X.OVL` and install `glide-ng`'s overlay:** Copy **`dos/GLIDE2X.OVL`** (plus the patch's **`DOS4GW.EXE`**, `265,396` B) directly next to **`D2_3DFX.EXE`**.
 > 3. **Disclaimer banner on launch:** `D2_3DFX.EXE` displays a green text disclaimer on startup (*"3Dfx Unsupported Patch — PRESS ESC TO CONTINUE"*). Press **`Esc`** (not `Enter`) to proceed into `INTRO-H.MVL` and the main menu.
 > 4. **Mount the `.cue`/`.bin` CD image for FMVs & CD audio:** Mounting `DESCENT_II.cue` with `-t iso` keeps intro/briefing `.MVL` playback and Red Book music active.
 > 5. **Memory (`memsize`):** `D2_3DFX.TXT` recommends 32 MB RAM (`memsize = 31` / `32` with `ems = false`, `xms = true`).
 
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf); title-specific overrides for this game live in [`dosbox-override.conf`](./dosbox-override.conf).
+
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
-
-```ini
-# dosbox-svn.conf (minimal overrides)
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[dosbox]
-memsize = 31
-
-[dos]
-ems = false
-xms = true
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/descent2/game" \
   -c "imgmount D /path/to/descent2/DESCENT_II.cue -t iso" \
   -c "C:" \
@@ -81,26 +65,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 31
-
-[dos]
-ems = false
-xms = true
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/descent2/game" \
   -c "imgmount D /path/to/descent2/DESCENT_II.cue -t iso" \
   -c "C:" \
@@ -111,7 +78,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/descent2/game" \
   -c "imgmount D /path/to/descent2/DESCENT_II.cue -t iso" \
   -c "C:" \

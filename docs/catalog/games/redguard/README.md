@@ -6,9 +6,12 @@
 | **Year** | 1998 (v1.0.1.0) |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | `640×480` (`resolution=7`, default) · `800×600` (`resolution=8` in `SYSTEM.INI`, requires `Voodoo2`) |
+| **Frame Pacing** | Uncapped (`~24 FPS` typical under DOSBox; `max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default, unlocks `800×600`) · `VoodooGraphics` (authentic SST-1, `640×480`) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 `4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (`memsize = 63`) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2 `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo2 `4× MSAA`) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) · [`dosbox-override.conf`](./dosbox-override.conf) (DOSBox Override) |
 | **Status** | Verified |
 
 ---
@@ -17,7 +20,7 @@
 
 Bethesda Softworks' 1998 action-adventure *The Elder Scrolls Adventures: Redguard* is one of the most demanding late-DOS titles ever released. Built on the XnGine engine and shipped on two CD-ROMs (Disc 1: Install CD; Disc 2: Play CD with Smacker `.SMK` cinematics and Redbook audio), it pairs a native 3dfx Glide 2.x renderer (`RGFX.EXE` + `fxart/`) with an 8-bit palettized SVGA software fallback (`RG.EXE` + `3dart/`).
 
-Under `glide-ng`, the **unmodified retail `RGFX.EXE`** runs directly with `glide-ng`'s clean-room GPL-3.0 `build/dos/glide2x.ovl` — no community Windows XP wrapper patches are required — delivering bilinear-filtered `fxart/` textures, smooth 16-bit/24-bit Gouraud lighting, hardware W-fog horizon blending, live `grLfbReadRegion` scene thumbnails inside the parchment pause/save book, and native **`800×600`** with clean **`4× MSAA`**.
+Under `glide-ng`, the **unmodified retail `RGFX.EXE`** runs directly with `glide-ng`'s clean-room GPL-3.0 `dos/GLIDE2X.OVL` — no community Windows XP wrapper patches are required — delivering bilinear-filtered `fxart/` textures, smooth 16-bit/24-bit Gouraud lighting, hardware W-fog horizon blending, live `grLfbReadRegion` scene thumbnails inside the parchment pause/save book, and native **`800×600`** with clean **`4× MSAA`**.
 
 ---
 
@@ -25,12 +28,12 @@ Under `glide-ng`, the **unmodified retail `RGFX.EXE`** runs directly with `glide
 
 | Executable / Package | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`RGFX.EXE`** *(Unmodified retail DOS 3dfx)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Ships with `fxart/` textures. Imports the full 130-symbol Glide 2.4x loader table via DOS/4GW `LINEXE_LOADMODULE`; requires `glide-ng`'s clean-room `build/dos/glide2x.ovl`. Runs at `640×480` by default (`resolution=7`) or native `800×600` (`resolution=8` in `SYSTEM.INI`). Legacy `XP3DFX_fix` / `dgVoodoo` patches are not needed. |
+| **`RGFX.EXE`** *(Unmodified retail DOS 3dfx)* | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Ships with `fxart/` textures. Imports the full 130-symbol Glide 2.4x loader table via DOS/4GW `LINEXE_LOADMODULE`; requires `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. Runs at `640×480` by default (`resolution=7`) or native `800×600` (`resolution=8` in `SYSTEM.INI`). Legacy `XP3DFX_fix` / `dgVoodoo` patches are not needed. |
 | **`RG.EXE`** *(Retail DOS Software)* | 8-bit Palettized SVGA (`3dart/`) | No (No 3dfx) | Non-accelerated 256-color software renderer (no horizon fog, unfiltered texels). Note: per Bethesda's `ReadMe.TXT`, save games are not interchangeable between `RGFX.EXE` and `RG.EXE`. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
 For scripted installs, audio setup, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset and [`dosbox-override.conf`](./dosbox-override.conf) (`glide-dosbox init --catalog=redguard --media-dir=/path/to/Redguard`), then run `./run.sh install` (extracts Disc 1 `DATA1.CAB` via `unshield` plus unmodified retail `Rgfx.exe`/`Rg.exe` directly on Linux with no Wine or root mount, while setting `C_FREESIZE="512"` automatically), `./run.sh setup` (`SOUND\SETSOUND.EXE`), and `./run.sh` (`RGFX.EXE` with Disc 2 mounted on `D:`, `--variant=vga` for `RG.EXE`, or `--preset=hq` paired with `resolution=8` in `REDGUARD/SYSTEM.INI` for native `800×600` + `4× MSAA`).
 
@@ -39,38 +42,19 @@ If configuring DOSBox manually, keep the configuration minimal — only non-defa
 > **Mandatory: Mount `C:` with `-freesize 512` and set `[dosbox] memsize = 63`:**
 > *Redguard* checks free disk space on `C:` at startup and aborts with `Critical Disk Error, RedGuard can not run.` under DOSBox's default 250 MB free-space cap. `SYSTEM.INI` also allocates `heap_kbytes=22000` plus `texture_kbytes=12000`, so always raise `memsize` to `63`.
 
-The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place `glide-ng`'s clean-room **`build/dos/glide2x.ovl`** on DOS `PATH` or inside `REDGUARD\`.
+The launch commands below assume `glide-ng`'s `libglide2x.so` is installed system-wide (if running directly from a local build directory instead of a system package, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`; see [Building & Installing](../../../user-guide/building-and-installing.md)). Place `glide-ng`'s clean-room **`dos/GLIDE2X.OVL`** on DOS `PATH` or inside `REDGUARD\`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf); title-specific overrides for this game live in [`dosbox-override.conf`](./dosbox-override.conf).
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
-
-```ini
-# dosbox-svn.conf (minimal overrides)
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat -> sdl2-compat -> SDL3 on modern Linux
-output = opengl
-windowresolution = original
-
-[dosbox]
-memsize = 63
-
-[cpu]
-core = dynamic
-cputype = auto
-cycles = max
-
-[glide]
-glide = true
-lfb = full
-splash = false
-```
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 SDL12COMPAT_OPENGL_SCALING=0 \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/ESA-Redguard -freesize 512" \
   -c "imgmount D /path/to/ESA-Redguard/Redguard.cue -t iso" \
-  -c "mount E /path/to/glide-ng/build/dos" \
+  -c "mount E /path/to/glide-ng-runtime/dos" \
   -c "SET PATH=E:\;%PATH%" \
   -c "C:" \
   -c "cd REDGUARD" \
@@ -79,25 +63,12 @@ SDL12COMPAT_OPENGL_SCALING=0 \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 63
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/ESA-Redguard -freesize 512" \
   -c "imgmount D /path/to/ESA-Redguard/Redguard.cue -t iso" \
-  -c "mount E /path/to/glide-ng/build/dos" \
+  -c "mount E /path/to/glide-ng-runtime/dos" \
   -c "SET PATH=E:\;%PATH%" \
   -c "C:" \
   -c "cd REDGUARD" \

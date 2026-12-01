@@ -6,10 +6,12 @@
 | **Year** | 1998 |
 | **Platform(s)** | `DOS/32 (GLIDE2X.OVL via DOSBox Glide pass-through)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics) |
+| **Glide Resolution(s)** | Fixed `640×480` (`FXVER\BURNOUT.EXE`) |
+| **Frame Pacing** | `50 FPS` (internal engine cap) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (authentic SST-1) |
 | **Verified Backends** | Vulkan · OpenGL ES · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) · [`game.sh`](./game.sh) (DOSBox Launcher) |
-| **Frame Pacing** | `50 FPS` (internal engine cap) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (DOSBox Launcher) |
 | **Status** | Verified |
 
 ---
@@ -26,44 +28,35 @@ Under Glide 2.x, Rockingham Dragway and the 3D engine-hoist garage swap the flat
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`BURNOUT.EXE` (v1.23 Glide Patch `#5`, `burn123h.exe`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official July 1998 update patching both the 3dfx executable (`1,019,712` B) and updated garage/screen assets (`TRACKS/GARAGE.*`, `MISC/*SMOK*.BSI`). Compatible directly with `glide-ng`'s clean-room `build/dos/glide2x.ovl`. |
+| **`BURNOUT.EXE` (v1.23 Glide Patch `#5`, `burn123h.exe`)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes (Recommended)** | Official July 1998 update patching both the 3dfx executable (`1,019,712` B) and updated garage/screen assets (`TRACKS/GARAGE.*`, `MISC/*SMOK*.BSI`). Compatible directly with `glide-ng`'s clean-room `dos/GLIDE2X.OVL`. |
 | **`FXVER\BURNOUT.EXE` (Retail v1.00)** | Glide 2.x (`GLIDE2X.OVL`) | **Yes** | Unpatched CD-ROM 3dfx executable (`939` KB). Upgrading to **v1.23** is recommended for engine/smoke fixes. |
 | **`XNGINE\BURNOUT.EXE` / v1.23 Software Patch (`burn123s.exe`)** | DOS CPU Software (`XnGine`) | No (No 3dfx) | Non-accelerated fallback (`1,191,412` B patched). Unfiltered textures, pixelated stands, solid blue skybox, and narrow vertical aperture. |
 
 ---
 
-## Recommended DOSBox Configurations
+## Setup & Launch
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=burnout --cdimg=/path/to/BURNOUT.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh` *(draft launcher preset — full end-to-end validation pending before `v0.9.3`)*.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=burnout --cdimg=/path/to/BURNOUT.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
 > **Mount `C:` with `-freesize 512` and `[dosbox] memsize = 32`:**
 > Ensure the CD image (or extracted ISO) is mounted as `D:` **and** place a `BURNOUT.CFG` containing `D:\` inside the game folder so `BURNOUT.EXE` skips the `CD NOT FOUND. CONTINUE?` prompt.
 
-Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`build/dos/glide2x.ovl`) directly next to `BURNOUT.EXE`.
+Place `glide-ng`'s clean-room HLE pass-through `GLIDE2X.OVL` (`dos/GLIDE2X.OVL`) directly next to `BURNOUT.EXE`.
+
+Base Glide pass-through settings live in [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) and [`dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf). Add only the game-specific delta below in a local `dosbox-override.conf`:
+
+```ini
+[dosbox]
+memsize = 32
+```
 
 ### Option A: Patched DOSBox-SVN (Glide Pass-Through → `glide-ng`) *(Recommended)*
 
-```ini
-# dosbox-svn.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[sdl]
-# Avoids SDL_UpdateRects SIGSEGV under sdl12-compat on modern Linux
-output = opengl
-
-[cpu]
-cycles = max
-
-[glide]
-glide = true
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/burnout/game -freesize 512" \
   -c "imgmount D /path/to/BURNOUT.iso -t iso" \
   -c "C:" \
@@ -72,22 +65,9 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ### Option B: DOSBox-X (Glide Pass-Through → `glide-ng`)
 
-```ini
-# dosbox-x-pass.conf (minimal overrides)
-[dosbox]
-memsize = 32
-
-[cpu]
-cycles = max
-
-[voodoo]
-glide = true
-lfb = full
-```
-
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  dosbox-x -conf dosbox-x-pass.conf -nopromptfolder \
+  dosbox-x -conf /path/to/tools/glide-dosbox/configs/dosbox-x.conf -conf ./dosbox-override.conf -nopromptfolder \
   -c "mount C /path/to/burnout/game -freesize 512" \
   -c "imgmount D /path/to/BURNOUT.iso -t iso" \
   -c "C:" \
@@ -98,7 +78,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
 
 ```bash
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  dosbox -conf dosbox-svn.conf \
+  dosbox -conf /path/to/tools/glide-dosbox/configs/dosbox-svn.conf -conf ./dosbox-override.conf \
   -c "mount C /path/to/burnout/game -freesize 512" \
   -c "imgmount D /path/to/BURNOUT.iso -t iso" \
   -c "C:" \
