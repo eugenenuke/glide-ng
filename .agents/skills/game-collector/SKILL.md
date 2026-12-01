@@ -63,7 +63,9 @@ Optional flags: `--dll-override 'glide,glide2x,glide3x=n'` (Wine), `--wine-deskt
 
 ### Turn 2 — Hand Off Execution to the Human
 
-Give the human a **short numbered checklist** to run the generated scripts (or `./run.sh` flags below for `glide-dosbox`), play 30–60 s (menu + 1 gameplay scene), and save lossless `.png` shots under `<bundle>/screens/`:
+Give the human a **short numbered checklist** to run the generated scripts (or `./run.sh` flags below for `glide-dosbox` / `glide-wine`), play 30–60 s (menu + 1 gameplay scene), and save lossless `.png` shots under `<bundle>/screens/`:
+
+- **Prefer `./run.sh` CLI flags over raw `GLIDE_NG_*` / `WINEDEBUG` env vars** whenever `./run.sh` (`glide-dosbox` or `glide-wine`) is present — they are shorter, have Bash tab-completion, and auto-isolate output under `./logs/` (`--vk`/`--gl`/`--sw`, `--gpu=`, `--uncap`, `--perf`, `--hud`, `--log=`, `--log-file=`, `--tag=`, `--console`, `--trace=A-B`, `--snap=`, `--debug=1|2|3|4|wsi`, `--card=`, `--msaa=`, `--crt=`, `--no-splash`, `-w`, `--preset=`, `--variant=`, `--gamescope=`, `--winedebug=`). Only prepend raw `GLIDE_NG_*` env vars for overrides that lack a `./run.sh` flag (e.g. `GLIDE_NG_LOG_CATEGORIES=`, `GLIDE_NG_WIN32_OVERLAY=0`).
 
 1. `run_01_vk_1x` (`vulkan`, `msaa=1`, `nearest`, writes `logs/vk_1x.log` + perf CSV) · *or `./run.sh --vk --msaa=1 --debug=1`* → screenshot `01_vk_menu.png`, `02_vk_game.png`
 2. `run_02_vk_hq` (`vulkan`, `msaa=4`, `linear`, `FX_GLIDE_NO_DITHER_SUB=1`) · *or `./run.sh --vk --preset=hq --debug=1`* (or `--msaa=4 --tag=hq` if no `glide-ng.hq.ini` exists) → screenshot `03_vk_hq.png` *(only if clean or testing MSAA seams)*

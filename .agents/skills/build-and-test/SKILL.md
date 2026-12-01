@@ -92,6 +92,8 @@ GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan GLIDE_NG_CARD_MODEL=voodoo5 \
 
 ## 4. Running Standalone Demos, DOSBox & Wine
 
+- **Prefer `./run.sh` CLI flags over raw `GLIDE_NG_*` / `WINEDEBUG` env vars** whenever a game directory uses `glide-dosbox` or `glide-wine` (`./run.sh`): flags are shorter, have Bash completion, and auto-isolate logs/CSVs under `./logs/` (`--vk`/`--gl`/`--sw`, `--gpu=`, `--uncap`, `--perf`, `--hud`, `--log=`, `--log-file=`, `--tag=`, `--console`, `--trace=A-B`, `--snap=`, `--debug=1|2|3|4|wsi`, `--card=`, `--msaa=`, `--crt=`, `--no-splash`, `-w`, `--preset=`, `--variant=`, `--gamescope=`, `--winedebug=`). Only prepend raw `GLIDE_NG_*` env vars for knobs without a CLI flag (e.g. `GLIDE_NG_LOG_CATEGORIES=`, `GLIDE_NG_WIN32_OVERLAY=0`, `GLIDE_NG_PRESENTATION_FILTER=linear`).
+
 ```bash
 # Standalone Linux demo (hWnd == 0)
 GLIDE_NG_BACKEND=vulkan GLIDE_NG_HUD=fps,backend ./build_release/bin/glide3_cube
