@@ -3738,3 +3738,17 @@ TEST_CASE("Infra: FrontBufferFlushTimer lazy spawn, coalescing, cancel, and rese
   }
 }
 
+TEST_CASE("Win32 DLL_PROCESS_DETACH lifecycle flag triggers thread-detach guard",
+          "[Glide3][Infra][WSI]") {
+  GlideWrapper::ResetWin32DllProcessDetachingForTest();
+  REQUIRE_FALSE(GlideWrapper::IsWin32DllProcessDetaching());
+  REQUIRE_FALSE(GlideWrapper::ShouldDetachThreadOnWin32Teardown());
+
+  GlideWrapper::MarkWin32DllProcessDetaching();
+  REQUIRE(GlideWrapper::IsWin32DllProcessDetaching());
+  REQUIRE(GlideWrapper::ShouldDetachThreadOnWin32Teardown());
+
+  GlideWrapper::ResetWin32DllProcessDetachingForTest();
+  REQUIRE_FALSE(GlideWrapper::IsWin32DllProcessDetaching());
+}
+

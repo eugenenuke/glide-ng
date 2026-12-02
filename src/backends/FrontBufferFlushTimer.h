@@ -8,6 +8,8 @@
 #include <mutex>
 #include <thread>
 
+#include "core/Win32DllLifecycle.h"
+
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -112,21 +114,10 @@ class FrontBufferFlushTimer {
       return;
     }
 #if defined(_WIN32)
-    // Match ThreadPool: during Win32 ExitProcess / DLL unload under the loader
-    // lock, worker threads may already be terminated by the kernel.
-    using RtlShutdownFn = unsigned char(__stdcall*)();
-    bool processTerminating = false;
-    if (HMODULE ntdll = GetModuleHandleA("ntdll.dll")) {
-      const FARPROC proc = GetProcAddress(ntdll, "RtlDllShutdownInProgress");
-      if (proc) {
-        RtlShutdownFn fn = nullptr;
-        std::memcpy(&fn, &proc, sizeof(fn));
-        if (fn() != 0) {
-          processTerminating = true;
-        }
-      }
-    }
-    if (processTerminating) {
+    // Match ThreadPool: during Win32 ExitProcess or FreeLibrary ->
+    // DLL_PROCESS_DETACH under the OS loader lock, joining worker threads
+    // deadlocks on loader_section.
+    if (ShouldDetachThreadOnWin32Teardown()) {
       toJoin.detach();
       return;
     }

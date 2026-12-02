@@ -10,6 +10,8 @@
 #include <thread>
 #include <vector>
 
+#include "core/Win32DllLifecycle.h"
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -52,22 +54,10 @@ class ThreadPool {
 
   ~ThreadPool() {
 #if defined(_WIN32)
-    // During Win32 ExitProcess / DLL unload, CRT static destructors execute
-    // while the OS loader lock is held and worker threads may already have been
-    // terminated by the kernel. Joining inside RtlDllShutdownInProgress() can
-    // deadlock or block on loader_section; detach only in that terminal case.
-    using RtlShutdownFn = unsigned char(__stdcall*)();
-    bool processTerminating = false;
-    if (HMODULE ntdll = GetModuleHandleA("ntdll.dll")) {
-      const FARPROC proc = GetProcAddress(ntdll, "RtlDllShutdownInProgress");
-      RtlShutdownFn fn = nullptr;
-      if (proc) {
-        std::memcpy(&fn, &proc, sizeof(fn));
-        if (fn() != 0) {
-          processTerminating = true;
-        }
-      }
-    }
+    // During Win32 ExitProcess or FreeLibrary() -> DLL_PROCESS_DETACH, the OS
+    // loader lock (loader_section) is held while worker threads need it to
+    // run DLL_THREAD_DETACH on exit. Detach instead of joining in that case.
+    const bool detachUnderLoaderLock = ShouldDetachThreadOnWin32Teardown();
     m_shutdown.store(true, std::memory_order_seq_cst);
     for (size_t i = 0; i < m_threads.size(); ++i) {
       WorkerSlot& slot = m_slots[i];
@@ -80,7 +70,7 @@ class ThreadPool {
     WakeAllConditionVariable(&m_cvEnd);
     for (auto& t : m_threads) {
       if (!t.joinable()) continue;
-      if (processTerminating) {
+      if (detachUnderLoaderLock) {
         t.detach();
       } else {
         t.join();

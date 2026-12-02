@@ -7,6 +7,7 @@
 #include "core/BackendManager.h"
 #include "core/IGraphicsBackend.h"
 #include "core/LfbManager.h"
+#include "core/Win32DllLifecycle.h"
 
 namespace GlideWrapper {
 namespace EntryCommon {

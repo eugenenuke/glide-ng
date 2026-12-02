@@ -2850,4 +2850,14 @@ FX_ENTRY void FX_CALL setConfigRes(int res, void (*swap12)()) {
   EntryCommon::HandleDosboxSetConfigRes("Glide 2.x", res, swap12);
 }
 
+#if defined(_WIN32)
+BOOL WINAPI DllMain(HINSTANCE /*hinstDLL*/, DWORD fdwReason,
+                    LPVOID /*lpvReserved*/) {
+  if (fdwReason == DLL_PROCESS_DETACH) {
+    GlideWrapper::MarkWin32DllProcessDetaching();
+  }
+  return TRUE;
+}
+#endif
+
 }  // extern "C"
