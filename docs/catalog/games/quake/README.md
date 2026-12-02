@@ -7,7 +7,7 @@
 | **Platform(s)** | `Win32 / Wine (3dfx MiniGL opengl32.dll → glide2x.dll)` · `DOS/32 (SW only)` |
 | **Glide API & Version** | **Glide 2.x via 3dfx MiniGL (`opengl32.dll` → `glide2x.dll`, Voodoo1 `2.48`)** |
 | **Glide Resolution(s)** | `640×480` (default SST-1 MiniGL) · `800×600`+ (`-width W -height H` with MiniGL `1.4x+` on `Voodoo2`) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
+| **Frame Pacing** | `72 FPS` engine cap (`Host_FilterTime`; uncapped in `timedemo`) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.48`, **required** for bundled Aug 1997 MiniGL) · `Voodoo2` (`2.56`, for `1998+` MiniGL `1.4x` only) |
 | **Verified Backends** | Vulkan · Software (AVX2 / AVX-512 / Scalar) *(OpenGL/WGL conflicts when an app replaces `opengl32.dll` in-process)* |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo1, **`gamma = 1.7`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 for MiniGL `1.4x+`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -99,7 +99,8 @@ All captures below are from *Quake* **`e1m1` (*The Slipgate Complex*)** and **`d
 ## Visual Quality & Performance Tuning
 
 * **Gamma (`1.7` vs. `1.0`):** Adjust `[glide] gamma` (`SST_GAMMA`) between `1.4` (moodier) and **`1.7`** (authentic 1997 SST-1 default) to taste.
-* **Later `3dfx MiniGL 1.4x` (Voodoo2 / `800×600`):** If you substitute a 1998 Voodoo2-capable MiniGL (such as *Half-Life*'s `gldrv/3dfxgl.dll`), use [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) to unlock **`800×600`** (`-width 800 -height 600`) and dual-TMU rendering.
+* **Later `3dfx MiniGL 1.4x` (Voodoo2 / `800×600`):** Digital releases such as GOG *Quake: The Offering* already bundle a Voodoo2-capable MiniGL (`155,648 B`), or you can substitute a 1998 MiniGL `1.45+` (such as *Half-Life*'s `gldrv/3dfxgl.dll`). Always pair `800×600` (`-width 800 -height 600`) or higher with [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (`card_model = Voodoo2`) — requesting `800×600` on `VoodooGraphics` (`SST-1`) overflows `GLQUAKE.EXE`'s recursive `Sys_Error` handler.
+* **Engine `72 FPS` cap:** id Tech 1's `Host_FilterTime()` clamps live gameplay to `72 FPS` (`1/72 s` minimum frame step) regardless of `vsync` or `max_fps`; only `timedemo` runs uncapped.
 * **Sub-pixel coordinate snapping:** The 1997 MiniGL applies 3dfx's hardware vertex snap bias (`3 × 2^18 = 786432`) to 2D console/HUD vertices; `glide-ng` handles this transparently across all backends.
 
 ---
