@@ -51,6 +51,10 @@
 #   true:  always expand to borderless desktop fullscreen with 4:3 pillarbox/letterbox
 #   false: always stay windowed at the application's native resolution
 # fullscreen = auto
+# Win32/Wine presentation overlay window (Vulkan & OpenGL/WGL only; ignored on Software/Linux):
+#   true (default): isolate Glide presentation on a owned overlay HWND (recommended for hybrid DirectDraw/GDI + Glide menus)
+#   false: bind Vulkan/WGL directly to the host HWND (recommended for pure-Glide titles under Gamescope flip:true or multi-monitor XWayland cursor confinement)
+# win32_overlay = true
 # Presentation scaling filter: nearest (sharp pixels/UI fonts) | linear (smooth non-integer fullscreen upscaling)
 # presentation_filter = nearest
 # Optional CRT presentation shader (Hyllian CRT; Vulkan and OpenGL ES / WGL only; no-op on Software):

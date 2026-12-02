@@ -7,7 +7,7 @@
 | **Platform(s)** | `Win32 / Wine (quake3.exe + 3dfxVGL.dll → glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x via standalone 3dfx OpenGL 1.1 ICD (`3dfxVGL.dll` → `glide3x.dll`)** |
 | **Glide Resolution(s)** | `640×480` (`r_mode 3`) · `800×600` (`r_mode 4`) · `1024×768` (`r_mode 6`, `Voodoo3`/`Voodoo5`) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional; engine `com_maxfps`) |
+| **Frame Pacing** | `85 FPS` default engine cap (`com_maxfps 85`; set `com_maxfps 0` or `timedemo 1` for uncapped) |
 | **Recommended Card Profile** | `Voodoo3` (`3.10`, 2 TMUs / 16 MB UMA) · `Voodoo5` (`3.10`, 64 MB UMA, `PIXEXT`/`COMBINE`/`TEXFMT`) · `Voodoo2` (`3.03`, 2 TMUs / 16 MB) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo3) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 `3.03`) · [`glide-ng.voodoo5.ini`](./glide-ng.voodoo5.ini) (Voodoo5 `3.10` / 64 MB) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
@@ -106,6 +106,7 @@ All captures below are from *Quake III Arena* (`v1.11`, **`q3dm1` *Arena Gate***
 ## Visual Quality & Performance Tuning
 
 * **Gamma (`1.0` default):** *Quake III Arena* computes hardware overbright gamma natively through **`r_gamma`** / **`r_overBrightBits`**. Keep **`gamma = 1.0`** in `glide-ng.ini` so the game controls brightness accurately without double-lifting the highlights.
+* **Frame pacing (`com_maxfps`):** *Quake III Arena* ships with `com_maxfps 85` enabled by default (~`91 FPS` median in live arenas). Pass `+set com_maxfps 0` (or run `timedemo 1` + `demo demo001`) alongside `vsync = false` / `max_fps = 0` for uncapped benchmarking.
 * **`r_mode` resolutions:** `3` = `640×480`, `4` = `800×600` *(recommended)*, `6` = `1024×768` (`Voodoo3` / `Voodoo5` profiles). Always use **`r_colorbits 16`** with **`3dfxVGL.dll`** on `Voodoo2`/`Voodoo3`.
 * **`Voodoo2` vs. `Voodoo3` vs. `Voodoo5`:** All three deliver identical `GL_ARB_multitexture` / **2-TMU** visuals (`16 MB` on Voodoo2/3, **`64 MB` on Voodoo5** to hold every arena's full shader set resident without eviction thrashing).
 
