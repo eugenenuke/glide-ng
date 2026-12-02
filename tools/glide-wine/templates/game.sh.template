@@ -2,24 +2,26 @@
 # Copy or edit inside your game's Wine prefix directory alongside a symlink:
 #   ln -s /path/to/glide-ng/tools/glide-wine/glide-wine run.sh
 
+# === Common Settings (edit these first) =======================================
 # Pre-populated by glide-wine from MEDIA_DIR in ~/.config/glide-ng/wine-launcher.conf
 GAME_MEDIA_DIR="${MEDIA_DIR}/MyGame"
+WIN_GAME_DIR="MyGame"
+RUN_CMD=("GAME.EXE")
 
-# Optional defaults (gng | nglide | dgvoodoo | dgvoodoo-napalm | native)
-# DEFAULT_WRAPPER="gng"
+# Optional runtime defaults
+# DEFAULT_WRAPPER="gng"                # gng | nglide | dgvoodoo | dgvoodoo-napalm | native
 # DEFAULT_RUNNER="system"
 # DEFAULT_VARIANT=""
 # DEFAULT_PRESET=""
+# DEFAULT_GAMESCOPE="800x600"          # Match the game's Glide resolution (omit if mouse warping breaks)
+# GAMESCOPE_ARGS=("-F" "linear")
 # DEFAULT_DESKTOP="1024x768"
-# DEFAULT_GAMESCOPE="800x600"
-# GAMESCOPE_ARGS=()
-# CPU_AFFINITY="0"                      # Pin 'run' to core(s) via taskset -c (e.g. 0)
+# CPU_AFFINITY="0"                     # Pin 'run' to core(s) via taskset -c (helps RDTSC-sensitive engines)
+# GAME_ENV=("GLIDE_NG_NO_SPLASH=1")    # Global per-game env (add GLIDE_NG_WIN32_OVERLAY=0 for pure-Glide HWND binding)
 
-# Prefix layout (WINE_PREFIX defaults to $GAME_DIR; WINE_ARCH applies only to new prefixes)
+# === Prefix, Media & Patching =================================================
+# WINE_PREFIX defaults to $GAME_DIR; WINE_ARCH applies only to new prefixes
 # WINE_ARCH="win32"
-WIN_GAME_DIR="MyGame"
-
-# Media & patching
 # CDIMG="${GAME_MEDIA_DIR}/MyGame.cue"
 # CD_METHOD="auto"                     # auto | none
 # PATCH_DIR="${GAME_MEDIA_DIR}/patches"
@@ -27,7 +29,13 @@ WIN_GAME_DIR="MyGame"
 # PATCH_DEST="${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}"
 # BINARY_PATCHES=("my-game/fix-name")
 
-# Registry & Winetricks (for install / reg actions)
+# Per-phase Win32 commands (relative to drive_c/$WIN_GAME_DIR or CD mount on install)
+INST_CMD=()
+CONF_CMD=()
+PATCH_CMD=()
+SHELL_CMD=()
+
+# === Registry & Winetricks (for install / reg actions) ========================
 # WINETRICKS_VERBS=(directplay)
 # DLL_OVERRIDES=("ddraw=n,b")
 # REG_FILES=("${GAME_MEDIA_DIR}/game.reg")
@@ -36,23 +44,16 @@ WIN_GAME_DIR="MyGame"
 #   "HKLM\\Software\\Vendor\\Game|CDPath|REG_SZ|D:\\"
 # )
 
-# Per-phase Win32 commands (relative to drive_c/$WIN_GAME_DIR or CD mount on install)
-INST_CMD=()
-CONF_CMD=()
-PATCH_CMD=()
-SHELL_CMD=()
-RUN_CMD=("GAME.EXE")
-
-# Extra per-game environment variables (passed alongside Glide wrapper env)
-# GAME_ENV=("GLIDE_NG_NO_SPLASH=1")
-
-# Optional multi-variant executables/env (--variant=NAME):
+# === Optional Multi-Variant Overrides (--variant=NAME) ========================
+# RUN_CMD_1024=("GAME.EXE")
+# RUN_GAMESCOPE_1024="1024x768"        # Always match resolution variants when DEFAULT_GAMESCOPE is set
+# RUN_ENV_1024=("GLIDE_NG_CARD_MODEL=Voodoo2")
 # RUN_CMD_software=("GAME_SW.EXE")
 # RUN_WRAPPER_software="native"
 # RUN_DESKTOP_software="800x600"
 # RUN_AFFINITY_software="0-1"
 
-# Optional shell lifecycle hooks:
+# === Optional Shell Lifecycle Hooks ===========================================
 # pre_install()  { :; }
 # post_install() { strip_glide_dlls "${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}"; }
 # pre_patch()    { :; }
