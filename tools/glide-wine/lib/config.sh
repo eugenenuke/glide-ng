@@ -1,0 +1,211 @@
+# Configuration loading & layered path auto-discovery for glide-wine.
+
+capture_cli_env_overrides() {
+  CLI_DEFAULT_WRAPPER="${DEFAULT_WRAPPER-}"
+  CLI_DEFAULT_RUNNER="${DEFAULT_RUNNER-}"
+  CLI_DEFAULT_VARIANT="${DEFAULT_VARIANT-}"
+  CLI_DEFAULT_PRESET="${DEFAULT_PRESET-}"
+  CLI_DEFAULT_DESKTOP="${DEFAULT_DESKTOP-}"
+  CLI_DEFAULT_GAMESCOPE="${DEFAULT_GAMESCOPE-}"
+  CLI_GAMESCOPE_BIN="${GAMESCOPE_BIN-}"
+  CLI_WINE_ARCH="${WINE_ARCH-}"
+  CLI_WINE_PREFIX="${WINE_PREFIX-}"
+  CLI_GNG_WIN32_DIR="${GNG_WIN32_DIR-}"
+  CLI_NGLIDE_DIR="${NGLIDE_DIR-}"
+  CLI_DGVOODOO_DIR="${DGVOODOO_DIR-}"
+  CLI_DGVOODOO_NAPALM_DIR="${DGVOODOO_NAPALM_DIR-}"
+  CLI_WINE_RUNNERS_DIR="${WINE_RUNNERS_DIR-}"
+  CLI_STEAM_COMMON_DIR="${STEAM_COMMON_DIR-}"
+  CLI_MEDIA_DIR="${MEDIA_DIR-}"
+  CLI_GLIDE_NG_REPO="${GLIDE_NG_REPO-}"
+  CLI_WINE_BIN="${WINE_BIN-}"
+  CLI_UMU_BIN="${UMU_BIN-}"
+  CLI_WINETRICKS_BIN="${WINETRICKS_BIN-}"
+  CLI_CDEMU_DEV="${CDEMU_DEV-}"
+  CLI_CD_DRIVE_LETTER="${CD_DRIVE_LETTER-}"
+  CLI_WINEDLLOVERRIDES="${WINEDLLOVERRIDES-}"
+  CLI_WINEPATH="${WINEPATH-}"
+  CLI_GLIDE_NG_VK_CACHE_PATH="${GLIDE_NG_VK_CACHE_PATH-}"
+}
+
+detect_repo_root() {
+  local candidate
+  for candidate in "${GLIDE_NG_REPO:-}" "${TOOL_DIR}/../.." "${TOOL_DIR}/.." "${HOME}/src/glide-ng"; do
+    if [[ -n "$candidate" && -d "${candidate}/include/glide_ng" ]]; then
+      (cd -P "$candidate" && pwd)
+      return 0
+    fi
+  done
+  echo ""
+}
+
+discover_first_bin() {
+  local name path
+  for name in "$@"; do
+    path="$(command -v "$name" 2>/dev/null || true)"
+    if [[ -n "$path" ]]; then
+      echo "$path"
+      return 0
+    fi
+  done
+  echo ""
+}
+
+discover_first_win32_glide_dir() {
+  local dir
+  for dir in "$@"; do
+    [[ -n "$dir" && -d "$dir" ]] || continue
+    if find "$dir" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .; then
+      echo "$dir"
+      return 0
+    fi
+  done
+  echo ""
+}
+
+load_global_config() {
+  GLIDE_NG_REPO=""
+  REPO_ROOT=""
+  GNG_WIN32_DIR=""
+  NGLIDE_DIR=""
+  DGVOODOO_DIR=""
+  DGVOODOO_NAPALM_DIR=""
+  WINE_RUNNERS_DIR=""
+  STEAM_COMMON_DIR=""
+  MEDIA_DIR=""
+  WINE_BIN=""
+  UMU_BIN=""
+  WINETRICKS_BIN=""
+  GAMESCOPE_BIN=""
+  DEFAULT_WRAPPER="gng"
+  DEFAULT_RUNNER="system"
+  DEFAULT_GAMESCOPE=""
+  GAMESCOPE_ARGS=()
+  CDEMU_DEV="0"
+  CD_DRIVE_LETTER="d"
+  WINE_ARCH_DEFAULT="win64"
+  LAUNCHER_CONF="${GLIDE_WINE_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/wine-launcher.conf}"
+  LAUNCHER_CONF_LOADED=""
+
+  if [[ -f "${TOOL_DIR}/common.sh" ]]; then
+    # shellcheck disable=SC1091
+    source "${TOOL_DIR}/common.sh"
+  fi
+
+  if [[ -f "$LAUNCHER_CONF" ]]; then
+    # shellcheck disable=SC1090
+    source "$LAUNCHER_CONF"
+    LAUNCHER_CONF_LOADED="$LAUNCHER_CONF"
+  fi
+
+  [[ -n "$CLI_GLIDE_NG_REPO" ]] && GLIDE_NG_REPO="$CLI_GLIDE_NG_REPO"
+  [[ -n "$CLI_GNG_WIN32_DIR" ]] && GNG_WIN32_DIR="$CLI_GNG_WIN32_DIR"
+  [[ -n "$CLI_NGLIDE_DIR" ]] && NGLIDE_DIR="$CLI_NGLIDE_DIR"
+  [[ -n "$CLI_DGVOODOO_DIR" ]] && DGVOODOO_DIR="$CLI_DGVOODOO_DIR"
+  [[ -n "$CLI_DGVOODOO_NAPALM_DIR" ]] && DGVOODOO_NAPALM_DIR="$CLI_DGVOODOO_NAPALM_DIR"
+  [[ -n "$CLI_WINE_RUNNERS_DIR" ]] && WINE_RUNNERS_DIR="$CLI_WINE_RUNNERS_DIR"
+  [[ -n "$CLI_STEAM_COMMON_DIR" ]] && STEAM_COMMON_DIR="$CLI_STEAM_COMMON_DIR"
+  [[ -n "$CLI_MEDIA_DIR" ]] && MEDIA_DIR="$CLI_MEDIA_DIR"
+  [[ -n "$CLI_WINE_BIN" ]] && WINE_BIN="$CLI_WINE_BIN"
+  [[ -n "$CLI_UMU_BIN" ]] && UMU_BIN="$CLI_UMU_BIN"
+  [[ -n "$CLI_WINETRICKS_BIN" ]] && WINETRICKS_BIN="$CLI_WINETRICKS_BIN"
+  [[ -n "$CLI_GAMESCOPE_BIN" ]] && GAMESCOPE_BIN="$CLI_GAMESCOPE_BIN"
+  [[ -n "$CLI_DEFAULT_WRAPPER" ]] && DEFAULT_WRAPPER="$CLI_DEFAULT_WRAPPER"
+  [[ -n "$CLI_DEFAULT_RUNNER" ]] && DEFAULT_RUNNER="$CLI_DEFAULT_RUNNER"
+  [[ -n "$CLI_DEFAULT_GAMESCOPE" ]] && DEFAULT_GAMESCOPE="$CLI_DEFAULT_GAMESCOPE"
+  [[ -n "$CLI_CDEMU_DEV" ]] && CDEMU_DEV="$CLI_CDEMU_DEV"
+  [[ -n "$CLI_CD_DRIVE_LETTER" ]] && CD_DRIVE_LETTER="$CLI_CD_DRIVE_LETTER"
+
+  REPO_ROOT="$(detect_repo_root)"
+  [[ -z "$GLIDE_NG_REPO" && -n "$REPO_ROOT" ]] && GLIDE_NG_REPO="$REPO_ROOT"
+
+  if [[ -z "$GNG_WIN32_DIR" && -n "$REPO_ROOT" ]]; then
+    GNG_WIN32_DIR="$(discover_first_win32_glide_dir \
+      "${REPO_ROOT}/build_release/win32/bin" \
+      "${REPO_ROOT}/build/win32/bin")"
+  fi
+
+  if [[ -z "$DGVOODOO_NAPALM_DIR" && -n "$DGVOODOO_DIR" && -d "${DGVOODOO_DIR}/Napalm" ]]; then
+    DGVOODOO_NAPALM_DIR="${DGVOODOO_DIR}/Napalm"
+  fi
+
+  if [[ -z "$STEAM_COMMON_DIR" && -d "${HOME}/.local/share/Steam/steamapps/common" ]]; then
+    STEAM_COMMON_DIR="${HOME}/.local/share/Steam/steamapps/common"
+  fi
+
+  [[ -z "$WINE_BIN" ]] && WINE_BIN="$(discover_first_bin wine)"
+  [[ -z "$UMU_BIN" ]] && UMU_BIN="$(discover_first_bin umu-run)"
+  [[ -z "$WINETRICKS_BIN" ]] && WINETRICKS_BIN="$(discover_first_bin winetricks)"
+  [[ -z "$GAMESCOPE_BIN" ]] && GAMESCOPE_BIN="$(discover_first_bin gamescope)"
+
+  GLOBAL_DEFAULT_WRAPPER="$DEFAULT_WRAPPER"
+  GLOBAL_DEFAULT_RUNNER="$DEFAULT_RUNNER"
+  GLOBAL_DEFAULT_GAMESCOPE="$DEFAULT_GAMESCOPE"
+  GLOBAL_GAMESCOPE_ARGS=(${GAMESCOPE_ARGS[@]+"${GAMESCOPE_ARGS[@]}"})
+}
+
+reset_game_vars() {
+  DEFAULT_WRAPPER="${GLOBAL_DEFAULT_WRAPPER:-gng}"
+  DEFAULT_RUNNER="${GLOBAL_DEFAULT_RUNNER:-system}"
+  DEFAULT_VARIANT=""
+  DEFAULT_PRESET=""
+  DEFAULT_DESKTOP=""
+  DEFAULT_GAMESCOPE="${GLOBAL_DEFAULT_GAMESCOPE:-}"
+  GAMESCOPE_ARGS=(${GLOBAL_GAMESCOPE_ARGS[@]+"${GLOBAL_GAMESCOPE_ARGS[@]}"})
+  CPU_AFFINITY=""
+  GAME_MEDIA_DIR="${MEDIA_DIR:-}"
+  WINE_PREFIX="$GAME_DIR"
+  WINE_ARCH=""
+  WIN_GAME_DIR=""
+  CDIMG=""
+  CD_METHOD="auto"
+  PATCH_DIR=""
+  PATCH_ARCHIVE=""
+  PATCH_ARCHIVES=()
+  PATCH_DEST=""
+  BINARY_PATCHES=()
+  WINETRICKS_VERBS=()
+  DLL_OVERRIDES=()
+  REG_FILES=()
+  REG_KEYS=()
+  UMU_GAMEID="0"
+  INST_CMD=()
+  CONF_CMD=()
+  PATCH_CMD=()
+  SHELL_CMD=()
+  RUN_CMD=()
+  GAME_ENV=()
+
+  local pfx v
+  for pfx in RUN_CMD_ RUN_ENV_ RUN_WRAPPER_ RUN_RUNNER_ RUN_DESKTOP_ RUN_GAMESCOPE_ RUN_AFFINITY_ RUN_DLL_; do
+    while IFS= read -r v; do
+      [[ -n "$v" ]] && unset "$v"
+    done < <(compgen -A variable "$pfx" || true)
+  done
+
+  local fn
+  for fn in pre_install post_install pre_patch post_patch pre_run post_run; do
+    unset -f "$fn" 2>/dev/null || true
+  done
+}
+
+load_game_config() {
+  reset_game_vars
+  local game_sh="${GAME_DIR}/game.sh"
+  if [[ ! -f "$game_sh" ]]; then
+    echo "Error: ${game_sh} not found." >&2
+    echo "Run 'glide-wine init' or copy ${TOOL_DIR}/templates/game.sh.template to ./game.sh." >&2
+    exit 1
+  fi
+  # shellcheck disable=SC1090
+  source "$game_sh"
+
+  [[ -n "$CLI_DEFAULT_WRAPPER" ]] && DEFAULT_WRAPPER="$CLI_DEFAULT_WRAPPER"
+  [[ -n "$CLI_DEFAULT_RUNNER" ]] && DEFAULT_RUNNER="$CLI_DEFAULT_RUNNER"
+  [[ -n "$CLI_DEFAULT_VARIANT" ]] && DEFAULT_VARIANT="$CLI_DEFAULT_VARIANT"
+  [[ -n "$CLI_DEFAULT_PRESET" ]] && DEFAULT_PRESET="$CLI_DEFAULT_PRESET"
+  [[ -n "$CLI_DEFAULT_DESKTOP" ]] && DEFAULT_DESKTOP="$CLI_DEFAULT_DESKTOP"
+  [[ -n "$CLI_DEFAULT_GAMESCOPE" ]] && DEFAULT_GAMESCOPE="$CLI_DEFAULT_GAMESCOPE"
+  [[ -n "$CLI_WINE_ARCH" ]] && WINE_ARCH="$CLI_WINE_ARCH"
+  [[ -n "$CLI_WINE_PREFIX" ]] && WINE_PREFIX="$CLI_WINE_PREFIX" || true
+}

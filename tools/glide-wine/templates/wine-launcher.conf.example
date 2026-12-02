@@ -1,0 +1,24 @@
+# Global configuration for glide-wine (~/.config/glide-ng/wine-launcher.conf).
+
+# Glide wrapper DLL directories (override auto-discovery)
+# GNG_WIN32_DIR="/path/to/glide-ng/build_release/win32/bin"
+# NGLIDE_DIR="/path/to/nglide"
+# DGVOODOO_DIR="/path/to/dgvoodoo"
+# DGVOODOO_NAPALM_DIR="/path/to/dgvoodoo/Napalm"
+
+# Lutris / custom Wine & Proton runners directory
+# WINE_RUNNERS_DIR="${HOME}/.local/share/lutris/runners/wine"
+# STEAM_COMMON_DIR="${HOME}/.local/share/Steam/steamapps/common"
+
+# Root directory for CD/ISO/patch media (pre-populates GAME_MEDIA_DIR in game.sh)
+# MEDIA_DIR="${HOME}/Games/media"
+
+# Optional glide-ng repo path (used by `glide-wine init --catalog=SLUG`)
+# GLIDE_NG_REPO="/path/to/glide-ng"
+
+# Defaults
+DEFAULT_WRAPPER="gng"
+DEFAULT_RUNNER="system"
+CDEMU_DEV="0"
+CD_DRIVE_LETTER="d"
+WINE_ARCH_DEFAULT="win64"

@@ -1,0 +1,1223 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CALLER_PWD="$PWD"
+INVOKED_SCRIPT="${BASH_SOURCE[0]}"
+INVOKED_BASE="$(basename "$INVOKED_SCRIPT")"
+INVOKED_TOOL_DIR="$(cd "$(dirname "$INVOKED_SCRIPT")" && pwd)"
+INVOKED_DIR_PHYS="$(cd -P "$(dirname "$INVOKED_SCRIPT")" && pwd)"
+TOOL_DIR="$(cd -P "$(dirname "$(readlink -f "$INVOKED_SCRIPT")")" && pwd)"
+
+if [[ "$INVOKED_DIR_PHYS" == "$TOOL_DIR" || "$INVOKED_BASE" == "glide-wine" ]]; then
+  GAME_DIR="$PWD"
+else
+  GAME_DIR="$INVOKED_TOOL_DIR"
+fi
+
+# Source modular subsystems.
+# shellcheck source=lib/helpers.sh
+source "${TOOL_DIR}/lib/helpers.sh"
+# shellcheck source=lib/config.sh
+source "${TOOL_DIR}/lib/config.sh"
+# shellcheck source=lib/runners.sh
+source "${TOOL_DIR}/lib/runners.sh"
+# shellcheck source=lib/wrappers.sh
+source "${TOOL_DIR}/lib/wrappers.sh"
+# shellcheck source=lib/media.sh
+source "${TOOL_DIR}/lib/media.sh"
+# shellcheck source=lib/gpu.sh
+source "${TOOL_DIR}/lib/gpu.sh"
+# shellcheck source=lib/presets.sh
+source "${TOOL_DIR}/lib/presets.sh"
+# shellcheck source=lib/debug.sh
+source "${TOOL_DIR}/lib/debug.sh"
+# shellcheck source=lib/variants.sh
+source "${TOOL_DIR}/lib/variants.sh"
+# shellcheck source=lib/commands.sh
+source "${TOOL_DIR}/lib/commands.sh"
+
+capture_cli_env_overrides
+
+is_action_word() {
+  case "$1" in
+    run|shell|sh|cmd|exec|install|patch|setup|conf|reconfigure|reg|tricks|winetricks|winecfg|regedit|joy|kill|runners|init|doctor|info)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+scan_meta_flags() {
+  local expect_val=0
+  local arg
+  for arg in "$@"; do
+    if (( expect_val )); then
+      expect_val=0
+      continue
+    fi
+    case "$arg" in
+      --) break ;;
+      -C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--runner|--wrapper|--dll) expect_val=1 ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      --install-completion|--enable-completion)
+        install_completion
+        exit 0
+        ;;
+    esac
+  done
+}
+scan_meta_flags "$@"
+
+ACTION_EXPLICIT=""
+WRAPPER_EXPLICIT=""
+INIT_ARGS=()
+EXTRA_ARGS=()
+EXEC_CMDS=()
+OPT_WRAPPER=""
+OPT_RUNNER=""
+OPT_NO_UMU=0
+OPT_ARCH=""
+OPT_PREFIX=""
+OPT_DLL_OVERRIDES=()
+OPT_DESKTOP=""
+OPT_DESKTOP_SET=0
+OPT_GAMESCOPE=""
+OPT_GAMESCOPE_SET=0
+OPT_WINEDEBUG=""
+OPT_NO_CD=0
+OPT_SHELL_CD=0
+OPT_NO_PATCH=0
+OPT_EXTRACT=0
+OPT_GAME_DIR=""
+OPT_GPU=""
+OPT_VARIANT=""
+OPT_LIST_VARIANTS=0
+OPT_PRESET=""
+OPT_LIST_PRESETS=0
+OPT_LIST_RUNNERS=0
+OPT_BACKEND=""
+OPT_BACKEND_TAG=""
+OPT_TAG=""
+OPT_DEBUG=""
+OPT_HUD=""
+OPT_PERF=""
+OPT_LOG_LEVEL=""
+OPT_LOG_FILE=""
+OPT_LOG_CATS=""
+OPT_CONSOLE=0
+OPT_TRACE_FRAMES=""
+OPT_SNAP=""
+OPT_WINDOWED=0
+OPT_UNCAP=0
+OPT_MSAA=""
+OPT_NO_SPLASH=0
+OPT_CARD=""
+OPT_TMU_MEM=""
+OPT_CRT=""
+OPT_DRY_RUN=0
+
+GLIDE_WINE_TMP_FILES=()
+cleanup_on_exit() {
+  unmount_game_cd || true
+  local f
+  for f in ${GLIDE_WINE_TMP_FILES[@]+"${GLIDE_WINE_TMP_FILES[@]}"}; do
+    [[ -n "$f" && -f "$f" ]] && rm -f -- "$f"
+  done
+}
+trap cleanup_on_exit EXIT
+
+require_flag_val() {
+  local flag="$1" val="$2"
+  if [[ -z "$val" ]]; then
+    echo "Error: $flag requires a non-empty value (use ${flag%%=*}=VALUE)." >&2
+    exit 1
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  case "$arg" in
+    --)
+      shift
+      while [[ $# -gt 0 ]]; do
+        EXTRA_ARGS+=("$1")
+        shift
+      done
+      break
+      ;;
+    -C)
+      shift
+      if [[ $# -eq 0 ]]; then
+        echo "Error: -C requires a game directory argument." >&2
+        exit 1
+      fi
+      OPT_GAME_DIR="$1"
+      shift
+      ;;
+    --game-dir=*)
+      OPT_GAME_DIR="${arg#*=}"
+      require_flag_val "--game-dir" "$OPT_GAME_DIR"
+      shift
+      ;;
+    --wrapper=*)
+      OPT_WRAPPER="${arg#*=}"
+      require_flag_val "--wrapper" "$OPT_WRAPPER"
+      shift
+      ;;
+    --wrapper)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --wrapper=gng|nglide|dgvoodoo|dgvoodoo-napalm|native." >&2
+        exit 1
+      fi
+      OPT_WRAPPER="$1"
+      shift
+      ;;
+    --runner=*)
+      OPT_RUNNER="${arg#*=}"
+      require_flag_val "--runner" "$OPT_RUNNER"
+      shift
+      ;;
+    --runner)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --runner=NAME|PATH (or --list-runners)." >&2
+        exit 1
+      fi
+      OPT_RUNNER="$1"
+      shift
+      ;;
+    --list-runners|--runners)
+      OPT_LIST_RUNNERS=1
+      shift
+      ;;
+    --no-umu)
+      OPT_NO_UMU=1
+      shift
+      ;;
+    --arch=*)
+      OPT_ARCH="${arg#*=}"
+      if [[ "$OPT_ARCH" != "win32" && "$OPT_ARCH" != "win64" ]]; then
+        echo "Error: invalid --arch '$OPT_ARCH' (expected win32 or win64)." >&2
+        exit 1
+      fi
+      shift
+      ;;
+    --arch)
+      echo "Error: use --arch=win32|win64." >&2
+      exit 1
+      ;;
+    --prefix=*)
+      OPT_PREFIX="${arg#*=}"
+      require_flag_val "--prefix" "$OPT_PREFIX"
+      shift
+      ;;
+    --prefix)
+      echo "Error: use --prefix=DIR." >&2
+      exit 1
+      ;;
+    --dll=*)
+      val="${arg#*=}"
+      require_flag_val "--dll" "$val"
+      OPT_DLL_OVERRIDES+=("$val")
+      shift
+      ;;
+    --dll)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --dll=SPEC (e.g. --dll=ddraw=n,b)." >&2
+        exit 1
+      fi
+      OPT_DLL_OVERRIDES+=("$1")
+      shift
+      ;;
+    --desktop)
+      OPT_DESKTOP="1024x768"
+      OPT_DESKTOP_SET=1
+      shift
+      ;;
+    --desktop=*)
+      val="${arg#*=}"
+      require_flag_val "--desktop" "$val"
+      if [[ "${val,,}" == "off" || "${val,,}" == "none" || "${val,,}" == "0" ]]; then
+        OPT_DESKTOP=""
+      else
+        OPT_DESKTOP="$val"
+      fi
+      OPT_DESKTOP_SET=1
+      shift
+      ;;
+    --gamescope)
+      OPT_GAMESCOPE="__AUTO__"
+      OPT_GAMESCOPE_SET=1
+      shift
+      ;;
+    --gamescope=*)
+      val="${arg#*=}"
+      require_flag_val "--gamescope" "$val"
+      if [[ "${val,,}" == "off" || "${val,,}" == "none" || "${val,,}" == "0" ]]; then
+        OPT_GAMESCOPE=""
+      elif [[ "$val" =~ ^[0-9]+x[0-9]+$ ]]; then
+        OPT_GAMESCOPE="$val"
+      else
+        echo "Error: invalid --gamescope value '$val' (expected WxH like 800x600, or off)." >&2
+        exit 1
+      fi
+      OPT_GAMESCOPE_SET=1
+      shift
+      ;;
+    --no-gamescope)
+      OPT_GAMESCOPE=""
+      OPT_GAMESCOPE_SET=1
+      shift
+      ;;
+    --winedebug=*)
+      OPT_WINEDEBUG="${arg#*=}"
+      require_flag_val "--winedebug" "$OPT_WINEDEBUG"
+      shift
+      ;;
+    --winedebug)
+      echo "Error: use --winedebug=SPEC (e.g. --winedebug=-all)." >&2
+      exit 1
+      ;;
+    --no-cd)
+      OPT_NO_CD=1
+      shift
+      ;;
+    --gpu=*)
+      parse_gpu_val "${arg#*=}"
+      shift
+      ;;
+    --gpu)
+      echo "Error: use --gpu=default|discrete|integrated|llvmpipe|name:<substr>." >&2
+      exit 1
+      ;;
+    --variant=*|--flavor=*|--flavour=*)
+      OPT_VARIANT="${arg#*=}"
+      require_flag_val "${arg%%=*}" "$OPT_VARIANT"
+      shift
+      ;;
+    --variant|--flavor|--flavour)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --variant=NAME (or --list-variants)." >&2
+        exit 1
+      fi
+      OPT_VARIANT="$1"
+      shift
+      ;;
+    --list-variants|--variants)
+      OPT_LIST_VARIANTS=1
+      shift
+      ;;
+    --preset=*|--ini=*|--config=*)
+      OPT_PRESET="${arg#*=}"
+      require_flag_val "${arg%%=*}" "$OPT_PRESET"
+      shift
+      ;;
+    --preset|--ini|--config)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --preset=NAME (or --list-presets)." >&2
+        exit 1
+      fi
+      OPT_PRESET="$1"
+      shift
+      ;;
+    --list-presets|--presets)
+      OPT_LIST_PRESETS=1
+      shift
+      ;;
+    --vk|--vulkan)
+      OPT_BACKEND="vulkan"
+      OPT_BACKEND_TAG="vk"
+      shift
+      ;;
+    --gl|--gles)
+      OPT_BACKEND="opengl_es"
+      OPT_BACKEND_TAG="gl"
+      shift
+      ;;
+    --sw|--software)
+      OPT_BACKEND="software"
+      OPT_BACKEND_TAG="sw"
+      shift
+      ;;
+    --backend=*)
+      parse_backend_val "${arg#*=}"
+      shift
+      ;;
+    --backend)
+      echo "Error: use --backend=vk|gl|sw." >&2
+      exit 1
+      ;;
+    --exec=*)
+      val="${arg#*=}"
+      require_flag_val "--exec" "$val"
+      EXEC_CMDS+=("$val")
+      shift
+      ;;
+    --exec)
+      shift
+      if [[ $# -eq 0 || -z "$1" ]]; then
+        echo "Error: --exec requires a Win32 command (e.g. --exec \"control joy.cpl\")." >&2
+        exit 1
+      fi
+      EXEC_CMDS+=("$1")
+      shift
+      ;;
+    --cd)
+      OPT_SHELL_CD=1
+      shift
+      ;;
+    --no-patch)
+      OPT_NO_PATCH=1
+      shift
+      ;;
+    --extract)
+      OPT_EXTRACT=1
+      shift
+      ;;
+    --cdimg=*|--patch-dir=*|--media-dir=*|--game-media-dir=*|--win-dir=*|--win-game-dir=*|--catalog=*|--force|--no-symlink)
+      INIT_ARGS+=("$arg")
+      shift
+      ;;
+    --cdimg|--patch-dir|--media-dir|--game-media-dir|--win-dir|--win-game-dir|--catalog)
+      echo "Error: use ${arg}=VALUE." >&2
+      exit 1
+      ;;
+    --debug)
+      OPT_DEBUG="perf"
+      shift
+      ;;
+    --debug=*)
+      OPT_DEBUG="${arg#*=}"
+      require_flag_val "--debug" "$OPT_DEBUG"
+      shift
+      ;;
+    --hud)
+      OPT_HUD="full"
+      shift
+      ;;
+    --hud=*)
+      OPT_HUD="${arg#*=}"
+      require_flag_val "--hud" "$OPT_HUD"
+      shift
+      ;;
+    --perf)
+      OPT_PERF="__AUTO__"
+      shift
+      ;;
+    --perf=*)
+      OPT_PERF="${arg#*=}"
+      require_flag_val "--perf" "$OPT_PERF"
+      shift
+      ;;
+    --log)
+      OPT_LOG_LEVEL="debug"
+      [[ -z "$OPT_LOG_FILE" ]] && OPT_LOG_FILE="__AUTO__"
+      shift
+      ;;
+    --log=*)
+      OPT_LOG_LEVEL="${arg#*=}"
+      require_flag_val "--log" "$OPT_LOG_LEVEL"
+      [[ -z "$OPT_LOG_FILE" ]] && OPT_LOG_FILE="__AUTO__"
+      shift
+      ;;
+    --log-file=*)
+      OPT_LOG_FILE="${arg#*=}"
+      require_flag_val "--log-file" "$OPT_LOG_FILE"
+      shift
+      ;;
+    --log-file)
+      echo "Error: use --log-file=PATH." >&2
+      exit 1
+      ;;
+    --tag=*|--suffix=*)
+      OPT_TAG="${arg#*=}"
+      OPT_TAG="${OPT_TAG#_}"
+      require_flag_val "${arg%%=*}" "$OPT_TAG"
+      if [[ "$OPT_TAG" == */* ]]; then
+        echo "Error: ${arg%%=*} value '$OPT_TAG' must not contain '/'." >&2
+        exit 1
+      fi
+      shift
+      ;;
+    --tag|--suffix)
+      echo "Error: use $arg=SUFFIX (e.g. $arg=level1)." >&2
+      exit 1
+      ;;
+    --console)
+      OPT_CONSOLE=1
+      shift
+      ;;
+    --trace=*)
+      OPT_TRACE_FRAMES="${arg#*=}"
+      require_flag_val "--trace" "$OPT_TRACE_FRAMES"
+      shift
+      ;;
+    --trace)
+      echo "Error: use --trace=A-B (e.g. --trace=100-105)." >&2
+      exit 1
+      ;;
+    --snap=*)
+      OPT_SNAP="${arg#*=}"
+      require_flag_val "--snap" "$OPT_SNAP"
+      shift
+      ;;
+    --snap)
+      echo "Error: use --snap=SPEC (e.g. --snap=shots/@60+60:15)." >&2
+      exit 1
+      ;;
+    -w|--windowed)
+      OPT_WINDOWED=1
+      shift
+      ;;
+    --uncap)
+      OPT_UNCAP=1
+      shift
+      ;;
+    --msaa=*)
+      OPT_MSAA="${arg#*=}"
+      require_flag_val "--msaa" "$OPT_MSAA"
+      shift
+      ;;
+    --msaa)
+      echo "Error: use --msaa=N (e.g. --msaa=1 or --msaa=4)." >&2
+      exit 1
+      ;;
+    --no-splash)
+      OPT_NO_SPLASH=1
+      shift
+      ;;
+    --card=*)
+      OPT_CARD="${arg#*=}"
+      require_flag_val "--card" "$OPT_CARD"
+      shift
+      ;;
+    --card)
+      echo "Error: use --card=MODEL (e.g. --card=Voodoo2)." >&2
+      exit 1
+      ;;
+    --tmu-mem=*)
+      OPT_TMU_MEM="${arg#*=}"
+      require_flag_val "--tmu-mem" "$OPT_TMU_MEM"
+      shift
+      ;;
+    --tmu-mem)
+      echo "Error: use --tmu-mem=MB (e.g. --tmu-mem=4)." >&2
+      exit 1
+      ;;
+    --crt)
+      OPT_CRT="auto"
+      shift
+      ;;
+    --crt=*)
+      parse_crt_val "${arg#*=}"
+      shift
+      ;;
+    --dry-run)
+      OPT_DRY_RUN=1
+      shift
+      ;;
+    -*)
+      EXTRA_ARGS+=("$1")
+      shift
+      ;;
+    *)
+      if [[ "$ACTION_EXPLICIT" == "tricks" || "$ACTION_EXPLICIT" == "winetricks" || "$ACTION_EXPLICIT" == "exec" ]]; then
+        EXTRA_ARGS+=("$1")
+      elif [[ -z "$ACTION_EXPLICIT" ]] && is_action_word "$1"; then
+        ACTION_EXPLICIT="$1"
+      elif [[ -z "$WRAPPER_EXPLICIT" ]] && is_known_wrapper "$1"; then
+        WRAPPER_EXPLICIT="$1"
+      elif [[ -z "$ACTION_EXPLICIT" && -z "$WRAPPER_EXPLICIT" && ${#EXTRA_ARGS[@]} -eq 0 ]]; then
+        echo "Error: unknown action or wrapper '$1'." >&2
+        usage >&2
+        exit 1
+      else
+        EXTRA_ARGS+=("$1")
+      fi
+      shift
+      ;;
+  esac
+done
+
+if [[ -n "$OPT_GAME_DIR" ]]; then
+  if [[ "$ACTION_EXPLICIT" == "init" ]]; then
+    mkdir -p "$OPT_GAME_DIR"
+  elif [[ ! -d "$OPT_GAME_DIR" ]]; then
+    echo "Error: game directory does not exist: $OPT_GAME_DIR" >&2
+    exit 1
+  fi
+  GAME_DIR="$(cd "$OPT_GAME_DIR" && pwd)"
+fi
+
+load_global_config
+
+ACTION="${ACTION_EXPLICIT:-run}"
+
+case "$ACTION" in
+  init)
+    cmd_init ${INIT_ARGS[@]+"${INIT_ARGS[@]}"} ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    exit 0
+    ;;
+  doctor|info)
+    cmd_doctor
+    exit 0
+    ;;
+esac
+
+if (( ${#INIT_ARGS[@]} > 0 )); then
+  echo "Error: init-only options (${INIT_ARGS[*]}) are only valid with 'init'." >&2
+  exit 1
+fi
+
+cd "$GAME_DIR"
+
+if (( OPT_LIST_RUNNERS )) || [[ "$ACTION" == "runners" ]]; then
+  if [[ -f ./game.sh ]]; then
+    load_game_config
+  else
+    reset_game_vars
+  fi
+  cmd_list_runners
+  exit 0
+fi
+
+if (( OPT_LIST_PRESETS )); then
+  if [[ -f ./game.sh ]]; then
+    load_game_config
+  else
+    reset_game_vars
+    [[ -n "$CLI_DEFAULT_PRESET" ]] && DEFAULT_PRESET="$CLI_DEFAULT_PRESET" || true
+  fi
+  cmd_list_presets
+  exit 0
+fi
+
+load_game_config
+[[ -n "$OPT_PREFIX" ]] && WINE_PREFIX="$OPT_PREFIX"
+
+if (( OPT_LIST_VARIANTS )); then
+  cmd_list_variants
+  exit 0
+fi
+
+resolve_run_variant "$ACTION" "$OPT_VARIANT" "${#EXEC_CMDS[@]}"
+
+EFFECTIVE_WRAPPER="${OPT_WRAPPER:-${WRAPPER_EXPLICIT:-${VARIANT_WRAPPER:-${DEFAULT_WRAPPER:-gng}}}}"
+EFFECTIVE_RUNNER="${OPT_RUNNER:-${VARIANT_RUNNER:-${DEFAULT_RUNNER:-system}}}"
+
+resolve_wrapper "$EFFECTIVE_WRAPPER"
+resolve_runner "$EFFECTIVE_RUNNER" "$OPT_NO_UMU"
+resolve_ini_preset "$OPT_PRESET" "$WRAPPER" "$CALLER_PWD"
+
+RUNNER_IS_EXPLICIT=0
+[[ -n "$OPT_RUNNER" || -n "$VARIANT_RUNNER" ]] && RUNNER_IS_EXPLICIT=1
+TAG_PREFIX="$WRAPPER_TAG"
+(( RUNNER_IS_EXPLICIT )) && TAG_PREFIX+="_${RUNNER_TAG}"
+resolve_debug_and_cli_env "$TAG_PREFIX" "$ACTIVE_VARIANT_TAG" "$ACTIVE_PRESET_TAG" "$WRAPPER"
+append_gpu_env "$OPT_GPU"
+
+ACTIVE_DESKTOP="${VARIANT_DESKTOP:-${DEFAULT_DESKTOP:-}}"
+if (( OPT_DESKTOP_SET )); then
+  ACTIVE_DESKTOP="$OPT_DESKTOP"
+fi
+
+ACTIVE_GAMESCOPE="${VARIANT_GAMESCOPE:-${DEFAULT_GAMESCOPE:-}}"
+if (( OPT_GAMESCOPE_SET )); then
+  if [[ "$OPT_GAMESCOPE" == "__AUTO__" ]]; then
+    ACTIVE_GAMESCOPE="${ACTIVE_GAMESCOPE:-800x600}"
+  else
+    ACTIVE_GAMESCOPE="$OPT_GAMESCOPE"
+  fi
+fi
+if [[ -n "$ACTIVE_GAMESCOPE" ]]; then
+  if [[ "${ACTIVE_GAMESCOPE,,}" == "off" || "${ACTIVE_GAMESCOPE,,}" == "none" || "${ACTIVE_GAMESCOPE,,}" == "0" ]]; then
+    ACTIVE_GAMESCOPE=""
+  elif [[ ! "$ACTIVE_GAMESCOPE" =~ ^[0-9]+x[0-9]+$ ]]; then
+    echo "Error: invalid gamescope resolution '${ACTIVE_GAMESCOPE}' (expected WxH like 800x600, or off)." >&2
+    exit 1
+  fi
+fi
+
+ACTIVE_AFFINITY="${VARIANT_AFFINITY:-${CPU_AFFINITY:-}}"
+
+# Resolve Wine prefix architecture safely (never pass conflicting WINEARCH to existing prefixes).
+DETECTED_PREFIX_ARCH="$(detect_prefix_arch "$WINE_PREFIX")"
+CREATING_PREFIX=0
+EXPORT_WINEARCH=""
+ACTIVE_PREFIX_ARCH=""
+
+if [[ -n "$DETECTED_PREFIX_ARCH" ]]; then
+  ACTIVE_PREFIX_ARCH="$DETECTED_PREFIX_ARCH"
+  requested_arch="${OPT_ARCH:-${WINE_ARCH:-}}"
+  if [[ -n "$requested_arch" && "$requested_arch" != "$DETECTED_PREFIX_ARCH" ]]; then
+    echo "Warning: existing prefix '${WINE_PREFIX}' is ${DETECTED_PREFIX_ARCH}; ignoring requested arch '${requested_arch}'." >&2
+  fi
+elif [[ -f "${WINE_PREFIX}/system.reg" ]]; then
+  ACTIVE_PREFIX_ARCH="${OPT_ARCH:-${WINE_ARCH:-${WINE_ARCH_DEFAULT:-win64}}}"
+else
+  CREATING_PREFIX=1
+  if [[ -n "$OPT_ARCH" ]]; then
+    ACTIVE_PREFIX_ARCH="$OPT_ARCH"
+  elif [[ -n "${WINE_ARCH:-}" ]]; then
+    ACTIVE_PREFIX_ARCH="$WINE_ARCH"
+  elif [[ "$RUNNER_KIND" == "proton" ]]; then
+    ACTIVE_PREFIX_ARCH="win64"
+  else
+    ACTIVE_PREFIX_ARCH="${WINE_ARCH_DEFAULT:-win64}"
+  fi
+  EXPORT_WINEARCH="$ACTIVE_PREFIX_ARCH"
+fi
+
+if [[ "$ACTION" == "reg" ]]; then
+  cmd_reg
+  exit 0
+fi
+
+resolve_exec_override() {
+  local -n _dst_ref="$1"
+  _dst_ref=()
+  if (( ${#EXEC_CMDS[@]} == 1 )) && [[ "${EXEC_CMDS[0]}" == *[[:space:]]* && ! -e "${EXEC_CMDS[0]}" ]]; then
+    read -r -a _dst_ref <<< "${EXEC_CMDS[0]}"
+  else
+    _dst_ref=(${EXEC_CMDS[@]+"${EXEC_CMDS[@]}"})
+  fi
+}
+
+default_exec_cwd() {
+  if [[ -n "${WIN_GAME_DIR:-}" && -d "${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}" ]]; then
+    printf '%s\n' "${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}"
+  elif [[ -n "${WIN_GAME_DIR:-}" ]]; then
+    printf '%s\n' "${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}"
+  else
+    printf '%s\n' "$WINE_PREFIX"
+  fi
+}
+
+run_wine_cmd() {
+  local phase_action="$1"
+  local exec_cwd="$2"
+  local include_wrapper="$3"
+  shift 3
+  local cmd_args=("$@")
+
+  if (( ${#cmd_args[@]} == 0 )); then
+    echo "Error: no command defined for action '${phase_action}' in ${GAME_DIR}/game.sh." >&2
+    exit 1
+  fi
+
+  local final_cmd=("${cmd_args[@]}")
+  if [[ -n "$ACTIVE_DESKTOP" ]] && [[ "$phase_action" == "run" || "$phase_action" == "setup" || "$phase_action" == "install" || "$phase_action" == "patch" ]]; then
+    final_cmd=("explorer" "/desktop=glide_wine,${ACTIVE_DESKTOP}" "${final_cmd[@]}")
+  fi
+
+  local merged_dlls=""
+  if (( include_wrapper )); then
+    merged_dlls="$(build_merged_dll_overrides \
+      ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
+      ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
+      ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
+      ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
+  else
+    merged_dlls="$(build_merged_dll_overrides \
+      ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
+      ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
+      ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
+  fi
+
+  local merged_winepath=""
+  if (( include_wrapper )); then
+    merged_winepath="$(build_merged_winepath)"
+  elif [[ -n "${CLI_WINEPATH:-}" ]]; then
+    merged_winepath="$CLI_WINEPATH"
+  fi
+
+  local use_umu=0
+  if (( RUNNER_USE_UMU )) && [[ "$phase_action" == "run" || "$phase_action" == "setup" || "$phase_action" == "install" || "$phase_action" == "patch" || "$phase_action" == "shell" || "$phase_action" == "exec" ]]; then
+    use_umu=1
+  fi
+
+  local env_vars=("WINEPREFIX=${WINE_PREFIX}")
+  [[ -n "$EXPORT_WINEARCH" ]] && env_vars+=("WINEARCH=${EXPORT_WINEARCH}")
+
+  if (( use_umu )); then
+    env_vars+=("PROTONPATH=${RUNNER_DIR}" "GAMEID=${UMU_GAMEID:-0}")
+  elif [[ -n "$RUNNER_WINESERVER" ]]; then
+    env_vars+=("WINESERVER=${RUNNER_WINESERVER}")
+  fi
+
+  [[ -n "$merged_winepath" ]] && env_vars+=("WINEPATH=${merged_winepath}")
+  [[ -n "$merged_dlls" ]] && env_vars+=("WINEDLLOVERRIDES=${merged_dlls}")
+  [[ -n "$OPT_WINEDEBUG" ]] && env_vars+=("WINEDEBUG=${OPT_WINEDEBUG}")
+
+  if (( include_wrapper )); then
+    env_vars+=(
+      ${WRAPPER_DEFAULT_ENV[@]+"${WRAPPER_DEFAULT_ENV[@]}"}
+      ${GAME_ENV[@]+"${GAME_ENV[@]}"}
+    )
+    if (( ! PRESET_IS_EXPLICIT )) && (( ${#PRESET_ENV[@]} )); then
+      env_vars+=("${PRESET_ENV[@]}")
+    fi
+    env_vars+=(
+      ${VARIANT_ENV[@]+"${VARIANT_ENV[@]}"}
+      ${GPU_ENV[@]+"${GPU_ENV[@]}"}
+    )
+    if (( PRESET_IS_EXPLICIT )) && (( ${#PRESET_ENV[@]} )); then
+      env_vars+=("${PRESET_ENV[@]}")
+    fi
+    env_vars+=(${CLI_ENV[@]+"${CLI_ENV[@]}"})
+  elif [[ "$phase_action" == "joy" ]]; then
+    env_vars+=(${GAME_ENV[@]+"${GAME_ENV[@]}"})
+  fi
+
+  local runner_bin="$RUNNER_WINE"
+  (( use_umu )) && runner_bin="$UMU_BIN"
+  [[ -z "$runner_bin" ]] && runner_bin="wine"
+
+  local use_gamescope=0
+  local gs_cmd=()
+  if [[ "$phase_action" == "run" && -n "${ACTIVE_GAMESCOPE:-}" ]]; then
+    if [[ -n "${GAMESCOPE_BIN:-}" && -x "$GAMESCOPE_BIN" ]]; then
+      local gs_w="${ACTIVE_GAMESCOPE%x*}"
+      local gs_h="${ACTIVE_GAMESCOPE#*x}"
+      gs_cmd=("$GAMESCOPE_BIN" -w "$gs_w" -h "$gs_h")
+      local has_gs_mode=0 gs_arg
+      for gs_arg in ${GAMESCOPE_ARGS[@]+"${GAMESCOPE_ARGS[@]}"}; do
+        case "$gs_arg" in
+          -f|--fullscreen|-b|--borderless)
+            has_gs_mode=1
+            break
+            ;;
+        esac
+      done
+      if (( ! has_gs_mode && ! OPT_WINDOWED )); then
+        gs_cmd+=(-f)
+      fi
+      gs_cmd+=(${GAMESCOPE_ARGS[@]+"${GAMESCOPE_ARGS[@]}"})
+      use_gamescope=1
+    else
+      if (( OPT_GAMESCOPE_SET && ! OPT_DRY_RUN )); then
+        echo "Error: --gamescope requested, but 'gamescope' not found on PATH." >&2
+        exit 1
+      fi
+      echo "${OPT_DRY_RUN:+[dry-run] }Warning: gamescope=${ACTIVE_GAMESCOPE} requested, but 'gamescope' not found on PATH; launching without gamescope." >&2
+    fi
+  fi
+
+  local use_affinity=0
+  local taskset_cmd=()
+  if [[ "$phase_action" == "run" && -n "${ACTIVE_AFFINITY:-}" ]]; then
+    local taskset_bin=""
+    taskset_bin="$(command -v taskset 2>/dev/null || true)"
+    if [[ -n "$taskset_bin" && -x "$taskset_bin" ]]; then
+      taskset_cmd=("$taskset_bin" "-c" "$ACTIVE_AFFINITY")
+      use_affinity=1
+    else
+      echo "${OPT_DRY_RUN:+[dry-run] }Warning: CPU_AFFINITY=${ACTIVE_AFFINITY} requested, but 'taskset' not found on PATH." >&2
+    fi
+  fi
+
+  local umu_dry_suffix="" umu_sum_suffix=""
+  if (( use_umu )); then
+    umu_dry_suffix=",umu"
+    umu_sum_suffix="(umu)"
+  fi
+
+  if (( OPT_DRY_RUN )); then
+    local dry_cmd=("$runner_bin" "${final_cmd[@]}")
+    local dry_gs="" dry_aff=""
+    (( use_gamescope )) && dry_gs=" gamescope=${ACTIVE_GAMESCOPE}"
+    (( use_affinity )) && dry_aff=" affinity=${ACTIVE_AFFINITY}"
+    echo "[dry-run] cwd=${exec_cwd} action=${phase_action} wrapper=${WRAPPER} runner=${RUNNER_NAME}(${RUNNER_KIND}${umu_dry_suffix}) prefix=${WINE_PREFIX} arch=${ACTIVE_PREFIX_ARCH} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${ACTIVE_DESKTOP:+ desktop=$ACTIVE_DESKTOP}${dry_gs}${dry_aff}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
+    (( use_gamescope )) && { printf '%q ' "${gs_cmd[@]}"; printf -- '-- '; }
+    (( use_affinity )) && printf '%q ' "${taskset_cmd[@]}"
+    printf 'env'
+    printf ' %q' "${env_vars[@]}"
+    printf ' \\\n  '
+    printf '%q' "${dry_cmd[0]}"
+    local i
+    for (( i = 1; i < ${#dry_cmd[@]}; ++i )); do
+      printf ' %q' "${dry_cmd[i]}"
+    done
+    printf '\n'
+    return 0
+  fi
+
+  if [[ -z "$runner_bin" || ! -x "$runner_bin" ]]; then
+    echo "Error: runner binary not found or not executable: '${runner_bin}'." >&2
+    exit 1
+  fi
+
+  if (( include_wrapper )) && [[ "$WRAPPER" != "native" ]]; then
+    warn_local_glide_dlls "$WINE_PREFIX" "$exec_cwd"
+  fi
+
+  if (( include_wrapper )); then
+    ensure_logs_parent "$OPT_PERF_HOST"
+    ensure_logs_parent "$OPT_LOG_FILE_HOST"
+    ensure_logs_parent "$OPT_SNAP_HOST"
+  fi
+
+  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]] || (( use_gamescope )) || (( use_affinity )) || [[ "$WRAPPER" != "gng" ]] || [[ "$RUNNER_NAME" != "system" ]]; then
+    local summary="action=${phase_action} wrapper=${WRAPPER} runner=${RUNNER_NAME}${umu_sum_suffix}"
+    [[ -n "$ACTIVE_VARIANT" ]] && summary+=" variant=${ACTIVE_VARIANT}"
+    [[ -n "$ACTIVE_PRESET" ]] && summary+=" preset=${ACTIVE_PRESET}"
+    [[ -n "$ACTIVE_DESKTOP" ]] && summary+=" desktop=${ACTIVE_DESKTOP}"
+    (( use_gamescope )) && summary+=" gamescope=${ACTIVE_GAMESCOPE}"
+    (( use_affinity )) && summary+=" affinity=${ACTIVE_AFFINITY}"
+    [[ -n "$OPT_BACKEND" ]] && summary+=" backend=${OPT_BACKEND}"
+    [[ -n "$OPT_GPU" ]] && summary+=" gpu=${OPT_GPU}"
+    [[ -n "$OPT_TAG" ]] && summary+=" tag=${OPT_TAG}"
+    [[ -n "$SCENARIO_LABEL" ]] && summary+=" debug=${SCENARIO_LABEL}"
+    [[ -n "$OPT_HUD" ]] && summary+=" hud=${OPT_HUD}"
+    [[ -n "$OPT_PERF_HOST" ]] && summary+=" perf=${OPT_PERF_HOST}"
+    [[ -n "$OPT_LOG_FILE_HOST" ]] && summary+=" log=${OPT_LOG_FILE_HOST}"
+    [[ -n "$OPT_LOG_LEVEL" ]] && summary+=" level=${OPT_LOG_LEVEL}"
+    [[ -n "$OPT_TRACE_FRAMES" ]] && summary+=" trace=${OPT_TRACE_FRAMES}"
+    [[ -n "$OPT_SNAP_HOST" ]] && summary+=" snap=${OPT_SNAP_HOST}"
+    (( OPT_WINDOWED )) && summary+=" windowed=1"
+    (( OPT_UNCAP )) && summary+=" uncap=1"
+    [[ -n "$OPT_MSAA" ]] && summary+=" msaa=${OPT_MSAA}"
+    (( OPT_NO_SPLASH )) && summary+=" no_splash=1"
+    [[ -n "$OPT_CARD" ]] && summary+=" card=${OPT_CARD}"
+    [[ -n "$OPT_TMU_MEM" ]] && summary+=" tmu_mem=${OPT_TMU_MEM}MB"
+    [[ -n "$OPT_CRT" ]] && summary+=" crt=${OPT_CRT}"
+    echo "[glide-wine] ${summary}" >&2
+  fi
+
+  mkdir -p "$exec_cwd"
+  if (( use_gamescope )); then
+    local gs_ws="${RUNNER_WINESERVER:-$(command -v wineserver 2>/dev/null || true)}"
+    (
+      cd "$exec_cwd"
+      "${gs_cmd[@]}" -- bash -c '
+        _gw_pfx="$1"
+        _gw_ws="$2"
+        _gw_aff="$3"
+        shift 3
+        rc=0
+        if [[ -n "$_gw_aff" ]]; then
+          taskset -c "$_gw_aff" env "$@" || rc=$?
+        else
+          env "$@" || rc=$?
+        fi
+        if [[ -n "$_gw_ws" && -x "$_gw_ws" ]]; then
+          WINEPREFIX="$_gw_pfx" "$_gw_ws" -k >/dev/null 2>&1 || true
+        fi
+        exit "$rc"
+      ' _ "$WINE_PREFIX" "$gs_ws" "${ACTIVE_AFFINITY:-}" "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
+    )
+  elif (( use_affinity )); then
+    (
+      cd "$exec_cwd"
+      "${taskset_cmd[@]}" env "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
+    )
+  else
+    (
+      cd "$exec_cwd"
+      env "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
+    )
+  fi
+}
+
+run_patch_extract_if_requested() {
+  (( OPT_EXTRACT )) || return 0
+  local dest="${PATCH_DEST:-$(default_exec_cwd)}"
+  local extracted=0
+  if [[ -n "${PATCH_ARCHIVE:-}" ]]; then
+    extract_patch "$PATCH_ARCHIVE" "$dest"
+    extracted=1
+  fi
+  if (( ${#PATCH_ARCHIVES[@]} > 0 )); then
+    local arc
+    for arc in "${PATCH_ARCHIVES[@]}"; do
+      extract_patch "$arc" "$dest"
+      extracted=1
+    done
+  fi
+  if (( ! extracted )) && ! declare -F pre_patch >/dev/null; then
+    echo "Warning: --extract requested, but PATCH_ARCHIVE, PATCH_ARCHIVES, and pre_patch() are empty." >&2
+  fi
+}
+
+apply_declared_binary_patches() {
+  (( ${#BINARY_PATCHES[@]} > 0 )) || return 0
+  local base_cwd="${1:?apply_declared_binary_patches requires base cwd}"
+  local dry_run="${2:-0}"
+  local entry spec_ref target resolved_spec
+  for entry in "${BINARY_PATCHES[@]}"; do
+    spec_ref="$entry"
+    target=""
+    if [[ "$entry" == *"|"* ]]; then
+      spec_ref="${entry%%|*}"
+      target="${entry#*|}"
+    fi
+    if [[ -z "$target" ]]; then
+      target="$base_cwd"
+    elif [[ "$target" != /* ]]; then
+      target="${base_cwd}/${target}"
+    fi
+    if (( dry_run )); then
+      resolved_spec="$(resolve_catalog_patch_spec "$spec_ref" 2>/dev/null || printf 'missing:%s' "$spec_ref")"
+      echo "[dry-run] would apply binary patch ${spec_ref} (${resolved_spec}) -> ${target}"
+    else
+      apply_binary_patch "$spec_ref" "$target"
+    fi
+  done
+}
+
+run_patch_phase() {
+  local has_pre=0 has_cmd=0 has_post=0 has_archives=0 has_bin_patches=0
+  declare -F pre_patch >/dev/null && has_pre=1
+  (( ${#PATCH_CMD[@]} > 0 || ${#EXEC_CMDS[@]} > 0 )) && has_cmd=1
+  declare -F post_patch >/dev/null && has_post=1
+  [[ -n "${PATCH_ARCHIVE:-}" ]] && has_archives=1
+  (( ${#PATCH_ARCHIVES[@]} > 0 )) && has_archives=1
+  (( ${#BINARY_PATCHES[@]} > 0 )) && has_bin_patches=1
+
+  if (( ! has_pre && ! has_cmd && ! has_post && ! has_archives && ! has_bin_patches )); then
+    return 1
+  fi
+
+  local patch_cmds=()
+  if (( ${#EXEC_CMDS[@]} > 0 )); then
+    resolve_exec_override patch_cmds
+    patch_cmds+=(${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
+  elif (( ${#PATCH_CMD[@]} > 0 )); then
+    patch_cmds=("${PATCH_CMD[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
+  fi
+
+  local game_cwd exec_cwd
+  game_cwd="$(default_exec_cwd)"
+  exec_cwd="$game_cwd"
+  if (( OPT_SHELL_CD )) && [[ -n "${PATCH_DIR:-}" && -d "$PATCH_DIR" ]]; then
+    exec_cwd="$PATCH_DIR"
+  fi
+
+  if (( OPT_DRY_RUN )); then
+    (( has_archives && OPT_EXTRACT )) && echo "[dry-run] would extract patch archive(s) to ${PATCH_DEST:-$exec_cwd}"
+    (( has_pre )) && echo "[dry-run] would invoke hook pre_patch()"
+    if (( ${#patch_cmds[@]} > 0 )); then
+      run_wine_cmd "patch" "$exec_cwd" 0 "${patch_cmds[@]}"
+    elif (( ! has_bin_patches )); then
+      echo "[dry-run] patch phase has no PATCH_CMD; shell hooks only."
+    fi
+    (( has_post )) && echo "[dry-run] would invoke hook post_patch()"
+    (( has_bin_patches )) && apply_declared_binary_patches "$game_cwd" 1
+    return 0
+  fi
+
+  run_patch_extract_if_requested
+  (( has_pre )) && pre_patch
+  if (( ${#patch_cmds[@]} > 0 )); then
+    run_wine_cmd "patch" "$exec_cwd" 0 "${patch_cmds[@]}"
+  fi
+  (( has_post )) && post_patch
+  (( has_bin_patches )) && apply_declared_binary_patches "$game_cwd" 0
+  return 0
+}
+
+case "$ACTION" in
+  run)
+    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+    EXEC_CWD="$(default_exec_cwd)"
+    if (( OPT_SHELL_CD )) && [[ -n "$CD_MOUNT_POINT" ]]; then
+      EXEC_CWD="$CD_MOUNT_POINT"
+    fi
+    ACTIVE_CMD=()
+    if (( ${#EXEC_CMDS[@]} > 0 )); then
+      resolve_exec_override ACTIVE_CMD
+    else
+      ACTIVE_CMD=(${VARIANT_CMD[@]+"${VARIANT_CMD[@]}"})
+    fi
+    if declare -F pre_run >/dev/null; then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would invoke hook pre_run()"
+      else
+        pre_run
+      fi
+    fi
+    run_wine_cmd "run" "$EXEC_CWD" 1 ${ACTIVE_CMD[@]+"${ACTIVE_CMD[@]}"} ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    if declare -F post_run >/dev/null; then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would invoke hook post_run()"
+      else
+        post_run
+      fi
+    fi
+    ;;
+
+  shell|sh|cmd)
+    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+    EXEC_CWD="$(default_exec_cwd)"
+    (( ! OPT_SHELL_CD && ! -d "$EXEC_CWD" )) && EXEC_CWD="$WINE_PREFIX"
+    (( OPT_SHELL_CD )) && [[ -n "$CD_MOUNT_POINT" ]] && EXEC_CWD="$CD_MOUNT_POINT"
+    ACTIVE_CMD=()
+    if (( ${#EXEC_CMDS[@]} > 0 )); then
+      resolve_exec_override ACTIVE_CMD
+    elif (( ${#SHELL_CMD[@]} > 0 )); then
+      ACTIVE_CMD=("${SHELL_CMD[@]}")
+    else
+      ACTIVE_CMD=("cmd")
+    fi
+    run_wine_cmd "shell" "$EXEC_CWD" 1 "${ACTIVE_CMD[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ;;
+
+  exec)
+    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+    EXEC_CWD="$(default_exec_cwd)"
+    (( OPT_SHELL_CD )) && [[ -n "$CD_MOUNT_POINT" ]] && EXEC_CWD="$CD_MOUNT_POINT"
+    ACTIVE_CMD=()
+    if (( ${#EXEC_CMDS[@]} > 0 )); then
+      resolve_exec_override ACTIVE_CMD
+      ACTIVE_CMD+=(${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
+    elif (( ${#EXTRA_ARGS[@]} > 0 )); then
+      ACTIVE_CMD=("${EXTRA_ARGS[@]}")
+    else
+      echo "Error: 'exec' requires a Win32 command (--exec CMD or trailing args)." >&2
+      exit 1
+    fi
+    run_wine_cmd "exec" "$EXEC_CWD" 1 "${ACTIVE_CMD[@]}"
+    ;;
+
+  setup|conf|reconfigure)
+    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+    EXEC_CWD="$(default_exec_cwd)"
+    ACTIVE_CMD=()
+    if (( ${#EXEC_CMDS[@]} > 0 )); then
+      resolve_exec_override ACTIVE_CMD
+    elif (( ${#CONF_CMD[@]} > 0 )); then
+      ACTIVE_CMD=("${CONF_CMD[@]}")
+    else
+      echo "Error: CONF_CMD is not defined in ${GAME_DIR}/game.sh." >&2
+      exit 1
+    fi
+    run_wine_cmd "setup" "$EXEC_CWD" 1 "${ACTIVE_CMD[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ;;
+
+  install)
+    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+
+    if (( CREATING_PREFIX )); then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would initialize new prefix: WINEPREFIX=${WINE_PREFIX} WINEARCH=${EXPORT_WINEARCH} (${RUNNER_WINE:-wine} wineboot -u)"
+      else
+        mkdir -p "$WINE_PREFIX"
+        boot_env=("WINEPREFIX=${WINE_PREFIX}" "WINEARCH=${EXPORT_WINEARCH}")
+        [[ -n "$RUNNER_WINESERVER" ]] && boot_env+=("WINESERVER=${RUNNER_WINESERVER}")
+        echo "[glide-wine] Initializing ${EXPORT_WINEARCH} Wine prefix in ${WINE_PREFIX}..." >&2
+        env "${boot_env[@]}" "$RUNNER_WINE" wineboot -u
+        if [[ -n "$CD_MOUNT_POINT" ]]; then
+          link_prefix_cd_drive "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_MOUNT_POINT" "$CD_BLOCK_DEV"
+        fi
+      fi
+    fi
+
+    if declare -F pre_install >/dev/null; then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would invoke hook pre_install()"
+      else
+        pre_install
+      fi
+    fi
+
+    if (( ${#WINETRICKS_VERBS[@]} > 0 )); then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would run winetricks -q ${WINETRICKS_VERBS[*]}"
+      else
+        if [[ -z "${WINETRICKS_BIN:-}" || ! -x "$WINETRICKS_BIN" ]]; then
+          echo "Error: winetricks not found for WINETRICKS_VERBS (${WINETRICKS_VERBS[*]})." >&2
+          exit 1
+        fi
+        env "WINEPREFIX=${WINE_PREFIX}" ${RUNNER_WINESERVER:+"WINESERVER=${RUNNER_WINESERVER}"} \
+          WINE="$RUNNER_WINE" "$WINETRICKS_BIN" -q "${WINETRICKS_VERBS[@]}"
+      fi
+    fi
+
+    if (( ${#REG_KEYS[@]} > 0 || ${#REG_FILES[@]} > 0 )) || [[ -n "${CDIMG:-}" && "$OPT_NO_CD" -eq 0 ]]; then
+      cmd_reg
+    fi
+
+    ACTIVE_CMD=()
+    if (( ${#EXEC_CMDS[@]} > 0 )); then
+      resolve_exec_override ACTIVE_CMD
+    elif (( ${#INST_CMD[@]} > 0 )); then
+      ACTIVE_CMD=("${INST_CMD[@]}")
+    fi
+    if (( ${#ACTIVE_CMD[@]} > 0 )); then
+      EXEC_CWD="$([[ -n "$CD_MOUNT_POINT" ]] && echo "$CD_MOUNT_POINT" || echo "$WINE_PREFIX")"
+      run_wine_cmd "install" "$EXEC_CWD" 0 "${ACTIVE_CMD[@]}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    fi
+
+    if declare -F post_install >/dev/null; then
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] would invoke hook post_install()"
+      else
+        post_install
+      fi
+    fi
+
+    if (( ! OPT_NO_PATCH )); then
+      run_patch_phase || true
+    fi
+    ;;
+
+  patch)
+    if ! run_patch_phase; then
+      echo "Note: no PATCH_CMD, pre_patch(), post_patch(), BINARY_PATCHES, or PATCH_ARCHIVE defined in ${GAME_DIR}/game.sh." >&2
+    fi
+    ;;
+
+  tricks|winetricks)
+    verbs=(${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})
+    (( ${#verbs[@]} == 0 )) && verbs=(${WINETRICKS_VERBS[@]+"${WINETRICKS_VERBS[@]}"})
+    if (( ${#verbs[@]} == 0 )); then
+      echo "Error: no winetricks verbs supplied and WINETRICKS_VERBS is empty in ${GAME_DIR}/game.sh." >&2
+      exit 1
+    fi
+    if (( OPT_DRY_RUN )); then
+      echo "[dry-run] WINEPREFIX=${WINE_PREFIX} ${WINETRICKS_BIN:-winetricks} -q ${verbs[*]}"
+      exit 0
+    fi
+    if [[ -z "${WINETRICKS_BIN:-}" || ! -x "$WINETRICKS_BIN" ]]; then
+      echo "Error: winetricks not found on PATH." >&2
+      exit 1
+    fi
+    env "WINEPREFIX=${WINE_PREFIX}" ${EXPORT_WINEARCH:+"WINEARCH=${EXPORT_WINEARCH}"} \
+      ${RUNNER_WINESERVER:+"WINESERVER=${RUNNER_WINESERVER}"} \
+      WINE="$RUNNER_WINE" "$WINETRICKS_BIN" -q "${verbs[@]}"
+    ;;
+
+  winecfg)
+    run_wine_cmd "winecfg" "$WINE_PREFIX" 0 "winecfg" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ;;
+
+  regedit)
+    run_wine_cmd "regedit" "$WINE_PREFIX" 0 "regedit" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ;;
+
+  joy)
+    run_wine_cmd "joy" "$WINE_PREFIX" 0 "control" "joy.cpl" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    ;;
+
+  kill)
+    ws_bin="${RUNNER_WINESERVER:-$(command -v wineserver 2>/dev/null || true)}"
+    if (( OPT_DRY_RUN )); then
+      echo "[dry-run] WINEPREFIX=${WINE_PREFIX} ${ws_bin:-wineserver} -k"
+      exit 0
+    fi
+    if [[ -z "$ws_bin" || ! -x "$ws_bin" ]]; then
+      echo "Error: wineserver not found for runner '${RUNNER_NAME}'." >&2
+      exit 1
+    fi
+    env "WINEPREFIX=${WINE_PREFIX}" "$ws_bin" -k
+    ;;
+esac

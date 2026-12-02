@@ -149,6 +149,10 @@ if(Catch2_FOUND)
             NAME GlideDosboxLauncherSmoke
             COMMAND "${GLIDE_BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_glide_dosbox.sh"
         )
+        add_test(
+            NAME GlideWineLauncherSmoke
+            COMMAND "${GLIDE_BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_glide_wine.sh"
+        )
     endif()
 
     find_program(GLIDE_PYTHON3_EXECUTABLE python3)
