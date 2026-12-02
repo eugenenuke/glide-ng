@@ -977,7 +977,9 @@ void SoftwareBackend::Shutdown() {
 
   GLIDE_LOG(INFO, "Software", "Shutting down Pure Software backend.");
   DetachWindow_Locked(lock);
+#if !defined(_WIN32)
   m_threadPool.reset();
+#endif
   ClearSwTextureCache();
 
   m_initialized = false;
@@ -1357,9 +1359,17 @@ void SoftwareBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   m_hudOverlay.Reset();
   m_hudPresentBuffer.clear();
 
-  // Shut down worker threads outside the OS loader lock so a subsequent
-  // FreeLibrary() does not join live threads from inside DLL_PROCESS_DETACH.
+#if !defined(_WIN32)
+  // Shut down worker threads when detaching on POSIX hosts.
   m_threadPool.reset();
+#else
+  // On Win32, keep the idle ThreadPool alive across DetachWindow/Shutdown
+  // (workers sleep on SleepConditionVariableSRW with 0% CPU). Host OpenGL
+  // ICDs such as 3dfxVGL.dll hold their own global critical section across
+  // grSstWinClose()/grGlideShutdown() AND acquire that same CS inside
+  // DllMain(DLL_THREAD_DETACH), so joining a worker thread here deadlocks
+  // 3-way with ntdll!loader_section.
+#endif
   ClearSwTextureCache();
 
   m_windowAttached = false;
