@@ -6,7 +6,7 @@
 | **Year** | 1998 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | Glide 2.x (`2.56` on Voodoo2 / `2.48` on Voodoo Graphics SST-1) |
-| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` (`GlideDrv.dll`, in-game Options / `Unreal.ini`) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` (`Voodoo2`) · `1280×1024` · `1600×1200` (`Voodoo3`, in-game Options / `Unreal.ini`) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo2` (default, dual-TMU `800×600`) · `VoodooGraphics` (`2.48`, single-TMU `640×480`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
@@ -27,7 +27,8 @@ Technically, `GlideDrv.dll` mixes static paletted/16-bit world textures with tig
 
 | Executable / Renderer | Graphics API | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`Unreal.exe` (v226f Final) + `GlideDrv.dll`** | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | Official Epic Games *Unreal Patch 226 Final*. Removes the retail startup log window, updates `GlideDrv.dll` stability, adds `D3DDrv.dll` / `OpenGlDrv.dll`, and supports clean `800×600` (`Voodoo2`) and `640×480` (`Voodoo1`) play with mirror floors, detail textures, and flickering dynamic lights. |
+| **`Unreal.exe` (v226f Final) + `GlideDrv.dll`** | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | Official Epic Games *Unreal Patch 226 Final*. Removes the retail startup log window, updates `GlideDrv.dll` stability, adds `D3DDrv.dll` / `OpenGlDrv.dll`, and supports clean `800×600` / `1024×768` (`Voodoo2`), `1280×1024` / `1600×1200` (`Voodoo3`), and `640×480` (`Voodoo1`) play with mirror floors, detail textures, and flickering dynamic lights. |
+| **`Unreal Gold` (`v226b` + *Return to Na Pali*) + `GlideDrv.dll`** | **Glide 2.x (`glide2x.dll`)** | **Yes** | Standalone compilation bundling *Unreal* (`v226b`), *Return to Na Pali*, and the *Unreal Tournament*-style `UMenu` UI. Works with the same presets and `Unreal.ini` settings; on Linux, normalize uppercase ISO folders (`SYSTEM/` → `System/`) when extracting manually, and set `no_splash = true` if its Win32 `Splash.bmp` overlaps the 3dfx splash. |
 | **`Unreal.exe` (Retail v200, May 1998) + `GlideDrv.dll`** | Glide 2.x (`glide2x.dll`) | Yes *(Alternate)* | Unpatched retail CD installation. Runs cleanly with `glide2x.dll` once `CdPath=..\` is configured in `Unreal.ini`. |
 | **OldUnreal `v227i` community patch** *(optional)* | Glide 2.x / OpenGL / D3D9 / XOpenGL | Optional | Maintained fan update with modern audio and high-res renderers; classic `GlideDrv.dll` remains selectable if desired. |
 | **`SoftDrv.SoftwareRenderDevice` (`SoftDrv.dll`)** | CPU Software (16-bit) | No *(Comparison baseline)* | Epic's built-in software rasterizer. Unfiltered point-sampled textures with coarse shading and flat, muted torch flame halos. |
@@ -80,10 +81,10 @@ Resolution=Default
 cd /path/to/unreal/System
 WINEDLLOVERRIDES="glide2x=n" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  wine explorer /desktop=Unreal,1024x768 ./Unreal.exe
+  taskset -c 0 wine ./Unreal.exe
 ```
 
-To test the Win32 WGL OpenGL 3.3 Core backend instead of Vulkan, add `GLIDE_NG_BACKEND=opengl_es`. To launch without a Wine virtual desktop on X11/Wayland, run `wine ./Unreal.exe` directly. Append a map filename (e.g. `Bluff.unr` or `DmDeck16.unr`) to load directly into a level.
+To test the Win32 WGL OpenGL 3.3 Core backend instead of Vulkan, add `GLIDE_NG_BACKEND=opengl_es`. Pinning to a single CPU core (`taskset -c 0`) prevents `v226`'s `RDTSC` camera timer from hitching during frame-cap sleeps. Append a map filename (e.g. `Bluff.unr` or `DmDeck16.unr`) to load directly into a level.
 
 ### Option B: Best Visuals (`glide-ng.hq.ini` — Vulkan `4× MSAA` + Linear) *(Recommended)*
 
@@ -91,7 +92,7 @@ To test the Win32 WGL OpenGL 3.3 Core backend instead of Vulkan, add `GLIDE_NG_B
 cd /path/to/unreal/System
 WINEDLLOVERRIDES="glide2x=n" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  wine explorer /desktop=Unreal,1024x768 ./Unreal.exe
+  taskset -c 0 wine ./Unreal.exe
 ```
 
 ### Option C: Authentic Voodoo Graphics (`glide-ng.voodoo1.ini` — Single-TMU, `640×480`)
@@ -100,7 +101,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
 cd /path/to/unreal/System
 WINEDLLOVERRIDES="glide2x=n" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.voodoo1.ini \
-  wine explorer /desktop=Unreal,800x600 ./Unreal.exe
+  taskset -c 0 wine ./Unreal.exe
 ```
 
 ### Option D: CPU Software Rasterizer (`glide-ng.software.ini` — AVX2 / AVX-512)
@@ -109,7 +110,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.voodoo1.ini \
 cd /path/to/unreal/System
 WINEDLLOVERRIDES="glide2x=n" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
-  wine explorer /desktop=Unreal,1024x768 ./Unreal.exe
+  taskset -c 0 wine ./Unreal.exe
 ```
 
 ---
@@ -151,10 +152,12 @@ All captures below show *Unreal* (`v226f` at `800×600`, plus retail `v200` and 
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
+* **Single-core CPU affinity (`taskset -c 0`):** *Unreal* `v226b` / `v226f` derives camera interpolation `DeltaTime` from raw `RDTSC` (`appSeconds()`). When running with a 60 FPS cap, OS thread migration across CPU cores during frame-cap sleeps can cause periodic Castle Flyby stutters even while frame times stay locked at `16.67 ms`. Pinning `Unreal.exe` to a single core (`taskset -c 0` on Linux, or `Start /AFFINITY 1` on Windows) eliminates the hitches.
+* **Avoid `gamescope` and keep `win32_overlay = true`:** *Unreal* `v226`'s `WinDrv.dll` uses `GetCursorPos` / `SetCursorPos` relative mouse warping (including in *Unreal Gold*'s `UMenu`, even with `UseDirectInput=True`), which becomes erratic inside `gamescope`. Run directly on the desktop instead, and leave `[display] win32_overlay` at its default (`true`) because *Unreal* shrinks its own host `HWND` after `grSstWinOpen()`.
+* **High resolutions (`1280×1024` / `1600×1200`):** Set `card_model = Voodoo3` (or `GLIDE_NG_CARD_MODEL=Voodoo3`) alongside `FullscreenViewportX` / `FullscreenViewportY` in `Unreal.ini`. With `Resolution=Default` on the default 16 MB FBI `Voodoo2` profile, `GlideDrv.dll` opens `1024×768` (`Res=12`).
 * **Borderless fullscreen vs. windowed mode:** On Win32/Wine, `glide-ng` defaults to borderless fullscreen (`[display] fullscreen = auto`) filling the desktop with aspect-preserving 4:3 letterboxing/pillarboxing. Set `fullscreen = false` (or `GLIDE_NG_FULLSCREEN=0`) to keep *Unreal* in a windowed viewport matching `FullscreenViewportX × FullscreenViewportY`.
-* **Wine virtual desktop height:** When using `wine explorer /desktop=...` at `800×600`, keep the virtual desktop larger than the game viewport (`1024x768`) so the title bar does not clip ~22 px off the lower green `Unreal` logo.
-* **No-CD asset path (`CdPath=..\`):** Both retail `v200` and patched `v226f` probe `Palettes.utx` beneath `CdPath`. Adding `CdPath=..\` under both `[Engine.Engine]` and `[Core.System]` allows disc-free startup when all assets live on disk.
-* **Startup splash:** Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to skip the one-shot startup splash on launch.
+* **No-CD asset path (`CdPath=..\`):** Both retail `v200` and patched `v226f` / *Unreal Gold* (`v226b`) probe `Palettes.utx` beneath `CdPath`. Adding `CdPath=..\` under both `[Engine.Engine]` and `[Core.System]` allows disc-free startup when all assets live on disk.
+* **Startup splash:** Uncomment `no_splash = true` in `glide-ng.ini` (or pass `FX_GLIDE_NO_SPLASH=1`) to skip the one-shot startup splash on launch (recommended for *Unreal Gold*, whose Win32 `Splash.bmp` otherwise overlaps the 3dfx splash).
 
 ### Useful Controls
 
