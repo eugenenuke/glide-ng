@@ -54,6 +54,11 @@ DisablePAL
 ```
 
 4. Copy the desired preset (`glide-ng.ini` or `glide-ng.hq.ini`) next to `Hitman.exe`. Match the Wine virtual desktop dimensions to `Resolution` in `Hitman.ini`.
+5. **Wine / Linux prefix requirement (DirectMusic & `dsound`):** Install Microsoft's native DirectMusic stack (which also installs native `dsound`) into the Wine prefix before first launch to avoid Wine 10.x / Proton's builtin `dmsynth.dll` startup deadlock and preserve the dynamic `.sgt`/`.dls` soundtrack:
+
+```bash
+WINEPREFIX=/path/to/wineprefix winetricks -q directmusic
+```
 
 ### Option A: Standard Glide 3.x (`glide-ng.ini` — `800×600`, `1×`)
 
