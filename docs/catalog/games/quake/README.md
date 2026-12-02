@@ -6,7 +6,7 @@
 | **Year** | 1996 *(WinQuake / GLQuake v0.95 & 3dfx MiniGL: 1997)* |
 | **Platform(s)** | `Win32 / Wine (3dfx MiniGL opengl32.dll → glide2x.dll)` · `DOS/32 (SW only)` |
 | **Glide API & Version** | **Glide 2.x via 3dfx MiniGL (`opengl32.dll` → `glide2x.dll`, Voodoo1 `2.48`)** |
-| **Glide Resolution(s)** | `640×480` (default SST-1 MiniGL) · `800×600`+ (`-width W -height H` with MiniGL `1.4x+` on `Voodoo2`) |
+| **Glide Resolution(s)** | `640×480` (default SST-1 MiniGL) · `800×600` · `1024×768` (`-width W -height H` with GLQuake `v0.97` + MiniGL `1.4x+` on `12 MB` `Voodoo2`) |
 | **Frame Pacing** | `72 FPS` engine cap (`Host_FilterTime`; uncapped in `timedemo`) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.48`, **required** for bundled Aug 1997 MiniGL) · `Voodoo2` (`2.56`, for `1998+` MiniGL `1.4x` only) |
 | **Verified Backends** | Vulkan · Software (AVX2 / AVX-512 / Scalar) *(OpenGL/WGL conflicts when an app replaces `opengl32.dll` in-process)* |
@@ -99,7 +99,7 @@ All captures below are from *Quake* **`e1m1` (*The Slipgate Complex*)** and **`d
 ## Visual Quality & Performance Tuning
 
 * **Gamma (`1.7` vs. `1.0`):** Adjust `[glide] gamma` (`SST_GAMMA`) between `1.4` (moodier) and **`1.7`** (authentic 1997 SST-1 default) to taste.
-* **Later `3dfx MiniGL 1.4x` (Voodoo2 / `800×600`):** Digital releases such as GOG *Quake: The Offering* already bundle a Voodoo2-capable MiniGL (`155,648 B`), or you can substitute a 1998 MiniGL `1.45+` (such as *Half-Life*'s `gldrv/3dfxgl.dll`). Always pair `800×600` (`-width 800 -height 600`) or higher with [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (`card_model = Voodoo2`) — requesting `800×600` on `VoodooGraphics` (`SST-1`) overflows `GLQUAKE.EXE`'s recursive `Sys_Error` handler.
+* **Later `3dfx MiniGL 1.4x` (Voodoo2 / `800×600` & `1024×768`):** Digital releases such as GOG *Quake: The Offering* already bundle a Voodoo2-capable MiniGL (`155,648 B`), or you can substitute a 1998 MiniGL `1.45+` (such as *Half-Life*'s `gldrv/3dfxgl.dll`). Upgrade `GLQUAKE.EXE` from `v0.95` to **`v0.97`** (`glq1114.exe`) and pair with [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (`card_model = Voodoo2`, `fbi_memory_mb = 4`, `tmu_memory_mb = 4`) — `v0.95` overflows `Sys_Error` at `800×600`, and GOG's MiniGL `1.4x` rejects `16 MB` TMU reports with `wglCreateContext failed`.
 * **Engine `72 FPS` cap:** id Tech 1's `Host_FilterTime()` clamps live gameplay to `72 FPS` (`1/72 s` minimum frame step) regardless of `vsync` or `max_fps`; only `timedemo` runs uncapped.
 * **Sub-pixel coordinate snapping:** The 1997 MiniGL applies 3dfx's hardware vertex snap bias (`3 × 2^18 = 786432`) to 2D console/HUD vertices; `glide-ng` handles this transparently across all backends.
 
