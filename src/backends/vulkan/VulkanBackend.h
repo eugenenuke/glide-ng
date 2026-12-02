@@ -409,6 +409,26 @@ class VulkanBackend : public GlideStateTracker {
     return kVertexSlotCapacityVerts;
   }
   static constexpr uint32_t GetVertexSlotBytes() { return kVertexSlotBytes; }
+
+  // Guard against infinite per-frame swapchain recreation when a compositor
+  // (e.g. Gamescope WSI with flip=false on an overlay or mismatched window)
+  // persistently returns VK_SUBOPTIMAL_KHR for the exact same extent. Allows
+  // immediate recreation on any extent change and at most one same-extent
+  // attempt (for one-shot flip promotion) before suppressing further churn
+  // until a clean eSuccess present or real resize occurs.
+  static constexpr bool ShouldRecreateOnSuboptimal(
+      uint32_t currentW, uint32_t currentH, uint32_t hostW, uint32_t hostH,
+      uint32_t& consecutiveSameExtentSuboptimal) {
+    if (hostW != currentW || hostH != currentH) {
+      consecutiveSameExtentSuboptimal = 0u;
+      return true;
+    }
+    if (consecutiveSameExtentSuboptimal == 0u) {
+      consecutiveSameExtentSuboptimal = 1u;
+      return true;
+    }
+    return false;
+  }
   uint64_t GetTextureContentCacheHitCount() const {
     return m_textureContentCacheHits;
   }
@@ -688,6 +708,7 @@ class VulkanBackend : public GlideStateTracker {
   std::vector<vk::UniqueImageView> m_swapchainImageViews;
   vk::Format m_swapchainImageFormat{vk::Format::eB8G8R8A8Unorm};
   vk::Extent2D m_swapchainExtent;
+  uint32_t m_sameExtentSuboptimalCount{0};
 
   // Synchronization semaphores for swapchain presentation:
   // - imageAvailableSemaphores: indexed per frame-in-flight slot (0..1)

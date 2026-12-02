@@ -2412,9 +2412,11 @@ bool VulkanBackend::SwapBuffers() {
       return false;
     }
 
-    if (presentRes == vk::Result::eErrorOutOfDateKHR ||
-        presentRes == vk::Result::eSuboptimalKHR ||
-        presentRes == vk::Result::eErrorSurfaceLostKHR) {
+    if (presentRes == vk::Result::eSuccess) {
+      m_sameExtentSuboptimalCount = 0u;
+    } else if (presentRes == vk::Result::eErrorOutOfDateKHR ||
+               presentRes == vk::Result::eSuboptimalKHR ||
+               presentRes == vk::Result::eErrorSurfaceLostKHR) {
       uint32_t hostW = 0;
       uint32_t hostH = 0;
       {
@@ -2424,15 +2426,27 @@ bool VulkanBackend::SwapBuffers() {
       if (!m_initialized || !m_windowAttached) return false;
       if (!m_passthruSuspended && hostW > 0 && hostH > 0) {
         if (presentRes == vk::Result::eErrorSurfaceLostKHR) {
+          m_sameExtentSuboptimalCount = 0u;
           RecreateSurfaceAndSwapchain_Locked(hostW, hostH);
         } else if (m_surface) {
-          RecreateSwapchain(hostW, hostH);
+          const bool shouldRecreate =
+              (presentRes != vk::Result::eSuboptimalKHR) ||
+              ShouldRecreateOnSuboptimal(m_swapchainExtent.width,
+                                         m_swapchainExtent.height, hostW, hostH,
+                                         m_sameExtentSuboptimalCount);
+          if (shouldRecreate) {
+            if (presentRes == vk::Result::eErrorOutOfDateKHR) {
+              m_sameExtentSuboptimalCount = 0u;
+            }
+            RecreateSwapchain(hostW, hostH);
+          }
         }
       } else if (presentRes == vk::Result::eErrorSurfaceLostKHR) {
+        m_sameExtentSuboptimalCount = 0u;
         DestroySwapchain_Locked();
         m_surface.reset();
       }
-    } else if (presentRes != vk::Result::eSuccess) {
+    } else {
       GLIDE_LOG(
           CRITICAL, "Vulkan",
           "Failed to present swapchain image: " << vk::to_string(presentRes));

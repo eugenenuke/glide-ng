@@ -3752,3 +3752,30 @@ TEST_CASE("Win32 DLL_PROCESS_DETACH lifecycle flag triggers thread-detach guard"
   REQUIRE_FALSE(GlideWrapper::IsWin32DllProcessDetaching());
 }
 
+TEST_CASE("Vulkan: VK_SUBOPTIMAL_KHR same-extent recreate guard breaks churn",
+          "[Glide3][Infra][Vulkan]") {
+  using GlideWrapper::VulkanBackend;
+  uint32_t sameExtentCount = 0u;
+
+  // Genuine resize always recreates and resets the same-extent counter.
+  REQUIRE(VulkanBackend::ShouldRecreateOnSuboptimal(640u, 480u, 800u, 600u,
+                                                    sameExtentCount));
+  CHECK(sameExtentCount == 0u);
+
+  // First same-extent suboptimal allows one recreate (e.g. flip promotion).
+  REQUIRE(VulkanBackend::ShouldRecreateOnSuboptimal(800u, 600u, 800u, 600u,
+                                                    sameExtentCount));
+  CHECK(sameExtentCount == 1u);
+
+  // Repeated same-extent suboptimal suppresses infinite per-frame churn.
+  REQUIRE_FALSE(VulkanBackend::ShouldRecreateOnSuboptimal(
+      800u, 600u, 800u, 600u, sameExtentCount));
+  REQUIRE_FALSE(VulkanBackend::ShouldRecreateOnSuboptimal(
+      800u, 600u, 800u, 600u, sameExtentCount));
+
+  // A subsequent real resize immediately re-enables recreation.
+  REQUIRE(VulkanBackend::ShouldRecreateOnSuboptimal(800u, 600u, 1024u, 768u,
+                                                    sameExtentCount));
+  CHECK(sameExtentCount == 0u);
+}
+
