@@ -1242,5 +1242,82 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     CHECK(tm.GetTexture(0u, 0x42000u) != nullptr);
   }
 
+  SECTION(
+      "Deferred paletted bind avoids spurious reswizzle when grTexSource "
+      "precedes grTexDownloadTable") {
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    auto& bm = GlideWrapper::BackendManager::GetInstance();
+    auto& tel = GlideWrapper::TelemetryManager::GetInstance();
+    struct ScopedTmBackend {
+      GlideWrapper::TextureManager& tmRef;
+      GlideWrapper::BackendManager& bmRef;
+      ~ScopedTmBackend() {
+        tmRef.Reset();
+        bmRef.ShutdownBackend();
+      }
+    } guard{tm, bm};
+
+    tm.Reset();
+    tel.Reset();
+
+    GlideWrapper::WrapperConfig cfg{};
+    cfg.backend = "software";
+    cfg.forceNoWindow = true;
+    cfg.maxFps = 0.0;
+    REQUIRE(bm.EstablishBackend(cfg));
+    REQUIRE(bm.AttachWindowWithFallback(cfg, nullptr, 64u, 64u, true));
+
+    uint32_t palA[256]{};
+    uint32_t palB[256]{};
+    palA[1] = 0xFFFF0000u;  // Pure Red
+    palB[1] = 0xFF0000FFu;  // Pure Blue
+
+    std::vector<uint8_t> p8A(32u * 32u, 1u);
+    std::vector<uint8_t> p8B(32u * 32u, 1u);
+    p8B[0] = 2u;  // Distinct raw payload hash from p8A
+    palB[2] = 0xFF00FF00u;
+
+    constexpr uint32_t kAddrA = 0x10000u;
+    constexpr uint32_t kAddrB = 0x20000u;
+    REQUIRE(tm.DownloadMipMap(1u, kAddrA, 3, 3, 3u, 0x5u, p8A.data()));
+    REQUIRE(tm.DownloadMipMap(1u, kAddrB, 3, 3, 3u, 0x5u, p8B.data()));
+
+    // First draw of each texture in Unreal GlideDrv order:
+    // grTexSource(tex) -> grTexDownloadTable(pal) -> draw (SyncBoundTextures).
+    tm.PrepareTextureForBind(1u, kAddrA);
+    REQUIRE(tm.DownloadTable(1u, 2u, palA));
+    tm.SyncBoundTextures();
+
+    tm.PrepareTextureForBind(1u, kAddrB);
+    REQUIRE(tm.DownloadTable(1u, 2u, palB));
+    tm.SyncBoundTextures();
+
+    // Flush initial upload counts into a completed frame.
+    tel.OnFrameComplete(1000, 1000, 0, 60.0f);
+    CHECK(tel.GetLastFrameMetrics().texUploads == 2u);
+
+    // Subsequent alternating binds must NOT reswizzle/upload with the previous
+    // texture's palette during PrepareTextureForBind().
+    for (int i = 0; i < 6; ++i) {
+      tm.PrepareTextureForBind(1u, kAddrA);
+      REQUIRE(tm.DownloadTable(1u, 2u, palA));
+      tm.SyncBoundTextures();
+
+      tm.PrepareTextureForBind(1u, kAddrB);
+      REQUIRE(tm.DownloadTable(1u, 2u, palB));
+      tm.SyncBoundTextures();
+    }
+
+    tel.OnFrameComplete(1000, 1000, 0, 60.0f);
+    CHECK(tel.GetLastFrameMetrics().texUploads == 0u);
+
+    // Final synced texture (kAddrB with palB) must have exact palB pixels.
+    auto* texB = tm.GetTexture(1u, kAddrB);
+    REQUIRE(texB != nullptr);
+    REQUIRE(!texB->swizzledMipLevels.empty());
+    CHECK(texB->swizzledMipLevels[0][0] == 0xFF00FF00u);  // palB[2]
+    CHECK(texB->swizzledMipLevels[0][1] == 0xFF0000FFu);  // palB[1]
+  }
+
 }
 

@@ -2363,6 +2363,16 @@ void TextureManager::PrepareTextureForBind(uint32_t tmu,
   const uint32_t storeTmu = StorageTmu_Locked(tmu);
   auto it = m_tmus[storeTmu].textures.find(startAddress);
   if (it != m_tmus[storeTmu].textures.end()) {
+    if (it->second->isPaletted || it->second->isNcc) {
+      // Defer palette/NCC swizzle and backend upload until the next draw call
+      // (SyncBoundTextures). Games like Unreal (GlideDrv.dll) call
+      // grTexSource() *before* grTexDownloadTable() for the texture's palette;
+      // eagerly uploading here would reswizzle with the *previous* texture's
+      // palette and pollute the backend texture cache.
+      m_tmuTableDirty[tmu].store(true, std::memory_order_release);
+      EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
+      return;
+    }
     EnsureTextureReady_Locked(tmu, it->second, true);
   }
 }
