@@ -124,11 +124,13 @@ OPT_CRT=""
 OPT_DRY_RUN=0
 
 GLIDE_WINE_TMP_FILES=()
+DDRAW_STAGED_LINKS=()
 cleanup_on_exit() {
+  cleanup_ddraw_symlinks || true
   unmount_game_cd || true
   local f
   for f in ${GLIDE_WINE_TMP_FILES[@]+"${GLIDE_WINE_TMP_FILES[@]}"}; do
-    [[ -n "$f" && -f "$f" ]] && rm -f -- "$f"
+    [[ -n "$f" && ( -f "$f" || -L "$f" ) ]] && rm -f -- "$f"
   done
 }
 trap cleanup_on_exit EXIT
@@ -872,6 +874,11 @@ run_wine_cmd() {
     umu_sum_suffix="(umu)"
   fi
 
+  local ddraw_stage_dir=""
+  if (( include_wrapper )) && [[ "$DDRAW" != "builtin" ]] && (( ${#DDRAW_DIRS[@]} > 0 )); then
+    ddraw_stage_dir="$(resolve_ddraw_stage_dir "$exec_cwd" "${cmd_args[0]}")"
+  fi
+
   if (( OPT_DRY_RUN )); then
     local dry_cmd=("$runner_bin" "${final_cmd[@]}")
     local dry_gs="" dry_aff="" dry_ddraw=""
@@ -892,6 +899,16 @@ run_wine_cmd() {
       printf ' %q' "${dry_cmd[i]}"
     done
     printf '\n'
+    if [[ -n "$ddraw_stage_dir" ]]; then
+      local -a ddraw_preview_names=()
+      local _src _lname
+      while IFS='|' read -r _src _lname; do
+        [[ -n "$_lname" ]] && ddraw_preview_names+=("$_lname")
+      done < <(list_ddraw_stage_entries "$DDRAW" "${DDRAW_DIRS[0]}")
+      if (( ${#ddraw_preview_names[@]} > 0 )); then
+        echo "[dry-run] would stage ddraw (${DDRAW}) into ${ddraw_stage_dir}: ${ddraw_preview_names[*]}"
+      fi
+    fi
     return 0
   fi
 
@@ -942,6 +959,11 @@ run_wine_cmd() {
   fi
 
   mkdir -p "$exec_cwd"
+  if [[ -n "$ddraw_stage_dir" ]]; then
+    stage_ddraw_symlinks "$DDRAW" "${DDRAW_DIRS[0]}" "$ddraw_stage_dir"
+  fi
+
+  local rc=0
   if (( use_gamescope )); then
     local gs_ws="${RUNNER_WINESERVER:-$(command -v wineserver 2>/dev/null || true)}"
     (
@@ -962,18 +984,20 @@ run_wine_cmd() {
         fi
         exit "$rc"
       ' _ "$WINE_PREFIX" "$gs_ws" "${ACTIVE_AFFINITY:-}" "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
-    )
+    ) || rc=$?
   elif (( use_affinity )); then
     (
       cd "$exec_cwd"
       "${taskset_cmd[@]}" env "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
-    )
+    ) || rc=$?
   else
     (
       cd "$exec_cwd"
       env "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
-    )
+    ) || rc=$?
   fi
+  cleanup_ddraw_symlinks
+  return "$rc"
 }
 
 run_patch_extract_if_requested() {

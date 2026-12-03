@@ -294,6 +294,53 @@ else
   fail "resolve_ddraw explicit missing dir should fail"
 fi
 
+# resolve_ddraw_stage_dir, stage_ddraw_symlinks, and cleanup_ddraw_symlinks unit tests
+STAGE_TEST_ROOT="${TMP_ROOT}/stage_test"
+STAGE_PFX="${STAGE_TEST_ROOT}/pfx"
+STAGE_CWD="${STAGE_PFX}/drive_c/MYGAME"
+STAGE_GAME_DIR="${STAGE_TEST_ROOT}/game_cfg"
+STAGE_SRC="${STAGE_TEST_ROOT}/cnc-ddraw"
+STAGE_DIR2="${STAGE_TEST_ROOT}/stage2"
+mkdir -p "${STAGE_CWD}/System" "${STAGE_CWD}/bin" "${STAGE_GAME_DIR}" "${STAGE_SRC}/Shaders" "${STAGE_DIR2}"
+touch "${STAGE_SRC}/ddraw.dll" "${STAGE_SRC}/ddraw.ini.sample" "${STAGE_SRC}/License.txt" "${STAGE_SRC}/Shaders/nearest.glsl"
+printf '[ddraw]\nwindowed=true\n' > "${STAGE_GAME_DIR}/ddraw.ini"
+printf 'keep\n' > "${STAGE_CWD}/keep.txt"
+printf 'user_ini\n' > "${STAGE_DIR2}/ddraw.ini"
+
+STAGE_UNIT_OUT="$(
+  source "${TOOL_DIR}/lib/wrappers.sh"
+  WINE_PREFIX="$STAGE_PFX"
+  GAME_DIR="$STAGE_GAME_DIR"
+  DDRAW_DIR="$STAGE_TEST_ROOT"
+  DDRAW_CNC_DIR="$STAGE_SRC"
+  printf 'S_PLAIN=%s\n' "$(resolve_ddraw_stage_dir "$STAGE_CWD" "LB2.EXE")"
+  printf 'S_REL=%s\n' "$(resolve_ddraw_stage_dir "$STAGE_CWD" 'System\Unreal.exe')"
+  printf 'S_DRV=%s\n' "$(resolve_ddraw_stage_dir "$STAGE_CWD" 'C:\MYGAME\bin\game.exe')"
+
+  stage_ddraw_symlinks "cnc-ddraw" "$STAGE_SRC" "$STAGE_CWD"
+  printf 'L_DLL=%s\n' "$([[ -L "${STAGE_CWD}/ddraw.dll" ]] && echo yes || echo no)"
+  printf 'L_INI=%s\n' "$([[ -L "${STAGE_CWD}/ddraw.ini" ]] && readlink "${STAGE_CWD}/ddraw.ini" || echo no)"
+  printf 'L_SHD=%s\n' "$([[ -L "${STAGE_CWD}/Shaders" && -d "${STAGE_CWD}/Shaders" ]] && echo yes || echo no)"
+  printf 'SKIP_SAMPLE=%s\n' "$([[ ! -e "${STAGE_CWD}/ddraw.ini.sample" ]] && echo yes || echo no)"
+  printf 'SKIP_LIC=%s\n' "$([[ ! -e "${STAGE_CWD}/License.txt" ]] && echo yes || echo no)"
+
+  stage_ddraw_symlinks "cnc-ddraw" "$STAGE_SRC" "$STAGE_DIR2"
+  printf 'NON_CLOBBER=%s\n' "$([[ -f "${STAGE_DIR2}/ddraw.ini" && ! -L "${STAGE_DIR2}/ddraw.ini" ]] && cat "${STAGE_DIR2}/ddraw.ini" || echo bad)"
+
+  cleanup_ddraw_symlinks
+  printf 'AFTER_CLEAN=%s\n' "$([[ ! -e "${STAGE_CWD}/ddraw.dll" && ! -L "${STAGE_CWD}/ddraw.dll" && ! -e "${STAGE_CWD}/ddraw.ini" && ! -L "${STAGE_CWD}/ddraw.ini" && ! -e "${STAGE_CWD}/Shaders" && ! -L "${STAGE_CWD}/Shaders" && -f "${STAGE_CWD}/keep.txt" ]] && echo clean || echo dirty)"
+)"
+assert_contains "resolve_ddraw_stage_dir plain exe -> exec_cwd" "$STAGE_UNIT_OUT" "S_PLAIN=${STAGE_CWD}"
+assert_contains "resolve_ddraw_stage_dir relative subdir -> subdir" "$STAGE_UNIT_OUT" "S_REL=${STAGE_CWD}/System"
+assert_contains "resolve_ddraw_stage_dir drive C path -> drive_c subdir" "$STAGE_UNIT_OUT" "S_DRV=${STAGE_CWD}/bin"
+assert_contains "stage_ddraw_symlinks links ddraw.dll" "$STAGE_UNIT_OUT" "L_DLL=yes"
+assert_contains "stage_ddraw_symlinks links per-game ddraw.ini" "$STAGE_UNIT_OUT" "L_INI=${STAGE_GAME_DIR}/ddraw.ini"
+assert_contains "stage_ddraw_symlinks links Shaders dir" "$STAGE_UNIT_OUT" "L_SHD=yes"
+assert_contains "stage_ddraw_symlinks skips *.sample" "$STAGE_UNIT_OUT" "SKIP_SAMPLE=yes"
+assert_contains "stage_ddraw_symlinks skips non-dll/ini/shaders" "$STAGE_UNIT_OUT" "SKIP_LIC=yes"
+assert_contains "stage_ddraw_symlinks never clobbers real file" "$STAGE_UNIT_OUT" "NON_CLOBBER=user_ini"
+assert_contains "cleanup_ddraw_symlinks removes all staged symlinks and keeps keep.txt" "$STAGE_UNIT_OUT" "AFTER_CLEAN=clean"
+
 echo ""
 echo "=== 2. End-to-end CLI dry-run tests (wrappers, runners, presets, debug, variants, init, reg) ==="
 
@@ -531,6 +578,7 @@ OUT="$(run_mock --ddraw=cnc-ddraw --dry-run 2>&1)"
 assert_contains "--ddraw=cnc-ddraw header" "$OUT" "wrapper=gng ddraw=cnc-ddraw"
 assert_contains "--ddraw=cnc-ddraw WINEPATH keeps gng first and appends cnc-ddraw" "$OUT" "$(fmt_q "WINEPATH=Z:${MOCK_WIN}\\wrappers\\gng;Z:${MOCK_WIN}\\ddraw\\cnc-ddraw")"
 assert_contains "--ddraw=cnc-ddraw WINEDLLOVERRIDES" "$OUT" "$(fmt_q "WINEDLLOVERRIDES=glide,glide2x,glide3x=n;ddraw=n,b")"
+assert_contains "--ddraw=cnc-ddraw dry-run staging preview" "$OUT" "[dry-run] would stage ddraw (cnc-ddraw) into ${MOCK_ROOT}/game/drive_c/MYGAME: ddraw.dll"
 
 OUT="$(run_mock --ddraw=dgv --dry-run 2>&1)"
 assert_contains "--ddraw=dgv alias resolves dgvoodoo" "$OUT" "ddraw=dgvoodoo"

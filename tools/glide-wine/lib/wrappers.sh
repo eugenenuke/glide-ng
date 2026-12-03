@@ -1,5 +1,7 @@
 # Win32 Glide wrapper resolution (WINEPATH + WINEDLLOVERRIDES) for glide-wine.
 
+DDRAW_STAGED_LINKS=()
+
 is_known_wrapper() {
   case "${1,,}" in
     gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|native|none|stock)
@@ -343,4 +345,181 @@ build_merged_dll_overrides() {
   (( ${#parts[@]} == 0 )) && return 0
   local IFS=';'
   printf '%s\n' "${parts[*]}"
+}
+
+resolve_ddraw_stage_dir() {
+  local exec_cwd="$1"
+  local cmd0="${2:-}"
+  cmd0="${cmd0//\\//}"
+
+  if [[ "$cmd0" =~ ^[Cc]:/(.*)$ && -n "${WINE_PREFIX:-}" ]]; then
+    local rel="${BASH_REMATCH[1]}" cand
+    if [[ "$rel" == */* ]]; then
+      cand="${WINE_PREFIX}/drive_c/${rel%/*}"
+    else
+      cand="${WINE_PREFIX}/drive_c"
+    fi
+    if [[ -d "$cand" ]]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  elif [[ "$cmd0" == */* && ! "$cmd0" =~ ^[A-Za-z]:/ ]]; then
+    local cand="${exec_cwd}/${cmd0%/*}"
+    if [[ -d "$cand" ]]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "$exec_cwd"
+}
+
+ddraw_game_config_name() {
+  case "$1" in
+    cnc-ddraw)
+      echo "ddraw.ini"
+      ;;
+    dgvoodoo)
+      echo "dgVoodoo.conf"
+      ;;
+    dxwrapper)
+      echo "dxwrapper.ini"
+      ;;
+    ddrawcompat)
+      echo "DDrawCompat.ini"
+      ;;
+  esac
+}
+
+_find_ci_entry_in_dir() {
+  local dir="$1" name="$2"
+  [[ -n "$dir" && -d "$dir" ]] || return 0
+  local nullglob_was_set=0
+  shopt -q nullglob && nullglob_was_set=1
+  shopt -s nullglob
+  local f base name_l="${name,,}" found=""
+  for f in "${dir%/}"/*; do
+    base="$(basename -- "$f")"
+    if [[ "${base,,}" == "$name_l" ]]; then
+      found="$f"
+      break
+    fi
+  done
+  (( ! nullglob_was_set )) && shopt -u nullglob
+  [[ -n "$found" ]] && printf '%s\n' "$found"
+  return 0
+}
+
+list_ddraw_stage_entries() {
+  local ddraw_name="$1"
+  local ddraw_dir="$2"
+  [[ -n "$ddraw_dir" && -d "$ddraw_dir" ]] || return 0
+
+  local -a entries=()
+  local provided_cfg_l="" cfg_name="" game_cfg="" cfg_base=""
+  cfg_name="$(ddraw_game_config_name "$ddraw_name")"
+  if [[ -n "$cfg_name" && -n "${GAME_DIR:-}" && -d "$GAME_DIR" ]]; then
+    game_cfg="$(_find_ci_entry_in_dir "$GAME_DIR" "$cfg_name")"
+    if [[ -n "$game_cfg" && -f "$game_cfg" ]]; then
+      cfg_base="$(basename -- "$game_cfg")"
+      provided_cfg_l="${cfg_base,,}"
+      entries+=("${game_cfg}|${cfg_base}")
+    fi
+  fi
+
+  local nullglob_was_set=0
+  shopt -q nullglob && nullglob_was_set=1
+  shopt -s nullglob
+  local f base base_l
+  for f in "${ddraw_dir%/}"/*; do
+    base="$(basename -- "$f")"
+    base_l="${base,,}"
+    if [[ -d "$f" ]]; then
+      if [[ "$base_l" == "shaders" ]]; then
+        entries+=("${f}|${base}")
+      fi
+      continue
+    fi
+    [[ -f "$f" ]] || continue
+    case "$base_l" in
+      glide.dll|glide2x.dll|glide3x.dll)
+        continue
+        ;;
+      *.dll)
+        entries+=("${f}|${base}")
+        ;;
+      *.sample)
+        continue
+        ;;
+      *.ini|*.conf)
+        [[ -n "$provided_cfg_l" && "$base_l" == "$provided_cfg_l" ]] && continue
+        entries+=("${f}|${base}")
+        ;;
+    esac
+  done
+  (( ! nullglob_was_set )) && shopt -u nullglob
+
+  if (( ${#entries[@]} > 0 )); then
+    printf '%s\n' "${entries[@]}" | LC_ALL=C sort -t'|' -k2,2
+  fi
+  return 0
+}
+
+_is_managed_ddraw_symlink_target() {
+  local target="$1"
+  [[ -n "$target" ]] || return 1
+  local base
+  for base in \
+    "${DDRAW_DIR:-}" \
+    "${DDRAW_CNC_DIR:-}" \
+    "${DDRAW_DGVOODOO_DIR:-}" \
+    "${DDRAW_DXWRAPPER_DIR:-}" \
+    "${DDRAW_COMPAT_DIR:-}" \
+    "${GAME_DIR:-}"; do
+    [[ -z "$base" ]] && continue
+    base="${base%/}"
+    if [[ "$target" == "${base}/"* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+stage_ddraw_symlinks() {
+  local ddraw_name="$1"
+  local ddraw_dir="$2"
+  local stage_dir="$3"
+  mkdir -p "$stage_dir"
+
+  local src link_name existing target
+  while IFS='|' read -r src link_name; do
+    [[ -n "$src" && -n "$link_name" ]] || continue
+    existing="$(_find_ci_entry_in_dir "$stage_dir" "$link_name")"
+    if [[ -n "$existing" ]]; then
+      target=""
+      if [[ -L "$existing" ]]; then
+        target="$(readlink "$existing" || true)"
+      fi
+      if [[ -L "$existing" ]] && _is_managed_ddraw_symlink_target "$target"; then
+        rm -f -- "$existing"
+      else
+        if [[ "${link_name,,}" == *.dll ]]; then
+          echo "Warning: existing file '${existing}' blocks staging '${link_name}' for DirectDraw wrapper '${ddraw_name}'." >&2
+        fi
+        continue
+      fi
+    fi
+    ln -s -- "$src" "${stage_dir}/${link_name}"
+    DDRAW_STAGED_LINKS+=("${stage_dir}/${link_name}")
+  done < <(list_ddraw_stage_entries "$ddraw_name" "$ddraw_dir")
+}
+
+cleanup_ddraw_symlinks() {
+  local f
+  for f in ${DDRAW_STAGED_LINKS[@]+"${DDRAW_STAGED_LINKS[@]}"}; do
+    if [[ -n "$f" && -L "$f" ]]; then
+      rm -f -- "$f"
+    fi
+  done
+  DDRAW_STAGED_LINKS=()
 }
