@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "mechwarrior-2/mw2shell-bitblt-fix",
+  "title": "MechWarrior 2 Titanium MW2SHELL.DLL BitBlt Return & Gamescope Menu Bar Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Fixes all five GDI BitBlt/StretchBlt return-value checks in MW2SHELL.DLL (VA 0x1002118f, 0x10021202, 0x1002127f, 0x100212de, 0x10021336) that compare BOOL TRUE (1) against framebuffer height (480) and return -1 ('vdriver error' -> exit(2)) under Windows NT/XP+ and Wine, and adds a position-independent WM_NCCALCSIZE (0x83) handler hooked at WndProc default (VA 0x1001c23b -> .text cave VA 0x1004e270) to reserve GetSystemMetrics(SM_CYMENU) when DefWindowProcA skips non-client menu sizing under Proton/wine-cachyos Gamescope (steamcompmgr) and GetWindowLongA(hWnd, GWL_ID) != 0.",
+  "notes": "MW2SHELL.DLL checks BitBlt()/StretchBlt() return values with (ret - height) != 0 ? -1 : 0, assuming legacy Win95/SetDIBitsToDevice scanline counts. Replacing neg eax; sbb eax, eax (f7 d8 1b c0) with xor eax, eax; nop; nop (33 c0 90 90) at each site avoids touching any PE .reloc entries when MW2SHELL.DLL is rebased. Additionally, Valve's steamcompmgr WM_NCCALCSIZE hack in wine-cachyos/Proton win32u.so skips reserving menu-bar height inside Gamescope when SteamGameId is not allowlisted, leaving SetMenu() with a zero-height menu bar. Bumping .text VirtualSize from 0x4d270 to 0x4d300 (within existing SizeOfRawData 0x4d400) and using call $+5; pop ebx PIC IAT lookups avoids any .reloc edits while acting as a strict no-op when DefWindowProcA already advances rgrc[0].top.",
+  "variants": [
+    {
+      "name": "Titanium Edition 16-bit (MW2SHELL.DLL, Mar 13 1998)",
+      "target": "MW2SHELL.DLL",
+      "expected_size": 508416,
+      "orig_sha256": "3e634f2dd58d8ca317d24230410f53f5116820bbec2e5467efd302e5cd68f508",
+      "patched_sha256": "0b007e20f81fd862e68f6736ef3a436f4334fb48fcb9bf177e046a1d8f01f548",
+      "hunks": [
+        {
+          "offset": "0x180",
+          "orig": "70d20400",
+          "patch": "00d30400",
+          "comment": "PE .text VirtualSize 0x4d270 -> 0x4d300 (within existing RawSize 0x4d400 / same 4 KB page) so VA 0x1004e270..0x1004e2e1 maps executable"
+        },
+        {
+          "offset": "0x1b63b",
+          "orig": "8b5514528b4510",
+          "patch": "e9302003009090",
+          "comment": "VA 0x1001c23b (WndProc default): jmp 0x1004e270 to intercept WM_NCCALCSIZE (0x83); zero .reloc entries in 0x1001c23b..0x1001c241"
+        },
+        {
+          "offset": "0x2058f",
+          "orig": "f7d81bc0",
+          "patch": "33c09090",
+          "comment": "VA 0x1002118f (0x10021132 full-screen BitBlt): return 0 instead of (BitBlt_ret - height) != 0 -> -1"
+        },
+        {
+          "offset": "0x20602",
+          "orig": "f7d81bc0",
+          "patch": "33c09090",
+          "comment": "VA 0x10021202 (0x10021195 rect BitBlt): return 0 instead of (BitBlt_ret - height) != 0 -> -1"
+        },
+        {
+          "offset": "0x2067f",
+          "orig": "f7d81bc0",
+          "patch": "33c09090",
+          "comment": "VA 0x1002127f (0x10021208 rect BitBlt): return 0 instead of (BitBlt_ret - height) != 0 -> -1"
+        },
+        {
+          "offset": "0x206de",
+          "orig": "f7d81bc0",
+          "patch": "33c09090",
+          "comment": "VA 0x100212de (0x10021285 StretchBlt): return 0 instead of (StretchBlt_ret - height) != 0 -> -1"
+        },
+        {
+          "offset": "0x20736",
+          "orig": "f7d81bc0",
+          "patch": "33c09090",
+          "comment": "VA 0x10021336 (0x100212e4 sub-rect BitBlt): return 0 instead of (BitBlt_ret - height) != 0 -> -1"
+        },
+        {
+          "offset": "0x4d670",
+          "orig": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "patch": "817d0c83000000740c8b5514528b4510e9bddffcff5356e8000000005b8b751431ff85f674038b7e0456ff7510ff750cff7508ff9338b3040085f6742e397e047f29506af4ff7508ff9374b3040085c05874186a0fff9358b304000146048b46043b460c7e0389460c31c05e5be98edffcff",
+          "comment": "VA 0x1004e270 (114B PIC trampoline): pass non-0x83 back to 0x1001c242; for WM_NCCALCSIZE call DefWindowProcA and, if rgrc[0].top was not advanced and GetWindowLongA(hWnd, GWL_ID) != 0, add GetSystemMetrics(SM_CYMENU) and clamp bottom >= top"
+        }
+      ]
+    }
+  ]
+}
