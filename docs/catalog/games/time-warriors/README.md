@@ -38,7 +38,11 @@ Using `_ST_3DFX.EXE` via `glide-ng`'s `glide.dll`, **full bilinear texture filte
 
 ## Setup & Launch
 
-Stage the disc contents into a local `game/` directory (do **not** keep the retail disc's `GLIDE.DLL` or `SST1INIT.DLL`), write `_start.cdp` containing `D:\` (pointing to your mounted disc drive), drop `glide-ng`'s 32-bit **`glide.dll`** beside `_ST_3DFX.EXE`, and expose a separate symlink directory (`cd_drive/` with `.windows-label` = `TIMEWAR`) as Wine's `D:` **`cdrom`** drive.
+Stage the disc contents into a local `game/` directory (do **not** keep the retail disc's `GLIDE.DLL` or `SST1INIT.DLL`), write `_start.cdp` containing `D:\` (or `E:\`) with **no trailing newline**, drop `win32/glide.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) beside `_ST_3DFX.EXE`, and expose a separate directory (`cd_drive/` with `.windows-label` = `TIMEWAR`) as Wine's `D:` **`cdrom`** drive.
+
+### Automated Setup (`glide-wine`)
+
+Use [`game.sh`](./game.sh) inside your prefix directory (`glide-wine init --catalog=time-warriors`, or copy manually). It automates disc extraction, mounting `TIMEWAR.cue` via CDEmu on `D:` for Red Book CD audio while staging extracted assets on fake CD `E:` with independent `*.FLC` copies, writing `_start.cdp` (`E:\` without a trailing newline), and applying the `>2 GB` RAM patch.
 
 ### One-Time Wine Prefix Setup
 
@@ -51,7 +55,7 @@ ln -sfn /path/to/cd_drive /path/to/prefix/dosdevices/d:
 WINEARCH=win32 WINEPREFIX=/path/to/prefix wine reg add \
   'HKLM\Software\Wine\Drives' /v 'd:' /t REG_SZ /d cdrom /f
 
-printf 'D:\\\n' > /path/to/game/_start.cdp
+printf 'D:\\' > /path/to/game/_start.cdp
 ```
 
 ### Option A: Standard Glide 2.11 (`glide-ng.ini` — Vulkan `1×`, `nearest` Scaling)
@@ -112,8 +116,9 @@ All screenshots captured at native `640×480` using unmodified retail disc asset
 
 ### Installation & Compatibility Notes
 * **Delete / exclude the retail `GLIDE.DLL` and `SST1INIT.DLL`:** The original disc includes `1997-01-23` `GLIDE.DLL` (`263,168 B`) and `SST1INIT.DLL` (`132,096 B`). Replace `GLIDE.DLL` with `glide-ng`'s `glide.dll` (`WINEDLLOVERRIDES="glide=n"`), and remove `SST1INIT.DLL`.
-* **Suppressing the `"Game directory not found!"` prompt:** Create `_start.cdp` containing `D:\` inside the game directory (normally written by `_SETUP.EXE`).
-* **Audio CD warning under Wine without physical Redbook disc:** Because Wine cannot read digital audio tracks from an extracted folder mount, `_ST_3DFX.EXE` displays one startup modal (`"Audio CD driver initialisation has failed! Do you want to continue anyway?"`). Click **`OK`** to continue into gameplay (DirectSound SFX remain active).
+* **Suppressing the `"Game directory not found!"` prompt (`_start.cdp`):** Create `_start.cdp` inside the game directory using `printf 'D:\\'` (or `printf 'E:\\'`) with **no trailing newline** — a trailing LF/CRLF breaks path lookups and restores the prompt.
+* **`*.FLC` `STATUS_SHARING_VIOLATION` (`0xc0000043`) on symlinked fake CDs:** `_ST_3DFX.EXE` opens `.FLC` intro animations (`OKLOGOSI.FLC`, `OKR3LOGO.FLC`) with exclusive `CreateFileA(dwShareMode=0)` and falls back from `C:` to the CD path in `_start.cdp`; if a fake CD folder uses symlinks pointing back to the same inodes in `C:\TimeWarriors`, Wine raises `STATUS_SHARING_VIOLATION`. Place independent (or `cp --reflink=auto`) copies of `*.FLC` in the fake CD directory (automated in [`game.sh`](./game.sh)).
+* **Audio CD warning vs. full Red Book audio (`CDEmu` + fake CD `E:`):** Without physical/emulated CD audio tracks on Wine's `cdrom` drive, `_ST_3DFX.EXE` shows `"Audio CD driver initialisation has failed! Do you want to continue anyway?"` (click **`OK`** to continue with DirectSound SFX). Mounting `TIMEWAR.cue` via CDEmu on `D:` restores Red Book CD audio (tracks 2–13) without the startup dialog while serving extracted data/video files on fake CD `E:` (`_start.cdp` = `E:\`).
 * **Intro `.FLC` animations (`OKLOGOSI.FLC` / `OKR3LOGO.FLC`):** Press **`Enter`** / **`Space`** to advance once the opening animation plays — avoid hammering **`Esc`**, which exits the application from certain intro screens.
 * **Keep `api_version = 2.11` / `card_model = VoodooGraphics`:** `_ST_3DFX.EXE` relies on early pre-2.3 SST-1 Glide 2.11 behavior (`2 MB` TMU0, linear `gamma = 1.0` set explicitly by the game).
 * **>2 GB RAM `320×200` stone-border lock (opt-in 2-byte patch):** On hosts with >2 GB RAM, `_ST_3DFX.EXE` (`0x450d88`) uses signed `jle`/`jge` comparisons on `GlobalMemoryStatus().dwTotalPhys`, clamping its heap pool down to `6.6 MB` and locking `main.IO` into low-memory `320×200` (`COMBAT_L.IO`) with `RESOLUTION` unchangeable in `GRAPHICS`. Apply the opt-in [`patches/mem-signed-overflow.json`](./patches/mem-signed-overflow.json) patch (`python3 scripts/apply_catalog_patch.py time-warriors/mem-signed-overflow /path/to/TimeWarriors`) to switch those two branches to unsigned `jbe`/`jae` (`13.2 MB` pool, unlocking full `640×480` / `640×400` / `320×200`).

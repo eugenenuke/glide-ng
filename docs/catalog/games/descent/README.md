@@ -6,11 +6,12 @@
 | **Year** | 1995 *(`D1_3Dfx` Beta 01 port: August 1998)* |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x (`glide2x.dll`, Voodoo2 `2.56` / Voodoo1 `2.48`; requires `2.43+`)** |
-| **Glide Resolution(s)** | `640×480` (`VideoMode=0`) · `800×600` (`VideoMode=1` in `DESCENT.CFG`) |
+| **Glide Resolution(s)** | `640×480` (`VideoMode=0`) · `800×600` (`VideoMode=1` in `D1_3Dfx.cfg`) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` recommended — `VSync=1` default) |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`, also verified) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` Launcher) |
 | **Status** | Verified |
 
 ---
@@ -38,9 +39,13 @@ Unlike the DOS original, **`D1_3DFX.EXE`** unlocks bilinear-filtered **`640×480
 ### 1. Retail Staging Order
 
 1. Install the commercial DOS **v1.0** game files into your `DESCENT/` directory (e.g., via `INSTALL.EXE` or mounted `Descent I.iso`).
-2. Inside DOSBox, apply the official Interplay/Parallax **`v1.0 → v1.5`** updater (**`PATCH.EXE`**; updates `6/6` files including `DESCENTR.EXE` and `README.TXT`).
-3. Run the **`D1_3Dfx` Beta 01** installer (**`d13dfxb1.exe`** / **`D13DINST.EXE`**) under Wine32 targeting the `DESCENT/` folder. Confirm `DESCENT.HOG` expands to **`9,934,912` B** and **`D1_3DFX.EXE`** (`479,232` B) is present.
-4. Copy (or symlink) **`glide-ng`'s** Win32 **`glide2x.dll`** right next to **`D1_3DFX.EXE`**.
+2. Inside native DOSBox, apply the official Interplay/Parallax **`v1.0 → v1.5`** updater (**`PATCH.EXE`**; updates `6/6` files including `DESCENTR.EXE` and `README.TXT`).
+3. Unpack the **`D1_3Dfx` Beta 01** RAR SFX archive (**`d13dfxb1.exe`**) with `7z` and run the extracted 16-bit DOS installer **`D13DINST.EXE`** inside native **DOSBox** targeting the `DESCENT/` folder (pure-WoW64 Wine builds crash in `winevdm.exe`). Confirm `DESCENT.HOG` expands to **`9,934,912` B** and **`D1_3DFX.EXE`** (`479,232` B) is created.
+4. Copy `win32/glide2x.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) into `DESCENT/` right next to **`D1_3DFX.EXE`**.
+
+### Automated Setup (`glide-wine`)
+
+Use [`game.sh`](./game.sh) inside your prefix directory (`glide-wine init --catalog=descent`, or copy manually). It automates `Descent I.iso` staging, native DOSBox `PATCH.EXE` and `D13DINST.EXE` patching, default `640×480` Gamescope presentation, `--variant=800` for `800×600` (`VideoMode=1`) Gamescope parity, and `--variant=nosound` (`-nosound`).
 
 ### 2. One-Time Wine Prefix Setup
 
@@ -131,6 +136,7 @@ Captures below show **`D1_3DFX.EXE`** running under Wine32 at native `640×480` 
 ## Quirks, Known Issues & Controls
 
 ### Beta 01 Port Notes (`D1_3DFX.TXT`)
+* **16-bit DOS patchers on WoW64 Wine (`PATCH.EXE` / `D13DINST.EXE`):** Because `D13DINST.EXE` inside `d13dfxb1.exe` is a 16-bit DOS binary that crashes under `winevdm.exe` on pure-WoW64 Wine builds, run both `PATCH.EXE` and `D13DINST.EXE` inside native DOSBox (automated in [`game.sh`](./game.sh)) rather than Wine.
 * **Unsupported features in `D1_3Dfx` Beta 01:** No full cockpit frame overlay (status bar and borderless HUD only), **no mouse input**, and no modem/serial multiplayer (`LAN` / UDP remains available via original options).
 * **Change video modes only from the main menu:** Switching `640×480 ↔ 800×600` while paused mid-level is flagged as buggy in `D1_3DFX.TXT`. Switch only at the main menu (or edit `VideoMode` directly in `D1_3Dfx.cfg` before launch).
 * **Music bug note:** `D13DINST.EXE` automatically patches Interplay's `v1.0 → v1.5` music playback bug for both `D1_3DFX.EXE` and the original DOS executable.
