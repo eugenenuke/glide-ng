@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `VoodooGraphics` (`api_version = 2.11`, 4 MB FB, 1 × 2 MB TMU) |
 | **Verified Backends** | Vulkan · OpenGL ES / WGL · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo1 SST-1) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo1 + 4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` Launcher) · [`patches/mw2shell-3dfx-wine-fix.json`](./patches/mw2shell-3dfx-wine-fix.json) · [`patches/wail32-wine-timer-fix.json`](./patches/wail32-wine-timer-fix.json) |
 | **Status** | Verified |
 
 ---
@@ -34,23 +35,42 @@ Start from the **original 1995/1996 Windows 95 release of *MechWarrior 2: 31st C
 | **[Titanium Edition (1998)](../mechwarrior-2/README.md)** | **Glide 2.x (`glide2x.dll`)** | **Yes (Separate Card)** | Later 1998 remaster (`mercsw.dll` + `plugin/zglide.dll`). Features distance fog and ground drop shadows on a different `glide2x.dll` engine—see [its dedicated catalog entry](../mechwarrior-2/README.md). |
 | **DOS Software Release (`v1.1`, `MECH2.EXE`)** | DOS 8-bit VGA/VESA (`DOS/4GW`) | No | Original DOS release without 3dfx hardware acceleration. |
 
+> **Modern-OS & Wine Compatibility Fixes (Opt-In Catalog Patches):** Instead of third-party `gdi42.dll` / `Kernel42.dll` shims, apply the two SHA-256-verified patches automatically via `BINARY_PATCHES` in [`game.sh`](./game.sh) — or manually via `python3 scripts/apply_catalog_patch.py mechwarrior-2-3dfx/<patch> /path/to/Mech2_3dfx` (which creates `.orig` backups and supports `--revert`):
+> - [`patches/mw2shell-3dfx-wine-fix.json`](./patches/mw2shell-3dfx-wine-fix.json) (**`MW2SHELL.DLL`, `544,256 B`**): Fixes all five GDI `BitBlt()`/`StretchBlt()` BOOL-vs-height checks (`VA 0x10030f5b..0x10031155`, preventing `exit(2)`), switches `CreateDIBSection` (`VA 0x10030e79`) from `DIB_PAL_COLORS` to `DIB_RGB_COLORS` with a PIC `SetPalette` tail hook (`VA 0x1003141a` → `.text` cave `VA 0x10057860` → `SetDIBColorTable` helper `0x10030e3a`) so 8-bit 2D menus render cleanly on 24/32-bit TrueColor displays, and hooks `WndProc` default (`VA 0x1000f21a` → `VA 0x10057880`) with a PIC `WM_NCCALCSIZE` (`0x83`) handler reserving `SM_CYMENU` inside Proton / `wine-cachyos` Gamescope (`steamcompmgr`).
+> - [`patches/wail32-wine-timer-fix.json`](./patches/wail32-wine-timer-fix.json) (**`WAIL32.DLL`, `114,688 B`**): Bypasses `DuplicateHandle(GetCurrentThread())` → `SuspendThread(hMainThread)` on `waveOutOpen(WOM_OPEN)` (preventing shell/dropship hangs) and restores `ESP` via an in-function trampoline (`VA 0x200011da`) after timer callback dispatch (`VA 0x2000131d`) for `MW2.DLL`'s `__cdecl` callbacks inside Wine's `TIME_MMSysTimeThread`.
+
 ---
 
 ## Setup & Launch
 
-On modern systems and Wine (**`WINEARCH=win32`**), copy **`glide-ng`'s Win32 `glide.dll`** directly into the game folder next to **`MECH2.EXE`** and load it natively:
+### Recommended: `glide-wine` Launcher (Linux / Wine)
+
+Run `glide-wine init --catalog mechwarrior-2-3dfx` inside the prefix directory to copy [`game.sh`](./game.sh) and all `glide-ng*.ini` presets, then install, patch, and launch:
+
+```bash
+glide-wine init --catalog mechwarrior-2-3dfx
+./run.sh install
+./run.sh --preset=hq
+```
+
+- Because `MECH2.img` uses a 16-bit DOS/Win16 InstallShield 3 installer (`INSTALL.EXE` / `_INST32I.EX_`), `post_install()` in [`game.sh`](./game.sh) extracts the uncompressed Win95 runtime natively (copying shared `ARCH*.MW2`, `DATABASE.MW2`, and fallback `*.MAP` files from `MECH2/`, merging Win95 root assets, and renaming `MECH2.EX_` → `MECH2.EXE`), `post_patch()` idempotently overlays the 5-file `Mech2_3DFX_Conversion.zip`, `BINARY_PATCHES` applies both opt-in patches, and `REG_KEYS` writes `HKLM\Software\Activision\MechWarrior 2\1.0` (`QuickTips`, `ShowDialog`, `LittleMovies`).
+- [`game.sh`](./game.sh) sets `DEFAULT_GAMESCOPE="640x480"` (`-F linear`) so Alt-Tab and focus changes keep the `640×480` GDI 2D shell fullscreen on high-DPI desktops.
+
+### Manual Wine / Windows Layout
+
+On modern systems and Wine (**`WINEARCH=win32`**), copy `win32/glide.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) directly into the game folder next to **`MECH2.EXE`** and load it natively:
 
 ```text
 <game-dir>/
 ├── glide.dll          <- glide-ng Win32 Glide 2.11 DLL (NOT glide2x.dll!)
 ├── glide-ng.ini       <- Optional preset (or pass GLIDE_NG_CONFIG=...)
-├── MECH2.EXE          <- Main Win32 launcher (shell + sim host)
+├── MECH2.EXE          <- Main Win32 launcher (renamed from MECH2.EX_)
 ├── MW2.DLL            <- 3Dfx Glide 2.11 simulation DLL (724,480 B)
 ├── MW2.MIP            <- 3Dfx mipmap texture bank (8,742,336 B)
 ├── MW2.PRJ            <- 3Dfx edition world/asset archive (43,499,380 B)
-├── MW2SHELL.DLL       <- 2D Clan Hall / MechLab / menu shell (544,256 B)
+├── MW2SHELL.DLL       <- 2D Clan Hall / MechLab / menu shell (apply mw2shell-3dfx-wine-fix.json)
 ├── SKYGND.PAR         <- Per-mission animated sky/ground tiling table (4,603 B)
-├── WAIL32.DLL         <- Miles Sound System runtime
+├── WAIL32.DLL         <- Miles Sound System runtime (apply wail32-wine-timer-fix.json)
 └── SMACKW32.DLL       <- Smacker video decoder
 ```
 
@@ -60,7 +80,7 @@ On modern systems and Wine (**`WINEARCH=win32`**), copy **`glide-ng`'s Win32 `gl
 export WINEPREFIX=/path/to/mw2-3dfx-prefix
 export WINEARCH=win32
 export WINEDLLOVERRIDES="glide=n"
-export GLIDE_NG_CONFIG=/path/to/docs/catalog/games/mechwarrior-2-3dfx/glide-ng.ini
+export GLIDE_NG_CONFIG=/path/to/glide-ng.ini
 
 wine ./MECH2.EXE
 ```
@@ -68,7 +88,7 @@ wine ./MECH2.EXE
 ### Option B: Best Visuals (`glide-ng.hq.ini`, `4× MSAA` + Linear + `no_dither_sub`) *(Recommended)*
 
 ```bash
-GLIDE_NG_CONFIG=/path/to/docs/catalog/games/mechwarrior-2-3dfx/glide-ng.hq.ini \
+GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
 WINEDLLOVERRIDES="glide=n" \
   wine ./MECH2.EXE
 ```
@@ -77,7 +97,7 @@ WINEDLLOVERRIDES="glide=n" \
 
 ```bash
 GLIDE_NG_BACKEND=opengl_es \
-GLIDE_NG_CONFIG=/path/to/docs/catalog/games/mechwarrior-2-3dfx/glide-ng.hq.ini \
+GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
 WINEDLLOVERRIDES="glide=n" \
   wine ./MECH2.EXE
 ```
@@ -87,7 +107,7 @@ WINEDLLOVERRIDES="glide=n" \
 Useful on software-rendered systems or hosts without a 32-bit hardware Vulkan / OpenGL driver:
 
 ```bash
-GLIDE_NG_CONFIG=/path/to/docs/catalog/games/mechwarrior-2-3dfx/glide-ng.software.ini \
+GLIDE_NG_CONFIG=/path/to/glide-ng.software.ini \
 WINEDLLOVERRIDES="glide=n" \
   wine ./MECH2.EXE
 ```
@@ -119,22 +139,27 @@ All `640×480` simulation captures showcase the October 1996 **3Dfx `glide.dll`*
 * **`glide-ng` Backend Comparison:** **Vulkan `4× MSAA` (`glide-ng.hq.ini`)**, **OpenGL 3.3 Core / WGL (`opengl_es`)**, and **CPU Software AVX2 `2×2 SSAA` (`glide-ng.software.ini`)** render pixel-consistent sky domes, textured mesas, wireframe MFDs (`F4`), `REAR` mirrors (`F7`), Enhanced Vision wireframes (`w`), and `RGB555` bitmap HUD fonts layered over canopy struts. For the sharpest vintage edges with minimal banding, **`glide-ng.hq.ini`** is recommended.
 
 ### In-Game Notes
+* **Verified Vulkan `4× MSAA` runtime ([`glide-ng.hq.ini`](./glide-ng.hq.ini), `640×480`):** Holds a steady **`60.0 FPS`** VSync-paced frame cadence (`~2.0–2.8 ms` render + `0.3 ms` present) across consecutive missions (`20,271` total frames verified over two full missions with clean shell transitions and zero wrapper warnings or errors).
 * The 1996 3Dfx `MW2.DLL` renders natively at **`640×480`**. Ground texturing switches from bilinear mipmapped tiling to a flat biome color beyond the engine's fixed close-range detail ring—this matches original `SST-1` hardware behavior.
-* Dusk/night worlds (such as `plumscn1` and `goldscn1`) use intentionally low ambient lighting on BattleMech hulls and buildings; bumping `[glide] gamma = 1.3` lifts shadows slightly if your display runs dark.
+* Dusk/night worlds (such as `plumscn1` and `goldscn1`) use intentionally low ambient lighting on BattleMech hulls and buildings; bumping `[glide] gamma = 1.3` lifts shadows slightly if the display runs dark.
 
 ---
 
 ## Quirks, Known Issues & Controls
 
 ### Win95 / Wine & Modern Windows Compatibility Notes
-The original 1995/1996 Win95 game binaries predate Windows NT/XP/10/11 and require standard legacy compatibility fixes when run outside Windows 95:
+The original 1995/1996 Win95 game binaries predate Windows NT/XP/10/11 and require the two opt-in patches (bundled in `patches/`) when run outside Windows 95:
 
-* **GDI `BitBlt` / `StretchBlt` return-value bug (`MW2SHELL.DLL` & `MW2.DLL` software build):** Activision's 1995 Win95 blitters mistakenly checked `BitBlt(...) == height` (480) instead of `!= 0`. On Windows NT/XP+ and Wine, `BitBlt` strictly returns `TRUE (1)`, causing `MECH2.EXE` to exit immediately with code `2` unless patched (or hosted via `gdi42.dll` / community XP patches).
-* **8-bit `DIB_PAL_COLORS` palette mapping on 24/32-bit desktops (`MW2SHELL.DLL`):** The 2D shell constructs an 8-bpp `CreateDIBSection` using `DIB_PAL_COLORS` (`RealizePalette`) rather than updating `SetDIBColorTable` after every palette upload. Without either an 8-bpp palettized display mode or a `DIB_RGB_COLORS` / `SetDIBColorTable` shim, the 2D menu screens appear black until launching 3D simulation.
-* **`WAIL32.DLL` (1995 Miles Sound System) audio & timer compatibility:**
-  * *Timer callback calling convention:* On Wine / modern `winmm.dll`, `MW2.DLL` registers a `__cdecl` `timeSetEvent` callback expecting stack restoration inside `WAIL32.DLL` (avoiding a fault in `_TIME_MMSysTimeThread`).
-  * *`waveOutProc` `WOM_OPEN` self-suspension deadlock:* When `waveOutOpen(..., CALLBACK_FUNCTION)` triggers `MM_WOM_OPEN` synchronously on the calling thread under modern `winmm.dll`, 1995 `WAIL32.DLL` invokes `SuspendThread(mainThread)` before checking `uMsg == MM_WOM_DONE`, hanging on the `DROP PROCEDURE INITIATED` loading screen unless `MM_WOM_DONE` (`0x3bd`) is checked prior to suspending the main thread (or wrapped by a `Kernel42.dll` shim).
-* **CD-ROM label check:** Mount or link the `MECH2` disc root to Wine `D:` (`cdrom` drive type) containing label `MECH2`.
+* **16-bit installer bypass (`MECH2.EX_` → `MECH2.EXE`):** `MECH2.img` ships a 16-bit DOS/Win16 InstallShield 3 installer (`INSTALL.EXE` / `_INST32I.EX_`) that fails under pure-WoW64 Wine builds. [`game.sh`](./game.sh) extracts the uncompressed Win95 layout directly from `MECH2.img` (copying `ARCH*.MW2`, `DATABASE.MW2`, and fallback `*.MAP` files from `MECH2/` before overlaying root Win95 assets and renaming `MECH2.EX_` → `MECH2.EXE`) and overlays the 5-file `Mech2_3DFX_Conversion.zip`.
+* **GDI `BitBlt` / `StretchBlt`, 24/32-bit `DIB_PAL_COLORS` & Gamescope menu bar ([`patches/mw2shell-3dfx-wine-fix.json`](./patches/mw2shell-3dfx-wine-fix.json)):**
+  * NOPs the five `BitBlt(...) == height` (480) checks (`VA 0x10030f5b..0x10031155`) in `MW2SHELL.DLL` that otherwise trigger `exit(2)` on NT/Wine `TRUE (1)` returns.
+  * Switches `CreateDIBSection` (`VA 0x10030e79`) from `DIB_PAL_COLORS` to `DIB_RGB_COLORS` and hooks `SetPalette` (`VA 0x1003141a` → `.text` cave `VA 0x10057860`) to sync `SetDIBColorTable` after every palette upload so the 2D Clan Hall renders cleanly on 24/32-bit desktops.
+  * Adds a position-independent `WM_NCCALCSIZE` (`0x83`) handler (`VA 0x1000f21a` → `.text` cave `VA 0x10057880`) so the hover-triggered top menu bar (`Clan | Options | Help`) paints cleanly inside Gamescope (`steamcompmgr`) on Proton / `wine-cachyos`. **`Alt+C`**, **`Alt+O`**, and **`Alt+H`** also open the dropdown menus directly from the keyboard.
+* **`WAIL32.DLL` self-deadlock & timer ESP corruption ([`patches/wail32-wine-timer-fix.json`](./patches/wail32-wine-timer-fix.json)):**
+  * *`waveOutProc` `MM_WOM_OPEN` self-suspension deadlock:* When `waveOutOpen(..., CALLBACK_FUNCTION)` triggers `MM_WOM_OPEN` synchronously under modern `winmm.dll`, 1995 `WAIL32.DLL` calls `SuspendThread(hMainThread)` on Thread 1 and hangs on the `DROP PROCEDURE INITIATED` loading screen. Bypassing `DuplicateHandle(GetCurrentThread())` keeps digital audio and CD playback working without suspending the main thread.
+  * *Timer callback calling convention:* `MW2.DLL` registers `__cdecl` `timeSetEvent` callbacks with `WAIL32.DLL`'s `__stdcall` dispatcher; restoring `ESP` via an in-function trampoline (`VA 0x200011da`) prevents stack corruption inside Wine's `TIME_MMSysTimeThread`.
+* **Alt-Tab & high-DPI shell scaling:** `DEFAULT_GAMESCOPE="640x480"` (`-F linear`) keeps the `640×480` GDI 2D shell fullscreen across Alt-Tab and focus changes on high-DPI desktops.
+* **CD-ROM label check:** Mount or link the `MECH2` disc root to Wine `D:` (`cdrom` drive type) containing label `MECH2` (plus `.cue`/`.img` via CDEmu for 26-track Redbook CD audio).
 
 ### Useful Controls (`GAMEKEY.MAP`)
 

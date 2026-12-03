@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "mechwarrior-2-3dfx/wail32-wine-timer-fix",
+  "title": "MechWarrior 2 3Dfx Edition WAIL32.DLL SuspendThread Self-Deadlock & cdecl Timer ESP Fix",
+  "category": "wine-compatibility",
+  "summary": "Fixes two 1995 Miles Sound System (WAIL32.DLL) incompatibilities on Windows NT+ and Wine: (1) bypasses DuplicateHandle(GetCurrentThread()) -> SuspendThread(hMainThread) so waveOutOpen(WOM_OPEN) does not permanently self-suspend the main UI thread on menu/dropship entry, and (2) restores ESP via lea esp,[ebp-0xc] after timer callback dispatch (VA 0x2000131d) so MW2.DLL's __cdecl callbacks do not corrupt the stack inside TIME_MMSysTimeThread.",
+  "notes": "All four hunks avoid PE .reloc entries so WAIL32.DLL stays safe if rebased. Skipping DuplicateHandle at VA 0x20001ad8 leaves hMainThread NULL (making SuspendThread/ResumeThread no-ops), NOPing the -1 abort jumps lets waveOutProc and timeSetEvent proceed without suspending Thread 1, and an in-function trampoline at VA 0x200011da restores esp=[ebp-0xc] after both __stdcall and __cdecl callbacks.",
+  "variants": [
+    {
+      "name": "Win95 / 3Dfx Edition (WAIL32.DLL, Nov 22 1995)",
+      "target": "WAIL32.DLL",
+      "expected_size": 114688,
+      "orig_sha256": "2a2134551ad7cc20f66172571b07d1650703db389b30dc6543fff1da1a761d85",
+      "patched_sha256": "ac5d3c0e8be02b3fdc9d18f0d8d1729e00f7839ab7d84b6910f401bb2af0bfbf",
+      "hunks": [
+        {
+          "offset": "0x5d8",
+          "orig": "83f8ff0f8505000000e95c010000",
+          "patch": "eb0c8d65f4e96100000090909090",
+          "comment": "VA 0x200011d8 (timeSetEvent callback): skip SuspendThread(0)==-1 abort (jmp 0x200011e6) and host ESP-restore trampoline at 0x200011da (lea esp,[ebp-0xc]; jmp 0x20001243)"
+        },
+        {
+          "offset": "0x721",
+          "orig": "e91dffffff",
+          "patch": "e9b4feffff",
+          "comment": "VA 0x20001321 (after callback call at 0x2000131d): jump to 0x200011da trampoline to restore ESP for both __cdecl (MW2.DLL) and __stdcall callbacks"
+        },
+        {
+          "offset": "0xed8",
+          "orig": "6a02",
+          "patch": "eb24",
+          "comment": "VA 0x20001ad8 (AIL_startup): jump over DuplicateHandle(GetCurrentThread()) -> 0x20001afe so hMainThread stays NULL and callbacks never suspend Thread 1"
+        },
+        {
+          "offset": "0x8288",
+          "orig": "e9d0000000",
+          "patch": "9090909090",
+          "comment": "VA 0x20008e88 (waveOutProc): NOP SuspendThread(0)==-1 abort jump so WOM_DONE continues without self-deadlocking Thread 1 on WOM_OPEN/WOM_CLOSE"
+        }
+      ]
+    }
+  ]
+}

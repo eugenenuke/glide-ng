@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "mechwarrior-2-3dfx/mw2shell-3dfx-wine-fix",
+  "title": "MechWarrior 2 3Dfx Edition MW2SHELL.DLL BitBlt, 24/32-bit Palette & Gamescope Menu Bar Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Fixes three Windows NT+ and Wine issues in the Oct 1996 3Dfx Edition MW2SHELL.DLL (544,256 B): (1) NOPs all five GDI BitBlt/StretchBlt BOOL-vs-height return checks (VA 0x10030f5b..0x10031155) that otherwise exit with code 2, (2) switches CreateDIBSection from DIB_PAL_COLORS (1) to DIB_RGB_COLORS (0) and hooks SetPalette tail (VA 0x1003141a -> 0x10057860) to call SetDIBColorTable when hDib != 0 on 24/32-bit displays, and (3) hooks WndProc default (VA 0x1000f21a -> 0x10057880) with a PIC WM_NCCALCSIZE (0x83) handler to reserve GetSystemMetrics(SM_CYMENU) when Proton/wine-cachyos Gamescope (steamcompmgr) skips non-client menu sizing and GetWindowLongA(hWnd, GWL_ID) != 0.",
+  "notes": "Bumping PE .text VirtualSize from 0x56860 to 0x56960 (within existing RawSize 0x56a00 / same 4 KB page) maps the 146-byte combined PIC cave at VA 0x10057860..0x100578f1 executable. All ten hunks avoid PE .reloc entries and use call $+5; pop base-relative addressing for hDib (0x10067208) and USER32 IAT slots (DefWindowProcA 0x100985d8, GetWindowLongA 0x100985ac, GetSystemMetrics 0x100985b8), remaining reloc-safe if rebased. The WM_NCCALCSIZE handler is a strict no-op when DefWindowProcA already advances rgrc[0].top outside Gamescope.",
+  "variants": [
+    {
+      "name": "3Dfx Edition (MW2SHELL.DLL, Oct 21 1996)",
+      "target": "MW2SHELL.DLL",
+      "expected_size": 544256,
+      "orig_sha256": "48fa67f9f558718eb16aa927ae447b8525f09a736e3f48768cd373d3d4c5689d",
+      "patched_sha256": "3af6003bbfb5d6233faca27ca904522bc5252717dcc6ecccfbaa0f367590063c",
+      "hunks": [
+        {
+          "offset": "0x180",
+          "orig": "60680500",
+          "patch": "60690500",
+          "comment": "PE .text VirtualSize 0x56860 -> 0x56960 (within RawSize 0x56a00 / same 4 KB page) so VA 0x10057860..0x100578f1 maps executable"
+        },
+        {
+          "offset": "0x0e61a",
+          "orig": "8b4514508b4510",
+          "patch": "e9618604009090",
+          "comment": "VA 0x1000f21a (WndProc default): jmp 0x10057880 to intercept WM_NCCALCSIZE (0x83); zero .reloc entries in 0x1000f21a..0x1000f220"
+        },
+        {
+          "offset": "0x30279",
+          "orig": "6a01",
+          "patch": "6a00",
+          "comment": "VA 0x10030e79 (CreateDIBSection): push DIB_RGB_COLORS (0) instead of DIB_PAL_COLORS (1) so 8-bit 2D shell renders on 24/32-bit displays"
+        },
+        {
+          "offset": "0x3035b",
+          "orig": "0f8507000000",
+          "patch": "909090909090",
+          "comment": "VA 0x10030f5b (full-screen BitBlt): NOP jne +7 return-height check (returns 0 on BOOL TRUE)"
+        },
+        {
+          "offset": "0x303e5",
+          "orig": "0f8507000000",
+          "patch": "909090909090",
+          "comment": "VA 0x10030fe5 (rect BitBlt): NOP jne +7 return-height check"
+        },
+        {
+          "offset": "0x30479",
+          "orig": "0f8507000000",
+          "patch": "909090909090",
+          "comment": "VA 0x10031079 (menu-offset rect BitBlt): NOP jne +7 return-height check"
+        },
+        {
+          "offset": "0x304ea",
+          "orig": "0f8507000000",
+          "patch": "909090909090",
+          "comment": "VA 0x100310ea (StretchBlt): NOP jne +7 return-height check"
+        },
+        {
+          "offset": "0x30555",
+          "orig": "0f8507000000",
+          "patch": "909090909090",
+          "comment": "VA 0x10031155 (sub-rect BitBlt): NOP jne +7 return-height check"
+        },
+        {
+          "offset": "0x3081a",
+          "orig": "e900000000",
+          "patch": "e941640200",
+          "comment": "VA 0x1003141a (SetPalette tail): jmp 0x10057860 to sync RGBQUAD palette via SetDIBColorTable helper (0x10030e3a)"
+        },
+        {
+          "offset": "0x56c60",
+          "orig": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "patch": "e8000000005883b8a3f90000007405e8c695fdffb801000000e9a19bfdff6690817d0c83000000740c8b4514508b4510e98c79fbff5356e8000000005b8b751431ff85f674038b7e0456ff7510ff750cff7508ff933c0d040085f6742e397e047f29506af4ff7508ff93100d040085c05874186a0fff931c0d04000146048b46043b460c7e0389460c31c05e5be9657afbff",
+          "comment": "VA 0x10057860 (146B combined PIC cave): (1) 0x10057860 calls 0x10030e3a when hDib (0x10067208) != 0 and returns 1 via 0x1003141f; (2) 0x10057880 intercepts WM_NCCALCSIZE (0x83) and adds SM_CYMENU when DefWindowProcA leaves rgrc[0].top unchanged and GWL_ID != 0"
+        }
+      ]
+    }
+  ]
+}
