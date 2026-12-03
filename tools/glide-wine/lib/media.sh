@@ -234,6 +234,7 @@ mount_game_cd() {
   CD_BLOCK_DEV="$(detect_cdemu_block_dev "$dev_idx")"
 
   local need_load=1
+  local did_unload=0
   if [[ "$st" == "LOADED" && -n "$loaded_img" ]]; then
     local loaded_abs
     loaded_abs="$(readlink -f -- "$loaded_img" 2>/dev/null || echo "$loaded_img")"
@@ -243,10 +244,24 @@ mount_game_cd() {
       echo "[glide-wine] Unloading previous CDEmu image on dev ${dev_idx}: ${loaded_img}" >&2
       _unmount_block_dev "$CD_BLOCK_DEV"
       cdemu unload "$dev_idx" >/dev/null
+      did_unload=1
     fi
   elif [[ "$st" == "LOADED" ]]; then
     _unmount_block_dev "$CD_BLOCK_DEV"
     cdemu unload "$dev_idx" >/dev/null
+    did_unload=1
+  fi
+
+  if (( did_unload )); then
+    # Wait briefly for cdemud to finish tearing down the previous medium before
+    # loading a new image (avoids GDBus AlreadyLoaded race).
+    local wait_i cur_line cur_st
+    for wait_i in 1 2 3 4 5 6 7 8 9 10; do
+      cur_line="$(cdemu_status_for_dev "$dev_idx" || true)"
+      cur_st="${cur_line%%|*}"
+      [[ "$cur_st" != "LOADED" ]] && break
+      sleep 0.1
+    done
   fi
 
   if (( need_load )); then
