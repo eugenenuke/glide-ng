@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `VoodooGraphics` (`2.11`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×` nearest) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` Launcher) · [`patches/mem-signed-overflow.json`](./patches/mem-signed-overflow.json) |
 | **Status** | Verified |
 
 ---
