@@ -20,7 +20,7 @@ Actions:
   winecfg, regedit, joy    Launch winecfg, regedit, or joy.cpl inside prefix
   kill                     Run wineserver -k for this prefix and exit
   runners                  List discovered system/Lutris/Proton runners
-  init                     Create starter ./game.sh (+ ./run.sh symlink; --catalog copies glide-ng*.ini)
+  init                     Create starter ./game.sh (+ ./run.sh symlink; --catalog copies glide-ng*.ini & ddraw config)
   doctor, info             Check Wine/Proton/umu/winetricks/cdemu, 32-bit Vulkan ICDs, wrappers, and ./game.sh health
 
 Wrappers & Runners:
@@ -295,6 +295,20 @@ cmd_init() {
       if (( copied_inis == 0 )); then
         echo "Warning: catalog glide-ng*.ini not found for '${catalog}'." >&2
       fi
+      local ddraw_kind ddraw_cfg_name ddraw_cfg_src ddraw_cfg_base
+      for ddraw_kind in cnc-ddraw dgvoodoo dxwrapper ddrawcompat; do
+        ddraw_cfg_name="$(ddraw_game_config_name "$ddraw_kind")"
+        [[ -n "$ddraw_cfg_name" ]] || continue
+        ddraw_cfg_src="$(_find_ci_entry_in_dir "$catalog_dir" "$ddraw_cfg_name")"
+        [[ -n "$ddraw_cfg_src" && -f "$ddraw_cfg_src" ]] || continue
+        ddraw_cfg_base="$(basename -- "$ddraw_cfg_src")"
+        if [[ -f "./${ddraw_cfg_base}" && "$force" -eq 0 ]]; then
+          echo "Note: ${GAME_DIR}/${ddraw_cfg_base} already exists; left untouched."
+        else
+          cp "$ddraw_cfg_src" "./${ddraw_cfg_base}"
+          echo "Copied catalog DDraw config docs/catalog/games/${catalog}/${ddraw_cfg_base} -> ${GAME_DIR}/${ddraw_cfg_base}"
+        fi
+      done
     else
       echo "Warning: catalog preset directory not found for '${catalog}'." >&2
     fi

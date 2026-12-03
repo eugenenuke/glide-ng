@@ -537,6 +537,27 @@ else
   fail "init missing expected files in ${INIT_DIR}"
 fi
 
+INIT_LB2_DIR="${TMP_ROOT}/init-lb2"
+OUT="$(GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "$GLIDE_WINE" -C "$INIT_LB2_DIR" init --catalog=longbow-2 --win-dir=lb2 2>&1)"
+assert_contains "init --catalog=longbow-2 copies ddraw.ini" "$OUT" "Copied catalog DDraw config docs/catalog/games/longbow-2/ddraw.ini"
+if [[ -f "${INIT_LB2_DIR}/game.sh" && -f "${INIT_LB2_DIR}/glide-ng.ini" && -f "${INIT_LB2_DIR}/ddraw.ini" ]] && \
+   cmp -s "${REPO_ROOT}/docs/catalog/games/longbow-2/ddraw.ini" "${INIT_LB2_DIR}/ddraw.ini"; then
+  pass "init --catalog=longbow-2 created matching ddraw.ini alongside game.sh and glide-ng.ini"
+else
+  fail "init --catalog=longbow-2 missing or mismatched ddraw.ini in ${INIT_LB2_DIR}"
+fi
+printf '# custom sentinel\n' > "${INIT_LB2_DIR}/ddraw.ini"
+rm -f "${INIT_LB2_DIR}/game.sh"
+OUT="$(GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "$GLIDE_WINE" -C "$INIT_LB2_DIR" init --catalog=longbow-2 --win-dir=lb2 2>&1)"
+assert_contains "init preserves existing ddraw.ini without --force" "$OUT" "ddraw.ini already exists; left untouched."
+assert_contains "existing ddraw.ini sentinel preserved" "$(cat "${INIT_LB2_DIR}/ddraw.ini")" "# custom sentinel"
+OUT="$(GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "$GLIDE_WINE" -C "$INIT_LB2_DIR" init --catalog=longbow-2 --win-dir=lb2 --force 2>&1)"
+if cmp -s "${REPO_ROOT}/docs/catalog/games/longbow-2/ddraw.ini" "${INIT_LB2_DIR}/ddraw.ini"; then
+  pass "init --force overwrites existing ddraw.ini with catalog copy"
+else
+  fail "init --force did not overwrite ddraw.ini in ${INIT_LB2_DIR}"
+fi
+
 # BINARY_PATCHES patch --dry-run & doctor integration
 cp "${MOCK_ROOT}/game/game.sh" "${MOCK_ROOT}/game/game.sh.bak_bp"
 cat >> "${MOCK_ROOT}/game/game.sh" <<EOF

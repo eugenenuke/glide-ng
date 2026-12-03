@@ -49,7 +49,7 @@ Install from **`CD1`** (`LB2_207F_1`) via `D:\SETUP.EXE` into `C:\Janes\Longbow2
 
 ### Automated Setup (`glide-wine`)
 
-Use [`game.sh`](./game.sh) and copy [`ddraw.ini`](./ddraw.ini) next to `game.sh` inside your prefix directory (`glide-wine init --catalog=longbow-2`, or copy manually). With `DDRAW_DIR` configured for `cnc-ddraw`, [`game.sh`](./game.sh) configures `DEFAULT_DDRAW="cnc-ddraw"`, `CPU_AFFINITY="0"`, `CA.INI` (`3DFX=1`, `D3D=0`, `HEAP_PERCENT=0`), native `v2.09F` archive extraction, and all three `BINARY_PATCHES` (`longbow-2/mda-ioport-nop`, `longbow-2/wrapdll-ioport-nop`, `longbow-2/flight3-ioport-nop`).
+Run `glide-wine init --catalog=longbow-2` inside your prefix directory to automatically copy [`game.sh`](./game.sh), all `glide-ng*.ini` presets, and [`ddraw.ini`](./ddraw.ini) (or copy them manually). With `DDRAW_DIR` configured for `cnc-ddraw`, [`game.sh`](./game.sh) configures `DEFAULT_DDRAW="cnc-ddraw"`, `CPU_AFFINITY="0"`, `CA.INI` (`3DFX=1`, `D3D=0`, `HEAP_PERCENT=0`), native `v2.09F` archive extraction, and all three `BINARY_PATCHES` (`longbow-2/mda-ioport-nop`, `longbow-2/wrapdll-ioport-nop`, `longbow-2/flight3-ioport-nop`).
 
 ### One-Time Wine Prefix & Disc Setup
 
