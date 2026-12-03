@@ -30,6 +30,8 @@ Wrappers & Runners:
   dgvoodoo-napalm, napalm  Inject dgVoodoo2 Napalm Glide3x (falling back to dgVoodoo2) via WINEPATH
   native                   No wrapper DLL injection (stock prefix / native DLLs)
   --wrapper=NAME           Explicit wrapper override (gng | nglide | dgvoodoo | dgvoodoo-napalm | native)
+  --ddraw=NAME             Layer a DirectDraw wrapper alongside Glide (builtin | cnc-ddraw | dgvoodoo | dxwrapper | ddrawcompat)
+  --no-ddraw               Force Wine builtin ddraw.dll (overrides game DEFAULT_DDRAW / DLL_OVERRIDES)
   --runner=NAME|PATH       Select Wine/Proton runner (system | ge-proton | wine-11.6-... | Steam Proton | path)
   --list-runners           List discovered Wine and Proton runners and exit
   --no-umu                 Invoke Proton's files/bin/wine directly instead of umu-run
@@ -98,6 +100,7 @@ Configuration Paths & Notes:
 
 Examples:
   ./run.sh --vk --debug=1
+  ./run.sh --ddraw=cnc-ddraw
   ./run.sh nglide --desktop=1280x960
   ./run.sh dgvoodoo --preset=hq
   ./run.sh --runner=ge-proton --vk
@@ -451,6 +454,21 @@ cmd_doctor() {
   check_wrapper_dir_status "DGVOODOO_NAPALM" "$DGVOODOO_NAPALM_DIR" 0 || true
 
   echo ""
+  echo "DirectDraw Win32 Wrappers:"
+  check_wrapper_dir_status "DDRAW_CNC_DIR" "$DDRAW_CNC_DIR" 0 || true
+  check_wrapper_dir_status "DDRAW_DGVOODOO_DIR" "$DDRAW_DGVOODOO_DIR" 0 || true
+  check_wrapper_dir_status "DDRAW_DXWRAPPER_DIR" "$DDRAW_DXWRAPPER_DIR" 0 || true
+  check_wrapper_dir_status "DDRAW_COMPAT_DIR" "$DDRAW_COMPAT_DIR" 0 || true
+  local dd_var dd_dir
+  for dd_var in DDRAW_CNC_DIR DDRAW_DGVOODOO_DIR DDRAW_DXWRAPPER_DIR DDRAW_COMPAT_DIR; do
+    dd_dir="${!dd_var:-}"
+    if [[ -n "$dd_dir" && -d "$dd_dir" ]] && find "$dd_dir" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .; then
+      print_check_row "WARN" "$dd_var" "$dd_dir (contains glide*.dll; remove to avoid shadowing glide-ng)"
+      issues=$((issues + 1))
+    fi
+  done
+
+  echo ""
   echo "Runners:"
   local runner_rows=()
   mapfile -t runner_rows < <(list_runners)
@@ -470,6 +488,25 @@ cmd_doctor() {
   if [[ -f "${GAME_DIR}/game.sh" ]]; then
     load_game_config
     print_check_row "OK" "game.sh" "found (DEFAULT_WRAPPER=${DEFAULT_WRAPPER:-gng}, DEFAULT_RUNNER=${DEFAULT_RUNNER:-system})"
+
+    if [[ -n "${DEFAULT_DDRAW:-}" ]]; then
+      if ! is_known_ddraw "$DEFAULT_DDRAW"; then
+        print_check_row "WARN" "DEFAULT_DDRAW" "${DEFAULT_DDRAW} (unknown DirectDraw wrapper)"
+        issues=$((issues + 1))
+      else
+        local dd_canon dd_cdir
+        dd_canon="$(normalize_ddraw "$DEFAULT_DDRAW")"
+        if [[ "$dd_canon" != "builtin" ]]; then
+          dd_cdir="$(ddraw_dir_for "$dd_canon")"
+          if [[ -n "$dd_cdir" && -d "$dd_cdir" ]] && find "$dd_cdir" -maxdepth 1 \( -type f -o -type l \) -iname 'ddraw.dll' -print -quit 2>/dev/null | grep -q .; then
+            print_check_row "OK" "DEFAULT_DDRAW" "${dd_canon} (${dd_cdir})"
+          else
+            print_check_row "WARN" "DEFAULT_DDRAW" "${dd_canon} (wrapper not configured or ddraw.dll missing; will fall back to builtin)"
+            issues=$((issues + 1))
+          fi
+        fi
+      fi
+    fi
 
     local prefix_dir="${WINE_PREFIX:-$GAME_DIR}"
     local arch_found=""

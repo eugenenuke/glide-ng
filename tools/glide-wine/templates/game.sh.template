@@ -10,6 +10,7 @@ RUN_CMD=("GAME.EXE")
 
 # Optional runtime defaults
 # DEFAULT_WRAPPER="gng"                # gng | nglide | dgvoodoo | dgvoodoo-napalm | native
+# DEFAULT_DDRAW="builtin"              # builtin | cnc-ddraw | dgvoodoo | dxwrapper | ddrawcompat
 # DEFAULT_RUNNER="system"
 # DEFAULT_VARIANT=""
 # DEFAULT_PRESET=""
@@ -50,6 +51,7 @@ SHELL_CMD=()
 # RUN_ENV_1024=("GLIDE_NG_CARD_MODEL=Voodoo2")
 # RUN_CMD_software=("GAME_SW.EXE")
 # RUN_WRAPPER_software="native"
+# RUN_DDRAW_software="cnc-ddraw"
 # RUN_DESKTOP_software="800x600"
 # RUN_AFFINITY_software="0-1"
 

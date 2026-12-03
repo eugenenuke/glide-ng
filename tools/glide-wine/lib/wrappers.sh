@@ -107,12 +107,143 @@ resolve_wrapper() {
   fi
 }
 
+is_known_ddraw() {
+  case "${1,,}" in
+    ""|builtin|none|off|stock|wine|cnc-ddraw|cnc|cncddraw|dgvoodoo|dgv|dgv2|dxwrapper|dxw|ddrawcompat|ddc|compat)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+normalize_ddraw() {
+  case "${1,,}" in
+    ""|builtin|none|off|stock|wine)
+      echo "builtin"
+      ;;
+    cnc-ddraw|cnc|cncddraw)
+      echo "cnc-ddraw"
+      ;;
+    dgvoodoo|dgv|dgv2)
+      echo "dgvoodoo"
+      ;;
+    dxwrapper|dxw)
+      echo "dxwrapper"
+      ;;
+    ddrawcompat|ddc|compat)
+      echo "ddrawcompat"
+      ;;
+    *)
+      echo "Error: unknown DirectDraw wrapper '$1' (expected builtin, cnc-ddraw, dgvoodoo, dxwrapper, or ddrawcompat)." >&2
+      exit 1
+      ;;
+  esac
+}
+
+ddraw_dir_for() {
+  case "$1" in
+    cnc-ddraw)
+      printf '%s\n' "${DDRAW_CNC_DIR:-}"
+      ;;
+    dgvoodoo)
+      printf '%s\n' "${DDRAW_DGVOODOO_DIR:-}"
+      ;;
+    dxwrapper)
+      printf '%s\n' "${DDRAW_DXWRAPPER_DIR:-}"
+      ;;
+    ddrawcompat)
+      printf '%s\n' "${DDRAW_COMPAT_DIR:-}"
+      ;;
+  esac
+}
+
+resolve_ddraw() {
+  local req="${1:-builtin}"
+  local is_explicit="${2:-0}"
+
+  DDRAW="$(normalize_ddraw "$req")"
+  DDRAW_DIRS=()
+  DDRAW_DLL_OVERRIDES=()
+
+  if [[ "$DDRAW" == "builtin" ]]; then
+    if (( is_explicit )); then
+      DDRAW_DLL_OVERRIDES=("ddraw=b")
+    fi
+    return 0
+  fi
+
+  local dir=""
+  dir="$(ddraw_dir_for "$DDRAW")"
+  case "$DDRAW" in
+    dgvoodoo)
+      DDRAW_DLL_OVERRIDES=("ddraw,d3dimm=n,b")
+      ;;
+    cnc-ddraw|dxwrapper|ddrawcompat)
+      DDRAW_DLL_OVERRIDES=("ddraw=n,b")
+      ;;
+  esac
+
+  if [[ -z "$dir" || ! -d "$dir" ]]; then
+    if (( OPT_DRY_RUN )); then
+      echo "[dry-run] Warning: DirectDraw wrapper directory missing or unset for '${DDRAW}' (${dir:-<unset>})." >&2
+      return 0
+    elif (( is_explicit )); then
+      echo "Error: DirectDraw wrapper directory missing or unset for '${DDRAW}' (${dir:-<unset>}; configure DDRAW_DIR in ${LAUNCHER_CONF:-wine-launcher.conf})." >&2
+      exit 1
+    else
+      echo "Warning: DirectDraw wrapper '${DDRAW}' unavailable (${dir:-<unset>}); falling back to Wine builtin." >&2
+      DDRAW="builtin"
+      DDRAW_DIRS=()
+      DDRAW_DLL_OVERRIDES=()
+      return 0
+    fi
+  fi
+
+  if ! find "$dir" -maxdepth 1 \( -type f -o -type l \) -iname 'ddraw.dll' -print -quit 2>/dev/null | grep -q .; then
+    if (( OPT_DRY_RUN )); then
+      echo "[dry-run] Warning: ddraw.dll not found inside DirectDraw wrapper directory for '${DDRAW}' (${dir})." >&2
+      DDRAW_DIRS=("$dir")
+      return 0
+    elif (( is_explicit )); then
+      echo "Error: ddraw.dll not found inside DirectDraw wrapper directory for '${DDRAW}' (${dir})." >&2
+      exit 1
+    else
+      echo "Warning: DirectDraw wrapper '${DDRAW}' unavailable (ddraw.dll not found in ${dir}); falling back to Wine builtin." >&2
+      DDRAW="builtin"
+      DDRAW_DIRS=()
+      DDRAW_DLL_OVERRIDES=()
+      return 0
+    fi
+  fi
+
+  DDRAW_DIRS=("$dir")
+
+  if find "$dir" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .; then
+    echo "Warning: DirectDraw directory '${dir}' contains glide*.dll; keep Glide DLLs out of ddraw directories to avoid shadowing glide-ng." >&2
+  fi
+}
+
 build_merged_winepath() {
-  local parts=() d win_d
+  local parts=() d win_d seen_p already
   for d in ${WRAPPER_DIRS[@]+"${WRAPPER_DIRS[@]}"}; do
     [[ -z "$d" ]] && continue
     win_d="$(to_win_path "$d")"
     [[ -n "$win_d" ]] && parts+=("$win_d")
+  done
+  for d in ${DDRAW_DIRS[@]+"${DDRAW_DIRS[@]}"}; do
+    [[ -z "$d" ]] && continue
+    win_d="$(to_win_path "$d")"
+    [[ -z "$win_d" ]] && continue
+    already=0
+    for seen_p in ${parts[@]+"${parts[@]}"}; do
+      if [[ "$seen_p" == "$win_d" ]]; then
+        already=1
+        break
+      fi
+    done
+    (( ! already )) && parts+=("$win_d")
   done
   if [[ -n "${CLI_WINEPATH:-}" ]]; then
     parts+=("$CLI_WINEPATH")

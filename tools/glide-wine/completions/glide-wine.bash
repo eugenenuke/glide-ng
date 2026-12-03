@@ -139,6 +139,9 @@ _glide_wine_complete() {
       --wrapper)
         vals="gng nglide dgvoodoo dgvoodoo-napalm native"
         ;;
+      --ddraw)
+        vals="builtin cnc-ddraw dgvoodoo dxwrapper ddrawcompat"
+        ;;
       --runner)
         vals="$(_glide_wine_list_runners | tr '\n' ' ')"
         ;;
@@ -219,6 +222,10 @@ _glide_wine_complete() {
       mapfile -t COMPREPLY < <(compgen -W "gng nglide dgvoodoo dgvoodoo-napalm native" -- "$cur")
       return 0
       ;;
+    --ddraw)
+      mapfile -t COMPREPLY < <(compgen -W "builtin cnc-ddraw dgvoodoo dxwrapper ddrawcompat" -- "$cur")
+      return 0
+      ;;
     --runner)
       local rvals
       rvals="$(_glide_wine_list_runners | tr '\n' ' ')"
@@ -245,7 +252,7 @@ _glide_wine_complete() {
 
   local actions="run shell sh cmd exec install patch setup conf reconfigure reg tricks winetricks winecfg regedit joy kill runners init doctor info"
   local wrappers="gng nglide dgvoodoo dgv dgvoodoo-napalm native"
-  local opts="--wrapper= --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--wrapper= --ddraw= --no-ddraw --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
 
   if (( COMP_CWORD == 1 )); then
     if [[ "$cur" == -* ]]; then

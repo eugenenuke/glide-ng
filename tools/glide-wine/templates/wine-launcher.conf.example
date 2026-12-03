@@ -6,6 +6,13 @@
 # DGVOODOO_DIR="/path/to/dgvoodoo"
 # DGVOODOO_NAPALM_DIR="/path/to/dgvoodoo/Napalm"
 
+# DirectDraw wrapper directories (auto-discovers cnc-ddraw/, dgvoodoo/, dxwrapper/, ddrawcompat/ subdirs)
+# DDRAW_DIR="/path/to/ddraw"
+# DDRAW_CNC_DIR="/path/to/ddraw/cnc-ddraw"
+# DDRAW_DGVOODOO_DIR="/path/to/ddraw/dgvoodoo"
+# DDRAW_DXWRAPPER_DIR="/path/to/ddraw/dxwrapper"
+# DDRAW_COMPAT_DIR="/path/to/ddraw/ddrawcompat"
+
 # Lutris / custom Wine & Proton runners directory
 # WINE_RUNNERS_DIR="${HOME}/.local/share/lutris/runners/wine"
 # STEAM_COMMON_DIR="${HOME}/.local/share/Steam/steamapps/common"
@@ -18,6 +25,7 @@
 
 # Defaults
 DEFAULT_WRAPPER="gng"
+DEFAULT_DDRAW="builtin"
 DEFAULT_RUNNER="system"
 CDEMU_DEV="0"
 CD_DRIVE_LETTER="d"

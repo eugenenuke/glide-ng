@@ -51,6 +51,7 @@ resolve_run_variant() {
   VARIANT_CMD=()
   VARIANT_ENV=()
   VARIANT_WRAPPER=""
+  VARIANT_DDRAW=""
   VARIANT_RUNNER=""
   VARIANT_DESKTOP=""
   VARIANT_GAMESCOPE=""
@@ -132,6 +133,9 @@ resolve_run_variant() {
   local wrap_var="RUN_WRAPPER_${key}"
   [[ -n "${!wrap_var:-}" ]] && VARIANT_WRAPPER="${!wrap_var}"
 
+  local ddraw_var="RUN_DDRAW_${key}"
+  [[ -n "${!ddraw_var:-}" ]] && VARIANT_DDRAW="${!ddraw_var}"
+
   local runner_var="RUN_RUNNER_${key}"
   [[ -n "${!runner_var:-}" ]] && VARIANT_RUNNER="${!runner_var}"
 
@@ -163,17 +167,19 @@ cmd_list_variants() {
     return 0
   fi
 
-  local k marker extras wrap_var run_var desk_var gs_var
+  local k marker extras wrap_var ddraw_var run_var desk_var gs_var
   for k in "${keys[@]}"; do
     marker=" "
     [[ "$k" == "$default_key" ]] && marker="*"
     local -n _cmd_preview="RUN_CMD_${k}"
     extras=""
     wrap_var="RUN_WRAPPER_${k}"
+    ddraw_var="RUN_DDRAW_${k}"
     run_var="RUN_RUNNER_${k}"
     desk_var="RUN_DESKTOP_${k}"
     gs_var="RUN_GAMESCOPE_${k}"
     [[ -n "${!wrap_var:-}" ]] && extras+=" [wrapper: ${!wrap_var}]"
+    [[ -n "${!ddraw_var:-}" ]] && extras+=" [ddraw: ${!ddraw_var}]"
     [[ -n "${!run_var:-}" ]] && extras+=" [runner: ${!run_var}]"
     [[ -n "${!desk_var:-}" ]] && extras+=" [desktop: ${!desk_var}]"
     [[ -n "${!gs_var:-}" ]] && extras+=" [gamescope: ${!gs_var}]"

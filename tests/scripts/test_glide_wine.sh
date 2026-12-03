@@ -270,6 +270,30 @@ else
   fail "apply_binary_patch should reject mismatching binary"
 fi
 
+# DirectDraw resolve_ddraw unit tests (missing non-explicit fallback vs explicit error)
+DDRAW_FALLBACK_OUT="$(
+  source "${TOOL_DIR}/lib/wrappers.sh"
+  OPT_DRY_RUN=0
+  LAUNCHER_CONF="mock.conf"
+  DDRAW_CNC_DIR=""
+  resolve_ddraw "cnc-ddraw" 0 2>&1
+  printf 'DDRAW=%s DIRS=%d OVR=%d\n' "$DDRAW" "${#DDRAW_DIRS[@]}" "${#DDRAW_DLL_OVERRIDES[@]}"
+)"
+assert_contains "resolve_ddraw non-explicit missing dir warns and falls back" "$DDRAW_FALLBACK_OUT" "falling back to Wine builtin"
+assert_contains "resolve_ddraw non-explicit missing dir resets to builtin" "$DDRAW_FALLBACK_OUT" "DDRAW=builtin DIRS=0 OVR=0"
+
+if ! (
+  source "${TOOL_DIR}/lib/wrappers.sh"
+  OPT_DRY_RUN=0
+  LAUNCHER_CONF="mock.conf"
+  DDRAW_CNC_DIR=""
+  resolve_ddraw "cnc-ddraw" 1
+) >/dev/null 2>&1; then
+  pass "resolve_ddraw explicit missing dir exits non-zero"
+else
+  fail "resolve_ddraw explicit missing dir should fail"
+fi
+
 echo ""
 echo "=== 2. End-to-end CLI dry-run tests (wrappers, runners, presets, debug, variants, init, reg) ==="
 
@@ -278,6 +302,10 @@ mkdir -p \
   "${MOCK_ROOT}/wrappers/gng" \
   "${MOCK_ROOT}/wrappers/nglide" \
   "${MOCK_ROOT}/wrappers/dgvoodoo/Napalm" \
+  "${MOCK_ROOT}/ddraw/cnc-ddraw" \
+  "${MOCK_ROOT}/ddraw/dgvoodoo" \
+  "${MOCK_ROOT}/ddraw/dxwrapper" \
+  "${MOCK_ROOT}/ddraw/ddrawcompat" \
   "${MOCK_ROOT}/runners/ge-proton/files/bin" \
   "${MOCK_ROOT}/runners/wine-11.6-wow64/bin" \
   "${MOCK_ROOT}/bin" \
@@ -289,7 +317,13 @@ touch \
   "${MOCK_ROOT}/wrappers/gng/glide3x.dll" \
   "${MOCK_ROOT}/wrappers/nglide/glide2x.dll" \
   "${MOCK_ROOT}/wrappers/dgvoodoo/Glide2x.dll" \
-  "${MOCK_ROOT}/wrappers/dgvoodoo/Napalm/Glide3x.dll"
+  "${MOCK_ROOT}/wrappers/dgvoodoo/Napalm/Glide3x.dll" \
+  "${MOCK_ROOT}/ddraw/cnc-ddraw/ddraw.dll" \
+  "${MOCK_ROOT}/ddraw/dgvoodoo/ddraw.dll" \
+  "${MOCK_ROOT}/ddraw/dgvoodoo/d3dimm.dll" \
+  "${MOCK_ROOT}/ddraw/dxwrapper/ddraw.dll" \
+  "${MOCK_ROOT}/ddraw/dxwrapper/dxwrapper.dll" \
+  "${MOCK_ROOT}/ddraw/ddrawcompat/ddraw.dll"
 
 for b in \
   "${MOCK_ROOT}/runners/ge-proton/proton" \
@@ -313,6 +347,7 @@ GNG_WIN32_DIR="${MOCK_ROOT}/wrappers/gng"
 NGLIDE_DIR="${MOCK_ROOT}/wrappers/nglide"
 DGVOODOO_DIR="${MOCK_ROOT}/wrappers/dgvoodoo"
 DGVOODOO_NAPALM_DIR="${MOCK_ROOT}/wrappers/dgvoodoo/Napalm"
+DDRAW_DIR="${MOCK_ROOT}/ddraw"
 WINE_RUNNERS_DIR="${MOCK_ROOT}/runners"
 STEAM_COMMON_DIR="${MOCK_ROOT}/no-steam"
 MEDIA_DIR="${MOCK_ROOT}/media"
@@ -491,6 +526,58 @@ OUT="$(run_mock doctor 2>&1)"
 assert_contains "doctor INFO for orphan RUN_GAMESCOPE while DEFAULT_GAMESCOPE disabled" "$OUT" "[INFO] Variant '1600'"
 mv "${MOCK_ROOT}/game/game.sh.bak_lint" "${MOCK_ROOT}/game/game.sh"
 
+# Orthogonal DirectDraw wrapper (--ddraw, --no-ddraw, DEFAULT_DDRAW, RUN_DDRAW_*, doctor)
+OUT="$(run_mock --ddraw=cnc-ddraw --dry-run 2>&1)"
+assert_contains "--ddraw=cnc-ddraw header" "$OUT" "wrapper=gng ddraw=cnc-ddraw"
+assert_contains "--ddraw=cnc-ddraw WINEPATH keeps gng first and appends cnc-ddraw" "$OUT" "$(fmt_q "WINEPATH=Z:${MOCK_WIN}\\wrappers\\gng;Z:${MOCK_WIN}\\ddraw\\cnc-ddraw")"
+assert_contains "--ddraw=cnc-ddraw WINEDLLOVERRIDES" "$OUT" "$(fmt_q "WINEDLLOVERRIDES=glide,glide2x,glide3x=n;ddraw=n,b")"
+
+OUT="$(run_mock --ddraw=dgv --dry-run 2>&1)"
+assert_contains "--ddraw=dgv alias resolves dgvoodoo" "$OUT" "ddraw=dgvoodoo"
+assert_contains "--ddraw=dgv WINEPATH" "$OUT" "$(fmt_q "WINEPATH=Z:${MOCK_WIN}\\wrappers\\gng;Z:${MOCK_WIN}\\ddraw\\dgvoodoo")"
+assert_contains "--ddraw=dgv WINEDLLOVERRIDES sets ddraw,d3dimm=n,b" "$OUT" "$(fmt_q "WINEDLLOVERRIDES=glide,glide2x,glide3x=n;ddraw,d3dimm=n,b")"
+
+OUT="$(run_mock --ddraw=dxw --dry-run 2>&1)"
+assert_contains "--ddraw=dxw alias resolves dxwrapper" "$OUT" "ddraw=dxwrapper"
+assert_contains "--ddraw=dxw WINEPATH" "$OUT" "$(fmt_q "Z:${MOCK_WIN}\\ddraw\\dxwrapper")"
+
+OUT="$(run_mock --ddraw=ddc --dry-run 2>&1)"
+assert_contains "--ddraw=ddc alias resolves ddrawcompat" "$OUT" "ddraw=ddrawcompat"
+assert_contains "--ddraw=ddc WINEPATH" "$OUT" "$(fmt_q "Z:${MOCK_WIN}\\ddraw\\ddrawcompat")"
+
+OUT="$(run_mock native --ddraw=cnc-ddraw --dry-run 2>&1)"
+assert_contains "native --ddraw=cnc-ddraw WINEPATH" "$OUT" "$(fmt_q "WINEPATH=Z:${MOCK_WIN}\\ddraw\\cnc-ddraw")"
+assert_not_contains "native --ddraw=cnc-ddraw omits glide override" "$OUT" "glide2x"
+
+OUT="$(run_mock --no-ddraw --dry-run 2>&1)"
+assert_contains "--no-ddraw header" "$OUT" "ddraw=builtin"
+assert_contains "--no-ddraw forces ddraw=b last-wins" "$OUT" "$(fmt_q "WINEDLLOVERRIDES=glide,glide2x,glide3x=n;ddraw=b")"
+assert_not_contains "--no-ddraw WINEPATH omits ddraw dir" "$OUT" "ddraw\\\\"
+
+cp "${MOCK_ROOT}/game/game.sh" "${MOCK_ROOT}/game/game.sh.bak_ddraw"
+cat >> "${MOCK_ROOT}/game/game.sh" <<'EOF'
+DEFAULT_DDRAW="cnc-ddraw"
+RUN_DDRAW_alt="dgvoodoo"
+EOF
+OUT="$(run_mock --dry-run 2>&1)"
+assert_contains "DEFAULT_DDRAW=cnc-ddraw sets header" "$OUT" "ddraw=cnc-ddraw"
+assert_contains "DEFAULT_DDRAW=cnc-ddraw WINEPATH" "$OUT" "$(fmt_q "Z:${MOCK_WIN}\\ddraw\\cnc-ddraw")"
+OUT="$(run_mock --variant=alt --dry-run 2>&1)"
+assert_contains "RUN_DDRAW_alt=dgvoodoo overrides DEFAULT_DDRAW" "$OUT" "ddraw=dgvoodoo"
+assert_contains "RUN_DDRAW_alt=dgvoodoo WINEPATH" "$OUT" "$(fmt_q "Z:${MOCK_WIN}\\ddraw\\dgvoodoo")"
+OUT="$(run_mock --no-ddraw --dry-run 2>&1)"
+assert_contains "--no-ddraw overrides DEFAULT_DDRAW" "$OUT" "ddraw=builtin"
+assert_not_contains "--no-ddraw omits DEFAULT_DDRAW WINEPATH" "$OUT" "ddraw\\\\cnc-ddraw"
+OUT="$(run_mock doctor 2>&1)"
+assert_contains "doctor OK for DDRAW_CNC_DIR" "$OUT" "[OK  ] DDRAW_CNC_DIR"
+assert_contains "doctor OK for DDRAW_DGVOODOO_DIR" "$OUT" "[OK  ] DDRAW_DGVOODOO_DIR"
+assert_contains "doctor OK for DEFAULT_DDRAW" "$OUT" "[OK  ] DEFAULT_DDRAW"
+touch "${MOCK_ROOT}/ddraw/cnc-ddraw/glide2x.dll"
+OUT="$(run_mock doctor 2>&1)"
+rm -f "${MOCK_ROOT}/ddraw/cnc-ddraw/glide2x.dll"
+assert_contains "doctor WARNs on glide2x.dll inside ddraw dir" "$OUT" "contains glide*.dll"
+mv "${MOCK_ROOT}/game/game.sh.bak_ddraw" "${MOCK_ROOT}/game/game.sh"
+
 echo ""
 echo "=== 3. Conflict-free ./run.sh Bash completion dispatcher test ==="
 MOCK_DOSBOX_DIR="${TMP_ROOT}/dosbox-game"
@@ -520,12 +607,20 @@ DISP_OUT="$(bash -c '
   COMPREPLY=()
   _glide_run_sh_dispatch
   echo "WINE_PRESETS=${COMPREPLY[*]}"
+
+  COMP_WORDS=("'"${MOCK_ROOT}/game/run.sh"'" "--ddraw" "=" "")
+  COMP_CWORD=3
+  COMPREPLY=()
+  _glide_run_sh_dispatch
+  echo "WINE_DDRAWS=${COMPREPLY[*]}"
 ')"
 assert_contains "dispatcher DOSBox replies include dbx" "$DISP_OUT" "dbx"
 assert_contains "dispatcher preserves _glide_run_sh_dispatch on run.sh after DOSBox load" "$DISP_OUT" "RUN_SH_SPEC_AFTER_DOSBOX=complete -o bashdefault -o default -F _glide_run_sh_dispatch run.sh"
 assert_contains "dispatcher Wine replies include dgvoodoo" "$DISP_OUT" "dgvoodoo"
 assert_contains "dispatcher Wine replies include nglide" "$DISP_OUT" "nglide"
 assert_contains "dispatcher Wine --preset= lists hq" "$DISP_OUT" "WINE_PRESETS=default hq software"
+assert_contains "dispatcher Wine --ddraw= lists cnc-ddraw" "$DISP_OUT" "cnc-ddraw"
+assert_contains "dispatcher Wine --ddraw= lists dgvoodoo" "$DISP_OUT" "dgvoodoo"
 
 echo ""
 echo "Summary: ${PASS} passed, ${FAIL} failed."

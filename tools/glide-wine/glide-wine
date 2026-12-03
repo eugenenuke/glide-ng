@@ -59,7 +59,7 @@ scan_meta_flags() {
     fi
     case "$arg" in
       --) break ;;
-      -C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--runner|--wrapper|--dll) expect_val=1 ;;
+      -C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--runner|--wrapper|--ddraw|--dll) expect_val=1 ;;
       -h|--help)
         usage
         exit 0
@@ -79,6 +79,8 @@ INIT_ARGS=()
 EXTRA_ARGS=()
 EXEC_CMDS=()
 OPT_WRAPPER=""
+OPT_DDRAW=""
+OPT_DDRAW_SET=0
 OPT_RUNNER=""
 OPT_NO_UMU=0
 OPT_ARCH=""
@@ -176,6 +178,27 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       OPT_WRAPPER="$1"
+      shift
+      ;;
+    --ddraw=*)
+      OPT_DDRAW="${arg#*=}"
+      require_flag_val "--ddraw" "$OPT_DDRAW"
+      OPT_DDRAW_SET=1
+      shift
+      ;;
+    --ddraw)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --ddraw=builtin|cnc-ddraw|dgvoodoo|dxwrapper|ddrawcompat." >&2
+        exit 1
+      fi
+      OPT_DDRAW="$1"
+      OPT_DDRAW_SET=1
+      shift
+      ;;
+    --no-ddraw)
+      OPT_DDRAW="builtin"
+      OPT_DDRAW_SET=1
       shift
       ;;
     --runner=*)
@@ -615,6 +638,14 @@ EFFECTIVE_WRAPPER="${OPT_WRAPPER:-${WRAPPER_EXPLICIT:-${VARIANT_WRAPPER:-${DEFAU
 EFFECTIVE_RUNNER="${OPT_RUNNER:-${VARIANT_RUNNER:-${DEFAULT_RUNNER:-system}}}"
 
 resolve_wrapper "$EFFECTIVE_WRAPPER"
+if (( OPT_DDRAW_SET )); then
+  EFFECTIVE_DDRAW="$OPT_DDRAW"
+elif [[ -n "${VARIANT_DDRAW:-}" ]]; then
+  EFFECTIVE_DDRAW="$VARIANT_DDRAW"
+else
+  EFFECTIVE_DDRAW="${DEFAULT_DDRAW:-builtin}"
+fi
+resolve_ddraw "$EFFECTIVE_DDRAW" "$OPT_DDRAW_SET"
 resolve_runner "$EFFECTIVE_RUNNER" "$OPT_NO_UMU"
 resolve_ini_preset "$OPT_PRESET" "$WRAPPER" "$CALLER_PWD"
 
@@ -721,11 +752,21 @@ run_wine_cmd() {
 
   local merged_dlls=""
   if (( include_wrapper )); then
-    merged_dlls="$(build_merged_dll_overrides \
-      ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
-      ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
-      ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
-      ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
+    if (( OPT_DDRAW_SET )); then
+      merged_dlls="$(build_merged_dll_overrides \
+        ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
+        ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
+        ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
+        ${DDRAW_DLL_OVERRIDES[@]+"${DDRAW_DLL_OVERRIDES[@]}"} \
+        ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
+    else
+      merged_dlls="$(build_merged_dll_overrides \
+        ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
+        ${DDRAW_DLL_OVERRIDES[@]+"${DDRAW_DLL_OVERRIDES[@]}"} \
+        ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
+        ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
+        ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
+    fi
   else
     merged_dlls="$(build_merged_dll_overrides \
       ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
@@ -833,10 +874,13 @@ run_wine_cmd() {
 
   if (( OPT_DRY_RUN )); then
     local dry_cmd=("$runner_bin" "${final_cmd[@]}")
-    local dry_gs="" dry_aff=""
+    local dry_gs="" dry_aff="" dry_ddraw=""
+    if [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )); then
+      dry_ddraw=" ddraw=${DDRAW}"
+    fi
     (( use_gamescope )) && dry_gs=" gamescope=${ACTIVE_GAMESCOPE}"
     (( use_affinity )) && dry_aff=" affinity=${ACTIVE_AFFINITY}"
-    echo "[dry-run] cwd=${exec_cwd} action=${phase_action} wrapper=${WRAPPER} runner=${RUNNER_NAME}(${RUNNER_KIND}${umu_dry_suffix}) prefix=${WINE_PREFIX} arch=${ACTIVE_PREFIX_ARCH} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${ACTIVE_DESKTOP:+ desktop=$ACTIVE_DESKTOP}${dry_gs}${dry_aff}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
+    echo "[dry-run] cwd=${exec_cwd} action=${phase_action} wrapper=${WRAPPER}${dry_ddraw} runner=${RUNNER_NAME}(${RUNNER_KIND}${umu_dry_suffix}) prefix=${WINE_PREFIX} arch=${ACTIVE_PREFIX_ARCH} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${ACTIVE_DESKTOP:+ desktop=$ACTIVE_DESKTOP}${dry_gs}${dry_aff}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
     (( use_gamescope )) && { printf '%q ' "${gs_cmd[@]}"; printf -- '-- '; }
     (( use_affinity )) && printf '%q ' "${taskset_cmd[@]}"
     printf 'env'
@@ -866,8 +910,12 @@ run_wine_cmd() {
     ensure_logs_parent "$OPT_SNAP_HOST"
   fi
 
-  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]] || (( use_gamescope )) || (( use_affinity )) || [[ "$WRAPPER" != "gng" ]] || [[ "$RUNNER_NAME" != "system" ]]; then
-    local summary="action=${phase_action} wrapper=${WRAPPER} runner=${RUNNER_NAME}${umu_sum_suffix}"
+  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]] || (( use_gamescope )) || (( use_affinity )) || [[ "$WRAPPER" != "gng" ]] || [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )) || [[ "$RUNNER_NAME" != "system" ]]; then
+    local summary="action=${phase_action} wrapper=${WRAPPER}"
+    if [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )); then
+      summary+=" ddraw=${DDRAW}"
+    fi
+    summary+=" runner=${RUNNER_NAME}${umu_sum_suffix}"
     [[ -n "$ACTIVE_VARIANT" ]] && summary+=" variant=${ACTIVE_VARIANT}"
     [[ -n "$ACTIVE_PRESET" ]] && summary+=" preset=${ACTIVE_PRESET}"
     [[ -n "$ACTIVE_DESKTOP" ]] && summary+=" desktop=${ACTIVE_DESKTOP}"
