@@ -7,7 +7,7 @@
 | **Platform(s)** | `Win32 / Wine (glide.dll)` |
 | **Glide API & Version** | **Glide 2.11** (`2.11`, pre-2.3 SST-1 ABI) |
 | **Glide Resolution(s)** | Fixed `640×480` (`_ST_3DFX.EXE` Glide 2.11) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` recommended) |
+| **Frame Pacing** | Engine-capped `~30 FPS` (`~33.3 ms`/frame fighting timestep) |
 | **Recommended Card Profile** | `VoodooGraphics` (`2.11`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×` nearest) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
@@ -115,6 +115,8 @@ All screenshots captured at native `640×480` using unmodified retail disc asset
 * **Audio CD warning under Wine without physical Redbook disc:** Because Wine cannot read digital audio tracks from an extracted folder mount, `_ST_3DFX.EXE` displays one startup modal (`"Audio CD driver initialisation has failed! Do you want to continue anyway?"`). Click **`OK`** to continue into gameplay (DirectSound SFX remain active).
 * **Intro `.FLC` animations (`OKLOGOSI.FLC` / `OKR3LOGO.FLC`):** Press **`Enter`** / **`Space`** to advance once the opening animation plays — avoid hammering **`Esc`**, which exits the application from certain intro screens.
 * **Keep `api_version = 2.11` / `card_model = VoodooGraphics`:** `_ST_3DFX.EXE` relies on early pre-2.3 SST-1 Glide 2.11 behavior (`2 MB` TMU0, linear `gamma = 1.0` set explicitly by the game).
+* **>2 GB RAM `320×200` stone-border lock (opt-in 2-byte patch):** On hosts with >2 GB RAM, `_ST_3DFX.EXE` (`0x450d88`) uses signed `jle`/`jge` comparisons on `GlobalMemoryStatus().dwTotalPhys`, clamping its heap pool down to `6.6 MB` and locking `main.IO` into low-memory `320×200` (`COMBAT_L.IO`) with `RESOLUTION` unchangeable in `GRAPHICS`. Apply the opt-in [`patches/mem-signed-overflow.json`](./patches/mem-signed-overflow.json) patch (`python3 scripts/apply_catalog_patch.py time-warriors/mem-signed-overflow /path/to/TimeWarriors`) to switch those two branches to unsigned `jbe`/`jae` (`13.2 MB` pool, unlocking full `640×480` / `640×400` / `320×200`).
+* **30 FPS engine pacing:** Active 3D fights run at an internal `~30 FPS` (`~33 ms`/frame) simulation timestep regardless of `vsync` or `max_fps`.
 
 ### Useful Controls
 

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "time-warriors/mem-signed-overflow",
+  "title": "Time Warriors >2 GB RAM Signed GlobalMemoryStatus Heap Clamp Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Changes the two signed branch instructions (jle/jge) after GlobalMemoryStatus() in _ST_3DFX.EXE (VA 0x450daa and 0x450dba) to unsigned comparisons (jbe/jae) so systems with >2 GB RAM clamp the internal heap pool to 13.2 MB (high-memory 640x480 mode) instead of 6.6 MB (low-memory 320x200 letterboxed mode).",
+  "notes": "On hosts with >2 GB physical RAM, GlobalMemoryStatus().dwTotalPhys is >= 0x80000000 (negative as a signed 32-bit integer), causing _ST_3DFX.EXE to allocate its 6.6 MB minimum pool and lock main.IO into COMBAT_L.IO (320x200 inside the stone border) with RESOLUTION unchangeable in the GRAPHICS menu.",
+  "variants": [
+    {
+      "name": "Retail Jun 1997 3dfx Glide 2.11 (_ST_3DFX.EXE)",
+      "target": "_ST_3DFX.EXE",
+      "expected_size": 987136,
+      "orig_sha256": "4d43159c2243f4bc73c1b70ac6cd4f2caf961be02bf78739e821b6d53a585f77",
+      "patched_sha256": "a31bcb06a22505d1c3fa394761c68398b650afc87e1175cdfe42a28913019028",
+      "hunks": [
+        {
+          "offset": "0x503aa",
+          "orig": "7e",
+          "patch": "76",
+          "comment": "VA 0x450daa: jle +8 -> jbe +8 (unsigned <= 13.2 MB max heap pool clamp)"
+        },
+        {
+          "offset": "0x503ba",
+          "orig": "7d",
+          "patch": "73",
+          "comment": "VA 0x450dba: jge +6 -> jae +6 (unsigned >= 6.6 MB min heap pool clamp)"
+        }
+      ]
+    }
+  ]
+}
