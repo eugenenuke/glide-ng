@@ -88,7 +88,7 @@ Load the relevant skill under `.agents/skills/` before modifying files in its do
 | `gles-expert` | Modifying `src/backends/opengl_es/` (EGL/WGL surface/context, GLSL ES 3.20 / GL 3.30 shaders, Gamma LUT presentation). |
 | `software-expert` | Modifying `src/backends/software/` or `src/core/SimdKernels*` (CPU reference rasterizer, scalar/AVX2/AVX-512 SIMD, compilation sharding, LFB row flipping). |
 | `visual-validator` | Capturing cross-backend visual parity snapshots (`FX_GLIDE_SNAPSHOT`) or running interactive demos and verification harnesses. |
-| `game-collector` | Guiding classic Glide game testing, read-only binary recon, Linux DOSBox lifecycle/triage via `glide-dosbox` (`init --catalog`, `doctor`, `--debug=`), isolated per-backend log/telemetry capture, screenshot validation, and copyright-clean report bundles (`Standard` default / opt-in `Deep` mode). |
+| `game-collector` | Guiding classic Glide game testing, read-only binary recon, Linux DOSBox/Wine lifecycle & pre-flight triage via `glide-dosbox` / `glide-wine` (`init --catalog`, `doctor`, `--debug=`), Win32 declarative PE patches, isolated per-backend log/telemetry capture, screenshot validation, and copyright-clean report bundles (`Standard` default / opt-in `Deep` mode). |
 | `release-manager` | Bumping `VERSION`, updating `CHANGELOG.md` comparison links, dry-running `generate_release_notes.py`, packaging `dist/`, tagging, and verifying `.github/workflows/release.yml`. |
 
 ---

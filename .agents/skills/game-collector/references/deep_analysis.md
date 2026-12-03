@@ -98,6 +98,7 @@ Run with `WINEDEBUG=err+all,fixme-all,+seh,+loaddll` and check `logs/*_console.l
 - `Call from ... to unimplemented function` (missing export or ordinal mismatch)
 - Access violation offsets (`0x00000000` null deref vs high address in `glide*.dll`)
 - `Loaded Module` vs unexpected `system32` shim loading ahead of `glide-ng`
+- Always redirect full `--winedebug` output directly to a file (`> logs/wine_trace.log 2>&1`) before running `grep`/`head` — piping `| tee ... | head` triggers `SIGPIPE` truncation during `explorer.exe` startup.
 
 ### Vulkan validation layer capture (Vulkan-only bugs)
 
@@ -145,16 +146,23 @@ When `glide_recon.py` isn't enough (e.g., hunting the exact `grSstQueryHardware`
 
 ## 5. Preparing a `docs/catalog/` PR (Repo Maintainers / Contributors)
 
-Follow [`docs/catalog/_template/README.md`](../../../../docs/catalog/_template/README.md) and [`tech-writer`](../../tech-writer/SKILL.md):
+Follow [`docs/catalog/_templates/game-dos.md`](../../../../docs/catalog/_templates/game-dos.md) / [`game-win32.md`](../../../../docs/catalog/_templates/game-win32.md) and [`tech-writer`](../../tech-writer/SKILL.md):
 
-1. Create `docs/catalog/games/<slug>/` with:
-   - **`glide-ng.ini`** (minimal validated drop-in preset; no PII or machine paths)
-   - **`README.md`** (present tense, third-person voice, editions/executables table with exact byte sizes, backend matrix, quirks/controls, relative links only)
+1. **Hold commits until live user verification passes:** Test `game.sh`, presets, and patches live with the human first; migrate and commit into `docs/catalog/games/<slug>/` only after explicit user sign-off.
+2. Create or update `docs/catalog/games/<slug>/` with:
+   - **`glide-ng.ini`** (and optional `glide-ng.hq.ini` — minimal validated drop-in presets; no PII or machine paths)
+   - **`game.sh`** (for `glide-dosbox` / `glide-wine` titles — sanitize private media roots to `${MEDIA_DIR}/<Title>` and remove personal paths or local runner overrides)
+   - **`patches/*.json`** (optional SHA-256-verified declarative PE patches) and optional **`ddraw.ini`** (listed under the `Helper File(s)` header row in `README.md`)
+   - **`README.md`** (canonical header table + 6 H2 sections, present tense, third-person voice, editions/executables with exact byte sizes, backend matrix, telemetry, quirks/controls, relative links only)
    - Optional `screenshots/` gallery encoded as lightweight `.webp` (`cwebp -q 82` or lossless for crisp HUD shots) — keep total size compact.
-2. Add the title entry row inside `docs/catalog/README.md` (alphabetical, accurate counts).
-3. **Validate the catalog INI against the live loader:**
+3. Add or update the title entry row inside `docs/catalog/README.md` (alphabetical, accurate counts).
+4. **Run the full catalog validation suite before committing:**
    ```bash
+   bash -n docs/catalog/games/<slug>/game.sh   # when game.sh is present
+   python3 scripts/apply_catalog_patch.py --validate docs/catalog/games/<slug>/patches/*.json
+   python3 tests/scripts/test_catalog_patch.py
+   python3 tests/scripts/test_catalog_docs.py
    GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=software \
      ./build/bin/Glide3xWrapperTests "[Catalog]"
    ```
-4. Verify zero leaked paths (`/home/`, `/Users/`, `C:\Users\`), broken relative links, or copyrighted binary files before committing.
+5. Verify zero leaked paths (`/home/`, `/Users/`, `C:\Users\`, personal hostnames/usernames), zero first-person pronouns, zero broken relative links, and zero copyrighted binary files before committing.
