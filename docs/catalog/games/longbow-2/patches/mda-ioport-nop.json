@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "longbow-2/mda-ioport-nop",
+  "title": "Longbow 2 v2.09F LB2.EXE VGA Border & MDA I/O Port NOP Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Neutralizes privileged x86 hardware I/O instructions in LB2.EXE: SetVGABorderColor() (ports 0x3DA/0x3C0 at VA 0x4403d0) and CRT _outp/_outpw/_inp (MDA monochrome monitor probe at VA 0x4530ab, 0x4530b7, 0x453ec0), preventing STATUS_PRIVILEGED_INSTRUCTION crashes under Windows NT+ and pure-WoW64 Wine.",
+  "notes": "LB2.EXE probes MDA monochrome ports 0x3B4/0x3B5 on startup (VA 0x412286) and calls SetVGABorderColor() on VGA ports 0x3DA/0x3C0 when transitioning to mission flight (VA 0x4403d0). Under pure-WoW64 Wine (e.g. wine-cachyos 10.0) and modern Windows, both raise STATUS_PRIVILEGED_INSTRUCTION.",
+  "variants": [
+    {
+      "name": "v2.09F English (LB2.EXE, Jul 23 1998)",
+      "target": "LB2.EXE",
+      "expected_size": 718848,
+      "orig_sha256": "7182b4861f533b5a7a8e3e5277988531b1ebdf09951c7d56628d7832bc0ff356",
+      "patched_sha256": "7c8bff4b382561463a04ec72c3aa0de296c58b964a2e797d91231aca38b0e2a2",
+      "hunks": [
+        {
+          "offset": "0x3f7d0",
+          "orig": "8b",
+          "patch": "c3",
+          "comment": "VA 0x4403d0 (SetVGABorderColor, cdecl): return immediately without touching VGA ports 0x3DA/0x3C0"
+        },
+        {
+          "offset": "0x524ab",
+          "orig": "ee",
+          "patch": "90",
+          "comment": "VA 0x4530ab (_outp): out dx, al -> nop"
+        },
+        {
+          "offset": "0x524b7",
+          "orig": "66ef",
+          "patch": "9090",
+          "comment": "VA 0x4530b7 (_outpw): out dx, ax -> nop; nop"
+        },
+        {
+          "offset": "0x532c0",
+          "orig": "33c0668b542404ec",
+          "patch": "b8ff000000909090",
+          "comment": "VA 0x453ec0 (_inp): return 0xFF (no MDA monitor present) without executing in al, dx"
+        }
+      ]
+    }
+  ]
+}

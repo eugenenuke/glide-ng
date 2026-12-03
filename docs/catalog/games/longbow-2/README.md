@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan — seamless cockpit) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` Launcher) · [`ddraw.ini`](./ddraw.ini) (`cnc-ddraw` Intro Video Fix) · [`patches/mda-ioport-nop.json`](./patches/mda-ioport-nop.json) · [`patches/wrapdll-ioport-nop.json`](./patches/wrapdll-ioport-nop.json) · [`patches/flight3-ioport-nop.json`](./patches/flight3-ioport-nop.json) |
 | **Status** | Verified |
 
 ---
@@ -31,15 +32,24 @@ Through **`glide-ng`**, **`FLIGHT3.DLE`** launches straight from the airbase hub
 | **`LB2.EXE`** → **`FLIGHTS.DLE`** (`3DFX=0`, `D3D=0`) | CPU Software | No *(Comparison baseline)* | Runs cleanly in native `640×480` software mode with coarse pixelated ground terrain, visible terrain stipple, and layered cloud striping above the horizon. |
 | **`lb2_ddu.exe` / `D3DINST.EXE`** (`D3D=1`) | Direct3D 5 (Beta) | No | Official February/August 1998 beta driver targeted Riva 128, Rendition Verite, and Permedia 2 hardware; ORIGIN's own `LB2D3D.TXT` advises 3dfx users to keep the Glide renderer. |
 
-> **Official Patch (`v2.09F`):** Always upgrade the retail 2.07F installation using the official **`lb2209e.exe`** English patch (run the extracted **`Patchit.exe`** in the `Longbow2` directory if the self-extractor stops after unpacking).
+> **Official Patch (`v2.09F`):** Always upgrade the retail 2.07F installation using the official **`lb2209e.exe`** English patch. `lb2209e.exe` is an InstallShield 5 self-extractor containing `data1.cab` → `Patchit.exe` (16-bit Win16 RTPatch v4.00); unpack it natively with `7z` and `unshield`, then run `Patchit.exe` inside the `Longbow2` directory using a multilib Wine runner (`./run.sh --runner=<multilib-wine> patch`, since pure-WoW64 Wine builds crash in `winevdm.exe` / `krnl386.exe16`).
 >
-> **Classic `>366 MB` RAM Startup Crash:** Unpatched `LB2.EXE` and `WRAPDLL.DLE` read `GlobalMemoryStatus()` into fixed-size pools and crash on startup on hosts with more than `~366 MB` of physical RAM. Apply the community RAM-cap shim (e.g., Windows Application Compatibility `EmulateHeap` / `GlobalMemoryStatusLie`, DXWnd, or limiting `dwTotalPhys` / `dwAvailPhys` reported to `LB2.EXE` and `WRAPDLL.DLE` to `128 MB`) on modern systems.
+> **Modern-OS Startup, `>366 MB` RAM & Exit-Deadlock Fixes (`CA.INI` + Opt-in Patches):**
+> - Add `HEAP_PERCENT=0` under `[Backdoors]` in **`CA.INI`** to switch `FLIGHT3.DLE` from `HeapCreate(0, init, dwTotalPhys * 7 / 10)` to a growable `HeapCreate(0, 0, 0)` without binary edits.
+> - Apply the three SHA-256-verified v2.09F patches (applied automatically via `BINARY_PATCHES` in [`game.sh`](./game.sh), or manually via `python3 scripts/apply_catalog_patch.py longbow-2/<patch> /path/to/Longbow2`, which saves `.orig` backups and supports `--revert`):
+>   - [`patches/mda-ioport-nop.json`](./patches/mda-ioport-nop.json) (**`LB2.EXE`**): Neutralizes ring-3 privileged x86 `in`/`out` instructions in `SetVGABorderColor()` (`0x3DA`/`0x3C0`) and CRT `_inp`/`_outp`/`_outpw` MDA monochrome probes (`0x3B4`/`0x3B5`), preventing `STATUS_PRIVILEGED_INSTRUCTION` crashes under Windows NT+ and pure-WoW64 Wine.
+>   - [`patches/wrapdll-ioport-nop.json`](./patches/wrapdll-ioport-nop.json) (**`WRAPDLL.DLE`**): Neutralizes the same VGA/MDA I/O ports and eliminates `>366 MB` RAM heap corruption (NOPs signed `jge` at `VA 0x1000f10d` and caps `GlobalMemoryStatus()` helpers at `VA 0x100ca14a`/`0x100ca171` to `128 MB`).
+>   - [`patches/flight3-ioport-nop.json`](./patches/flight3-ioport-nop.json) (**`FLIGHT3.DLE`**): Neutralizes the same VGA/MDA I/O ports and skips the static `atexit` `~InputManager()` `IDirectInput::Release()` destructor (`VA 0x100ef831`) that runs under `DllMain(DLL_PROCESS_DETACH)` while `FreeLibrary(FLIGHT3.DLE)` holds `ntdll!loader_section` and deadlocks Wine's `wine_dinput_worker` thread on mission or game exit.
 
 ---
 
 ## Setup & Launch
 
-Install from **`CD1`** (`LB2_207F_1`) via `D:\SETUP.EXE` into `C:\Janes\Longbow2`, apply the official **`v2.09F`** patch (`lb2209e.exe` / `Patchit.exe`), and place **`glide-ng`'s** Win32 **`glide2x.dll`** next to **`LB2.EXE`**.
+Install from **`CD1`** (`LB2_207F_1`) via `D:\SETUP.EXE` into `C:\Janes\Longbow2`, apply the official **`v2.09F`** patch (`lb2209e.exe` / `Patchit.exe`), and copy `win32/glide2x.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) into the game directory next to **`LB2.EXE`**. Set `HEAP_PERCENT=0` under `[Backdoors]` in `CA.INI` and apply all three `longbow-2/*` binary patches before launching.
+
+### Automated Setup (`glide-wine`)
+
+Use [`game.sh`](./game.sh) and copy [`ddraw.ini`](./ddraw.ini) next to `game.sh` inside your prefix directory (`glide-wine init --catalog=longbow-2`, or copy manually). With `DDRAW_DIR` configured for `cnc-ddraw`, [`game.sh`](./game.sh) configures `DEFAULT_DDRAW="cnc-ddraw"`, `CPU_AFFINITY="0"`, `CA.INI` (`3DFX=1`, `D3D=0`, `HEAP_PERCENT=0`), native `v2.09F` archive extraction, and all three `BINARY_PATCHES` (`longbow-2/mda-ioport-nop`, `longbow-2/wrapdll-ioport-nop`, `longbow-2/flight3-ioport-nop`).
 
 ### One-Time Wine Prefix & Disc Setup
 
@@ -56,26 +66,26 @@ WINEARCH=win32 WINEPREFIX=/path/to/prefix wine reg add \
   'HKLM\Software\Wine\Drives' /v 'e:' /t REG_SZ /d cdrom /f
 ```
 
-Add `.windows-label` files containing `LB2_207F_1` (`cd1/`) and `LB2_207F_2` (`cd2/`).
+Add `.windows-label` files containing `LB2_207F_1` (`cd1/`) and `LB2_207F_2` (`cd2/`). For clean 8-bit Smacker intro video playback under Wine, also place `cnc-ddraw`'s `ddraw.dll` and [`ddraw.ini`](./ddraw.ini) next to `LB2.EXE` and include `ddraw=n,b` in `WINEDLLOVERRIDES`.
 
 ### Option A: Best Visuals — Seamless Cockpit (`glide-ng.ini` — Vulkan `1×`) *(Recommended)*
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix \
-WINEDLLOVERRIDES="glide2x=n" \
+WINEDLLOVERRIDES="glide2x=n;ddraw=n,b" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
-  wine explorer /desktop=LB2,640x480 LB2.EXE
+  taskset -c 0 wine explorer /desktop=LB2,640x480 LB2.EXE
 ```
 
-To use **`glide-ng`'s** automatic borderless fullscreen directly on a desktop display, run `wine LB2.EXE` without `explorer /desktop`. On CPU-only Vulkan hosts (`llvmpipe`), add `LP_NUM_THREADS=4` to conserve 32-bit Wine virtual address space.
+To use **`glide-ng`'s** automatic borderless fullscreen directly on a desktop display, run `taskset -c 0 wine LB2.EXE` without `explorer /desktop`. On CPU-only Vulkan hosts (`llvmpipe`), add `LP_NUM_THREADS=4` to conserve 32-bit Wine virtual address space.
 
 ### Option B: Exterior Anti-Aliasing (`glide-ng.hq.ini` — Vulkan `4× MSAA`)
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix \
-WINEDLLOVERRIDES="glide2x=n" \
+WINEDLLOVERRIDES="glide2x=n;ddraw=n,b" \
 GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
-  wine explorer /desktop=LB2,640x480 LB2.EXE
+  taskset -c 0 wine explorer /desktop=LB2,640x480 LB2.EXE
 ```
 
 ### Option C: OpenGL 3.3 Core (WGL)
@@ -84,16 +94,16 @@ Because `FLIGHT3.DLE` opens a dedicated `grSstWinOpen(0, ...)` window separate f
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix \
-WINEDLLOVERRIDES="glide2x=n" GLIDE_NG_BACKEND=opengl_es \
-  wine explorer /desktop=LB2,640x480 LB2.EXE
+WINEDLLOVERRIDES="glide2x=n;ddraw=n,b" GLIDE_NG_BACKEND=opengl_es \
+  taskset -c 0 wine explorer /desktop=LB2,640x480 LB2.EXE
 ```
 
 ### Option D: CPU Software Rasterizer (`glide-ng.software.ini` — `2×2 SSAA`)
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix \
-WINEDLLOVERRIDES="glide2x=n" GLIDE_NG_BACKEND=software GLIDE_NG_SW_AA=ssaa \
-  wine explorer /desktop=LB2,640x480 LB2.EXE
+WINEDLLOVERRIDES="glide2x=n;ddraw=n,b" GLIDE_NG_BACKEND=software GLIDE_NG_SW_AA=ssaa \
+  taskset -c 0 wine explorer /desktop=LB2,640x480 LB2.EXE
 ```
 
 ---
@@ -112,6 +122,7 @@ All six captures below are native **`640×480`** frames from *Jane's Longbow 2* 
 
 ## Visual Quality & Performance Tuning
 
+* **Performance & pacing (`~378 FPS` uncapped / `60 FPS` recommended):** Uncapped Vulkan averages `~378 FPS` in active 3D flight despite per-frame dynamic `256×256` `GR_TEXFMT_P_8` terrain and MFD texture uploads; keep `vsync = true` or `max_fps = 60` for predictable simulation pacing.
 * **`msaa = 1` vs. `4× MSAA` (`hq`):** *Longbow 2* composites its static 2D AH-64D cockpit from adjacent `256×256` `GR_TEXFMT_P_8` quads. Native **`msaa = 1`** (`glide-ng.ini`, recommended) hides the tile borders completely (`03_glide_cockpit_vk.webp`). Under **`4× MSAA`** (`glide-ng.hq.ini`) or **`2×2 SSAA`** (`glide-ng.software.ini`), aircraft struts and exterior edges look extra smooth, while a very faint 1 px hairline is visible across the `y = 256` / `x = 512` cockpit quad seam.
 * **Brightness / Gamma (`GammaCorrection=6`):** At launch, `FLIGHT3.DLE` calls `grGammaCorrectionValue(0.9f)` for its default `07:00` dawn palette, which looks noticeably darker on linear sRGB monitors than on 1997 CRTs. Either raise the in-game gamma slider (`Options → Graphics`) or set **`gamma = 1.3`** (Voodoo2 curve) in `glide-ng.ini` for brighter daytime dunes and sky haze.
 * **Persistent sky haze (`GR_FOG_WITH_TABLE`):** With **`CA.INI`**'s default `FarClip=7890` and `GR_FOG_WITH_TABLE` enabled (`0x7A5848`), the upper desert sky transitions directly into atmospheric morning fog — the same look documented in ORIGIN's `LB2D3D.TXT`.
@@ -121,9 +132,10 @@ All six captures below are native **`640×480`** frames from *Jane's Longbow 2* 
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
-* **DirectDraw intro movie palette:** Under Wine `wined3d`, the early 8-bit palletized intro videos (`Esc` to skip) display temporary palette artifacts before entering the true-color airbase hub. The airbase hub and every 3D flight screen render cleanly.
+* **DirectDraw intro movie palette (`cnc-ddraw` + `ddraw.ini`):** Under Wine `wined3d`, the early 8-bit palletized Smacker intro videos trigger `P8 texture loaded without a palette` and render with corrupted colors. Layering **`cnc-ddraw`** alongside `glide-ng` (`--ddraw=cnc-ddraw` / `DEFAULT_DDRAW="cnc-ddraw"` in [`game.sh`](./game.sh)) with [`ddraw.ini`](./ddraw.ini) (`renderer=opengl`, `fullscreen=true`, `maintas=true`, `adjmouse=false`, `no_dinput_hook=true`, `nonexclusive=true`, `savesettings=0`, `no_compat_warning=true`) restores full-color intro playback without affecting the `glide2x.dll` 3D flight handoff, suppresses `cnc-ddraw`'s slow-software warning banner, and prevents scaled mouse acceleration on high-DPI displays. (`dgVoodoo2` and `DDrawCompat` crash on pure-WoW64 Wine 10 in this title, while `dxwrapper` fixes the palette with video flicker.)
+* **Single-core CPU affinity (`taskset -c 0`):** Pin execution to one logical CPU core (`CPU_AFFINITY="0"` in [`game.sh`](./game.sh)) to avoid multi-core timing and DirectDraw/WinMM race conditions.
 * **Static-retained cockpit buffers:** `FLIGHT3.DLE` paints the static 2D cockpit frame only when entering `F1` (`grBufferClear` is skipped during normal frame loops), updating only the live terrain viewport, IHADSS HUD, MFDs, and analog gauges across `grBufferSwap` flips.
-* **Switching between Glide and Software engines:** Under `[Init]` in **`CA.INI`**, omit `3DFX=`/`D3D=` (or set `3DFX=1`, `D3D=0`) for **`FLIGHT3.DLE`** (`glide2x.dll`), or set **`3DFX=0`** and **`D3D=0`** to compare **`FLIGHTS.DLE`** (`CPU software`).
+* **Switching between Glide and Software engines (`CA.INI`):** Under `[Init]` in **`CA.INI`**, omit `3DFX=`/`D3D=` (or set `3DFX=1`, `D3D=0`) for **`FLIGHT3.DLE`** (`glide2x.dll`), or set **`3DFX=0`** and **`D3D=0`** to compare **`FLIGHTS.DLE`** (`CPU software`), while keeping **`HEAP_PERCENT=0`** under `[Backdoors]` for `>366 MB` RAM hosts.
 
 ### Useful Controls
 

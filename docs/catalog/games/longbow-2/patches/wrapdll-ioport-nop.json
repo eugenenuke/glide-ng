@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "longbow-2/wrapdll-ioport-nop",
+  "title": "Longbow 2 v2.09F WRAPDLL.DLE Modern-OS Compatibility Fix (I/O Ports + >366 MB RAM Cap)",
+  "category": "modern-os-compatibility",
+  "summary": "Fixes two modern-OS crashes in WRAPDLL.DLE: (1) neutralizes privileged x86 I/O instructions in SetVGABorderColor() (0x3DA/0x3C0) and CRT _inp/_outp/_outpw (MDA 0x3B4/0x3B5) for pure-WoW64 Wine/NT+, and (2) caps GlobalMemoryStatus() helpers to 128 MB and removes the signed >2 GB pagefile branch at VA 0x1000f10d to prevent >366 MB RAM heap corruption.",
+  "notes": "WRAPDLL.DLE calls SetVGABorderColor(0) on VGA ports 0x3DA/0x3C0, probes MDA ports 0x3B4/0x3B5, and feeds raw GlobalMemoryStatus() values into signed 32-bit pool sizing (VA 0x1000f10d, 0x100ca14a, 0x100ca171), corrupting its custom heap free-list on hosts with >366 MB RAM.",
+  "variants": [
+    {
+      "name": "v2.09F English (WRAPDLL.DLE, Jul 20 1998)",
+      "target": "WRAPDLL.DLE",
+      "expected_size": 1565184,
+      "orig_sha256": "99738e8ff9712b539cb5faf9fc720b3a1562f14c8b6c517fb2ed38f4b928e353",
+      "patched_sha256": "446ba5902d00c3cda11f869639093b705b259d2e814ad76a74ef23a2888dabc1",
+      "hunks": [
+        {
+          "offset": "0xe50d",
+          "orig": "0f8d0b000000",
+          "patch": "909090909090",
+          "comment": "VA 0x1000f10d: nop signed jge after (needed - dwAvailPageFile) so >2 GB RAM always uses neededMem"
+        },
+        {
+          "offset": "0xc954a",
+          "orig": "8b45f4e900000000",
+          "patch": "b800000008909090",
+          "comment": "VA 0x100ca14a: return 128 MB (0x08000000) instead of raw GlobalMemoryStatus().dwAvailPageFile"
+        },
+        {
+          "offset": "0xc9571",
+          "orig": "8b45e8e900000000",
+          "patch": "b800000008909090",
+          "comment": "VA 0x100ca171: return 128 MB (0x08000000) instead of raw GlobalMemoryStatus().dwTotalPhys"
+        },
+        {
+          "offset": "0x113158",
+          "orig": "8b",
+          "patch": "c3",
+          "comment": "VA 0x10113d58 (SetVGABorderColor, cdecl): return immediately without touching VGA ports 0x3DA/0x3C0"
+        },
+        {
+          "offset": "0x11afe0",
+          "orig": "33c0668b542404ec",
+          "patch": "b8ff000000909090",
+          "comment": "VA 0x1011bbe0 (_inp): return 0xFF (no MDA monitor present) without executing in al, dx"
+        },
+        {
+          "offset": "0x11b00b",
+          "orig": "ee",
+          "patch": "90",
+          "comment": "VA 0x1011bc0b (_outp): out dx, al -> nop"
+        },
+        {
+          "offset": "0x11b017",
+          "orig": "66ef",
+          "patch": "9090",
+          "comment": "VA 0x1011bc17 (_outpw): out dx, ax -> nop; nop"
+        }
+      ]
+    }
+  ]
+}

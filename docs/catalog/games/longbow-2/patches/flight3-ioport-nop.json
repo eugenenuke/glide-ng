@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "longbow-2/flight3-ioport-nop",
+  "title": "Longbow 2 v2.09F FLIGHT3.DLE Modern-OS Compatibility Fix (I/O Ports + DllMain DirectInput Deadlock)",
+  "category": "modern-os-compatibility",
+  "summary": "Fixes two modern-OS issues in FLIGHT3.DLE: (1) neutralizes privileged x86 I/O instructions in SetVGABorderColor() (0x3DA/0x3C0) and CRT _inp/_outp/_outpw (MDA 0x3B4/0x3B5) for pure-WoW64 Wine/NT+, and (2) skips the static atexit ~InputManager() DirectInput Release() destructor (VA 0x100ef831) that runs inside DllMain(DLL_PROCESS_DETACH) under the OS loader lock and deadlocks Wine's wine_dinput_worker thread on mission exit.",
+  "notes": "FLIGHT3.DLE links Origin's VGA overscan border helper (ports 0x3DA/0x3C0), MDA monochrome debug monitor probe (ports 0x3B4/0x3B5), and a global static C++ destructor at VA 0x100ef831 that calls IDirectInput::Release() during FreeLibrary(FLIGHT3.DLE) while ntdll!loader_section is held.",
+  "variants": [
+    {
+      "name": "v2.09F English (FLIGHT3.DLE, Jul 20 1998)",
+      "target": "FLIGHT3.DLE",
+      "expected_size": 1806848,
+      "orig_sha256": "df851f4a768cd54bfe7b845b4ca5023f725c9a77e21fbec715e13d6c6a8bbcbb",
+      "patched_sha256": "bca13df0d9ffb273f1de752cf25f3f3b5230d8edeaf972fb98edf91cb749b7c5",
+      "hunks": [
+        {
+          "offset": "0xeec31",
+          "orig": "55",
+          "patch": "c3",
+          "comment": "VA 0x100ef831 (atexit ~InputManager): return immediately instead of calling IDirectInput::Release() under DllMain loader lock"
+        },
+        {
+          "offset": "0x11d054",
+          "orig": "8b",
+          "patch": "c3",
+          "comment": "VA 0x1011dc54 (SetVGABorderColor, cdecl): return immediately without touching VGA ports 0x3DA/0x3C0"
+        },
+        {
+          "offset": "0x155f80",
+          "orig": "33c0668b542404ec",
+          "patch": "b8ff000000909090",
+          "comment": "VA 0x10156b80 (_inp): return 0xFF (no MDA monitor present) without executing in al, dx"
+        },
+        {
+          "offset": "0x155fab",
+          "orig": "ee",
+          "patch": "90",
+          "comment": "VA 0x10156bab (_outp): out dx, al -> nop"
+        },
+        {
+          "offset": "0x155fb7",
+          "orig": "66ef",
+          "patch": "9090",
+          "comment": "VA 0x10156bb7 (_outpw): out dx, ax -> nop; nop"
+        }
+      ]
+    }
+  ]
+}
