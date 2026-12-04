@@ -590,21 +590,130 @@ static ConfStatus test_alpha_chromakey(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 14. grBufferClear obeys grClipWindow (Glide 2.4 Ref Manual p.24) */
+static ConfStatus test_raster_clip_clear(ConfContext* ctx) {
+  uint16_t px_in = 0, px_out = 0;
+
+  conf_reset_render_state(ctx);
+  grClipWindow(0, 0, 640, 480);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue full screen */
+
+  grClipWindow(100, 100, 200, 200);
+  grBufferClear(0x00FF0000u, 0, GR_WDEPTHVALUE_FARTHEST); /* Red inside clip */
+  grClipWindow(0, 0, 640, 480);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx,  50,  50, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 255, 0, 0, 8) ||
+      !conf_rgb565_near(px_out, 0, 0, 255, 8)) {
+    conf_set_detail(ctx, "in=0x%04x(red) out=0x%04x(blue)",
+                    (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grBufferClear scissored to grClipWindow");
+  return CONF_PASS;
+}
+
+/* 15. Shared-edge top-left fill rule (no cracks, no double-draw overlap) */
+static ConfStatus test_raster_shared_edge(ConfContext* ctx) {
+  ConfVertex a, b, c, d;
+  uint16_t row[64];
+  int x, y;
+  int cracks = 0, overlaps = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  /* Additive blend with (100, 0, 0):
+   * - Missed pixel (crack) = (0, 0, 0)
+   * - Single-drawn pixel   = (100, 0, 0)
+   * - Double-drawn overlap = (200, 0, 0) */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grConstantColorValue(0xFF640000u);
+
+  conf_set_vert(&a, 100.0f, 100.0f, 0.0f, 1.0f, 100, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 164.0f, 100.0f, 0.0f, 1.0f, 100, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, 164.0f, 164.0f, 0.0f, 1.0f, 100, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&d, 100.0f, 164.0f, 0.0f, 1.0f, 100, 0, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+  grDrawTriangle(&a, &c, &d);
+  conf_finish();
+
+  for (y = 104; y < 160; ++y) {
+    if (!conf_read_backbuffer_rect(ctx, 104, y, 56, 1, row)) return CONF_FAIL;
+    for (x = 0; x < 56; ++x) {
+      uint8_t r, g, bl;
+      conf_unpack_rgb565(row[x], &r, &g, &bl);
+      if (r < 40) cracks++;
+      else if (r > 150) overlaps++;
+    }
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)(cracks * 1000 + overlaps));
+  if (cracks > 0 || overlaps > 0) {
+    conf_set_detail(ctx, "shared diagonal edge: cracks=%d overlaps=%d (56x56 interior)",
+                    cracks, overlaps);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "0 cracks, 0 overlaps across 56x56 shared diagonal");
+  return CONF_PASS;
+}
+
+/* 16. Degenerate (zero-area) and negative/off-screen triangle clipping safety */
+static ConfStatus test_raster_degenerate_offscreen(ConfContext* ctx) {
+  ConfVertex a, b, c;
+  uint16_t px_in = 0, px_far = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFF00FF00u);
+
+  /* Collinear zero-area triangle: must draw nothing and not crash/NaN */
+  conf_set_vert(&a, 100.0f, 100.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 200.0f, 200.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, 300.0f, 300.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+
+  /* Partially off-screen triangle spanning negative X/Y into (0..120, 0..120) */
+  conf_set_vert(&a, -60.0f, -60.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 160.0f, -60.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, -60.0f, 160.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 20, 20, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx, 400, 400, &px_far)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 0, 8) ||
+      !conf_rgb565_near(px_far, 0, 0, 0, 8)) {
+    conf_set_detail(ctx, "offscreen tri (20,20)=0x%04x(green) (400,400)=0x%04x(black)",
+                    (unsigned)px_in, (unsigned)px_far);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "degenerate & negative-coord triangles handled safely");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kRasterTests[] = {
-  { "lfb.readback_preflight",   "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight },
-  { "raster.clear_colormask",   "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask },
-  { "raster.flat_triangle",     "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle },
-  { "raster.gouraud",           "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud },
-  { "raster.clip_window",       "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window },
-  { "raster.cull_mode",         "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode },
-  { "raster.polygon_list",      "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list },
-  { "raster.point_line",        "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line },
-  { "depth.wbuffer",            "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer },
-  { "depth.zbuffer",            "depth",  "Z-buffer LESS/LEQUAL",                   1, test_depth_zbuffer },
-  { "depth.bias_level",         "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias },
-  { "alpha.test",               "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test },
-  { "alpha.blend",              "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend },
-  { "alpha.chromakey",          "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey }
+  { "lfb.readback_preflight",     "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight },
+  { "raster.clear_colormask",     "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask },
+  { "raster.clip_clear",          "raster", "grBufferClear scissored to grClipWindow",1, test_raster_clip_clear },
+  { "raster.flat_triangle",       "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle },
+  { "raster.gouraud",             "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud },
+  { "raster.clip_window",         "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window },
+  { "raster.cull_mode",           "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode },
+  { "raster.polygon_list",        "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list },
+  { "raster.point_line",          "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line },
+  { "raster.shared_edge",         "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge },
+  { "raster.degenerate_offscreen","raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen },
+  { "depth.wbuffer",              "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer },
+  { "depth.zbuffer",              "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer },
+  { "depth.bias_level",           "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias },
+  { "alpha.test",                 "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test },
+  { "alpha.blend",                "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend },
+  { "alpha.chromakey",            "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey }
 };
 
 const ConfTestCase* conf_get_raster_tests(int* out_count) {

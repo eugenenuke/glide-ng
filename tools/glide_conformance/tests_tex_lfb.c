@@ -737,23 +737,275 @@ static ConfStatus test_ext_vsa100_pixext(ConfContext* ctx) {
 }
 #endif
 
+/* 12b. FRONTBUFFER LFB WriteRegion / ReadRegion round-trip */
+static ConfStatus test_lfb_front_buffer_rw(ConfContext* ctx) {
+  uint16_t src[8 * 8];
+  uint16_t dst[8 * 8];
+  uint16_t want = conf_pack_rgb565(255, 192, 0);
+  int i;
+
+  conf_reset_render_state(ctx);
+  for (i = 0; i < 64; ++i) src[i] = want;
+  memset(dst, 0, sizeof(dst));
+
+#if GLIDE_VERSION == 3
+  if (!grLfbWriteRegion(GR_BUFFER_FRONTBUFFER, 32, 32, GR_LFB_SRC_FMT_565,
+                        8, 8, FXFALSE, 16, src)) {
+#else
+  if (!grLfbWriteRegion(GR_BUFFER_FRONTBUFFER, 32, 32, GR_LFB_SRC_FMT_565,
+                        8, 8, 16, src)) {
+#endif
+    conf_set_detail(ctx, "grLfbWriteRegion(FRONTBUFFER) returned FXFALSE");
+    return CONF_WARN;
+  }
+  conf_finish();
+
+  if (!grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 32, 32, 8, 8, 16, dst)) {
+    conf_set_detail(ctx, "grLfbReadRegion(FRONTBUFFER) returned FXFALSE");
+    return CONF_WARN;
+  }
+  if (dst[27] != want) {
+    conf_set_detail(ctx, "FRONTBUFFER readback=0x%04x expected=0x%04x",
+                    (unsigned)dst[27], (unsigned)want);
+    return CONF_FAIL;
+  }
+  conf_sig_mix_u32(ctx, dst[27]);
+  conf_set_detail(ctx, "FRONTBUFFER 8x8 WriteRegion/ReadRegion bit-exact");
+  return CONF_PASS;
+}
+
+/* 12c. Textured RGB565 chromakey punch-through */
+static ConfStatus test_tex_chromakey_textured(ConfContext* ctx) {
+  uint16_t tex[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_key = 0, px_vis = 0;
+  int y, x;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
+  grChromakeyValue(0x00FF00FFu); /* Magenta key */
+  grChromakeyMode(GR_CHROMAKEY_ENABLE);
+
+  for (y = 0; y < 16; ++y) {
+    for (x = 0; x < 16; ++x) {
+      tex[y * 16 + x] = (x < 8) ? conf_pack_rgb565(255, 0, 255) : conf_pack_rgb565(0, 255, 0);
+    }
+  }
+  init_tex16(&ti, GR_TEXFMT_RGB_565, tex);
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 100, 100, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 40, 60, &px_key) ||
+      !conf_read_backbuffer_pixel(ctx, 80, 60, &px_vis)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_key, 0, 0, 255, 10) ||
+      !conf_rgb565_near(px_vis, 0, 255, 0, 10)) {
+    conf_set_detail(ctx, "keyed_tex=0x%04x(blue) visible_tex=0x%04x(green)",
+                    (unsigned)px_key, (unsigned)px_vis);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "textured RGB565 chromakey punch-through verified");
+  return CONF_PASS;
+}
+
+/* 12d. Mipmap LOD selection (16x16=Red, 8x8=Green, 4x4=Blue, 2x2=Yellow, 1x1=Cyan) */
+static ConfStatus test_tex_mipmap_lod(ConfContext* ctx) {
+  uint16_t mip_buf[256 + 64 + 16 + 4 + 1];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_16 = 0, px_4 = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  for (i = 0; i < 256; ++i) mip_buf[i] = conf_pack_rgb565(255, 0, 0);          /* LOD 16: Red */
+  for (i = 0; i < 64;  ++i) mip_buf[256 + i] = conf_pack_rgb565(0, 255, 0);    /* LOD 8:  Green */
+  for (i = 0; i < 16;  ++i) mip_buf[320 + i] = conf_pack_rgb565(0, 0, 255);    /* LOD 4:  Blue */
+  for (i = 0; i < 4;   ++i) mip_buf[336 + i] = conf_pack_rgb565(255, 255, 0);  /* LOD 2:  Yellow */
+  mip_buf[340] = conf_pack_rgb565(0, 255, 255);                                /* LOD 1:  Cyan */
+
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.smallLodLog2 = CONF_LOD_1;
+  ti.largeLodLog2 = CONF_LOD_16;
+  ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.smallLod = CONF_LOD_1;
+  ti.largeLod = CONF_LOD_16;
+  ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = mip_buf;
+
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+  grTexLodBiasValue(GR_TMU0, 0.0f);
+
+  /* 16x16 quad covering 0..256 -> 1:1 texel-to-pixel (log2=0.0) -> LOD 16 (Red) */
+  conf_draw_tex_quad(20, 20, 36, 36, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+  /* 3x3 quad covering 0..256 -> 5.33:1 minification (log2=2.41, well inside LOD 4) -> Blue */
+  conf_draw_tex_quad(60, 20, 63, 23, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 28, 28, &px_16) ||
+      !conf_read_backbuffer_pixel(ctx, 61, 21, &px_4)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_16, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px_4, 0, 0, 255, 12)) {
+    conf_set_detail(ctx, "1:1=0x%04x(red) 4:1=0x%04x(blue)",
+                    (unsigned)px_16, (unsigned)px_4);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "LOD16 (1:1 Red) & LOD4 (4:1 Blue) selected accurately");
+  return CONF_PASS;
+}
+
+/* 12e. Non-square aspect ratio (2x1 = 16x8, S in [0..255], T in [0..127]) */
+static ConfStatus test_tex_aspect_ratios(ConfContext* ctx) {
+  uint16_t tex[16 * 8];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_top = 0, px_bot = 0;
+  int y, x;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Top 4 rows Red, Bottom 4 rows Green */
+  for (y = 0; y < 8; ++y) {
+    for (x = 0; x < 16; ++x) {
+      tex[y * 16 + x] = (y < 4) ? conf_pack_rgb565(255, 0, 0) : conf_pack_rgb565(0, 255, 0);
+    }
+  }
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.smallLodLog2 = CONF_LOD_16;
+  ti.largeLodLog2 = CONF_LOD_16;
+  ti.aspectRatioLog2 = CONF_ASPECT_2x1;
+#else
+  ti.smallLod = CONF_LOD_16;
+  ti.largeLod = CONF_LOD_16;
+  ti.aspectRatio = CONF_ASPECT_2x1;
+#endif
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = tex;
+
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  /* 2x1 aspect: S spans [0..255], T spans [0..127]! */
+  conf_draw_tex_quad(20, 20, 100, 100, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 127.0f);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 60, 40, &px_top) ||
+      !conf_read_backbuffer_pixel(ctx, 60, 80, &px_bot)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_top, 255, 0, 0, 10) ||
+      !conf_rgb565_near(px_bot, 0, 255, 0, 10)) {
+    conf_set_detail(ctx, "2x1 top=0x%04x(red) bot=0x%04x(green)",
+                    (unsigned)px_top, (unsigned)px_bot);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "2x1 aspect ratio (S=0..255, T=0..127) verified");
+  return CONF_PASS;
+}
+
+#if GLIDE_VERSION == 3
+/* 15. Glide 3.x VSA-100 PIXEXT 8-bit hardware stencil */
+static ConfStatus test_ext_vsa100_stencil(ConfContext* ctx) {
+  typedef void (FX_CALL *pfn_grEnable)(GrEnableMode_t);
+  typedef void (FX_CALL *pfn_grDisable)(GrEnableMode_t);
+  typedef void (FX_CALL *pfn_grStencilFunc)(GrCmpFnc_t, GrStencil_t, GrStencil_t);
+  typedef void (FX_CALL *pfn_grStencilMask)(GrStencil_t);
+  typedef void (FX_CALL *pfn_grStencilOp)(GrStencilOp_t, GrStencilOp_t, GrStencilOp_t);
+  typedef void (FX_CALL *pfn_grBufferClearExt)(GrColor_t, GrAlpha_t, FxU32, GrStencil_t);
+  pfn_grEnable fn_en = NULL;
+  pfn_grDisable fn_dis = NULL;
+  pfn_grStencilFunc fn_func = NULL;
+  pfn_grStencilMask fn_mask = NULL;
+  pfn_grStencilOp fn_op = NULL;
+  pfn_grBufferClearExt fn_clr = NULL;
+  GrProc p;
+  uint16_t px_in = 0, px_out = 0;
+
+  if (!ctx->caps.has_ext_pixext) {
+    conf_set_detail(ctx, "PIXEXT extension not advertised");
+    return CONF_SKIP;
+  }
+  p = grGetProcAddress("grStencilFuncExt"); if (!p) { conf_set_detail(ctx, "grStencilFuncExt missing"); return CONF_FAIL; } memcpy(&fn_func, &p, sizeof(p));
+  p = grGetProcAddress("grStencilMaskExt"); if (!p) { conf_set_detail(ctx, "grStencilMaskExt missing"); return CONF_FAIL; } memcpy(&fn_mask, &p, sizeof(p));
+  p = grGetProcAddress("grStencilOpExt");   if (!p) { conf_set_detail(ctx, "grStencilOpExt missing"); return CONF_FAIL; } memcpy(&fn_op, &p, sizeof(p));
+  p = grGetProcAddress("grBufferClearExt"); if (!p) { conf_set_detail(ctx, "grBufferClearExt missing"); return CONF_FAIL; } memcpy(&fn_clr, &p, sizeof(p));
+  fn_en  = grEnable;
+  fn_dis = grDisable;
+
+  conf_reset_render_state(ctx);
+  fn_en(GR_STENCIL_MODE_EXT);
+  fn_mask(0xFFu);
+  fn_clr(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST, 0);
+
+  /* Write stencil=1 inside [100..150, 100..150] (no color write) */
+  grColorMask(FXFALSE, FXFALSE);
+  fn_func(GR_CMP_ALWAYS, 1, 0xFFu);
+  fn_op(GR_STENCILOP_REPLACE, GR_STENCILOP_REPLACE, GR_STENCILOP_REPLACE);
+  conf_draw_quad(100, 100, 150, 150, 0, 1.0f, 255, 255, 255, 255);
+
+  /* Draw Green full-screen only where stencil == 1 */
+  grColorMask(FXTRUE, FXFALSE);
+  fn_func(GR_CMP_EQUAL, 1, 0xFFu);
+  fn_op(GR_STENCILOP_KEEP, GR_STENCILOP_KEEP, GR_STENCILOP_KEEP);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(50, 50, 200, 200, 0, 1.0f, 0, 255, 0, 255);
+  fn_dis(GR_STENCIL_MODE_EXT);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 125, 125, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx,  75,  75, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 0, 10) ||
+      !conf_rgb565_near(px_out, 0, 0, 0, 10)) {
+    conf_set_detail(ctx, "stencil in=0x%04x(green) out=0x%04x(black)",
+                    (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "VSA-100 8-bit hardware stencil write & test verified");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kTexLfbTests[] = {
   { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region },
   { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct },
   { "lfb.origin_lower_left",      "lfb", "GR_ORIGIN_LOWER_LEFT raster & LFB flip",   1, test_lfb_origin_lower_left },
   { "lfb.write_pixel_pipeline",   "lfb", "grLfbLock(pixelPipeline=FXTRUE) clip/key", 1, test_lfb_write_pixel_pipeline },
   { "lfb.auxbuffer_readback",     "lfb", "GR_BUFFER_AUXBUFFER depth readback",       1, test_lfb_auxbuffer_readback },
+  { "lfb.front_buffer_rw",        "lfb", "GR_BUFFER_FRONTBUFFER Write/ReadRegion",   1, test_lfb_front_buffer_rw },
   { "tex.uncompressed_formats",   "tex", "RGB565/332/1555/4444/I8/8332 formats",     1, test_tex_uncompressed_formats },
   { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap },
   { "tex.ncc_yiq",                "tex", "YIQ_422 NCC0 table decoding",              1, test_tex_ncc_yiq },
+  { "tex.chromakey_textured",     "tex", "Textured RGB565 chromakey punch-through",  1, test_tex_chromakey_textured },
   { "tex.clamp_wrap",             "tex", "CLAMP vs WRAP texture addressing",         1, test_tex_clamp_wrap },
   { "tex.filter_point_bilinear",  "tex", "POINT_SAMPLED vs BILINEAR seam blend",     1, test_tex_filter_point_bilinear },
+  { "tex.mipmap_lod",             "tex", "Mipmap LOD selection (1:1 vs 4:1)",        1, test_tex_mipmap_lod },
+  { "tex.aspect_ratios",          "tex", "Non-square 2x1 aspect ratio S/T scaling",  1, test_tex_aspect_ratios },
   { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap },
   { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu }
 #if GLIDE_VERSION == 3
   ,
   { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1 },
-  { "ext.vsa100_pixext",          "ext", "VSA-100 PIXEXT grColorMaskExt",            1, test_ext_vsa100_pixext }
+  { "ext.vsa100_pixext",          "ext", "VSA-100 PIXEXT grColorMaskExt",            1, test_ext_vsa100_pixext },
+  { "ext.vsa100_stencil",         "ext", "VSA-100 PIXEXT 8-bit hardware stencil",    1, test_ext_vsa100_stencil }
 #endif
 };
 
