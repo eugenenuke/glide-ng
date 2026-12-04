@@ -90,6 +90,7 @@ Browse the full [Documentation Hub](docs/README.md), or jump directly to a guide
 - **User Guide**
   - [Building & Installing](docs/user-guide/building-and-installing.md)
   - [DOSBox Glide Launcher (`glide-dosbox`)](docs/user-guide/dosbox-launcher.md)
+  - [Wine / Proton Glide Launcher (`glide-wine`)](docs/user-guide/wine-launcher.md)
   - [Configuration & Environment Variables](docs/user-guide/configuration.md) ([`glide-ng.ini.example`](glide-ng.ini.example))
   - [Hardware Profiles & Glide Versions](docs/user-guide/hardware-and-versions.md)
   - [Benchmarking & Performance](docs/user-guide/benchmarking.md)

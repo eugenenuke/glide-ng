@@ -55,6 +55,9 @@
 #   true (default): isolate Glide presentation on a owned overlay HWND (recommended for hybrid DirectDraw/GDI + Glide menus)
 #   false: bind Vulkan/WGL directly to the host HWND (recommended for pure-Glide titles under Gamescope flip:true or multi-monitor XWayland cursor confinement)
 # win32_overlay = true
+# Opt-in Win32 display-mode recovery (false default; enable if a prior DirectDraw video player
+# left the desktop stuck at 640x480 smaller than the requested Glide or Gamescope resolution):
+# win32_restore_display_mode = false
 # Presentation scaling filter: nearest (sharp pixels/UI fonts) | linear (smooth non-integer fullscreen upscaling)
 # presentation_filter = nearest
 # Optional CRT presentation shader (Hyllian CRT; Vulkan and OpenGL ES / WGL only; no-op on Software):
