@@ -133,16 +133,33 @@ typedef void (FX_CALL *gtool_any_proc_fn)(void);
 
 /* Optional Glide 2.x entry points (may be absent on older 2.1/2.4 OVL builds) */
 #define GLIDE2_OVL_OPTIONAL_FUNCS_X(X)                                                                 \
-  X(FxBool,            grSstQueryBoards,       "_GRSSTQUERYBOARDS@4",          "_grSstQueryBoards@4",          (GrHwConfiguration* hwconfig)) \
-  X(FxU32,             guTexMemQueryAvail,     "_GUTEXMEMQUERYAVAIL@4",        "_guTexMemQueryAvail@4",        (GrChipID_t tmu)) \
-  X(void,              guTexMemReset,          "_GUTEXMEMRESET@0",             "_guTexMemReset@0",             (void)) \
-  X(void,              guFogGenerateExp,       "_GUFOGGENERATEEXP@8",          "_guFogGenerateExp@8",          (GrFog_t fogtable[GR_FOG_TABLE_SIZE], float density)) \
-  X(void,              grGammaCorrectionValue, "_GRGAMMACORRECTIONVALUE@4",    "_grGammaCorrectionValue@4",    (float value)) \
-  X(void,              grGlideShamelessPlug,   "_GRGLIDESHAMELESSPLUG@4",      "_grGlideShamelessPlug@4",      (const FxBool on)) \
-  X(void,              grSplash,               "_GRSPLASH@20",                 "_grSplash@20",                 (float x, float y, float width, float height, FxU32 frame)) \
-  X(void,              grTexDetailControl,     "_GRTEXDETAILCONTROL@16",       "_grTexDetailControl@16",       (GrChipID_t tmu, int lod_bias, FxU8 detail_scale, float detail_max)) \
-  X(const char*,       grGetString,            "_GRGETSTRING@4",               "_grGetString@4",               (FxU32 pname)) \
-  X(gtool_any_proc_fn, grGetProcAddress,       "_GRGETPROCADDRESS@4",          "_grGetProcAddress@4",          (char* procName))
+  X(FxBool,            grSstQueryBoards,                "_GRSSTQUERYBOARDS@4",                "_grSstQueryBoards@4",                (GrHwConfiguration* hwconfig)) \
+  X(FxU32,             guTexMemQueryAvail,              "_GUTEXMEMQUERYAVAIL@4",              "_guTexMemQueryAvail@4",              (GrChipID_t tmu)) \
+  X(void,              guTexMemReset,                   "_GUTEXMEMRESET@0",                   "_guTexMemReset@0",                   (void)) \
+  X(void,              guFogGenerateExp,                "_GUFOGGENERATEEXP@8",                "_guFogGenerateExp@8",                (GrFog_t fogtable[GR_FOG_TABLE_SIZE], float density)) \
+  X(void,              guFogGenerateLinear,             "_GUFOGGENERATELINEAR@12",            "_guFogGenerateLinear@12",            (GrFog_t fogtable[GR_FOG_TABLE_SIZE], float nearZ, float farZ)) \
+  X(float,             guFogTableIndexToW,              "_GUFOGTABLEINDEXTOW@4",              "_guFogTableIndexToW@4",              (int i)) \
+  X(void,              guColorCombineFunction,          "_GUCOLORCOMBINEFUNCTION@4",          "_guColorCombineFunction@4",          (GrColorCombineFnc_t fnc)) \
+  X(void,              guAlphaSource,                   "_GUALPHASOURCE@4",                   "_guAlphaSource@4",                   (GrAlphaSource_t mode)) \
+  X(void,              grGammaCorrectionValue,          "_GRGAMMACORRECTIONVALUE@4",          "_grGammaCorrectionValue@4",          (float value)) \
+  X(void,              grGlideShamelessPlug,            "_GRGLIDESHAMELESSPLUG@4",            "_grGlideShamelessPlug@4",            (const FxBool on)) \
+  X(void,              grSplash,                        "_GRSPLASH@20",                       "_grSplash@20",                       (float x, float y, float width, float height, FxU32 frame)) \
+  X(void,              grTexDetailControl,              "_GRTEXDETAILCONTROL@16",             "_grTexDetailControl@16",             (GrChipID_t tmu, int lod_bias, FxU8 detail_scale, float detail_max)) \
+  X(void,              grGlideGetState,                 "_GRGLIDEGETSTATE@4",                 "_grGlideGetState@4",                 (GrState* state)) \
+  X(void,              grGlideSetState,                 "_GRGLIDESETSTATE@4",                 "_grGlideSetState@4",                 (const GrState* state)) \
+  X(void,              grDepthBiasLevel,                "_GRDEPTHBIASLEVEL@4",                "_grDepthBiasLevel@4",                (FxI16 level)) \
+  X(void,              grTexDownloadMipMapLevel,        "_GRTEXDOWNLOADMIPMAPLEVEL@32",       "_grTexDownloadMipMapLevel@32",       (GrChipID_t tmu, FxU32 startAddress, GrLOD_t thisLod, GrLOD_t largeLod, GrAspectRatio_t aspectRatio, GrTextureFormat_t format, FxU32 evenOdd, void* data)) \
+  X(void,              grTexDownloadMipMapLevelPartial, "_GRTEXDOWNLOADMIPMAPLEVELPARTIAL@40","_grTexDownloadMipMapLevelPartial@40",(GrChipID_t tmu, FxU32 startAddress, GrLOD_t thisLod, GrLOD_t largeLod, GrAspectRatio_t aspectRatio, GrTextureFormat_t format, FxU32 evenOdd, void* data, int start, int end)) \
+  X(void,              grTexDownloadTablePartial,       "_GRTEXDOWNLOADTABLEPARTIAL@20",      "_grTexDownloadTablePartial@20",      (GrChipID_t tmu, GrTexTable_t type, void* data, int start, int end)) \
+  X(void,              grDrawPoint,                     "_GRDRAWPOINT@4",                     "_grDrawPoint@4",                     (const GrVertex* pt)) \
+  X(void,              grDrawLine,                      "_GRDRAWLINE@8",                      "_grDrawLine@8",                      (const GrVertex* v1, const GrVertex* v2)) \
+  X(void,              grSstOrigin,                     "_GRSSTORIGIN@4",                     "_grSstOrigin@4",                     (GrOriginLocation_t origin)) \
+  X(void,              grLfbConstantAlpha,              "_GRLFBCONSTANTALPHA@4",              "_grLfbConstantAlpha@4",              (GrAlpha_t alpha)) \
+  X(void,              grLfbConstantDepth,              "_GRLFBCONSTANTDEPTH@4",              "_grLfbConstantDepth@4",              (FxU16 depth)) \
+  X(void,              grLfbWriteColorFormat,           "_GRLFBWRITECOLORFORMAT@4",           "_grLfbWriteColorFormat@4",           (GrColorFormat_t colorFormat)) \
+  X(FxU32,             grSstStatus,                     "_GRSSTSTATUS@0",                     "_grSstStatus@0",                     (void)) \
+  X(const char*,       grGetString,                     "_GRGETSTRING@4",                     "_grGetString@4",                     (FxU32 pname)) \
+  X(gtool_any_proc_fn, grGetProcAddress,                "_GRGETPROCADDRESS@4",                "_grGetProcAddress@4",                (char* procName))
 
 #define GLIDE2_DECLARE_PFN_(ret, name, u, m, params) \
   typedef ret (FX_CALL *pfn_##name) params;          \
@@ -203,14 +220,33 @@ GLIDE2_OVL_OPTIONAL_FUNCS_X(GLIDE2_DECLARE_PFN_)
 #define grLfbWriteRegion          g_g2ovl_grLfbWriteRegion
 #define grDisableAllEffects       g_g2ovl_grDisableAllEffects
 #define grSstIdle                 g_g2ovl_grSstIdle
-#define grSstQueryBoards          g_g2ovl_grSstQueryBoards
-#define guTexMemQueryAvail        g_g2ovl_guTexMemQueryAvail
-#define guTexMemReset             g_g2ovl_guTexMemReset
-#define guFogGenerateExp          g_g2ovl_guFogGenerateExp
-#define grGammaCorrectionValue    g_g2ovl_grGammaCorrectionValue
-#define grGlideShamelessPlug      g_g2ovl_grGlideShamelessPlug
-#define grSplash                  g_g2ovl_grSplash
-#define grTexDetailControl        g_g2ovl_grTexDetailControl
+#define grSstQueryBoards                g_g2ovl_grSstQueryBoards
+#define guTexMemQueryAvail              g_g2ovl_guTexMemQueryAvail
+#define guTexMemReset                   g_g2ovl_guTexMemReset
+#define guFogGenerateExp                g_g2ovl_guFogGenerateExp
+#define guFogGenerateLinear             g_g2ovl_guFogGenerateLinear
+#define guFogTableIndexToW              g_g2ovl_guFogTableIndexToW
+#define guColorCombineFunction          g_g2ovl_guColorCombineFunction
+#define guAlphaSource                   g_g2ovl_guAlphaSource
+#define grGammaCorrectionValue          g_g2ovl_grGammaCorrectionValue
+#define grGlideShamelessPlug            g_g2ovl_grGlideShamelessPlug
+#define grSplash                        g_g2ovl_grSplash
+#define grTexDetailControl              g_g2ovl_grTexDetailControl
+#define grGlideGetState                 g_g2ovl_grGlideGetState
+#define grGlideSetState                 g_g2ovl_grGlideSetState
+#define grDepthBiasLevel                g_g2ovl_grDepthBiasLevel
+#define grTexDownloadMipMapLevel        g_g2ovl_grTexDownloadMipMapLevel
+#define grTexDownloadMipMapLevelPartial g_g2ovl_grTexDownloadMipMapLevelPartial
+#define grTexDownloadTablePartial       g_g2ovl_grTexDownloadTablePartial
+#define grDrawPoint                     g_g2ovl_grDrawPoint
+#define grDrawLine                      g_g2ovl_grDrawLine
+#define grSstOrigin                     g_g2ovl_grSstOrigin
+#define grLfbConstantAlpha              g_g2ovl_grLfbConstantAlpha
+#define grLfbConstantDepth              g_g2ovl_grLfbConstantDepth
+#define grLfbWriteColorFormat           g_g2ovl_grLfbWriteColorFormat
+#define grSstStatus                     g_g2ovl_grSstStatus
+
+#define G2_HAS_OPTIONAL_FUNC(name) (g_g2ovl_##name != NULL)
 
 extern int gtool_glide_load(char* source_out, size_t source_sz,
                             char* err_out, size_t err_sz);
@@ -686,6 +722,8 @@ static inline int gtool_glide_load(char* source_out, size_t source_sz,
 }
 
 static inline void gtool_glide_unload(void) {}
+
+#define G2_HAS_OPTIONAL_FUNC(name) 1
 
 #if GLIDE_VERSION == 2
 static inline const char* gtool_glide2_try_get_string(FxU32 pname) {

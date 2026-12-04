@@ -187,6 +187,58 @@ add_dos_glide_executable(glide_envtest
 )
 endif()
 
+# --- Glide 2.x / 3.x Conformance Test Suite (Unified Pure C99) ---
+set(GLIDE_CONFORMANCE_SOURCES
+    glide_conformance/conformance_main.c
+    glide_conformance/conformance_helpers.c
+    glide_conformance/tests_abi.c
+    glide_conformance/tests_raster.c
+    glide_conformance/tests_combine_fog.c
+    glide_conformance/tests_tex_lfb.c
+)
+
+add_executable(glide2_conformance ${GLIDE_CONFORMANCE_SOURCES})
+configure_glide_c99_tool(glide2_conformance 2 TRUE)
+target_include_directories(glide2_conformance PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/include/glide2"
+    "${CMAKE_SOURCE_DIR}/include/3dfx"
+    "${CMAKE_CURRENT_SOURCE_DIR}/common"
+    "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance"
+)
+
+add_executable(glide3_conformance ${GLIDE_CONFORMANCE_SOURCES})
+configure_glide_c99_tool(glide3_conformance 3 TRUE)
+target_include_directories(glide3_conformance PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/include/glide3"
+    "${CMAKE_SOURCE_DIR}/include/3dfx"
+    "${CMAKE_CURRENT_SOURCE_DIR}/common"
+    "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance"
+)
+
+if(NOT WIN32)
+add_dos_glide_executable(glide_conformance
+    SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_main.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_helpers.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_abi.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_raster.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_combine_fog.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_tex_lfb.c"
+    INCLUDES
+        "${CMAKE_SOURCE_DIR}/include"
+        "${CMAKE_SOURCE_DIR}/include/glide2"
+        "${CMAKE_SOURCE_DIR}/include/3dfx"
+        "${CMAKE_CURRENT_SOURCE_DIR}/common"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance"
+    DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/common/glide_tool_platform.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/common/glide2_dos_ovl.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance.h"
+)
+endif()
+
 
 
 # add_subdirectory(snake)
