@@ -6,11 +6,12 @@
 | **Year** | 1999 *(Acclaim / Iguana Entertainment PC port)* |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x (`glide3x.dll`, Voodoo2 `3.03` / Voodoo3 `3.10`)** |
-| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via `Options → Video` (`Video_3DFx.dll` on `Voodoo2`/`Voodoo3`) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
-| **Recommended Card Profile** | `Voodoo2` (`3.03`) · `Voodoo3` (`3.10`) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` · `1280×1024` · `1600×1200` via `Video` / `Options → Video` (`Video_3DFx.dll` on `Voodoo3`) |
+| **Frame Pacing** | Uncapped (`max_fps = 60` optional; `WaitForVRetrace=1` in `turok2.ini`) |
+| **Recommended Card Profile** | `Voodoo3` (`3.10`, default — unlocks `1024×768`–`1600×1200` & `16 MB` VRAM) · `Voodoo2` (`3.03`, up to `800×600`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `3.10`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo3 Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, Voodoo3, recommended) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `3.10`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` declarative launcher with `unshield` `data1.cab` install & automatic `data/config.ned` reset) |
 | **Status** | Verified |
 
 ---
@@ -40,9 +41,21 @@ Under **`glide-ng`**, **`Turok2MP.exe`** auto-detects **`glide3x.dll`** cleanly 
 
 ## Setup & Launch
 
-Install the base disc, place **`glide-ng`'s** Win32 **`glide3x.dll`** inside the **`Turok2`** folder next to **`Turok2.exe`** / **`Turok2MP.exe`**, and map the CD drive if launching single-player.
+### Quick Start (`glide-wine`, Linux)
 
-### One-Time Wine Prefix & Driver Reset
+```bash
+glide-wine init --game-dir=/path/to/turok-2 --catalog=turok-2
+cd /path/to/turok-2
+./run.sh install   # unpacks data1.cab via unshield + copies SecuROM/ files
+./run.sh patch     # applies v1.04 MP patch, SecuROM-free Turok2.exe, and Sound Patch v2.1 (when present)
+./run.sh --preset=hq --variant=1024
+```
+
+Available `--variant=` presets: `640`, `800` (default), `1024`, `1280`, `1600`, and `mp` (`Turok2MP.exe`). Match `--variant=` to the resolution selected in `Video` (`turok2.ini`). `game.sh` automatically clears `data/config.ned` in `pre_run()` so switching backends (`--vk` / `--gl` / `--sw`) or card models never hits a stale driver cache.
+
+> **Wine 10 wow64 note:** Retail `SecuROM/Turok2.exe` uses 16-bit `Cms16.dll` LDT thunks (`wow64_NtSetLdtEntries: stub`) and hangs on Wine 10 `win64` prefixes; `game.sh`'s `post_patch()` installs an unencrypted `Turok2.exe` when `Turok_2_Seeds_of_Evil_alternative_exe.rar` is present in `patches/`.
+
+### Manual Wine Prefix & Driver Reset
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix wineboot -u
