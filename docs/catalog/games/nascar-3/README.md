@@ -6,11 +6,12 @@
 | **Year** | 1999 |
 | **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
 | **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.60` on Voodoo3 / `2.48` on Voodoo Graphics) |
-| **Glide Resolution(s)** | `640×480` · `800×600` (`3dfxdll.dll`, in-game Options; `800×600` matches menu) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
+| **Glide Resolution(s)** | `640×480` · `800×600` *(recommended — matches hardcoded `800×600` menu)* · `1024×768` (`Voodoo3`) |
+| **Frame Pacing** | Internal `~30 FPS` engine simulation cap (`33.3 ms`/frame) |
 | **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`2.60`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` declarative launcher with Wine-free `nr3/` copy & `n3_1204.exe /S` updater) |
 | **Status** | Verified |
 
 ---
@@ -38,7 +39,19 @@ Under **`glide-ng`**, the **`3dfxdll.dll`** rasterizer runs both the **`800×600
 
 ## Setup & Launch
 
-Copy `nr3/` and `sierra.inf` from the retail CD into `game/`, install **`n3_1204.EXE`**, drop `glide-ng`'s 32-bit **`glide2x.dll`** beside `NASCAR Racing 3.exe`, and expose a separate symlink directory (`cd_drive/` with `.windows-label` = **`NASCAR3`**) mapped as Wine's `D:` **`cdrom`** drive.
+### Quick Start (`glide-wine`, Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/nascar-3 --catalog=nascar-3
+cd /path/to/nascar-3
+./run.sh install   # copies nr3/ & sierra.inf from CD (no 16-bit SETUP.EXE) + writes SIERRA.INI
+./run.sh patch     # runs official n3_1204.exe /S v1.2.0.4 updater
+./run.sh --preset=hq
+```
+
+> **Resolution note:** Although `3dfxdll.dll` exposes `1024×768` on `Voodoo3`, the 2D menu frontend is hardcoded to `800×600` cursor coordinates; stick to `800×600` (default) under `gamescope` so menu clicks align 1:1.
+
+### First-Launch Graphics Setup & Manual Prefix
 
 On first launch (`softrast.dll`), open **`Options → Graphics`**:
 1. Set **`Grass & Asphalt Textures`**, **`Clouds`**, and **`Infield Textures`** to **`On`**.
