@@ -105,6 +105,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
   EnvGuard guardScale("GLIDE_NG_WINDOW_SCALE");
   EnvGuard guardFullscreen("GLIDE_NG_FULLSCREEN");
   EnvGuard guardWin32Overlay("GLIDE_NG_WIN32_OVERLAY");
+  EnvGuard guardWin32Restore("GLIDE_NG_WIN32_RESTORE_DISPLAY_MODE");
   EnvGuard guardFilter("GLIDE_NG_PRESENTATION_FILTER");
   EnvGuard guardLogLevel("GLIDE_NG_LOG_LEVEL");
   EnvGuard guardConsole("GLIDE_NG_LOG_CONSOLE");
@@ -199,6 +200,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(cfg.logToConsole == false);
     CHECK(cfg.vsync == true);
     CHECK(cfg.apiVersion == GlideWrapper::ApiVersion::GLIDE_2_40);
+    CHECK(cfg.win32RestoreDisplayMode == false);
 
     // Environment variables must override INI values.
     ::setenv("GLIDE_NG_BACKEND", "sw", 1);
@@ -206,6 +208,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     ::setenv("GLIDE_NG_VSYNC", "0", 1);
     ::setenv("GLIDE_NG_FULLSCREEN", "0", 1);
     ::setenv("GLIDE_NG_WIN32_OVERLAY", "0", 1);
+    ::setenv("GLIDE_NG_WIN32_RESTORE_DISPLAY_MODE", "1", 1);
 
     GlideWrapper::WrapperConfig envCfg;
     REQUIRE(loader.Load(tmpPath, envCfg));
@@ -216,6 +219,9 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(envCfg.settingSources["fullscreen"] == "GLIDE_NG_FULLSCREEN");
     CHECK(envCfg.win32Overlay == false);
     CHECK(envCfg.settingSources["win32Overlay"] == "GLIDE_NG_WIN32_OVERLAY");
+    CHECK(envCfg.win32RestoreDisplayMode == true);
+    CHECK(envCfg.settingSources["win32RestoreDisplayMode"] ==
+          "GLIDE_NG_WIN32_RESTORE_DISPLAY_MODE");
 
     // Clean break: a raw JSON file must NOT be parsed as config.
     ::unsetenv("GLIDE_NG_BACKEND");
@@ -223,14 +229,30 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     ::unsetenv("GLIDE_NG_VSYNC");
     ::unsetenv("GLIDE_NG_FULLSCREEN");
     ::unsetenv("GLIDE_NG_WIN32_OVERLAY");
+    ::unsetenv("GLIDE_NG_WIN32_RESTORE_DISPLAY_MODE");
     {
       std::ofstream out(tmpPath);
-      out << "[display]\nwin32_overlay = false\n";
+      out << "[display]\nwin32_overlay = false\n"
+          << "win32_restore_display_mode = true\n";
     }
     GlideWrapper::WrapperConfig overlayIniCfg;
     REQUIRE(loader.Load(tmpPath, overlayIniCfg));
     CHECK(overlayIniCfg.win32Overlay == false);
     CHECK(overlayIniCfg.settingSources["win32Overlay"] == "ini");
+    CHECK(overlayIniCfg.win32RestoreDisplayMode == true);
+    CHECK(overlayIniCfg.settingSources["win32RestoreDisplayMode"] == "ini");
+    CHECK(overlayIniCfg.invalidConfigValues.empty());
+
+    {
+      std::ofstream out(tmpPath);
+      out << "[display]\nwin32_restore_display_mode = invalid_bool\n";
+    }
+    GlideWrapper::WrapperConfig invalidRestoreIniCfg;
+    REQUIRE(loader.Load(tmpPath, invalidRestoreIniCfg));
+    CHECK(invalidRestoreIniCfg.win32RestoreDisplayMode == false);
+    REQUIRE(invalidRestoreIniCfg.invalidConfigValues.size() == 1);
+    CHECK(invalidRestoreIniCfg.invalidConfigValues[0] ==
+          "display.win32_restore_display_mode=invalid_bool (expected true|false)");
 
     {
       std::ofstream out(tmpPath);
@@ -242,6 +264,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(jsonCfg.model == GlideWrapper::CardModel::Voodoo2);
     CHECK(jsonCfg.vsync == true);
     CHECK(jsonCfg.win32Overlay == true);
+    CHECK(jsonCfg.win32RestoreDisplayMode == false);
 
     std::remove(tmpPath.c_str());
   }
@@ -2017,6 +2040,72 @@ TEST_CASE("WSI: NativeSurfaceHost, Present Modes & DOSBox Handshake", "[WSI][Nat
       GlideWrapper::NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
           /*entryFound=*/true, /*hwndAlive=*/true, /*origProcValid=*/true,
           kForeignProc, 0u));
+
+  // Opt-in Win32 display-mode recovery after DirectDraw cutscenes leave a
+  // lower desktop resolution stuck (e.g. 640x480 before reopening 1280x1024).
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/false, /*fullscreen=*/true,
+          /*currentMonW=*/640u, /*currentMonH=*/480u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/1280u, /*registryMonH=*/1024u));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/false,
+          /*currentMonW=*/640u, /*currentMonH=*/480u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/1280u, /*registryMonH=*/1024u));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/0u, /*currentMonH=*/480u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/0u, /*registryMonH=*/0u));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/640u, /*currentMonH=*/0u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/0u, /*registryMonH=*/0u));
+  CHECK(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/640u, /*currentMonH=*/480u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/0u, /*initialMonH=*/0u,
+          /*registryMonW=*/0u, /*registryMonH=*/0u));
+  CHECK(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/640u, /*currentMonH=*/480u,
+          /*guestW=*/640u, /*guestH=*/480u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/0u, /*registryMonH=*/0u));
+  CHECK(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/640u, /*currentMonH=*/480u,
+          /*guestW=*/640u, /*guestH=*/480u,
+          /*initialMonW=*/0u, /*initialMonH=*/0u,
+          /*registryMonW=*/1280u, /*registryMonH=*/1024u));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/1280u, /*currentMonH=*/1024u,
+          /*guestW=*/1280u, /*guestH=*/1024u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/1280u, /*registryMonH=*/1024u));
+  CHECK_FALSE(
+      GlideWrapper::NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+          /*restoreEnabled=*/true, /*fullscreen=*/true,
+          /*currentMonW=*/1280u, /*currentMonH=*/1024u,
+          /*guestW=*/640u, /*guestH=*/480u,
+          /*initialMonW=*/1280u, /*initialMonH=*/1024u,
+          /*registryMonW=*/1280u, /*registryMonH=*/1024u));
   }
 
 }

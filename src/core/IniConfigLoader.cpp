@@ -980,6 +980,15 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
                     outConfig.invalidConfigValues.push_back(
                         "display.win32_overlay=" + val + " (expected true|false)");
                 }
+            } else if (SectionMatches(sec, "display") && key == "win32_restore_display_mode") {
+                handled = true;
+                if (ParseBoolString(val, boolVal)) {
+                    outConfig.win32RestoreDisplayMode = boolVal;
+                    outConfig.settingSources["win32RestoreDisplayMode"] = "ini";
+                } else {
+                    outConfig.invalidConfigValues.push_back(
+                        "display.win32_restore_display_mode=" + val + " (expected true|false)");
+                }
             } else if (SectionMatches(sec, "display") && key == "presentation_filter") {
                 handled = true;
                 if (ParsePresentationFilterString(val, outConfig.presentationFilter)) {
@@ -1754,6 +1763,14 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
         if (ParseBoolString(envVal, b)) {
             outConfig.win32Overlay = b;
             outConfig.settingSources["win32Overlay"] = GLIDE_NG_ENV_WIN32_OVERLAY;
+        }
+    }
+
+    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_WIN32_RESTORE_DISPLAY_MODE)) {
+        bool b = false;
+        if (ParseBoolString(envVal, b)) {
+            outConfig.win32RestoreDisplayMode = b;
+            outConfig.settingSources["win32RestoreDisplayMode"] = GLIDE_NG_ENV_WIN32_RESTORE_DISPLAY_MODE;
         }
     }
 

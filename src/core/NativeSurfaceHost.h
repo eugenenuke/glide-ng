@@ -239,6 +239,27 @@ class NativeSurfaceHost {
                                                    uintptr_t ourProc);
 
   /**
+   * @brief Returns true if fullscreen Win32 attachment should restore a stuck
+   *        lower-resolution display mode (e.g., after a DirectDraw cutscene
+   *        called SetDisplayMode(640, 480) without RestoreDisplayMode()).
+   *
+   * Strictly opt-in (`restoreEnabled == true`) and fullscreen-only. Triggers
+   * when the current monitor dimensions are smaller than the requested Glide
+   * framebuffer, the largest desktop mode previously observed on that display
+   * in this process, or the monitor's registry default mode.
+   */
+  static bool ShouldRestoreWin32DisplayMode(bool restoreEnabled,
+                                            bool fullscreen,
+                                            uint32_t currentMonW,
+                                            uint32_t currentMonH,
+                                            uint32_t guestW,
+                                            uint32_t guestH,
+                                            uint32_t initialMonW,
+                                            uint32_t initialMonH,
+                                            uint32_t registryMonW,
+                                            uint32_t registryMonH);
+
+  /**
    * @brief Marks whether a blocking automatic startup splash is currently
    *        running synchronously inside `grSstWinOpen()`.
    *
@@ -278,7 +299,8 @@ class NativeSurfaceHost {
               bool forceNoWindow, const std::string& title,
               uint32_t extraSdlWindowFlags = 0, uint32_t windowScale = 1,
               bool fullscreen = false,
-              bool isolateWin32GpuSurface = false);
+              bool isolateWin32GpuSurface = false,
+              bool restoreWin32DisplayMode = false);
 
   /**
    * @brief Destroys our owned surface/child window and resets state.
@@ -429,6 +451,7 @@ class NativeSurfaceHost {
   bool AttachWin32Embedded(void* parentHwnd, bool isolateGpuSurface);
   void SyncWin32OverlayWindow(bool* outBecameVisible = nullptr,
                               bool forceRestack = false);
+  bool RestoreWin32DisplayModeIfNeeded(void* hwndPtr);
   bool ApplyWin32EmbeddedFullscreenIfNeeded(bool restoreIfIconic = false);
   void RestoreWin32EmbeddedFullscreenIfSaved();
   void InstallWin32FullscreenSubclass();
@@ -473,6 +496,7 @@ class NativeSurfaceHost {
   void* m_win32Hwnd = nullptr;
   bool m_win32OwnsHwnd = false;
   bool m_win32OwnsOverlay = false;
+  bool m_win32RestoreDisplayMode = false;
   bool m_win32FullscreenSaved = false;
   bool m_win32FullscreenApplied = false;
   bool m_inWin32FullscreenAdjust = false;

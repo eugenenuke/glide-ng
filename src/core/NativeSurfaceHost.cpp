@@ -328,16 +328,21 @@ HWND FindWin32ProcessHostHwnd() {
   return hiddenCtx.found;
 }
 
-bool GetWin32MonitorRect(HWND hwnd, RECT& outRc) {
+bool GetWin32MonitorRectAndDevice(HWND hwnd, RECT& outRc,
+                                  std::string& outDevice) {
+  outDevice.clear();
   HMONITOR mon =
       hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
            : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
-  MONITORINFO mi{};
+  MONITORINFOEXA mi{};
   mi.cbSize = sizeof(mi);
-  if (mon && GetMonitorInfoA(mon, &mi) &&
+  if (mon && GetMonitorInfoA(mon, reinterpret_cast<LPMONITORINFO>(&mi)) &&
       mi.rcMonitor.right > mi.rcMonitor.left &&
       mi.rcMonitor.bottom > mi.rcMonitor.top) {
     outRc = mi.rcMonitor;
+    if (mi.szDevice[0] != '\0') {
+      outDevice = mi.szDevice;
+    }
     return true;
   }
   const int sw = GetSystemMetrics(SM_CXSCREEN);
@@ -348,6 +353,21 @@ bool GetWin32MonitorRect(HWND hwnd, RECT& outRc) {
   }
   return false;
 }
+
+bool GetWin32MonitorRect(HWND hwnd, RECT& outRc) {
+  std::string unusedDevice;
+  return GetWin32MonitorRectAndDevice(hwnd, outRc, unusedDevice);
+}
+
+struct Win32DisplayBaseline {
+  uint32_t width = 0;
+  uint32_t height = 0;
+  bool hasDevMode = false;
+  DEVMODEA devMode{};
+};
+
+std::mutex g_win32DisplayBaselineMutex;
+std::unordered_map<std::string, Win32DisplayBaseline> g_win32DisplayBaselines;
 
 // Per-HWND subclass metadata so Win32Embedded borderless fullscreen stays
 // re-entrancy-safe across diverse legacy game WndProcs without pulling in
@@ -1668,12 +1688,36 @@ bool NativeSurfaceHost::ShouldPinWin32ModuleOnSubclassDetach(
          ourProc != 0u && curProc != ourProc;
 }
 
+bool NativeSurfaceHost::ShouldRestoreWin32DisplayMode(
+    bool restoreEnabled, bool fullscreen, uint32_t currentMonW,
+    uint32_t currentMonH, uint32_t guestW, uint32_t guestH,
+    uint32_t initialMonW, uint32_t initialMonH, uint32_t registryMonW,
+    uint32_t registryMonH) {
+  if (!restoreEnabled || !fullscreen || currentMonW == 0u ||
+      currentMonH == 0u) {
+    return false;
+  }
+  if (guestW > currentMonW || guestH > currentMonH) {
+    return true;
+  }
+  if (initialMonW > 0u && initialMonH > 0u &&
+      (currentMonW < initialMonW || currentMonH < initialMonH)) {
+    return true;
+  }
+  if (registryMonW > 0u && registryMonH > 0u &&
+      (currentMonW < registryMonW || currentMonH < registryMonH)) {
+    return true;
+  }
+  return false;
+}
+
 bool NativeSurfaceHost::Attach(void* hostHandle, uint32_t guestW,
                                uint32_t guestH, bool /*windowed*/,
                                bool forceNoWindow, const std::string& title,
                                uint32_t extraSdlWindowFlags,
                                uint32_t windowScale, bool fullscreen,
-                               bool isolateWin32GpuSurface) {
+                               bool isolateWin32GpuSurface,
+                               bool restoreWin32DisplayMode) {
   if (IsAttached()) {
     Detach();
   }
@@ -1682,6 +1726,7 @@ bool NativeSurfaceHost::Attach(void* hostHandle, uint32_t guestW,
   m_guestHeight = (guestH > 0) ? guestH : 480;
   m_quitRequested = false;
   m_fullscreen = fullscreen;
+  m_win32RestoreDisplayMode = restoreWin32DisplayMode;
 
   if (forceNoWindow) {
     m_mode = Mode::Headless;
@@ -1882,6 +1927,9 @@ bool NativeSurfaceHost::AttachWin32Standalone(uint32_t guestW, uint32_t guestH,
   int posY = CW_USEDEFAULT;
 
   RECT monRc{};
+  if (m_fullscreen && m_win32RestoreDisplayMode) {
+    RestoreWin32DisplayModeIfNeeded(nullptr);
+  }
   if (m_fullscreen && GetWin32MonitorRect(nullptr, monRc)) {
     style = WS_POPUP | WS_VISIBLE;
     posX = monRc.left;
@@ -1977,6 +2025,9 @@ bool NativeSurfaceHost::AttachWin32Embedded(void* parentHwndPtr,
 
   bool appliedAtAttach = false;
   if (m_fullscreen) {
+    if (m_win32RestoreDisplayMode) {
+      RestoreWin32DisplayModeIfNeeded(parent);
+    }
     appliedAtAttach =
         ApplyWin32EmbeddedFullscreenIfNeeded(/*restoreIfIconic=*/true);
   }
@@ -2444,6 +2495,148 @@ void NativeSurfaceHost::SyncWin32SubclassState() {
           m_win32AppliedMonRect[3] - m_win32AppliedMonRect[1];
     }
   }
+#endif
+}
+
+bool NativeSurfaceHost::RestoreWin32DisplayModeIfNeeded(void* hwndPtr) {
+#if defined(_WIN32)
+  if (!m_fullscreen || !m_win32RestoreDisplayMode) {
+    return false;
+  }
+  HWND hwnd = static_cast<HWND>(hwndPtr);
+  RECT monRc{};
+  std::string deviceName;
+  if (!GetWin32MonitorRectAndDevice(hwnd, monRc, deviceName)) {
+    return false;
+  }
+  const uint32_t curW = static_cast<uint32_t>(monRc.right - monRc.left);
+  const uint32_t curH = static_cast<uint32_t>(monRc.bottom - monRc.top);
+  const char* devPtr = deviceName.empty() ? nullptr : deviceName.c_str();
+
+  DEVMODEA curDm{};
+  curDm.dmSize = sizeof(curDm);
+  const bool hasCurDm =
+      (EnumDisplaySettingsA(devPtr, ENUM_CURRENT_SETTINGS, &curDm) != FALSE);
+
+  DEVMODEA regDm{};
+  regDm.dmSize = sizeof(regDm);
+  uint32_t regW = 0;
+  uint32_t regH = 0;
+  if (EnumDisplaySettingsA(devPtr, ENUM_REGISTRY_SETTINGS, &regDm) != FALSE) {
+    regW = static_cast<uint32_t>(regDm.dmPelsWidth);
+    regH = static_cast<uint32_t>(regDm.dmPelsHeight);
+  }
+
+  uint32_t baselineW = 0;
+  uint32_t baselineH = 0;
+  bool baselineHasDm = false;
+  DEVMODEA baselineDm{};
+  {
+    std::lock_guard<std::mutex> lock(g_win32DisplayBaselineMutex);
+    Win32DisplayBaseline& entry = g_win32DisplayBaselines[deviceName];
+    const uint64_t curArea = static_cast<uint64_t>(curW) * curH;
+    const uint64_t entryArea =
+        static_cast<uint64_t>(entry.width) * entry.height;
+    if (entry.width == 0u || entry.height == 0u || curArea > entryArea) {
+      entry.width = curW;
+      entry.height = curH;
+      if (hasCurDm) {
+        entry.devMode = curDm;
+        entry.hasDevMode = true;
+      }
+    }
+    baselineW = entry.width;
+    baselineH = entry.height;
+    baselineHasDm = entry.hasDevMode;
+    baselineDm = entry.devMode;
+  }
+
+  if (!ShouldRestoreWin32DisplayMode(m_win32RestoreDisplayMode, m_fullscreen,
+                                     curW, curH, m_guestWidth, m_guestHeight,
+                                     baselineW, baselineH, regW, regH)) {
+    return false;
+  }
+
+  struct RestoreDisplayAdjustGuard {
+    NativeSurfaceHost& host;
+    bool prevAdjust = false;
+    bool active = false;
+    RestoreDisplayAdjustGuard(NativeSurfaceHost& h, HWND targetHwnd)
+        : host(h) {
+      if (targetHwnd && host.m_mode == Mode::Win32Embedded &&
+          IsWindow(targetHwnd)) {
+        host.InstallWin32FullscreenSubclass();
+        prevAdjust = host.m_inWin32FullscreenAdjust;
+        host.m_inWin32FullscreenAdjust = true;
+        host.SyncWin32SubclassState();
+        active = true;
+      }
+    }
+    ~RestoreDisplayAdjustGuard() {
+      if (active) {
+        host.m_inWin32FullscreenAdjust = prevAdjust;
+        host.SyncWin32SubclassState();
+      }
+    }
+  } adjustGuard(*this, hwnd);
+
+  MSG peekMsg{};
+  auto pollAndQuery = [&](uint32_t& outW, uint32_t& outH) {
+    PeekMessageA(&peekMsg, nullptr, 0, 0, PM_NOREMOVE);
+    RECT rc{};
+    std::string dev;
+    if (GetWin32MonitorRectAndDevice(hwnd, rc, dev)) {
+      outW = static_cast<uint32_t>(rc.right - rc.left);
+      outH = static_cast<uint32_t>(rc.bottom - rc.top);
+    }
+  };
+
+  uint32_t afterW = curW;
+  uint32_t afterH = curH;
+  LONG cdsRes = ChangeDisplaySettingsExA(devPtr, nullptr, nullptr, 0, nullptr);
+  pollAndQuery(afterW, afterH);
+
+  if (baselineHasDm &&
+      (afterW < static_cast<uint32_t>(baselineDm.dmPelsWidth) ||
+       afterH < static_cast<uint32_t>(baselineDm.dmPelsHeight))) {
+    DEVMODEA targetDm = baselineDm;
+    targetDm.dmSize = sizeof(targetDm);
+    targetDm.dmDriverExtra = 0;
+    targetDm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+    if (targetDm.dmBitsPerPel > 0u) {
+      targetDm.dmFields |= DM_BITSPERPEL;
+    }
+    if (targetDm.dmDisplayFrequency > 0u) {
+      targetDm.dmFields |= DM_DISPLAYFREQUENCY;
+    }
+    cdsRes = ChangeDisplaySettingsExA(devPtr, &targetDm, nullptr, 0, nullptr);
+    if (cdsRes != DISP_CHANGE_SUCCESSFUL &&
+        (targetDm.dmFields & DM_DISPLAYFREQUENCY) != 0u) {
+      targetDm.dmFields &= ~static_cast<DWORD>(DM_DISPLAYFREQUENCY);
+      cdsRes = ChangeDisplaySettingsExA(devPtr, &targetDm, nullptr, 0, nullptr);
+    }
+    pollAndQuery(afterW, afterH);
+  }
+
+  if (afterW != curW || afterH != curH) {
+    m_win32FullscreenApplied = false;
+    GLIDE_LOG(INFO, "WSI",
+              "NativeSurfaceHost: restored stuck Win32 display mode ("
+                  << curW << "x" << curH << " -> " << afterW << "x" << afterH
+                  << ", guest=" << m_guestWidth << "x" << m_guestHeight
+                  << ", cds=" << cdsRes << ").");
+    return true;
+  }
+
+  GLIDE_LOG(DEBUG, "WSI",
+            "NativeSurfaceHost: Win32 display mode restore did not change "
+            "dimensions ("
+                << curW << "x" << curH << ", guest=" << m_guestWidth << "x"
+                << m_guestHeight << ", cds=" << cdsRes << ").");
+  return false;
+#else
+  (void)hwndPtr;
+  return false;
 #endif
 }
 
@@ -3324,6 +3517,7 @@ void NativeSurfaceHost::Detach() {
   m_win32Hwnd = nullptr;
   m_win32OwnsHwnd = false;
   m_win32OwnsOverlay = false;
+  m_win32RestoreDisplayMode = false;
   m_win32FullscreenSaved = false;
   m_win32FullscreenApplied = false;
   m_inWin32FullscreenAdjust = false;
@@ -3599,6 +3793,9 @@ bool NativeSurfaceHost::SyncBounds(uint32_t& outPixelW, uint32_t& outPixelH) {
     if (m_win32ResetFullscreenTracking.exchange(false,
                                                 std::memory_order_relaxed)) {
       m_win32FullscreenApplied = false;
+      if (m_fullscreen && m_win32RestoreDisplayMode) {
+        RestoreWin32DisplayModeIfNeeded(parent);
+      }
     }
     const bool hadAppliedFullscreen = m_win32FullscreenApplied;
     bool appliedFullscreen = false;
