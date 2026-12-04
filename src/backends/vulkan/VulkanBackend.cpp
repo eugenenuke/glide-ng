@@ -3512,7 +3512,7 @@ void VulkanBackend::LoadGammaTable(uint32_t nentries, const uint32_t* rTable,
                                    const uint32_t* gTable,
                                    const uint32_t* bTable) {
   std::lock_guard<std::mutex> lock(m_mutex);
-  GLIDE_LOG(INFO, "Vulkan", "LoadGammaTable: nentries=" << nentries);
+  GLIDE_LOG(DEBUG, "Vulkan", "LoadGammaTable: nentries=" << nentries);
   if (nentries == 0 || (!rTable && !gTable && !bTable)) return;
   const uint32_t count = std::min(nentries, 256u);
   for (uint32_t i = 0; i < count; i++) {

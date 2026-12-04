@@ -241,6 +241,12 @@ class TextureManager {
   // tables (authentic guTexMemReset semantics).
   void ClearTextures();
 
+  // Mark all CPU-resident TMU textures as not-yet-uploaded to the active
+  // graphics backend (called when a backend tears down its GPU context and
+  // texture objects on DetachWindow/ResetState so a subsequent reopen +
+  // grTexSource() re-uploads them cleanly without app re-download).
+  void InvalidateBackendUploads();
+
   // 6. Full engine reset: purge TMU textures, palette/NCC tables, and UMA state.
   void Reset();
 

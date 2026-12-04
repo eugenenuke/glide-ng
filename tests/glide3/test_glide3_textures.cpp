@@ -2610,3 +2610,160 @@ TEST_CASE("Glide 3.x: OpenGL ES Immutable Sampler Cache Switching",
   CHECK(testedBackends >= 1);
 }
 
+TEST_CASE("Textures: Resident TMU Textures Survive DetachWindow/AttachWindow Reopen",
+          "[Textures][Reopen][GLES]") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kAddrGreen = 0x1000u;
+  constexpr uint32_t kAddrBlue = 0x2000u;
+  constexpr uint32_t kAddrMissing = 0x3000u;
+
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  auto& tm = TextureManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  struct CleanupGuard {
+    TextureManager& tmRef;
+    BackendManager& bmRef;
+    EmulationRegistry& regRef;
+    const WrapperConfig& cfgRef;
+    ~CleanupGuard() {
+      tmRef.Reset();
+      bmRef.ShutdownBackend();
+      regRef.GetConfig() = cfgRef;
+    }
+  } guard{tm, bm, reg, savedCfg};
+
+  std::vector<uint16_t> greenTex(16u, 0x07E0u);  // 4x4 RGB565 pure green
+  std::vector<uint16_t> blueTex(16u, 0x001Fu);   // 4x4 RGB565 pure blue
+
+  int testedBackends = 0;
+  for (const char* beName : {"software", "opengl_es", "vulkan"}) {
+    tm.Reset();
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    cfg.hudMask = HUD_FPS;
+    reg.GetConfig() = cfg;
+
+    if (!bm.EstablishBackend(cfg)) {
+      continue;
+    }
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    if (!be->AttachWindow(nullptr, kW, kH, false)) {
+      bm.ShutdownBackend();
+      continue;
+    }
+    testedBackends++;
+
+    // Download two resident textures without re-downloading across reopen.
+    REQUIRE(tm.DownloadMipMap(0u, kAddrGreen, /*lodMin=*/6, /*lodMax=*/6,
+                              /*aspect=*/3u, GR_TEXFMT_RGB_565,
+                              greenTex.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kAddrBlue, /*lodMin=*/6, /*lodMax=*/6,
+                              /*aspect=*/3u, GR_TEXFMT_RGB_565,
+                              blueTex.data()));
+
+    auto applyRenderState = [be]() {
+      be->SetPixelFormat(0u);
+      be->SetSstOrigin(0u);
+      be->SetClipWindow(0u, 0u, kW, kH);
+      be->SetDepthState(0u, 7u, false, 0);
+      be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+      be->SetAlphaTestState(7u, 0u);
+      be->SetColorCombineExt(0u);
+      be->SetAlphaCombineExt(0u);
+      be->SetCombinerMode(3u, 8u, 2u, 1u, false, 1u, 0u, 0u, 0u, false);
+      be->SetTexCombinerMode(0u, 1u, 0u, 1u, 0u, false, false);
+      be->SetTexMipMapMode(0u, 0u, false);
+      be->SetTexLodBias(0u, 0.0f);
+      be->SetSTWHintState(0u);
+    };
+    applyRenderState();
+
+    auto drawFullQuad = [be]() {
+      auto makeV = [](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        mv.tex = {s, t, 0.0f, 0.0f};
+        mv.tmu_oow = {1.0f, 1.0f};
+        return mv;
+      };
+      be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+      const ModernVertex vTL = makeV(0.0f, 0.0f, 0.0f, 0.0f);
+      const ModernVertex vTR = makeV(64.0f, 0.0f, 256.0f, 0.0f);
+      const ModernVertex vBR = makeV(64.0f, 64.0f, 256.0f, 256.0f);
+      const ModernVertex vBL = makeV(0.0f, 64.0f, 0.0f, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+    };
+
+    auto readCenter = [be]() {
+      uint32_t px = 0u;
+      REQUIRE(be->ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &px));
+      return px;
+    };
+
+    // 1. Pre-reopen draw with green texture + SwapBuffers (exercises HUD pass).
+    tm.PrepareTextureForBind(0u, kAddrGreen);
+    be->BindTexture(0u, kAddrGreen, 1u, 1u, 0u, 0u);
+    drawFullQuad();
+    const uint32_t prePx = readCenter();
+    INFO(beName << " pre-reopen green=0x" << std::hex << prePx);
+    CHECK(((prePx >> 16) & 0xFFu) <= 20u);
+    CHECK(((prePx >> 8) & 0xFFu) >= 230u);
+    CHECK((prePx & 0xFFu) <= 20u);
+    REQUIRE(be->SwapBuffers());
+
+    // 2. Reopen window/context without re-downloading textures.
+    be->DetachWindow();
+    REQUIRE(be->AttachWindow(nullptr, kW, kH, false));
+    applyRenderState();
+
+    // Pre-downloaded green texture must re-upload cleanly via PrepareTextureForBind.
+    tm.PrepareTextureForBind(0u, kAddrGreen);
+    be->BindTexture(0u, kAddrGreen, 1u, 1u, 0u, 0u);
+    drawFullQuad();
+    const uint32_t postGreenPx = readCenter();
+    INFO(beName << " post-reopen resident green=0x" << std::hex << postGreenPx);
+    CHECK(((postGreenPx >> 16) & 0xFFu) <= 20u);
+    CHECK(((postGreenPx >> 8) & 0xFFu) >= 230u);
+    CHECK((postGreenPx & 0xFFu) <= 20u);
+
+    // 3. Binding previously resident non-active blue texture must also succeed.
+    tm.PrepareTextureForBind(0u, kAddrBlue);
+    be->BindTexture(0u, kAddrBlue, 1u, 1u, 0u, 0u);
+    drawFullQuad();
+    const uint32_t postBluePx = readCenter();
+    INFO(beName << " post-reopen resident blue=0x" << std::hex << postBluePx);
+    CHECK(((postBluePx >> 16) & 0xFFu) <= 20u);
+    CHECK(((postBluePx >> 8) & 0xFFu) <= 20u);
+    CHECK((postBluePx & 0xFFu) >= 230u);
+
+    // 4. Binding an unpopulated TMU address must not leak the previously bound
+    // blue texture onto the active texture unit (achromatic fallback across
+    // GL=0/black, VK=dummy/white, SW=default).
+    be->BindTexture(0u, kAddrMissing, 1u, 1u, 0u, 0u);
+    drawFullQuad();
+    const uint32_t missingPx = readCenter();
+    const uint32_t missR = (missingPx >> 16) & 0xFFu;
+    const uint32_t missG = (missingPx >> 8) & 0xFFu;
+    const uint32_t missB = missingPx & 0xFFu;
+    INFO(beName << " missing-tex=0x" << std::hex << missingPx);
+    CHECK(missR == missB);
+    CHECK(missG == missB);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+  }
+  CHECK(testedBackends >= 1);
+}
+

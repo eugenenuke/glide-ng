@@ -418,7 +418,7 @@ void GlideStateTracker::LoadGammaTable_Locked(uint32_t nentries,
                                        const uint32_t* gTable,
                                        const uint32_t* bTable) {
   MarkStateDirty();
-  GLIDE_LOG(INFO, "StateTracker", "LoadGammaTable: nentries=" << nentries);
+  GLIDE_LOG(DEBUG, "StateTracker", "LoadGammaTable: nentries=" << nentries);
   if (nentries == 0 || (!rTable && !gTable && !bTable)) return;
   const uint32_t count = std::min(nentries, 256u);
   for (uint32_t i = 0; i < count; i++) {

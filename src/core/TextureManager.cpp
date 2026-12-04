@@ -1954,10 +1954,21 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
                      dstRawAyiq, dstRawAp88);
 
   // Call the backend to perform the partial (or full, if palette changed) GPU upload
+  const bool umaActive = m_umaEnabled.load(std::memory_order_relaxed);
+  const bool needFullUpload =
+      !tex->uploadedToBackendPerTmu[tmu] ||
+      ((tex->isPaletted || tex->isNcc) &&
+       tex->uploadedTableHashPerTmu[tmu] != tex->swizzledTableHash);
+  GLIDE_LOG(TRACE, "TextureManager",
+            "DownloadMipMapPartial: tmu=" << tmu << " addr=0x" << std::hex
+                << startAddress << std::dec << " lod=" << thisLod << "/"
+                << largeLod << " dim=" << w << "x" << h << " fmt=" << format
+                << " rows=" << startRow << ".." << endRow
+                << " reuse=" << (canReuseExisting ? 1 : 0)
+                << " path=" << (needFullUpload ? "full" : "partial")
+                << " uma=" << (umaActive ? 1 : 0));
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
-    if (!tex->uploadedToBackendPerTmu[tmu] ||
-        ((tex->isPaletted || tex->isNcc) &&
-         tex->uploadedTableHashPerTmu[tmu] != tex->swizzledTableHash)) {
+    if (needFullUpload) {
       TelemetryManager::GetInstance().RecordTexUpload(
           CalcSwizzledUploadBytes(*tex));
       b->UploadTexture(tmu, startAddress, *tex);
@@ -1972,7 +1983,7 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
                               endRow);
     }
     // In UMA mode, invalidate the other TMU's upload flag so next bind syncs.
-    if (m_umaEnabled.load(std::memory_order_relaxed)) {
+    if (umaActive) {
       tex->uploadedToBackendPerTmu[1u - tmu] = false;
     }
   }
@@ -2411,6 +2422,19 @@ void TextureManager::ClearTextures() {
   GLIDE_LOG(INFO, "TextureManager",
             "Cleared Virtual TMU texture pools (palette & NCC tables "
             "preserved).");
+}
+
+void TextureManager::InvalidateBackendUploads() {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  for (int i = 0; i < 2; ++i) {
+    for (auto& kv : m_tmus[i].textures) {
+      if (kv.second) {
+        kv.second->uploadedToBackend = false;
+        kv.second->uploadedToBackendPerTmu[0] = false;
+        kv.second->uploadedToBackendPerTmu[1] = false;
+      }
+    }
+  }
 }
 
 void TextureManager::Reset() {

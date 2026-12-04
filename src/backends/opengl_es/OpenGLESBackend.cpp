@@ -219,8 +219,10 @@ void OpenGLESBackend::Shutdown() {
 }
 
 void OpenGLESBackend::ResetState() {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::unique_lock<std::mutex> lock(m_mutex);
   ResetState_Locked();
+  lock.unlock();
+  TextureManager::GetInstance().InvalidateBackendUploads();
 }
 
 void OpenGLESBackend::InvalidateGlBindingCache() {
@@ -293,6 +295,10 @@ bool OpenGLESBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
   m_guestWidth = width;
   m_guestHeight = height;
   ResetState_Locked();
+  lock.unlock();
+  TextureManager::GetInstance().InvalidateBackendUploads();
+  lock.lock();
+  if (!m_initialized) return false;
   m_headlessMode = true;  // Force offscreen rendering unconditionally for
                           // hybrid presentation
   m_msaaSamples = ResolveDesiredMsaaSamples_Locked();
@@ -774,6 +780,14 @@ void OpenGLESBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   m_windowAttached = false;
   m_passthruSuspended.store(false, std::memory_order_relaxed);
   BumpAllLfbReadGens_Locked();
+
+  // DestroyGLContext() deleted all GL texture objects; invalidate
+  // TextureManager's per-TMU upload flags outside m_mutex (preserving strict
+  // TextureManager -> Backend lock ordering) so a subsequent AttachWindow()
+  // + grTexSource() re-uploads still-resident CPU textures cleanly.
+  lock.unlock();
+  TextureManager::GetInstance().InvalidateBackendUploads();
+  lock.lock();
 }
 
 void OpenGLESBackend::PresentToWindowSurface(uint32_t hostW, uint32_t hostH) {
@@ -933,9 +947,15 @@ void OpenGLESBackend::PresentToWindowSurface(uint32_t hostW, uint32_t hostH) {
     }
   }
 
+  // Unbind internal presentation/Gamma-LUT/HUD textures so a subsequent draw
+  // on an unbound or missing TMU can never sample m_glHudTex or m_fboTextures.
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, 0);
   glBindVertexArray(0);
   glUseProgram(0);
-  glActiveTexture(GL_TEXTURE0);
+  InvalidateGlBindingCache();
 
   checkGLError("PresentToWindowSurface");
 }
@@ -4048,7 +4068,7 @@ void OpenGLESBackend::LoadGammaTable_Locked(uint32_t nentries,
                                             const uint32_t* gTable,
                                             const uint32_t* bTable) {
   GLIDE_LOG(
-      INFO, "GLES",
+      DEBUG, "GLES",
       "LoadGammaTable: nentries=" << nentries << ", tex=" << m_glGammaLutTex);
   if (nentries == 0 || (!rTable && !gTable && !bTable)) return;
 

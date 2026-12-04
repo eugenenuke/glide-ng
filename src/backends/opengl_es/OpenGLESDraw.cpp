@@ -1178,26 +1178,32 @@ void OpenGLESBackend::FlushBatch(bool fromStateFlush) {
     m_cachedBoundProgram = activeProg;
   }
 
-  // Bind active textures and samplers to their texture units only when changed
+  // Bind active textures and samplers to their texture units only when changed;
+  // unbind (0) when a TMU has no valid GPU texture so internal presentation/HUD
+  // textures can never leak onto an unbound or missing texture unit.
   for (uint32_t tmu = 0; tmu < 2; ++tmu) {
-    uint32_t addr = m_boundTexAddress[tmu];
-    if (addr != 0xFFFFFFFF) {
+    uint32_t texId = 0u;
+    const uint32_t addr = m_boundTexAddress[tmu];
+    if (addr != kUnboundTexAddress) {
       auto it = m_glesTextures[tmu].find(addr);
-      if (it != m_glesTextures[tmu].end() && it->second && it->second->id != 0) {
-        const uint32_t texId = it->second->id;
-        if (m_cachedBoundTex[tmu] != texId) {
-          if (m_cachedActiveTexUnit != tmu) {
-            glActiveTexture(GL_TEXTURE0 + tmu);
-            m_cachedActiveTexUnit = tmu;
-          }
-          glBindTexture(GL_TEXTURE_2D, texId);
-          m_cachedBoundTex[tmu] = texId;
-        }
-        const uint32_t sampler = GetOrCreateGlesSampler_Locked(tmu);
-        if (sampler != 0u && m_cachedBoundSampler[tmu] != sampler) {
-          glBindSampler(tmu, sampler);
-          m_cachedBoundSampler[tmu] = sampler;
-        }
+      if (it != m_glesTextures[tmu].end() && it->second &&
+          it->second->id != 0) {
+        texId = it->second->id;
+      }
+    }
+    if (m_cachedBoundTex[tmu] != texId) {
+      if (m_cachedActiveTexUnit != tmu) {
+        glActiveTexture(GL_TEXTURE0 + tmu);
+        m_cachedActiveTexUnit = tmu;
+      }
+      glBindTexture(GL_TEXTURE_2D, texId);
+      m_cachedBoundTex[tmu] = texId;
+    }
+    if (texId != 0u) {
+      const uint32_t sampler = GetOrCreateGlesSampler_Locked(tmu);
+      if (sampler != 0u && m_cachedBoundSampler[tmu] != sampler) {
+        glBindSampler(tmu, sampler);
+        m_cachedBoundSampler[tmu] = sampler;
       }
     }
   }
