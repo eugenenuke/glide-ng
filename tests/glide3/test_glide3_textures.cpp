@@ -2767,3 +2767,162 @@ TEST_CASE("Textures: Resident TMU Textures Survive DetachWindow/AttachWindow Reo
   CHECK(testedBackends >= 1);
 }
 
+TEST_CASE(
+    "Textures: Partial-Uploaded Paletted Texture Hits Backend Content Cache "
+    "Across Palette Swaps",
+    "[Textures][Palette][PartialCache]") {
+  using namespace GlideWrapper;
+
+  constexpr uint32_t kW = 64u;
+  constexpr uint32_t kH = 64u;
+  constexpr uint32_t kAddr = 0x1000u;
+  constexpr uint32_t kTexDim = 16u;
+  constexpr int32_t kLod16 = 4;  // 16x16 (256 >> 4)
+
+  auto& reg = EmulationRegistry::GetInstance();
+  auto& bm = BackendManager::GetInstance();
+  auto& tm = TextureManager::GetInstance();
+  const WrapperConfig savedCfg = reg.GetConfig();
+
+  struct CleanupGuard {
+    TextureManager& tmRef;
+    BackendManager& bmRef;
+    EmulationRegistry& regRef;
+    const WrapperConfig& cfgRef;
+    ~CleanupGuard() {
+      tmRef.Reset();
+      bmRef.ShutdownBackend();
+      regRef.GetConfig() = cfgRef;
+    }
+  } guard{tm, bm, reg, savedCfg};
+
+  std::array<uint32_t, 256> palRed{};
+  palRed.fill(0xFFFF0000u);  // ARGB pure red for index 1
+  palRed[2] = 0xFF0000FFu;   // ARGB pure blue for index 2
+
+  std::array<uint32_t, 256> palGreen{};
+  palGreen.fill(0xFF00FF00u);  // ARGB pure green for index 1
+
+  std::vector<uint8_t> halfStripIdx1(kTexDim * 8u, 1u);
+  std::vector<uint8_t> fullStripIdx2(kTexDim * kTexDim, 2u);
+
+  int testedBackends = 0;
+  for (const char* beName : {"software", "opengl_es", "vulkan"}) {
+    tm.Reset();
+    WrapperConfig cfg = savedCfg;
+    cfg.backend = beName;
+    cfg.forceNoWindow = true;
+    cfg.model = CardModel::Voodoo5;
+    cfg.msaaSamples = 1u;
+    reg.GetConfig() = cfg;
+
+    if (!bm.EstablishBackend(cfg)) {
+      continue;
+    }
+    auto* be = bm.GetBackend();
+    REQUIRE(be != nullptr);
+    if (!be->AttachWindow(nullptr, kW, kH, false)) {
+      bm.ShutdownBackend();
+      continue;
+    }
+    testedBackends++;
+
+    be->SetPixelFormat(0u);
+    be->SetSstOrigin(0u);
+    be->SetClipWindow(0u, 0u, kW, kH);
+    be->SetDepthState(0u, 7u, false, 0);
+    be->SetBlendState(4u, 0u, 4u, 0u);  // ONE, ZERO
+    be->SetAlphaTestState(7u, 0u);
+    be->SetColorCombineExt(0u);
+    be->SetAlphaCombineExt(0u);
+    be->SetCombinerMode(3u, 8u, 2u, 1u, false, 1u, 0u, 0u, 0u, false);
+    be->SetTexCombinerMode(0u, 1u, 0u, 1u, 0u, false, false);
+    be->SetTexMipMapMode(0u, 0u, false);
+    be->SetTexLodBias(0u, 0.0f);
+    be->SetSTWHintState(0u);
+
+    auto drawAndReadCenter = [be]() {
+      auto makeV = [](float x, float y, float s, float t) {
+        ModernVertex mv{};
+        mv.pos = {x, y, 0.5f, 1.0f};
+        mv.color = {1.0f, 1.0f, 1.0f, 1.0f};
+        mv.tex = {s, t, 0.0f, 0.0f};
+        mv.tmu_oow = {1.0f, 1.0f};
+        return mv;
+      };
+      be->ClearBuffer(0xFF000000u, 255u, 1.0f, 3u);
+      const ModernVertex vTL = makeV(0.0f, 0.0f, 0.0f, 0.0f);
+      const ModernVertex vTR = makeV(64.0f, 0.0f, 256.0f, 0.0f);
+      const ModernVertex vBR = makeV(64.0f, 64.0f, 256.0f, 256.0f);
+      const ModernVertex vBL = makeV(0.0f, 64.0f, 0.0f, 256.0f);
+      be->DrawTriangle(vTL, vTR, vBR);
+      be->DrawTriangle(vTL, vBR, vBL);
+      be->FlushBins();
+      uint32_t px = 0u;
+      REQUIRE(be->ReadLFB(1u, 32u, 32u, 1u, 1u, 4u, &px));
+      return px;
+    };
+
+    auto bindWithPalette = [&](const std::array<uint32_t, 256>& pal) {
+      REQUIRE(tm.DownloadTable(0u, GR_TEXTABLE_PALETTE, pal.data()));
+      tm.PrepareTextureForBind(0u, kAddr);
+      tm.SyncBoundTextures();
+      be->BindTexture(0u, kAddr, 1u, 1u, 0u, 0u);
+    };
+
+    // Upload 16x16 GR_TEXFMT_P_8 texture in two partial strips (leaves
+    // rawDataHash == 0 until lazily computed on bind).
+    REQUIRE(tm.DownloadTable(0u, GR_TEXTABLE_PALETTE, palRed.data()));
+    REQUIRE(tm.DownloadMipMapPartial(0u, kAddr, kLod16, kLod16, /*aspect=*/3u,
+                                     GR_TEXFMT_P_8, halfStripIdx1.data(), 0, 7));
+    REQUIRE(tm.DownloadMipMapPartial(0u, kAddr, kLod16, kLod16, /*aspect=*/3u,
+                                     GR_TEXFMT_P_8, halfStripIdx1.data(), 8,
+                                     15));
+
+    // Warm up both palette variants in the backend content cache.
+    bindWithPalette(palGreen);
+    (void)drawAndReadCenter();
+    bindWithPalette(palRed);
+    (void)drawAndReadCenter();
+    REQUIRE(be->SwapBuffers());
+
+    // Steady-state palette swaps must hit Fast Path 2 without CPU reswizzle.
+    const uint64_t skippedBefore = tm.GetSkippedCpuDecodeCount();
+    for (int iter = 0; iter < 2; ++iter) {
+      bindWithPalette(palGreen);
+      const uint32_t gPx = drawAndReadCenter();
+      INFO(beName << " cached green=0x" << std::hex << gPx);
+      CHECK(((gPx >> 16) & 0xFFu) <= 20u);
+      CHECK(((gPx >> 8) & 0xFFu) >= 230u);
+      CHECK((gPx & 0xFFu) <= 20u);
+
+      bindWithPalette(palRed);
+      const uint32_t rPx = drawAndReadCenter();
+      INFO(beName << " cached red=0x" << std::hex << rPx);
+      CHECK(((rPx >> 16) & 0xFFu) >= 230u);
+      CHECK(((rPx >> 8) & 0xFFu) <= 20u);
+      CHECK((rPx & 0xFFu) <= 20u);
+    }
+    const uint64_t skippedAfter = tm.GetSkippedCpuDecodeCount();
+    INFO(beName << " skippedCpuDecodes delta=" << (skippedAfter - skippedBefore));
+    CHECK(skippedAfter >= skippedBefore + 4u);
+
+    // Partial mutation must invalidate the lazy rawDataHash and render the new
+    // texels (index 2 -> pure blue in palRed) instead of stale cached red.
+    REQUIRE(tm.DownloadMipMapPartial(0u, kAddr, kLod16, kLod16, /*aspect=*/3u,
+                                     GR_TEXFMT_P_8, fullStripIdx2.data(), 0,
+                                     15));
+    bindWithPalette(palRed);
+    const uint32_t bPx = drawAndReadCenter();
+    INFO(beName << " post-mutation blue=0x" << std::hex << bPx);
+    CHECK(((bPx >> 16) & 0xFFu) <= 20u);
+    CHECK(((bPx >> 8) & 0xFFu) <= 20u);
+    CHECK((bPx & 0xFFu) >= 230u);
+
+    be->DetachWindow();
+    bm.ShutdownBackend();
+  }
+  CHECK(testedBackends >= 1);
+}
+
+

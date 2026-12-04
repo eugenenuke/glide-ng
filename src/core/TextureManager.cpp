@@ -110,6 +110,58 @@ uint64_t HashTableBytes(const void* data, size_t len) {
                          reinterpret_cast<const uint8_t*>(data), len);
 }
 
+// Domain tag separating lazily-computed per-level raw table hashes from
+// single-call DownloadMipMap incomingHash values (prevents false bypasses in
+// DownloadMipMap's rawDataHash equality check while giving
+// CalculateVirtualTextureHash a stable O(1) key across palette/NCC table swaps).
+constexpr uint64_t kLazyRawTableHashDomainTag = 0x50414C5441424C45ULL;  // "PALTABLE"
+
+uint64_t ComputeRawTableDataHash(const VirtualTexture& tex) {
+  uint64_t h = Hash::kFnv1aOffsetBasis64 ^ kLazyRawTableHashDomainTag;
+  const uint32_t header[4] = {
+      static_cast<uint32_t>(tex.largeLod),
+      static_cast<uint32_t>(tex.smallLod),
+      tex.aspectRatio,
+      tex.format,
+  };
+  h = FastHashBytes64(h, reinterpret_cast<const uint8_t*>(header),
+                      sizeof(header));
+  auto hashVec8 = [&h](const std::vector<std::vector<uint8_t>>& levels) {
+    if (levels.empty()) return false;
+    for (const auto& lvl : levels) {
+      const uint32_t sz = static_cast<uint32_t>(lvl.size());
+      h = FastHashBytes64(h, reinterpret_cast<const uint8_t*>(&sz), sizeof(sz));
+      if (!lvl.empty()) {
+        h = FastHashBytes64(h, lvl.data(), lvl.size());
+      }
+    }
+    return true;
+  };
+  auto hashVec16 = [&h](const std::vector<std::vector<uint16_t>>& levels) {
+    if (levels.empty()) return false;
+    for (const auto& lvl : levels) {
+      const uint32_t sz = static_cast<uint32_t>(lvl.size());
+      h = FastHashBytes64(h, reinterpret_cast<const uint8_t*>(&sz), sizeof(sz));
+      if (!lvl.empty()) {
+        h = FastHashBytes64(h, reinterpret_cast<const uint8_t*>(lvl.data()),
+                            lvl.size() * sizeof(uint16_t));
+      }
+    }
+    return true;
+  };
+  bool hashed = false;
+  if (tex.format == 0x5u || tex.format == 0x6u) {
+    hashed = hashVec8(tex.raw8BitMipLevels);
+  } else if (tex.format == 0x1u) {
+    hashed = hashVec8(tex.rawYiqMipLevels);
+  } else if (tex.format == 0x9u) {
+    hashed = hashVec16(tex.rawAyiqMipLevels);
+  } else if (tex.format == 0xeu) {
+    hashed = hashVec16(tex.rawAp88MipLevels);
+  }
+  return hashed ? Hash::NonZeroHash64(h) : 0ULL;
+}
+
 constexpr uint32_t kTexFmtFxt1 = 0x11u;
 constexpr uint32_t kTexFmtArgb8888 = 0x12u;
 constexpr uint32_t kTexFmtYuyv422 = 0x13u;
@@ -1047,6 +1099,20 @@ void TextureManager::EnsureTextureReady_Locked(
           (!texPtr->isPaletted || tableStatePtr->paletteTableLoaded)));
     if (tmuUpToDate) {
       return;
+    }
+
+    // Lazily populate rawDataHash for partially or incrementally downloaded
+    // paletted/NCC textures (e.g. grTexDownloadMipMapLevelPartial / merged
+    // grTexDownloadMipMapLevel) so Fast Path 2 (backend content-addressed GPU
+    // cache) can bypass per-frame CPU reswizzle + full upload on palette swaps.
+    if (usesTable && texPtr->rawDataHash == 0) {
+      const uint64_t lazyHash = ComputeRawTableDataHash(*texPtr);
+      if (lazyHash != 0) {
+        if (texPtr.use_count() > 1) {
+          texPtr = std::make_shared<VirtualTexture>(*texPtr);
+        }
+        texPtr->rawDataHash = lazyHash;
+      }
     }
 
     // Fast path 2: backend content-addressed GPU cache already holds this
