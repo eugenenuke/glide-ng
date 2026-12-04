@@ -8,15 +8,25 @@ A curated per-title catalog of real-world 3dfx Glide games, official 3dfx tech d
 
 ## How Drop-In `glide-ng.ini` Presets Work
 
-1. **Copy the title's `glide-ng.ini`** (from its catalog directory below) into the same folder as the game or demo executable — or point to it directly without copying via `GLIDE_NG_CONFIG=/path/to/glide-ng.ini`. Verified DOSBox catalog titles that include a portable `game.sh` (and optional `dosbox-override.conf`) can scaffold the entire game folder in one command via `glide-dosbox init --catalog=<slug> --cdimg=/path/to/disc.cue` (see the [DOSBox Glide Launcher Guide](../user-guide/dosbox-launcher.md)).
+1. **Copy the title's `glide-ng.ini`** (from its catalog directory below) into the same folder as the game or demo executable — or point to it directly without copying via `GLIDE_NG_CONFIG=/path/to/glide-ng.ini`. Verified catalog titles that include a portable `game.sh` can scaffold the entire game folder in one command via `glide-dosbox init --catalog=<slug>` (DOS/32, see [DOSBox Glide Launcher Guide](../user-guide/dosbox-launcher.md)) or `glide-wine init --catalog=<slug>` (Win32/Wine, `tools/glide-wine/glide-wine`).
 2. **Ensure `glide-ng` is available**:
    - **Linux / DOSBox pass-through**: Install `glide-ng` system-wide (no loader overrides needed), or set `LD_LIBRARY_PATH=/path/to/glide-ng/lib` when running directly from a local build directory (see [Building & Installing](../user-guide/building-and-installing.md)).
    - **Win32 / Wine / Proton**: Copy `glide-ng`'s `glide.dll` (Glide 2.11), `glide2x.dll`, and/or `glide3x.dll` next to the `.exe` and pass `WINEDLLOVERRIDES="glide,glide2x,glide3x=n"`.
 3. **Override on the fly**: Configuration precedence is always (lowest → highest):
-   `Built-in defaults` < `glide-ng.ini` < `Authentic 3dfx env vars (FX_GLIDE_* / SST_* / SSTV2_*)` < `GLIDE_NG_* env vars`.
+   `Built-in defaults` < `Global user INI (~/.config/glide-ng/glide-ng.ini)` < `Per-game glide-ng.ini` < `Authentic 3dfx env vars (FX_GLIDE_* / SST_* / SSTV2_*)` < `GLIDE_NG_* env vars`.
    For example, `GLIDE_NG_BACKEND=software GLIDE_NG_SW_SIMD=avx512` overrides `[core] backend` and `[software] simd` from any preset without editing the file.
 
-See [Configuration & Environment Variables](../user-guide/configuration.md), [Hardware Profiles & Glide Versions](../user-guide/hardware-and-versions.md), and [`glide-ng.ini.example`](../../glide-ng.ini.example) for the complete reference of supported keys.
+See [Configuration & Environment Variables](../user-guide/configuration.md), [Hardware Profiles & Glide Versions](../user-guide/hardware-and-versions.md), [Troubleshooting Guide](../user-guide/troubleshooting.md), and [`glide-ng.ini.example`](../../glide-ng.ini.example) for the complete reference of supported keys.
+
+---
+
+## Reference Validation Environment & Tuning Scope
+
+Classic Glide games often depend on legacy OS assumptions (16-bit installers, single-core timing, `<2 GB` RAM arithmetic, direct hardware I/O probes, or unguarded DirectDraw/Glide mode transitions) that require complementary tuning alongside `glide-ng`. All catalog entries, presets, and `game.sh` recipes below are empirically validated on the following reference stack:
+
+- **Win32 / Wine:** `wine-cachyos` 10.0 (`win64` WoW64 prefix) + `gamescope` on Linux Wayland/XWayland. In rare cases where a 16-bit installer or legacy Win9x runtime cannot execute under WoW64, recipes either unpack CD payloads host-side (`unshield`, direct CD copy, native SFX extraction) or select a 32-bit `wine-ge-8-26` runner (e.g., *Jane's Longbow 2*).
+- **DOS / 32-Bit:** `DOSBox-X` and 3dfx-patched `DOSBox-SVN` using `glide-ng`'s `GLIDE2X.OVL` pass-through bridge.
+- **Complementary Compatibility Layers:** Orthogonal DirectDraw wrappers (`cnc-ddraw`, `dgVoodoo2`, `dxwrapper`, `DDrawCompat`) via `glide-wine --ddraw=<name>` for 2D menus/FMVs, CDEmu for mixed-mode or pure Redbook Audio CDs, and opt-in SHA-256-verified binary patches (`patches/*.json`) for upstream executable bugs.
 
 ---
 

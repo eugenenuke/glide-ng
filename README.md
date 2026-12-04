@@ -17,8 +17,18 @@ It runs classic 1990s and early-2000s DOS (via DOSBox pass-through), Win32 (via 
   - **OpenGL ES 3.2 / Win32 WGL 3.3 Core**: Direct EGL 1.5 on Linux (X11/Wayland/headless) and WGL on Windows/Wine.
   - **Software**: Bit-exact CPU reference rasterizer with runtime CPUID/XSAVE SIMD dispatch (`scalar`, `avx2` default, `avx512` 4×4 16-pixel rasterizer, `auto`).
 - **Complete 3dfx Hardware & VSA-100 Support**: Emulates `VoodooGraphics` (SST-1), `VoodooRush` (SST-96), `Voodoo2` (CVG, default), `VoodooBanshee`, `Voodoo3`, `Voodoo4`, and `Voodoo5`, including VSA-100 2×/4× Spatial AA, T-Buffer, 8-bit hardware Stencil, `COMBINE`, `TEXFMT` (FXT1/DXT/YUV/ARGB8888), and 2048×2048 textures.
-- **Unified Configuration & Telemetry**: Configured via [`glide-ng.ini`](glide-ng.ini.example), authentic `FX_GLIDE_*` / `SST_*` / `SSTV2_*` environment variables, or `GLIDE_NG_*` overrides, with a DXVK-style on-screen HUD (`GLIDE_NG_HUD`) and per-frame CSV performance tracing.
+- **Unified Configuration & Telemetry**: Configured via optional global user defaults (`~/.config/glide-ng/glide-ng.ini` / `%APPDATA%\glide-ng\glide-ng.ini`), per-game [`glide-ng.ini`](glide-ng.ini.example), authentic `FX_GLIDE_*` / `SST_*` / `SSTV2_*` environment variables, or `GLIDE_NG_*` overrides, with a DXVK-style on-screen HUD (`GLIDE_NG_HUD`) and per-frame CSV performance tracing.
 - **Portable Diagnostics & Benchmarks**: Includes pure C99 `glide_info`, `glide_bench` (GlideMark), and `glide_envtest` for Linux, Win32/Wine, and optional Open Watcom v2 DOS/32.
+
+---
+
+## Compatibility Reality & Verified Catalog
+
+Running 1996–2001 3dfx titles on modern multi-core CPUs, multi-GB RAM, Wayland/Gamescope displays, and Wine WoW64 or DOSBox routinely requires game-specific tuning beyond dropping in a Glide DLL — such as selecting a specific retail or official patch build, pairing an orthogonal DirectDraw wrapper (`cnc-ddraw`, `dgVoodoo2`) for 2D menus/FMVs, pinning CPU affinity, capping frame rates, or applying targeted executable fixes.
+
+To avoid trial-and-error:
+- Browse the **[Compatibility Catalog](docs/catalog/README.md)** for **45** validated commercial titles with drop-in `glide-ng.ini` presets, declarative `glide-dosbox` / `glide-wine` launcher recipes (`game.sh`), reference test-environment details, and **12** SHA-256-verified opt-in binary patches (`patches/*.json`).
+- Consult the **[Troubleshooting Guide](docs/user-guide/troubleshooting.md)** for a cross-referenced symptom-to-solution playbook covering fullscreen/windowing, mouse grab, frame pacing, 16-bit installers, multi-GPU laptops, and audio CDs.
 
 ---
 
