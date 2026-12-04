@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Package stripped, multi-platform glide-ng release archives:
-#   - glide-ng-<version>-runtime.zip      (Win32 DLLs, DOS GLIDE2X.OVL, Linux x86_64 .so flavor(s))
-#   - glide-ng-<version>-runtime.tar.xz   (solid-compressed runtime bundle, preserving Linux symlinks)
-#   - glide-ng-<version>-tools.zip        (Win32, DOS, and Linux tools & showcase demos)
-#   - glide-ng-<version>-debug-symbols.zip (detached .debug symbol files for backtraces / gdb)
+# Package stripped, targeted per-platform glide-ng release archives:
+#   - glide-ng-<version>-win32.zip                     (32-bit Win32/Wine/Proton DLLs)
+#   - glide-ng-<version>-dos.zip                       (clean-room GPL-3.0 DOS/32 GLIDE2X.OVL)
+#   - glide-ng-<version>-linux-<flavor>-x86_64.tar.xz  (per-distro 64-bit Linux .so libraries)
+#   - glide-ng-<version>-tools.zip                     (Win32, DOS, and Linux tools & showcase demos)
+#   - glide-ng-<version>-debug-symbols.zip             (detached .debug symbol files for backtraces / gdb)
 #   - SHA256SUMS.txt
 #
 # Supports combining multiple Linux distro flavors passed via --linux-flavor
@@ -161,24 +162,59 @@ max_glibcxx_floor() {
 STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
 
-RT_DIR="${STAGE}/runtime/glide-ng-${VERSION}-runtime"
 TOOLS_DIR="${STAGE}/tools/glide-ng-${VERSION}-tools"
 DBG_DIR="${STAGE}/debug/glide-ng-${VERSION}-debug-symbols"
-mkdir -p "${RT_DIR}" "${TOOLS_DIR}" "${DBG_DIR}" "${OUT_DIR}"
+mkdir -p "${TOOLS_DIR}" "${DBG_DIR}" "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
-cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${REPO_ROOT}/glide-ng.ini.example" "${RT_DIR}/"
 cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${TOOLS_DIR}/"
 cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${DBG_DIR}/"
 
+GENERATED_ARCHIVES=()
+
 # ---- 1. Win32 (32-bit i686 DLLs & tools) ----
+WIN32_PACKAGED=0
 if [[ -d "${WIN32_BIN_DIR}" ]]; then
-  mkdir -p "${RT_DIR}/win32" "${DBG_DIR}/win32"
+  WIN32_ROOT="glide-ng-${VERSION}-win32"
+  WIN32_DIR="${STAGE}/win32/${WIN32_ROOT}"
+  mkdir -p "${WIN32_DIR}" "${DBG_DIR}/win32"
   for dll in glide.dll glide2x.dll glide3x.dll; do
     if [[ -f "${WIN32_BIN_DIR}/${dll}" ]]; then
-      strip_pe_with_debug "${WIN32_BIN_DIR}/${dll}" "${RT_DIR}/win32/${dll}" "${DBG_DIR}/win32/${dll}.debug" --strip-unneeded
+      strip_pe_with_debug "${WIN32_BIN_DIR}/${dll}" "${WIN32_DIR}/${dll}" "${DBG_DIR}/win32/${dll}.debug" --strip-unneeded
+      WIN32_PACKAGED=1
     fi
   done
+  if [[ "${WIN32_PACKAGED}" -eq 1 ]]; then
+    cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${REPO_ROOT}/glide-ng.ini.example" "${WIN32_DIR}/"
+    cat > "${WIN32_DIR}/README.txt" <<EOF
+glide-ng ${VERSION} — Win32 / Wine / Steam Proton Drop-In DLLs
+License: GNU GPLv3 (GPL-3.0-or-later) — see LICENSE & THIRD_PARTY_NOTICES.md
+
+CONTENTS
+--------
+- glide.dll              Glide 2.11 (pre-2.3 SST-1 titles)
+- glide2x.dll            Glide 2.x (2.30 - 2.61)
+- glide3x.dll            Glide 3.x / VSA-100 (3.00 - 3.10)
+- glide-ng.ini.example   Template configuration file (copy as glide-ng.ini next to game.exe)
+
+All three DLLs are self-contained 32-bit i686 PE binaries with zero external DLL
+dependencies beyond built-in Windows/Wine system DLLs.
+
+QUICK START
+-----------
+  Windows:
+    Copy glide.dll / glide2x.dll / glide3x.dll next to game.exe.
+
+  Wine / Steam Proton (Linux):
+    Copy the DLL(s) next to game.exe (or inject via glide-wine) and set:
+      WINEDLLOVERRIDES="glide,glide2x,glide3x=n"
+    Ensure your distro's 32-bit Vulkan ICD is installed for the Vulkan backend
+    (e.g. mesa-vulkan-drivers:i386 / lib32-vulkan-radeon / lib32-nvidia-utils).
+
+Full documentation & per-game catalog presets:
+  https://github.com/eugenenuke/glide-ng/tree/main/docs
+EOF
+  fi
   mkdir -p "${TOOLS_DIR}/win32"
   for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe; do
     if [[ -f "${WIN32_BIN_DIR}/${exe}" ]]; then
@@ -188,13 +224,40 @@ if [[ -d "${WIN32_BIN_DIR}" ]]; then
 fi
 
 # ---- 2. DOS/32 (GLIDE2X.OVL & CauseWay tools) ----
+DOS_PACKAGED=0
 if [[ -d "${DOS_DIR}" ]]; then
+  DOS_ROOT="glide-ng-${VERSION}-dos"
+  DOS_STAGE_DIR="${STAGE}/dos/${DOS_ROOT}"
   if [[ -f "${DOS_DIR}/glide2x.ovl" ]]; then
-    mkdir -p "${RT_DIR}/dos"
-    cp "${DOS_DIR}/glide2x.ovl" "${RT_DIR}/dos/GLIDE2X.OVL"
+    mkdir -p "${DOS_STAGE_DIR}"
+    cp "${DOS_DIR}/glide2x.ovl" "${DOS_STAGE_DIR}/GLIDE2X.OVL"
+    DOS_PACKAGED=1
   elif [[ -f "${DOS_DIR}/GLIDE2X.OVL" ]]; then
-    mkdir -p "${RT_DIR}/dos"
-    cp "${DOS_DIR}/GLIDE2X.OVL" "${RT_DIR}/dos/GLIDE2X.OVL"
+    mkdir -p "${DOS_STAGE_DIR}"
+    cp "${DOS_DIR}/GLIDE2X.OVL" "${DOS_STAGE_DIR}/GLIDE2X.OVL"
+    DOS_PACKAGED=1
+  fi
+  if [[ "${DOS_PACKAGED}" -eq 1 ]]; then
+    cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${DOS_STAGE_DIR}/"
+    cat > "${DOS_STAGE_DIR}/README.txt" <<EOF
+glide-ng ${VERSION} — Clean-Room DOS/32 Pass-Through Overlay (GLIDE2X.OVL)
+License: GNU GPLv3 (GPL-3.0-or-later) — see LICENSE & THIRD_PARTY_NOTICES.md
+
+CONTENTS
+--------
+- GLIDE2X.OVL   Flat 32-bit OS/2 LE overlay (132 exported symbols, DOSBox I/O port 0x600)
+
+QUICK START
+-----------
+  1. Copy GLIDE2X.OVL into your DOS game directory (or onto the DOS PATH inside DOSBox),
+     replacing any legacy third-party GLIDE2X.OVL.
+  2. Pair with the matching host library:
+       - Linux DOSBox-X / DOSBox-SVN: glide-ng-${VERSION}-linux-<distro>-x86_64.tar.xz
+       - Windows DOSBox-X / DOSBox-SVN: glide-ng-${VERSION}-win32.zip (glide2x.dll)
+
+Full documentation & per-game DOSBox presets:
+  https://github.com/eugenenuke/glide-ng/tree/main/docs
+EOF
   fi
   mkdir -p "${TOOLS_DIR}/dos"
   for exe in glide_info.exe glide_bench.exe glide_envtest.exe; do
@@ -204,8 +267,7 @@ if [[ -d "${DOS_DIR}" ]]; then
   done
 fi
 
-# ---- 3. Linux x86_64 shared library & tool flavors ----
-FLAVOR_SUMMARY=""
+# ---- 3. Linux x86_64 shared library & tool flavors (one .tar.xz per distro) ----
 LINUX_CORE_TOOLS=(
   glide2_info glide3_info
   glide2_bench glide3_bench
@@ -217,12 +279,14 @@ LINUX_DEMOS=(
   glide2_fog glide2_gamma glide2_mipmap
   glide3_state glide3_extensions
 )
+LINUX_ARCHIVE_SPECS=()
 
 for spec in "${LINUX_FLAVORS[@]}"; do
   IFS=':' read -r label lib_dir bin_dir <<< "${spec}"
   [[ -d "${lib_dir}" ]] || { echo "Missing Linux lib dir for flavor '${label}': ${lib_dir}" >&2; exit 1; }
 
-  rt_sub="${RT_DIR}/linux-x86_64-${label}"
+  lx_root="glide-ng-${VERSION}-linux-${label}-x86_64"
+  rt_sub="${STAGE}/linux_${label}/${lx_root}"
   dbg_sub="${DBG_DIR}/linux-x86_64-${label}"
   mkdir -p "${rt_sub}" "${dbg_sub}"
 
@@ -274,7 +338,44 @@ for spec in "${LINUX_FLAVORS[@]}"; do
       readelf -d "${rt_sub}/libglide2x.so.2.0.0" 2>/dev/null | grep '(NEEDED)' || true
     } > "${rt_sub}/BUILD_INFO.txt"
   fi
-  FLAVOR_SUMMARY+="- linux-x86_64-${label}/  (GLIBC floor: ${floor_glibc}, libstdc++: ${floor_cxx})"$'\n'
+
+  cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${REPO_ROOT}/glide-ng.ini.example" "${rt_sub}/"
+  cat > "${rt_sub}/README.txt" <<EOF
+glide-ng ${VERSION} — Linux x86_64 Shared Libraries (${label})
+License: GNU GPLv3 (GPL-3.0-or-later) — see LICENSE & THIRD_PARTY_NOTICES.md
+
+CONTENTS
+--------
+- libglide.so*           Glide 2.11 shared library
+- libglide2x.so*         Glide 2.x shared library (DOSBox pass-through & native Linux)
+- libglide3x.so*         Glide 3.x / VSA-100 shared library
+- BUILD_INFO.txt         Max GLIBC symbol floor (${floor_glibc}) & dynamic library info
+- glide-ng.ini.example   Template configuration file
+
+QUICK START (DOSBox-X / DOSBox-SVN on Linux)
+--------------------------------------------
+  1. Place GLIDE2X.OVL from glide-ng-${VERSION}-dos.zip inside your DOS game folder.
+  2. Launch DOSBox with LD_LIBRARY_PATH pointing at this extracted directory:
+       LD_LIBRARY_PATH="/path/to/${lx_root}:\${LD_LIBRARY_PATH:-}" \\
+         dosbox-x -conf dosbox.conf
+
+MINIMAL LINUX RUNTIME PACKAGES (no compilers / -dev packages required)
+----------------------------------------------------------------------
+  Debian / Ubuntu / Mint:
+    sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 \\
+      libx11-6 libxext6 libwayland-client0 libwayland-egl1
+
+  Arch / CachyOS / EndeavourOS / Manjaro:
+    sudo pacman -S vulkan-icd-loader sdl2 mesa gcc-libs libx11 libxext wayland
+
+  Fedora / Nobara:
+    sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES \\
+      libX11 libXext wayland-libs-client
+
+Full documentation & per-game catalog presets:
+  https://github.com/eugenenuke/glide-ng/tree/main/docs
+EOF
+  LINUX_ARCHIVE_SPECS+=("${label}:${lx_root}")
 
   if [[ -n "${bin_dir:-}" && -d "${bin_dir}" ]]; then
     tool_sub="${TOOLS_DIR}/linux-x86_64-${label}"
@@ -295,66 +396,7 @@ for spec in "${LINUX_FLAVORS[@]}"; do
   fi
 done
 
-# ---- 4. User-friendly README.txt inside each archive ----
-cat > "${RT_DIR}/README.txt" <<EOF
-glide-ng ${VERSION} — Pre-Built Runtime Libraries
-License: GNU GPLv3 (GPL-3.0-or-later) — see LICENSE & THIRD_PARTY_NOTICES.md
-
-CONTENTS
---------
-- win32/      32-bit Windows / Wine / Steam Proton drop-in DLLs (ZERO external DLL deps):
-                glide.dll    (Glide 2.11, pre-2.3 SST-1 titles)
-                glide2x.dll  (Glide 2.x)
-                glide3x.dll  (Glide 3.x / VSA-100)
-- dos/        Clean-room GPL-3.0 DOS/32 pass-through overlay for DOSBox-SVN / DOSBox-X:
-                GLIDE2X.OVL  (place beside the game's DOS executable or in DOS PATH)
-- linux-x86_64-*/   64-bit Linux shared libraries (for DOSBox pass-through & native apps):
-${FLAVOR_SUMMARY}
-- glide-ng.ini.example   Template configuration file (copy as glide-ng.ini next to app)
-
-WHICH LINUX FOLDER SHOULD I PICK?
----------------------------------
-  - Ubuntu / Debian / Linux Mint / Pop!_OS -> linux-x86_64-ubuntu-22.04/ (or ubuntu-24.04/)
-  - Fedora / Nobara / RHEL / Bazzite       -> linux-x86_64-fedora-41/
-  - Arch / CachyOS / EndeavourOS / Manjaro -> linux-x86_64-arch/
-  (Pick the directory matching your OS or whose BUILD_INFO.txt GLIBC floor is <= your
-   system's \`ldd --version\`.)
-
-Note for .zip on Linux: Always unzip using \`unzip\` (preserves SONAME symlinks), or extract
-the companion \`glide-ng-${VERSION}-runtime.tar.xz\` archive with \`tar -xJf\`.
-
-MINIMAL LINUX END-USER RUNTIME PACKAGES (no compilers / -dev packages required)
--------------------------------------------------------------------------------
-  Debian / Ubuntu / Mint:
-    sudo apt-get install libvulkan1 libsdl2-2.0-0 libegl1 libgles2 \\
-      libx11-6 libxext6 libwayland-client0 libwayland-egl1
-
-  Arch / CachyOS / EndeavourOS / Manjaro:
-    sudo pacman -S vulkan-icd-loader sdl2 mesa gcc-libs libx11 libxext wayland
-
-  Fedora / Nobara:
-    sudo dnf install vulkan-loader SDL2 mesa-libEGL mesa-libGLES \\
-      libX11 libXext wayland-libs-client
-
-  (For 32-bit Win32 games under Wine/Proton, also install a 32-bit Vulkan ICD, e.g.
-   \`mesa-vulkan-drivers:i386\` / \`lib32-vulkan-radeon\` / \`lib32-nvidia-utils\`.)
-
-QUICK START
------------
-  Windows / Wine / Proton:
-    Copy win32/glide*.dll next to game.exe. Under Wine/Proton set:
-      WINEDLLOVERRIDES="glide,glide2x,glide3x=n"
-
-  DOSBox-X / DOSBox-SVN (Linux):
-    1. Copy dos/GLIDE2X.OVL inside your DOS game directory (replacing legacy overlay).
-    2. Launch with:
-         LD_LIBRARY_PATH="/path/to/linux-x86_64-<distro>:\${LD_LIBRARY_PATH:-}" \\
-           dosbox-x -conf dosbox.conf
-
-Full documentation & per-game catalog presets:
-  https://github.com/eugenenuke/glide-ng/tree/main/docs
-EOF
-
+# ---- 4. User-friendly README.txt inside tools & debug archives ----
 cat > "${TOOLS_DIR}/README.txt" <<EOF
 glide-ng ${VERSION} — Diagnostic, Benchmark & Showcase Tools
 License: GNU GPLv3 (GPL-3.0-or-later)
@@ -363,13 +405,13 @@ CONTENTS
 --------
 - win32/            glide2_info.exe, glide3_info.exe, glide2_bench.exe, glide3_bench.exe,
                     glide2_envtest.exe, glide3_envtest.exe
-                    (Place next to win32/glide2x.dll & glide3x.dll from the runtime archive.)
+                    (Place next to glide2x.dll & glide3x.dll from glide-ng-${VERSION}-win32.zip.)
 - dos/              glide_info.exe, glide_bench.exe, glide_envtest.exe
-                    (CauseWay DOS/32; pair with dos/GLIDE2X.OVL inside DOSBox.)
+                    (CauseWay DOS/32; pair with GLIDE2X.OVL from glide-ng-${VERSION}-dos.zip.)
 - linux-x86_64-*/   Native Linux tools + glide2_cube / glide3_cube / glide2_gears /
                     glide3_gears (+ demos/ interactive showcases).
-                    Launch with LD_LIBRARY_PATH pointing at the matching runtime folder:
-                      LD_LIBRARY_PATH=/path/to/linux-x86_64-<distro> ./glide2_bench
+                    Launch with LD_LIBRARY_PATH pointing at the matching Linux runtime archive:
+                      LD_LIBRARY_PATH=/path/to/glide-ng-${VERSION}-linux-<distro>-x86_64 ./glide2_bench
 EOF
 
 cat > "${DBG_DIR}/README.txt" <<EOF
@@ -386,25 +428,37 @@ Usage (Win32 / MinGW / Wine):
   i686-w64-mingw32-addr2line -e glide2x.dll.debug <offset>
 EOF
 
-# ---- 5. Emit archives + SHA256SUMS.txt ----
-RT_ZIP="${OUT_DIR}/glide-ng-${VERSION}-runtime.zip"
-RT_TXZ="${OUT_DIR}/glide-ng-${VERSION}-runtime.tar.xz"
-TOOLS_ZIP="${OUT_DIR}/glide-ng-${VERSION}-tools.zip"
-DBG_ZIP="${OUT_DIR}/glide-ng-${VERSION}-debug-symbols.zip"
+# ---- 5. Emit targeted archives + SHA256SUMS.txt ----
+rm -f "${OUT_DIR}/glide-ng-${VERSION}-"*.zip \
+      "${OUT_DIR}/glide-ng-${VERSION}-"*.tar.xz \
+      "${OUT_DIR}/SHA256SUMS.txt"
 
-rm -f "${RT_ZIP}" "${RT_TXZ}" "${TOOLS_ZIP}" "${DBG_ZIP}" "${OUT_DIR}/SHA256SUMS.txt"
+if [[ "${WIN32_PACKAGED}" -eq 1 ]]; then
+  WIN32_ZIP="glide-ng-${VERSION}-win32.zip"
+  (cd "${STAGE}/win32" && zip -r -y -9 -q "${OUT_DIR}/${WIN32_ZIP}" "glide-ng-${VERSION}-win32")
+  GENERATED_ARCHIVES+=("${WIN32_ZIP}")
+fi
 
-(cd "${STAGE}/runtime" && zip -r -y -9 -q "${RT_ZIP}" "glide-ng-${VERSION}-runtime")
-(cd "${STAGE}/runtime" && tar -cJf "${RT_TXZ}" "glide-ng-${VERSION}-runtime")
-(cd "${STAGE}/tools" && zip -r -y -9 -q "${TOOLS_ZIP}" "glide-ng-${VERSION}-tools")
-(cd "${STAGE}/debug" && zip -r -y -9 -q "${DBG_ZIP}" "glide-ng-${VERSION}-debug-symbols")
+if [[ "${DOS_PACKAGED}" -eq 1 ]]; then
+  DOS_ZIP="glide-ng-${VERSION}-dos.zip"
+  (cd "${STAGE}/dos" && zip -r -y -9 -q "${OUT_DIR}/${DOS_ZIP}" "glide-ng-${VERSION}-dos")
+  GENERATED_ARCHIVES+=("${DOS_ZIP}")
+fi
 
-(cd "${OUT_DIR}" && sha256sum \
-  "glide-ng-${VERSION}-runtime.zip" \
-  "glide-ng-${VERSION}-runtime.tar.xz" \
-  "glide-ng-${VERSION}-tools.zip" \
-  "glide-ng-${VERSION}-debug-symbols.zip" \
-  > SHA256SUMS.txt)
+for lx_spec in "${LINUX_ARCHIVE_SPECS[@]}"; do
+  IFS=':' read -r label lx_root <<< "${lx_spec}"
+  LX_TXZ="${lx_root}.tar.xz"
+  (cd "${STAGE}/linux_${label}" && tar -cJf "${OUT_DIR}/${LX_TXZ}" "${lx_root}")
+  GENERATED_ARCHIVES+=("${LX_TXZ}")
+done
+
+TOOLS_ZIP="glide-ng-${VERSION}-tools.zip"
+DBG_ZIP="glide-ng-${VERSION}-debug-symbols.zip"
+(cd "${STAGE}/tools" && zip -r -y -9 -q "${OUT_DIR}/${TOOLS_ZIP}" "glide-ng-${VERSION}-tools")
+(cd "${STAGE}/debug" && zip -r -y -9 -q "${OUT_DIR}/${DBG_ZIP}" "glide-ng-${VERSION}-debug-symbols")
+GENERATED_ARCHIVES+=("${TOOLS_ZIP}" "${DBG_ZIP}")
+
+(cd "${OUT_DIR}" && sha256sum "${GENERATED_ARCHIVES[@]}" > SHA256SUMS.txt)
 
 echo "Packaged release archives for glide-ng v${VERSION} in ${OUT_DIR}/:"
 ls -lh "${OUT_DIR}"

@@ -6,26 +6,26 @@ This guide covers **installing pre-built release binaries** (with minimal end-us
 
 ## 0. Using Pre-Built Release Binaries (End Users)
 
-Pre-built archives are published free of charge on the repository's [GitHub Releases](https://github.com/eugenenuke/glide-ng/releases) page:
+Targeted per-platform stripped archives are published on the repository's [GitHub Releases](https://github.com/eugenenuke/glide-ng/releases) page:
 
-- **`glide-ng-<ver>-runtime.zip`** *(or **`runtime.tar.xz`** for smaller downloads & native Linux symlink preservation)* — Contains only the drop-in stripped runtime libraries (`win32/glide*.dll`, `dos/GLIDE2X.OVL`, `linux-x86_64-<distro>/libglide*.so`).
+- **`glide-ng-<ver>-win32.zip`** — Drop-in 32-bit Windows / Wine / Steam Proton DLLs (`glide.dll`, `glide2x.dll`, `glide3x.dll`, zero external DLL dependencies).
+- **`glide-ng-<ver>-dos.zip`** — Clean-room GPL-3.0 DOS/32 pass-through overlay (`GLIDE2X.OVL`) for DOSBox-X / DOSBox-SVN guests on any host OS.
+- **`glide-ng-<ver>-linux-<distro>-x86_64.tar.xz`** — Per-distro 64-bit Linux `.so` libraries (`libglide.so`, `libglide2x.so`, `libglide3x.so` with SONAME symlinks preserved via `tar -xJf`).
 - **`glide-ng-<ver>-tools.zip`** — Diagnostic & benchmark tools (`glide_info`, `glide_bench`, `glide_envtest`, `glidecube`, `glidegears`, and showcase demos).
 - **`glide-ng-<ver>-debug-symbols.zip`** — Optional detached `*.debug` files for `gdb` / `addr2line` crash backtraces (not needed to run games).
 - **`SHA256SUMS.txt`** — Verification checksums for all archives.
 
-### Choosing the Right Platform & Linux Flavor
+### Choosing the Right Archive
 
-Inside the runtime archive, pick the folder matching your OS / emulator:
-
-| Operating System / Distro | Archive Folder | Notes |
+| Operating System / Distro | Archive | Notes |
 | :--- | :--- | :--- |
-| **Windows / Wine / Steam Proton** | `win32/` | Self-contained 32-bit DLLs (`glide.dll`, `glide2x.dll`, `glide3x.dll`). Zero external DLL requirements beyond built-in Windows/Wine system DLLs. |
-| **DOSBox-X / DOSBox-SVN (Guest DOS)** | `dos/` | Copy `GLIDE2X.OVL` (~13 KB) into the DOS game folder or `PATH`. Pair with your matching Linux `libglide2x.so` (or Win32 `glide2x.dll`). |
-| **Ubuntu / Debian / Mint / Pop!_OS** | `linux-x86_64-ubuntu-22.04/` *(or `ubuntu-24.04/`)* | `ubuntu-22.04` is the widest LTS baseline (`glibc 2.35+`, compatible with Debian 12+, Ubuntu 22.04+, Linux Mint 21+). |
-| **Fedora / Nobara / RHEL / Bazzite** | `linux-x86_64-fedora-41/` | Built natively on Fedora 41 x86_64. |
-| **Arch / CachyOS / EndeavourOS / Manjaro / SteamOS** | `linux-x86_64-arch/` | Built natively against current Arch rolling libraries. |
+| **Windows / Wine / Steam Proton** | `glide-ng-<ver>-win32.zip` | Self-contained 32-bit DLLs (`glide.dll`, `glide2x.dll`, `glide3x.dll`). Zero external DLL requirements beyond built-in Windows/Wine system DLLs. |
+| **DOSBox-X / DOSBox-SVN (Guest DOS)** | `glide-ng-<ver>-dos.zip` | Copy `GLIDE2X.OVL` (~13 KB) into the DOS game folder or `PATH`. Pair with your matching Linux `libglide2x.so` (or Win32 `glide2x.dll`). |
+| **Ubuntu / Debian / Mint / Pop!_OS** | `glide-ng-<ver>-linux-ubuntu-22.04-x86_64.tar.xz` *(or `ubuntu-24.04`)* | `ubuntu-22.04` is the widest LTS baseline (`glibc 2.35+`, compatible with Debian 12+, Ubuntu 22.04+, Linux Mint 21+). |
+| **Fedora / Nobara / RHEL / Bazzite** | `glide-ng-<ver>-linux-fedora-41-x86_64.tar.xz` | Built natively on Fedora 41 x86_64. |
+| **Arch / CachyOS / EndeavourOS / Manjaro / SteamOS** | `glide-ng-<ver>-linux-arch-x86_64.tar.xz` | Built natively against current Arch rolling libraries. |
 
-Every Linux flavor directory includes a `BUILD_INFO.txt` noting the exact maximum `GLIBC_*` symbol version required (check your system via `ldd --version`). If extracting `.zip` on Linux, use `unzip` (to preserve `libglide*.so` SONAME symlinks), or extract `glide-ng-<ver>-runtime.tar.xz` with `tar -xJf`.
+Every Linux archive includes a `BUILD_INFO.txt` noting the exact maximum `GLIBC_*` symbol version required (check your system via `ldd --version`). Extract with `tar -xJf` to preserve `libglide*.so` SONAME symlinks.
 
 ### Minimal Non-Developer Runtime Packages (Linux End Users)
 

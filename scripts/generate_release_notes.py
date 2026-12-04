@@ -14,22 +14,37 @@ import argparse
 import os
 import re
 import sys
-import zipfile
+import tarfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 
 ARCHIVE_DESCRIPTIONS: List[Tuple[str, str]] = [
     (
-        "glide-ng-{ver}-runtime.zip",
-        "Drop-in stripped runtime binaries (**Win32 DLLs**, **DOS `GLIDE2X.OVL`**, "
-        "and **4 Linux `x86_64` flavors**). Extract on Linux with `unzip` to "
-        "preserve SONAME symlinks.",
+        "glide-ng-{ver}-win32.zip",
+        "Drop-in 32-bit **Windows / Wine / Steam Proton** DLLs "
+        "(`glide.dll`, `glide2x.dll`, `glide3x.dll`, zero external DLL deps).",
     ),
     (
-        "glide-ng-{ver}-runtime.tar.xz",
-        "Same stripped runtime bundle using solid `.tar.xz` deduplication "
-        "(recommended smaller download for Linux).",
+        "glide-ng-{ver}-dos.zip",
+        "Clean-room GPL-3.0 **DOS/32** pass-through overlay (`GLIDE2X.OVL`) "
+        "for DOSBox-X / DOSBox-SVN guests.",
+    ),
+    (
+        "glide-ng-{ver}-linux-ubuntu-22.04-x86_64.tar.xz",
+        "64-bit Linux `.so` libraries for **Ubuntu 22.04 / Debian 12 / Mint 21 / Pop!_OS** (widest LTS baseline).",
+    ),
+    (
+        "glide-ng-{ver}-linux-ubuntu-24.04-x86_64.tar.xz",
+        "64-bit Linux `.so` libraries for **Ubuntu 24.04 / Mint 22 / Debian testing**.",
+    ),
+    (
+        "glide-ng-{ver}-linux-fedora-41-x86_64.tar.xz",
+        "64-bit Linux `.so` libraries for **Fedora 41 / Nobara / RHEL / Bazzite**.",
+    ),
+    (
+        "glide-ng-{ver}-linux-arch-x86_64.tar.xz",
+        "64-bit Linux `.so` libraries for **Arch Linux / CachyOS / EndeavourOS / Manjaro**.",
     ),
     (
         "glide-ng-{ver}-tools.zip",
@@ -44,7 +59,7 @@ ARCHIVE_DESCRIPTIONS: List[Tuple[str, str]] = [
     ),
     (
         "SHA256SUMS.txt",
-        "SHA-256 verification digests for all four archives.",
+        "SHA-256 verification digests for all release archives.",
     ),
 ]
 
@@ -119,26 +134,29 @@ def rewrite_relative_links(markdown: str, repo: str, tag: str) -> str:
     return link_re.sub(_repl, markdown)
 
 
-def read_glibc_floors_from_zip(runtime_zip: Path) -> Dict[str, str]:
-    """Read 'Max GLIBC symbol' per flavor from BUILD_INFO.txt inside runtime.zip."""
+def read_glibc_floors_from_dist(dist_path: Path, version: str) -> Dict[str, str]:
+    """Read 'Max GLIBC symbol' per flavor from BUILD_INFO.txt inside per-distro tar.xz archives."""
     floors: Dict[str, str] = {}
-    if not runtime_zip.is_file():
+    if not dist_path.is_dir():
         return floors
-    try:
-        with zipfile.ZipFile(runtime_zip, "r") as zf:
-            for name in zf.namelist():
-                if not name.endswith("/BUILD_INFO.txt"):
-                    continue
-                parts = name.split("/")
-                if len(parts) < 2:
-                    continue
-                folder = parts[-2]
-                content = zf.read(name).decode("utf-8", errors="replace")
-                m = re.search(r"^Max GLIBC symbol\s*:\s*(\S+)", content, re.MULTILINE)
-                if m and m.group(1) != "unknown":
-                    floors[folder] = m.group(1)
-    except zipfile.BadZipFile:
-        pass
+    prefix = f"glide-ng-{version}-linux-"
+    suffix = "-x86_64.tar.xz"
+    for arc in sorted(dist_path.glob(f"{prefix}*{suffix}")):
+        flavor = arc.name[len(prefix) : -len(suffix)]
+        try:
+            with tarfile.open(arc, "r:xz") as tf:
+                for member in tf.getmembers():
+                    if not member.name.endswith("/BUILD_INFO.txt"):
+                        continue
+                    f = tf.extractfile(member)
+                    if not f:
+                        continue
+                    content = f.read().decode("utf-8", errors="replace")
+                    m = re.search(r"^Max GLIBC symbol\s*:\s*(\S+)", content, re.MULTILINE)
+                    if m and m.group(1) != "unknown":
+                        floors[flavor] = m.group(1)
+        except (tarfile.TarError, OSError):
+            pass
     return floors
 
 
@@ -259,35 +277,52 @@ def main() -> int:
         lines.append(f"Pre-built multi-platform release binaries for **`glide-ng` {tag}**.")
         lines.append("")
 
-    # Archive table
-    has_sizes = any(
-        tmpl.format(ver=version) in asset_sizes for tmpl, _ in ARCHIVE_DESCRIPTIONS
-    )
+    # Archive table (known archives in canonical order + any extra local Linux flavor tarballs)
+    known_rows: List[Tuple[str, str]] = [
+        (tmpl.format(ver=version), desc) for tmpl, desc in ARCHIVE_DESCRIPTIONS
+    ]
+    known_names = {name for name, _ in known_rows}
+    extra_rows: List[Tuple[str, str]] = []
+    for fname in sorted(asset_sizes.keys()):
+        if fname not in known_names and fname.endswith(".tar.xz"):
+            extra_rows.append(
+                (fname, "64-bit Linux `.so` libraries (local host flavor).")
+            )
+    rows_to_show = [
+        (name, desc)
+        for name, desc in known_rows
+        if (not asset_sizes) or (name in asset_sizes)
+    ]
+    # Insert any extra local Linux tarballs right before tools.zip
+    if extra_rows:
+        insert_at = next(
+            (i for i, (n, _) in enumerate(rows_to_show) if n.endswith("-tools.zip")),
+            len(rows_to_show),
+        )
+        rows_to_show[insert_at:insert_at] = extra_rows
+
+    has_sizes = bool(asset_sizes)
     lines.append("### Downloads")
     lines.append("")
     if has_sizes:
         lines.append("| File | Size | Contents |")
         lines.append("| :--- | :---: | :--- |")
-        for tmpl, desc in ARCHIVE_DESCRIPTIONS:
-            fname = tmpl.format(ver=version)
+        for fname, desc in rows_to_show:
             sz = format_size(asset_sizes[fname]) if fname in asset_sizes else "—"
             lines.append(f"| **`{fname}`** | {sz} | {desc} |")
     else:
         lines.append("| File | Contents |")
         lines.append("| :--- | :--- |")
-        for tmpl, desc in ARCHIVE_DESCRIPTIONS:
-            fname = tmpl.format(ver=version)
+        for fname, desc in rows_to_show:
             lines.append(f"| **`{fname}`** | {desc} |")
     lines.append("")
 
     glibc_floors: Dict[str, str] = {}
     if dist_path and dist_path.is_dir():
-        glibc_floors = read_glibc_floors_from_zip(
-            dist_path / f"glide-ng-{version}-runtime.zip"
-        )
+        glibc_floors = read_glibc_floors_from_dist(dist_path, version)
 
-    def _linux_note(folder: str) -> str:
-        floor = glibc_floors.get(folder)
+    def _linux_note(flavor: str) -> str:
+        floor = glibc_floors.get(flavor)
         if floor:
             return f"Embedded `libstdc++` / `libgcc` (max `{floor}`)"
         return "Embedded `libstdc++` / `libgcc` (see `BUILD_INFO.txt` for `GLIBC` floor)"
@@ -295,16 +330,16 @@ def main() -> int:
     # Distro & platform selection guide
     lines.extend(
         [
-            "### Choosing the Right Folder (`runtime.zip` / `runtime.tar.xz`)",
+            "### Choosing the Right Archive",
             "",
-            "| Platform / Distro | Folder inside archive | Runtime linking |",
+            "| Platform / Distro | Archive | Runtime linking |",
             "| :--- | :--- | :--- |",
-            "| **Windows / Wine / Steam Proton (32-bit)** | `win32/` (`glide.dll`, `glide2x.dll`, `glide3x.dll`) | Self-contained (zero external DLLs) |",
-            "| **DOSBox-X / DOSBox-SVN (DOS/32)** | `dos/` (`GLIDE2X.OVL`) | Standalone CauseWay LE overlay |",
-            f"| **Ubuntu 22.04 / Debian 12 / Mint 21 / Pop!_OS** | `linux-x86_64-ubuntu-22.04/` | {_linux_note('linux-x86_64-ubuntu-22.04')} |",
-            f"| **Ubuntu 24.04 / Mint 22 / Debian testing** | `linux-x86_64-ubuntu-24.04/` | {_linux_note('linux-x86_64-ubuntu-24.04')} |",
-            f"| **Fedora 41 / Nobara / RHEL / Bazzite** | `linux-x86_64-fedora-41/` | {_linux_note('linux-x86_64-fedora-41')} |",
-            f"| **Arch Linux / CachyOS / EndeavourOS / Manjaro** | `linux-x86_64-arch/` | {_linux_note('linux-x86_64-arch')} |",
+            f"| **Windows / Wine / Steam Proton (32-bit)** | `glide-ng-{version}-win32.zip` (`glide.dll`, `glide2x.dll`, `glide3x.dll`) | Self-contained (zero external DLLs) |",
+            f"| **DOSBox-X / DOSBox-SVN (DOS/32)** | `glide-ng-{version}-dos.zip` (`GLIDE2X.OVL`) | Standalone CauseWay LE overlay |",
+            f"| **Ubuntu 22.04 / Debian 12 / Mint 21 / Pop!_OS** | `glide-ng-{version}-linux-ubuntu-22.04-x86_64.tar.xz` | {_linux_note('ubuntu-22.04')} |",
+            f"| **Ubuntu 24.04 / Mint 22 / Debian testing** | `glide-ng-{version}-linux-ubuntu-24.04-x86_64.tar.xz` | {_linux_note('ubuntu-24.04')} |",
+            f"| **Fedora 41 / Nobara / RHEL / Bazzite** | `glide-ng-{version}-linux-fedora-41-x86_64.tar.xz` | {_linux_note('fedora-41')} |",
+            f"| **Arch Linux / CachyOS / EndeavourOS / Manjaro** | `glide-ng-{version}-linux-arch-x86_64.tar.xz` | {_linux_note('arch')} |",
             "",
             "<details>",
             "<summary>Minimal Linux runtime packages (no compilers or <code>-dev</code> headers required)</summary>",
