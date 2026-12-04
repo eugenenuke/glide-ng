@@ -80,7 +80,7 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Path to `1.0.0`
 
-**Current milestone: `v0.9.3` (45 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD; modular zero-warning Catch2 test suite; multi-distro binary release packaging).**
+**Current milestone: `v0.9.4` (45 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD with 45/45 `glide-dosbox`/`glide-wine` catalog recipes; modular zero-warning Catch2 test suite; targeted per-platform release archives).**
 
 Criteria for graduating from `0.9.x` to `1.0.0`:
 1. Full Glide 2.11 (`glide.dll`), Glide 2.x (`glide2x.dll`/`libglide2x.so`), and Glide 3.x (`glide3x.dll`/`libglide3x.so`) ABI coverage verified on real commercial titles.
