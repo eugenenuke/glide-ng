@@ -117,6 +117,17 @@ LSBLK_SAMPLE=$'/dev/sr0     HL-DT-ST DVD-RAM\n/dev/sr1     CDEmu    CD-ROM\n/dev
 assert_eq "parse lsblk cdemu dev 0 skips physical sr0" "/dev/sr1" "$(_parse_lsblk_cdemu_dev 0 <<< "$LSBLK_SAMPLE")"
 assert_eq "parse lsblk cdemu dev 1 selects second CDEmu" "/dev/sr2" "$(_parse_lsblk_cdemu_dev 1 <<< "$LSBLK_SAMPLE")"
 
+printf 'FILE "a.bin" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n' > "${TMP_ROOT}/audio_only.cue"
+printf 'FILE "m.bin" BINARY\r\n  TRACK 01 MODE1/2352\r\n  TRACK 02 AUDIO\r\n' > "${TMP_ROOT}/mixed.cue"
+printf 'FILE "d.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n' > "${TMP_ROOT}/data_only.cue"
+printf '[CloneCD]\r\n[Entry 0]\r\nControl=0x00\r\n[Entry 3]\r\nControl=0x02\r\n' > "${TMP_ROOT}/audio_only.ccd"
+printf '[CloneCD]\r\n[Entry 0]\r\nControl=0x04\r\n[Entry 3]\r\nControl=0x00\r\n' > "${TMP_ROOT}/mixed.ccd"
+_is_audio_only_cd_image "${TMP_ROOT}/audio_only.cue" && pass "_is_audio_only_cd_image true for audio-only .cue" || fail "_is_audio_only_cd_image expected true for audio-only .cue"
+! _is_audio_only_cd_image "${TMP_ROOT}/mixed.cue" && pass "_is_audio_only_cd_image false for mixed-mode .cue" || fail "_is_audio_only_cd_image expected false for mixed-mode .cue"
+! _is_audio_only_cd_image "${TMP_ROOT}/data_only.cue" && pass "_is_audio_only_cd_image false for data-only .cue" || fail "_is_audio_only_cd_image expected false for data-only .cue"
+_is_audio_only_cd_image "${TMP_ROOT}/audio_only.ccd" && pass "_is_audio_only_cd_image true for audio-only .ccd" || fail "_is_audio_only_cd_image expected true for audio-only .ccd"
+! _is_audio_only_cd_image "${TMP_ROOT}/mixed.ccd" && pass "_is_audio_only_cd_image false for mixed-mode .ccd" || fail "_is_audio_only_cd_image expected false for mixed-mode .ccd"
+
 if ! extract_installshield "${TMP_ROOT}/missing_data1.cab" "${TMP_ROOT}/unshield_out" >/dev/null 2>&1; then
   pass "extract_installshield rejects missing cabinet"
 else
@@ -646,6 +657,24 @@ OUT="$(run_mock doctor 2>&1)"
 rm -f "${MOCK_ROOT}/ddraw/cnc-ddraw/glide2x.dll"
 assert_contains "doctor WARNs on glide2x.dll inside ddraw dir" "$OUT" "contains glide*.dll"
 mv "${MOCK_ROOT}/game/game.sh.bak_ddraw" "${MOCK_ROOT}/game/game.sh"
+
+# CDIMG_INSTALL & audio-only CDIMG detection tests
+mkdir -p "${MOCK_ROOT}/media/MultiDisc"
+printf 'FILE "cd1.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n' > "${MOCK_ROOT}/media/MultiDisc/cd1.cue"
+printf 'FILE "cd2.bin" BINARY\r\n  TRACK 01 AUDIO\r\n' > "${MOCK_ROOT}/media/MultiDisc/cd2.cue"
+cp "${MOCK_ROOT}/game/game.sh" "${MOCK_ROOT}/game/game.sh.bak_cd"
+cat >> "${MOCK_ROOT}/game/game.sh" <<'EOF'
+CDIMG="${MEDIA_DIR}/MultiDisc/cd2.cue"
+CDIMG_INSTALL="${MEDIA_DIR}/MultiDisc/cd1.cue"
+EOF
+OUT="$(run_mock --dry-run 2>&1)"
+assert_contains "run --dry-run uses audio-only CDIMG" "$OUT" "CDIMG=${MOCK_ROOT}/media/MultiDisc/cd2.cue (cdemu dev 0 -> D:: audio-only)"
+OUT="$(run_mock install --dry-run 2>&1)"
+assert_contains "install --dry-run uses CDIMG_INSTALL" "$OUT" "CDIMG=${MOCK_ROOT}/media/MultiDisc/cd1.cue (cdemu dev 0 -> D:)"
+OUT="$(run_mock doctor 2>&1)"
+assert_contains "doctor OK for CDIMG" "$OUT" "[OK  ] CDIMG"
+assert_contains "doctor OK for CDIMG_INSTALL" "$OUT" "[OK  ] CDIMG_INSTALL"
+mv "${MOCK_ROOT}/game/game.sh.bak_cd" "${MOCK_ROOT}/game/game.sh"
 
 echo ""
 echo "=== 3. Conflict-free ./run.sh Bash completion dispatcher test ==="

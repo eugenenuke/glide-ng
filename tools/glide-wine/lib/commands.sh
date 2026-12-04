@@ -402,7 +402,7 @@ cmd_doctor() {
     cblk="$(detect_cdemu_block_dev "${CDEMU_DEV:-0}")"
     if [[ -b "$cblk" ]]; then
       local busy_pids=""
-      if [[ "$cst_state" == "UNLOADED" ]] && [[ -z "$(findmnt -nr -o TARGET "$cblk" 2>/dev/null || true)" ]] && command -v fuser >/dev/null 2>&1; then
+      if [[ "$cst_state" == "UNLOADED" ]] && [[ -z "$(findmnt -nl --first-only -o TARGET "$cblk" 2>/dev/null || true)" ]] && command -v fuser >/dev/null 2>&1; then
         busy_pids="$(fuser -m "$cblk" 2>/dev/null | tr '\n' ' ' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
       fi
       if [[ -n "$busy_pids" ]]; then
@@ -568,6 +568,15 @@ cmd_doctor() {
       print_check_row "INFO" "CDIMG" "(none)"
     fi
 
+    if [[ -n "${CDIMG_INSTALL:-}" ]]; then
+      if [[ -f "$CDIMG_INSTALL" || -d "$CDIMG_INSTALL" ]]; then
+        print_check_row "OK" "CDIMG_INSTALL" "$CDIMG_INSTALL"
+      else
+        print_check_row "WARN" "CDIMG_INSTALL" "$CDIMG_INSTALL (missing)"
+        issues=$((issues + 1))
+      fi
+    fi
+
     local d_link="${prefix_dir}/dosdevices/${CD_DRIVE_LETTER,,}:"
     if [[ -L "$d_link" ]]; then
       local d_dest
@@ -669,7 +678,7 @@ cmd_reg() {
       break
     fi
   done
-  if [[ -n "${CDIMG:-}" ]] && (( ! OPT_NO_CD && ! has_drive_rule )); then
+  if [[ -n "${CDIMG:-${CDIMG_INSTALL:-}}" ]] && (( ! OPT_NO_CD && ! has_drive_rule )); then
     reg_entries+=("HKLM\\Software\\Wine\\Drives|${drv}|REG_SZ|cdrom")
   fi
 

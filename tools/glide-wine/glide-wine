@@ -1176,7 +1176,8 @@ case "$ACTION" in
     ;;
 
   install)
-    mount_game_cd "${CDIMG:-}" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
+    INSTALL_CDIMG="${CDIMG_INSTALL:-${CDIMG:-}}"
+    mount_game_cd "$INSTALL_CDIMG" "$WINE_PREFIX" "$CD_DRIVE_LETTER" "$CD_METHOD"
 
     if (( CREATING_PREFIX )); then
       if (( OPT_DRY_RUN )); then
@@ -1214,7 +1215,7 @@ case "$ACTION" in
       fi
     fi
 
-    if (( ${#REG_KEYS[@]} > 0 || ${#REG_FILES[@]} > 0 )) || [[ -n "${CDIMG:-}" && "$OPT_NO_CD" -eq 0 ]]; then
+    if (( ${#REG_KEYS[@]} > 0 || ${#REG_FILES[@]} > 0 )) || [[ -n "${INSTALL_CDIMG:-}" && "$OPT_NO_CD" -eq 0 ]]; then
       cmd_reg
     fi
 

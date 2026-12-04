@@ -136,7 +136,7 @@ _poll_mount_target() {
   local tries="${2:-5}"
   local target="" i
   for (( i = 0; i < tries; ++i )); do
-    target="$(findmnt -nr -o TARGET "$blk" 2>/dev/null | head -n 1 || true)"
+    target="$(findmnt -nl --first-only -o TARGET "$blk" 2>/dev/null || true)"
     if [[ -n "$target" ]]; then
       printf '%s\n' "$target"
       return 0
@@ -150,7 +150,7 @@ _unmount_block_dev() {
   local blk="$1"
   [[ -n "$blk" ]] || return 0
   local mnt=""
-  mnt="$(findmnt -nr -o TARGET "$blk" 2>/dev/null | head -n 1 || true)"
+  mnt="$(findmnt -nl --first-only -o TARGET "$blk" 2>/dev/null || true)"
   [[ -n "$mnt" ]] || return 0
   if command -v udisksctl >/dev/null 2>&1; then
     udisksctl unmount -b "$blk" --no-user-interaction >/dev/null 2>&1 && return 0
@@ -177,6 +177,28 @@ link_prefix_cd_drive() {
   else
     rm -f -- "${prefix_dir}/dosdevices/${low}::"
   fi
+}
+
+_is_audio_only_cd_image() {
+  local img="${1:-}"
+  [[ -f "$img" ]] || return 1
+  local lower="${img,,}"
+  case "$lower" in
+    *.cue)
+      if grep -iqE '^[[:space:]]*TRACK[[:space:]]+[0-9]+[[:space:]]+AUDIO([[:space:]]|$)' "$img" && \
+         ! grep -iqE '^[[:space:]]*TRACK[[:space:]]+[0-9]+[[:space:]]+(MODE[12]|CDI)' "$img"; then
+        return 0
+      fi
+      ;;
+    *.ccd)
+      # Redbook Q-subchannel Control bit 2 (0x04) marks data tracks; audio-only discs have none.
+      if grep -iqE '^[[:space:]]*Control=0x0?[0-3]([[:space:]]|$)' "$img" && \
+         ! grep -iqE '^[[:space:]]*Control=0x0?[4-7c-fC-F]([[:space:]]|$)' "$img"; then
+        return 0
+      fi
+      ;;
+  esac
+  return 1
 }
 
 mount_game_cd() {
@@ -211,9 +233,18 @@ mount_game_cd() {
     exit 1
   fi
 
+  local audio_only=0
+  if [[ "${cd_method,,}" == "audio" ]] || { [[ "${cd_method,,}" == "auto" ]] && _is_audio_only_cd_image "$cdimg"; }; then
+    audio_only=1
+  fi
+
   local dev_idx="${CDEMU_DEV:-0}"
   if (( OPT_DRY_RUN )); then
-    echo "[dry-run] CDIMG=${cdimg} (cdemu dev ${dev_idx} -> ${drive_letter^^}:)" >&2
+    if (( audio_only )); then
+      echo "[dry-run] CDIMG=${cdimg} (cdemu dev ${dev_idx} -> ${drive_letter^^}:: audio-only)" >&2
+    else
+      echo "[dry-run] CDIMG=${cdimg} (cdemu dev ${dev_idx} -> ${drive_letter^^}:)" >&2
+    fi
     return 0
   fi
 
@@ -280,12 +311,25 @@ mount_game_cd() {
     udevadm settle --timeout=3 >/dev/null 2>&1 || true
   fi
 
+  if (( audio_only )); then
+    # Pure Redbook Audio CDs have no ISO-9660 filesystem to mount via udisksctl.
+    # Wine mcicda.dll reads digital audio directly from dosdevices/<drive>:: -> /dev/srN
+    # as long as dosdevices/<drive>: points to an existing directory marked cdrom.
+    local audio_stub="${prefix_dir}/.cd_audio_${drive_letter,,}"
+    mkdir -p "$audio_stub"
+    CD_MOUNT_POINT="$audio_stub"
+    CDDIR="$CD_MOUNT_POINT"
+    link_prefix_cd_drive "$prefix_dir" "$drive_letter" "$CD_MOUNT_POINT" "$CD_BLOCK_DEV"
+    echo "[glide-wine] Audio-only CD loaded on ${CD_BLOCK_DEV} (${drive_letter^^}:: -> ${CD_BLOCK_DEV}, skipping filesystem mount)." >&2
+    return 0
+  fi
+
   CD_MOUNT_POINT="$(_poll_mount_target "$CD_BLOCK_DEV" 2 || true)"
   local mount_err=""
   if [[ -z "$CD_MOUNT_POINT" ]] && command -v udisksctl >/dev/null 2>&1; then
     local attempt=0 busy_hits=0
     for (( attempt = 0; attempt < 15; ++attempt )); do
-      CD_MOUNT_POINT="$(findmnt -nr -o TARGET "$CD_BLOCK_DEV" 2>/dev/null | head -n 1 || true)"
+      CD_MOUNT_POINT="$(findmnt -nl --first-only -o TARGET "$CD_BLOCK_DEV" 2>/dev/null || true)"
       [[ -n "$CD_MOUNT_POINT" ]] && break
       if mount_err="$(udisksctl mount -b "$CD_BLOCK_DEV" --no-user-interaction 2>&1)"; then
         CD_MOUNTED_BY_US=1

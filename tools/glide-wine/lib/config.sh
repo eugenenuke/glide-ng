@@ -185,6 +185,7 @@ reset_game_vars() {
   WINE_ARCH=""
   WIN_GAME_DIR=""
   CDIMG=""
+  CDIMG_INSTALL=""
   CD_METHOD="auto"
   PATCH_DIR=""
   PATCH_ARCHIVE=""
