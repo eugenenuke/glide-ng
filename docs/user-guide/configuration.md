@@ -11,11 +11,12 @@ A commented template is provided at [`glide-ng.ini.example`](../../glide-ng.ini.
 Settings resolve in strict order from lowest to highest priority:
 
 1. **Built-in defaults** (plus hardware defaults derived from the selected `card_model`)
-2. **INI file** (`./glide-ng.ini`, or the file path specified by `GLIDE_NG_CONFIG`)
-3. **Authentic 3dfx environment variables** (`FX_GLIDE_*`, `SST_*`, `SSTV2_*`, `SSTH3_*` — within a setting, `SST_` < `SSTV2_` < `SSTH3_` < `FX_GLIDE_`)
-4. **Wrapper environment variables** (`GLIDE_NG_*` — highest priority)
+2. **Global user INI** *(optional)* — Linux/Unix: `$XDG_CONFIG_HOME/glide-ng/glide-ng.ini` (fallback `~/.config/glide-ng/glide-ng.ini`); Windows/Wine: `%APPDATA%\glide-ng\glide-ng.ini` (or `GLIDE_NG_GLOBAL_CONFIG`; auto-bridged from Linux by `glide-wine`). Ideal for machine-wide defaults such as `no_splash = true` or `simd = avx512` that individual games can still override. Auto-skipped under `GLIDE_NG_HEADLESS=1` unless `GLIDE_NG_GLOBAL_CONFIG` is explicitly set; disable anytime with `GLIDE_NG_NO_GLOBAL_CONFIG=1`.
+3. **Per-game INI file** (`./glide-ng.ini`, or the file path specified by `GLIDE_NG_CONFIG`) — overrides the global user INI
+4. **Authentic 3dfx environment variables** (`FX_GLIDE_*`, `SST_*`, `SSTV2_*`, `SSTH3_*` — within a setting, `SST_` < `SSTV2_` < `SSTH3_` < `FX_GLIDE_`)
+5. **Wrapper environment variables** (`GLIDE_NG_*` — highest priority)
 
-When a card model is selected, its hardware defaults (`api_version`, `fbi_memory_mb`, `tmu_count`, `tmu_memory_mb`) populate only fields not explicitly overridden by INI or environment variables. On startup, `glide-ng` records the active profile and the exact source (`default`, `ini`, `FX_GLIDE_*`/`SST_*`, `GLIDE_NG_*`) of every override in `glide-ng.log` and emits `[WARN]` for unrecognized INI keys or invalid values.
+When a card model is selected, its hardware defaults (`api_version`, `fbi_memory_mb`, `tmu_count`, `tmu_memory_mb`) populate only fields not explicitly overridden by INI or environment variables. On startup, `glide-ng` records the active profile and the exact source (`default`, `global_ini`, `ini`, `FX_GLIDE_*`/`SST_*`, `GLIDE_NG_*`) of every override in `glide-ng.log` and emits `[WARN]` for unrecognized INI keys or invalid values.
 
 All wrapper-specific environment variables use the canonical `GLIDE_NG_*` prefix.
 
@@ -27,7 +28,9 @@ All wrapper-specific environment variables use the canonical `GLIDE_NG_*` prefix
 
 | Environment Variable | INI Key (`section.key`) | Accepted Values | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GLIDE_NG_CONFIG` | *(env only)* | File path | `./glide-ng.ini` | Path to an alternate INI configuration file. |
+| `GLIDE_NG_CONFIG` | *(env only)* | File path | `./glide-ng.ini` | Path to an alternate per-game INI configuration file. |
+| `GLIDE_NG_GLOBAL_CONFIG` | *(env only)* | File path | `~/.config/glide-ng/glide-ng.ini` / `%APPDATA%\glide-ng\glide-ng.ini` | Path to an optional global user base INI loaded before the per-game INI (auto-bridged from Linux by `glide-wine`). |
+| `GLIDE_NG_NO_GLOBAL_CONFIG` | *(env only)* | `0`/`1`, `true`/`false` | `false` | Disables loading the global user base INI file. |
 | `GLIDE_NG_BACKEND` | `[core] backend` | `vulkan` (`vk`), `opengl_es` (`gles`), `software` (`sw`) | `vulkan` | Selects the rendering backend (case-insensitive). |
 | `GLIDE_NG_GPU` | `[core] gpu` *(or `gpu_preference`)* | `default` (`auto`, `os`), `discrete` (`dgpu`), `integrated` (`igpu`), `llvmpipe` (`llvm`, `cpu`), `name:<substr>` | `default` | Selects physical GPU policy. `default` respects OS/loader order; explicit targets fall back safely to `software` if unavailable. |
 | `GLIDE_NG_HEADLESS` | `[core] headless` | `0`/`1`, `true`/`false`, `on`/`off`, `yes`/`no` | `false` | Runs off-screen without creating a visible OS window (for CI, tests, and benchmarks). |

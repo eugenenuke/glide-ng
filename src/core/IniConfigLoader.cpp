@@ -798,7 +798,39 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     bool hasTmuMem = false;
     bool hasIniMaxFps = false;
 
-    // Resolve config file path (GLIDE_NG_CONFIG overrides default path)
+    // Resolve global user base INI path (Layer 2a — overridden by per-game INI)
+    std::string globalPath;
+    bool disableGlobalConfig = false;
+    if (const char* noGlobalEnv = GetNonEmptyEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG)) {
+        ParseBoolString(noGlobalEnv, disableGlobalConfig);
+    }
+    if (!disableGlobalConfig) {
+        if (const char* envGlobalPath = GetNonEmptyEnv(GLIDE_NG_ENV_GLOBAL_CONFIG)) {
+            globalPath = envGlobalPath;
+            outConfig.settingSources["globalConfigFile"] = GLIDE_NG_ENV_GLOBAL_CONFIG;
+        } else {
+            bool headlessEnv = false;
+            if (const char* hEnv = GetNonEmptyEnv(GLIDE_NG_ENV_HEADLESS)) {
+                ParseBoolString(hEnv, headlessEnv);
+            }
+            if (!headlessEnv) {
+#if defined(_WIN32)
+                if (const char* appData = GetNonEmptyEnv("APPDATA")) {
+                    globalPath = std::string(appData) + "\\glide-ng\\glide-ng.ini";
+                }
+#else
+                if (const char* xdg = GetNonEmptyEnv("XDG_CONFIG_HOME")) {
+                    globalPath = std::string(xdg) + "/glide-ng/glide-ng.ini";
+                } else if (const char* home = GetNonEmptyEnv("HOME")) {
+                    globalPath = std::string(home) + "/.config/glide-ng/glide-ng.ini";
+                }
+#endif
+            }
+        }
+    }
+    outConfig.globalConfigFilePath = globalPath;
+
+    // Resolve per-game config file path (GLIDE_NG_CONFIG overrides default path)
     std::string effectivePath = configFilePath.empty() ? std::string(DEFAULT_CONFIG_FILE)
                                                        : configFilePath;
     if (const char* envConfigPath = GetNonEmptyEnv(GLIDE_NG_ENV_CONFIG)) {
@@ -807,10 +839,13 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     }
     outConfig.configFilePath = effectivePath;
 
-    // 2. Layer 2: INI configuration file (overrides defaults)
-    std::ifstream file(effectivePath);
-    if (file.is_open()) {
-        outConfig.configFileLoaded = true;
+    // 2. Layer 2: INI configuration files (2a: optional global user INI, 2b: per-game INI)
+    auto applyIniFile = [&](const std::string& path, bool& outLoaded) {
+        std::ifstream file(path);
+        if (!file.is_open()) {
+            return;
+        }
+        outLoaded = true;
         std::stringstream ss;
         ss << file.rdbuf();
         const std::vector<IniEntry> entries = ParseIniDocument(ss.str());
@@ -1309,7 +1344,19 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
             outConfig.hudSpec = BuildHudSpec(outConfig.hudMask, outConfig.hudPosition,
                                              outConfig.hudScale);
         }
+    };
+
+    if (!globalPath.empty() && globalPath != effectivePath) {
+        applyIniFile(globalPath, outConfig.globalConfigFileLoaded);
+        if (outConfig.globalConfigFileLoaded) {
+            for (auto& kv : outConfig.settingSources) {
+                if (kv.second == "ini") {
+                    kv.second = "global_ini";
+                }
+            }
+        }
     }
+    applyIniFile(effectivePath, outConfig.configFileLoaded);
 
     // 3. Card model & API version env overrides (evaluated before deriving card-model defaults)
     if (outConfig.settingSources.count("cardModel") > 0) {

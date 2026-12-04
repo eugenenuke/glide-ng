@@ -140,27 +140,41 @@ resolve_ini_preset() {
       ACTIVE_PRESET_PATH="${GAME_DIR}/glide-ng.ini"
       PRESET_ENV=("GLIDE_NG_CONFIG=$(to_win_path "$ACTIVE_PRESET_PATH")")
     fi
-    return 0
-  fi
-
-  if ! find_ini_preset_file "$requested" "$caller_pwd"; then
-    local available
-    available="$(format_preset_list "$GAME_DIR")"
-    if [[ "$available" == "<none>" ]]; then
-      echo "Error: unknown glide-ng INI preset '${requested}' (no glide-ng*.ini files found in ${GAME_DIR})." >&2
-    else
-      echo "Error: unknown glide-ng INI preset '${requested}' in ${GAME_DIR} (available: ${available})." >&2
+  else
+    if ! find_ini_preset_file "$requested" "$caller_pwd"; then
+      local available
+      available="$(format_preset_list "$GAME_DIR")"
+      if [[ "$available" == "<none>" ]]; then
+        echo "Error: unknown glide-ng INI preset '${requested}' (no glide-ng*.ini files found in ${GAME_DIR})." >&2
+      else
+        echo "Error: unknown glide-ng INI preset '${requested}' in ${GAME_DIR} (available: ${available})." >&2
+      fi
+      exit 1
     fi
-    exit 1
+
+    ACTIVE_PRESET="$RESOLVED_PRESET_NAME"
+    ACTIVE_PRESET_PATH="$RESOLVED_PRESET_PATH"
+    if [[ -n "$ACTIVE_PRESET_PATH" ]]; then
+      PRESET_ENV=("GLIDE_NG_CONFIG=$(to_win_path "$ACTIVE_PRESET_PATH")")
+    fi
+    if (( PRESET_IS_EXPLICIT )) && [[ "$ACTIVE_PRESET" != "default" ]]; then
+      ACTIVE_PRESET_TAG="${ACTIVE_PRESET//[^A-Za-z0-9_-]/_}"
+    fi
   fi
 
-  ACTIVE_PRESET="$RESOLVED_PRESET_NAME"
-  ACTIVE_PRESET_PATH="$RESOLVED_PRESET_PATH"
-  if [[ -n "$ACTIVE_PRESET_PATH" ]]; then
-    PRESET_ENV=("GLIDE_NG_CONFIG=$(to_win_path "$ACTIVE_PRESET_PATH")")
-  fi
-  if (( PRESET_IS_EXPLICIT )) && [[ "$ACTIVE_PRESET" != "default" ]]; then
-    ACTIVE_PRESET_TAG="${ACTIVE_PRESET//[^A-Za-z0-9_-]/_}"
+  # Bridge the Linux global user base INI (~/.config/glide-ng/glide-ng.ini) into
+  # Wine via GLIDE_NG_GLOBAL_CONFIG unless explicitly set or disabled.
+  if [[ -z "${GLIDE_NG_GLOBAL_CONFIG:-}" ]]; then
+    local no_global="${GLIDE_NG_NO_GLOBAL_CONFIG:-}"
+    case "${no_global,,}" in
+      1|true|yes|on) ;;
+      *)
+        local global_ini="${XDG_CONFIG_HOME:-${HOME}/.config}/glide-ng/glide-ng.ini"
+        if [[ -f "$global_ini" ]]; then
+          PRESET_ENV+=("GLIDE_NG_GLOBAL_CONFIG=$(to_win_path "$global_ini")")
+        fi
+        ;;
+    esac
   fi
 }
 

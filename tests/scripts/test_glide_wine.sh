@@ -447,6 +447,14 @@ assert_contains "default log file in GAME_DIR" "$OUT" "$(fmt_q "GLIDE_NG_LOG_FIL
 assert_contains "default vk cache in GAME_DIR" "$OUT" "$(fmt_q "GLIDE_NG_VK_CACHE_PATH=Z:${MOCK_WIN}\\game\\.glide-ng-vkcache.bin")"
 assert_contains "target exe" "$OUT" "GAME.EXE"
 
+# Global user base INI (~/.config/glide-ng/glide-ng.ini) auto-bridged into Wine
+mkdir -p "${MOCK_ROOT}/xdg/glide-ng"
+printf '[glide]\nno_splash = true\n' > "${MOCK_ROOT}/xdg/glide-ng/glide-ng.ini"
+OUT="$(XDG_CONFIG_HOME="${MOCK_ROOT}/xdg" GLIDE_NG_GLOBAL_CONFIG="" GLIDE_NG_NO_GLOBAL_CONFIG="" run_mock --dry-run 2>&1)"
+assert_contains "auto-bridged global user INI" "$OUT" "$(fmt_q "GLIDE_NG_GLOBAL_CONFIG=Z:${MOCK_WIN}\\xdg\\glide-ng\\glide-ng.ini")"
+OUT="$(XDG_CONFIG_HOME="${MOCK_ROOT}/xdg" GLIDE_NG_GLOBAL_CONFIG="" GLIDE_NG_NO_GLOBAL_CONFIG=1 run_mock --dry-run 2>&1)"
+assert_not_contains "GLIDE_NG_NO_GLOBAL_CONFIG=1 skips global INI bridge" "$OUT" "GLIDE_NG_GLOBAL_CONFIG="
+
 OUT="$(run_mock nglide --dll=dinput=n --dry-run 2>&1)"
 assert_contains "nglide WINEPATH" "$OUT" "$(fmt_q "WINEPATH=Z:${MOCK_WIN}\\wrappers\\nglide")"
 assert_contains "nglide merged --dll" "$OUT" "$(fmt_q "WINEDLLOVERRIDES=glide,glide2x,glide3x=n;ddraw=n,b;dinput=n")"

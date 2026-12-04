@@ -12,6 +12,8 @@
 
 /* Implemented glide-ng wrapper environment variable names */
 #define GLIDE_NG_ENV_CONFIG              "GLIDE_NG_CONFIG"
+#define GLIDE_NG_ENV_GLOBAL_CONFIG       "GLIDE_NG_GLOBAL_CONFIG"
+#define GLIDE_NG_ENV_NO_GLOBAL_CONFIG    "GLIDE_NG_NO_GLOBAL_CONFIG"
 #define GLIDE_NG_ENV_BACKEND             "GLIDE_NG_BACKEND"
 #define GLIDE_NG_ENV_GPU                 "GLIDE_NG_GPU"
 #define GLIDE_NG_ENV_HEADLESS            "GLIDE_NG_HEADLESS"
@@ -103,6 +105,8 @@
  */
 #define GLIDE_NG_ENV_VARS_X(X)                                                                      \
   X(CONFIG,              GLIDE_NG_ENV_CONFIG,              "core.config",              "core")      \
+  X(GLOBAL_CONFIG,       GLIDE_NG_ENV_GLOBAL_CONFIG,       "core.global_config",       "core")      \
+  X(NO_GLOBAL_CONFIG,    GLIDE_NG_ENV_NO_GLOBAL_CONFIG,    "core.no_global_config",    "core")      \
   X(BACKEND,             GLIDE_NG_ENV_BACKEND,             "core.backend",             "core")      \
   X(GPU,                 GLIDE_NG_ENV_GPU,                 "core.gpu",                 "core")      \
   X(HEADLESS,            GLIDE_NG_ENV_HEADLESS,            "core.headless",            "core")      \

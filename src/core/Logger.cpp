@@ -532,6 +532,9 @@ void Logger::LogExecutionSummary(const WrapperConfig& config) {
         case CardModel::Voodoo5:        ss << "Voodoo5 (H5)"; break;
     }
 
+    if (config.globalConfigFileLoaded) {
+        ss << "\n  Global Config        : " << config.globalConfigFilePath << " (loaded)";
+    }
     ss << "\n  Config File          : " << config.configFilePath
        << (config.configFileLoaded ? " (loaded)" : " (not found, defaults)")
        << "\n  FBI Framebuffer RAM  : " << config.fbiMemoryMb << " MB"

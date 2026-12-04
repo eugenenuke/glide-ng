@@ -236,6 +236,8 @@ struct WrapperConfig {
     uint32_t glesVboSizeMb{8};     // GLES geometry VBO size in MB
 
     // Config resolution metadata (for startup diagnostic summary)
+    std::string globalConfigFilePath{};
+    bool globalConfigFileLoaded{false};
     std::string configFilePath{DEFAULT_CONFIG_FILE};
     bool configFileLoaded{false};
     std::map<std::string, std::string> settingSources;

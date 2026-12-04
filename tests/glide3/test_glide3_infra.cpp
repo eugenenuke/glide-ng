@@ -18,6 +18,7 @@
 
 #include "backends/FrontBufferFlushTimer.h"
 #include "backends/GlideStateTracker.h"
+#include "glide_ng/env_vars.h"
 #include "core/BackendManager.h"
 #include "core/GlideEntryCommon.h"
 #include "core/HudOverlay.h"
@@ -3866,5 +3867,142 @@ TEST_CASE("Vulkan: VK_SUBOPTIMAL_KHR same-extent recreate guard breaks churn",
   REQUIRE(VulkanBackend::ShouldRecreateOnSuboptimal(800u, 600u, 1024u, 768u,
                                                     sameExtentCount));
   CHECK(sameExtentCount == 0u);
+}
+
+TEST_CASE("Config: Global User INI Base Layer and Per-Game Override Precedence",
+          "[Glide3][Infra][Config][GlobalConfig]") {
+  using namespace GlideWrapper;
+
+  namespace fs = std::filesystem;
+  const fs::path tmpDir =
+      fs::temp_directory_path() /
+      ("glide_ng_global_cfg_test_" + std::to_string(std::time(nullptr)));
+  fs::create_directories(tmpDir);
+  const fs::path globalIni = tmpDir / "global.ini";
+  const fs::path gameIni = tmpDir / "game.ini";
+
+  {
+    std::ofstream f(globalIni);
+    f << "[glide]\n"
+      << "no_splash = true\n"
+      << "[software]\n"
+      << "simd = avx512\n"
+      << "[hardware]\n"
+      << "card_model = Voodoo3\n"
+      << "[display]\n"
+      << "max_fps = 120\n";
+  }
+  {
+    std::ofstream f(gameIni);
+    f << "[glide]\n"
+      << "no_splash = false\n"
+      << "[hardware]\n"
+      << "card_model = Voodoo2\n";
+  }
+
+  auto saveEnv = [](const char* name) -> std::pair<bool, std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::make_pair(true, std::string(v))
+             : std::make_pair(false, std::string());
+  };
+  auto restoreEnv = [](const char* name,
+                       const std::pair<bool, std::string>& saved) {
+#if defined(_WIN32)
+    _putenv_s(name, saved.first ? saved.second.c_str() : "");
+#else
+    if (saved.first) {
+      setenv(name, saved.second.c_str(), 1);
+    } else {
+      unsetenv(name);
+    }
+#endif
+  };
+  auto setEnv = [](const char* name, const char* val) {
+#if defined(_WIN32)
+    _putenv_s(name, val ? val : "");
+#else
+    if (val) {
+      setenv(name, val, 1);
+    } else {
+      unsetenv(name);
+    }
+#endif
+  };
+
+  const auto savedGlobal = saveEnv(GLIDE_NG_ENV_GLOBAL_CONFIG);
+  const auto savedNoGlobal = saveEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG);
+  const auto savedConfig = saveEnv(GLIDE_NG_ENV_CONFIG);
+  const auto savedSimd = saveEnv(GLIDE_NG_ENV_SW_SIMD);
+  const auto savedNoSplash = saveEnv(GLIDE_NG_ENV_NO_SPLASH);
+
+  struct Cleanup {
+    std::function<void()> fn;
+    ~Cleanup() { fn(); }
+  } guard{[&]() {
+    restoreEnv(GLIDE_NG_ENV_GLOBAL_CONFIG, savedGlobal);
+    restoreEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG, savedNoGlobal);
+    restoreEnv(GLIDE_NG_ENV_CONFIG, savedConfig);
+    restoreEnv(GLIDE_NG_ENV_SW_SIMD, savedSimd);
+    restoreEnv(GLIDE_NG_ENV_NO_SPLASH, savedNoSplash);
+    std::error_code ec;
+    fs::remove_all(tmpDir, ec);
+  }};
+
+  setEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG, nullptr);
+  setEnv(GLIDE_NG_ENV_CONFIG, nullptr);
+  setEnv(GLIDE_NG_ENV_SW_SIMD, nullptr);
+  setEnv(GLIDE_NG_ENV_NO_SPLASH, nullptr);
+  setEnv(GLIDE_NG_ENV_GLOBAL_CONFIG, globalIni.string().c_str());
+
+  IniConfigLoader loader;
+
+  SECTION("Global INI sets defaults, per-game INI overrides selectively") {
+    WrapperConfig cfg;
+    REQUIRE(loader.Load(gameIni.string(), cfg));
+    CHECK(cfg.globalConfigFileLoaded);
+    CHECK(cfg.configFileLoaded);
+    // Inherited from global INI (not specified in game.ini):
+    CHECK(cfg.swSimdLevel == SwSimdLevel::Avx512);
+    CHECK(std::fabs(cfg.maxFps - 120.0f) < 0.01f);
+    CHECK(cfg.settingSources["swSimd"] == "global_ini");
+    CHECK(cfg.settingSources["maxFps"] == "global_ini");
+    // Overridden by per-game INI:
+    CHECK_FALSE(cfg.noSplash);
+    CHECK(cfg.model == CardModel::Voodoo2);
+    CHECK(cfg.settingSources["noSplash"] == "ini");
+    CHECK(cfg.settingSources["cardModel"] == "ini");
+  }
+
+  SECTION("Global INI still applies when per-game INI is absent") {
+    WrapperConfig cfg;
+    REQUIRE(loader.Load((tmpDir / "nonexistent.ini").string(), cfg));
+    CHECK(cfg.globalConfigFileLoaded);
+    CHECK_FALSE(cfg.configFileLoaded);
+    CHECK(cfg.noSplash);
+    CHECK(cfg.swSimdLevel == SwSimdLevel::Avx512);
+    CHECK(cfg.model == CardModel::Voodoo3);
+    CHECK(cfg.settingSources["noSplash"] == "global_ini");
+  }
+
+  SECTION("Environment variable overrides both global and per-game INI") {
+    setEnv(GLIDE_NG_ENV_SW_SIMD, "avx2");
+    setEnv(GLIDE_NG_ENV_NO_SPLASH, "1");
+    WrapperConfig cfg;
+    REQUIRE(loader.Load(gameIni.string(), cfg));
+    CHECK(cfg.swSimdLevel == SwSimdLevel::Avx2);
+    CHECK(cfg.noSplash);
+    CHECK(cfg.settingSources["swSimd"] == GLIDE_NG_ENV_SW_SIMD);
+    CHECK(cfg.settingSources["noSplash"] == GLIDE_NG_ENV_NO_SPLASH);
+  }
+
+  SECTION("GLIDE_NG_NO_GLOBAL_CONFIG=1 disables global INI loading") {
+    setEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG, "1");
+    WrapperConfig cfg;
+    REQUIRE(loader.Load((tmpDir / "nonexistent.ini").string(), cfg));
+    CHECK_FALSE(cfg.globalConfigFileLoaded);
+    CHECK_FALSE(cfg.noSplash);
+    CHECK(cfg.swSimdLevel == SwSimdLevel::Avx2);
+    CHECK(cfg.model == CardModel::Voodoo2);
+  }
 }
 
