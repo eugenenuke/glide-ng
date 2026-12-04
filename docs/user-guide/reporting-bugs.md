@@ -10,7 +10,7 @@ Thank you for helping improve `glide-ng`! Because classic 3dfx titles vary widel
 
 ## Before You Open an Issue (30-Second Checklist)
 
-1. **Check existing guides first:** Many classic titles have game-specific tweaks (e.g., `gamma = 1.7`, `max_fps = 60`, DOSBox `memsize`, or Wine `renderer=no3d`) already documented in the [Compatibility Catalog](../catalog/README.md) and the [Troubleshooting Guide](troubleshooting.md).
+1. **Check existing guides first:** Many classic titles have game-specific tweaks (e.g., `gamma = 1.7`, `max_fps = 60`, DOSBox `memsize`, `win32_restore_display_mode = true`, or `--ddraw=cnc-ddraw`) already documented in the [Compatibility Catalog](../catalog/README.md) and the [Troubleshooting Guide](troubleshooting.md).
 2. **Confirm which `glide-ng` build actually loaded:** Open the top of **`glide-ng.log`** (created next to the game executable or in the working directory) and verify both lines inside the startup banner:
    ```text
    Wrapper Build        : v0.9.0+g<hash> (branch:main, Release)

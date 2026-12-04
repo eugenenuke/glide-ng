@@ -6,13 +6,14 @@ This document summarizes the Glide 2.11, Glide 2.x, and Glide 3.x API surfaces i
 
 ## 1. Exported Library Surfaces
 
-Linux shared libraries (`libglide.so`, `libglide2x.so`, `libglide3x.so`) and Win32 DLLs (`glide.dll`, `glide2x.dll`, `glide3x.dll`) cover all three major 3dfx Glide generations:
+Linux shared libraries (`libglide.so`, `libglide2x.so`, `libglide3x.so`), Win32 DLLs (`glide.dll`, `glide2x.dll`, `glide3x.dll`), and the clean-room DOS/32 overlay (`GLIDE2X.OVL`) cover all three major 3dfx Glide generations:
 
-| Library | Target API | Exported Symbols | Canonical Win32 ABI | Notes |
+| Library | Target API | Exported Symbols | Canonical ABI | Notes |
 | :--- | :--- | :---: | :--- | :--- |
-| `libglide.so` / `glide.dll` | Glide 2.11 (SST-1) | **161** Linux / **274** Win32 PE (**137** logical) | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`, `guFbReadRegion`/`guFbWriteRegion`, and 2 MB TMU0 `guTexAllocateMemory` budget enforcement). Defaults to `VoodooGraphics` (`2.11`). |
-| `libglide2x.so` / `glide2x.dll` | Glide 2.30 – 2.61 | **152** Linux / **304** Win32 PE | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pure Glide 2.x ABI (`grGetString` and `grGetProcAddress` intentionally omitted, matching authentic 3dfx DLLs). Includes all `gr*`, `gu*`, `ConvertAndDownloadRle`, and DOSBox `setConfig` entry points. |
-| `libglide3x.so` / `glide3x.dll` | Glide 3.00 – 3.10 | **129** Linux / **258** Win32 PE | `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Complete core Glide 3.x plus VSA-100 extensions (`PIXEXT`, `COMBINE`, `TEXFMT`, `TEXTUREBUFFER`, `TEXUMA`, `GETGAMMA`, `CHROMARANGE`, `TEXCHROMA`, `PALETTE6666`, `FOGCOORD`, `SURFACE`). |
+| `libglide.so` / `glide.dll` | Glide 2.11 (SST-1) | **161** Linux / **274** Win32 PE (**137** logical) | Win32 `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`, `guFbReadRegion`/`guFbWriteRegion`, and 2 MB TMU0 `guTexAllocateMemory` budget enforcement). Defaults to `VoodooGraphics` (`2.11`). |
+| `libglide2x.so` / `glide2x.dll` | Glide 2.30 – 2.61 | **152** Linux / **304** Win32 PE | Win32 `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Pure Glide 2.x ABI (`grGetString` and `grGetProcAddress` intentionally omitted, matching authentic 3dfx DLLs). Includes all `gr*`, `gu*`, `ConvertAndDownloadRle`, and DOSBox `setConfig` entry points. |
+| `GLIDE2X.OVL` *(DOS/32)* | Glide 2.x (DOSBox pass-through) | **132** LE Resident Name Table | OS/2 LE 32-bit DLL (`DOS/4GW` / `CauseWay` / 3dfx `LoadModule`), uppercase `_GRFOO@N` | Clean-room GPL-3.0 Open Watcom v2 overlay (`src/dos_ovl/glide2x_ovl.c` + `glide2x_ovl.lnk`). Bridges all **130** DOSBox I/O-port `0x600` Glide 2.x calls to host `libglide2x.so`, adds **2** Glide 2.11 `guFb*` wrappers, and includes `_GUENCODERLE16@16`, `_GUENDIANSWAPBYTES@4`, `_GUENDIANSWAPWORDS@4`, and `_GUTEXCREATECOLORMIPMAP@0` omitted by legacy third-party overlays. |
+| `libglide3x.so` / `glide3x.dll` | Glide 3.00 – 3.10 | **129** Linux / **258** Win32 PE | Win32 `__stdcall` `_grFoo@N` + undecorated `grFoo` aliases | Complete core Glide 3.x plus VSA-100 extensions (`PIXEXT`, `COMBINE`, `TEXFMT`, `TEXTUREBUFFER`, `TEXUMA`, `GETGAMMA`, `CHROMARANGE`, `TEXCHROMA`, `PALETTE6666`, `FOGCOORD`, `SURFACE`). |
 
 ### Verifying Exports After Frontend Changes
 
@@ -26,6 +27,9 @@ nm -D --defined-only build/lib/libglide3x.so | awk '{print $3}' | grep -E '^(gr|
 i686-w64-mingw32-objdump -p build/win32/bin/glide.dll | sed -n '/Export Table/,/^$/p'
 i686-w64-mingw32-objdump -p build/win32/bin/glide2x.dll | sed -n '/Export Table/,/^$/p'
 i686-w64-mingw32-objdump -p build/win32/bin/glide3x.dll | sed -n '/Export Table/,/^$/p'
+
+# DOS/32 GLIDE2X.OVL LE export table (132 symbols)
+grep -cE '^[[:space:]]*export[[:space:]]+' src/dos_ovl/glide2x_ovl.lnk
 ```
 
 On MinGW Win32 builds, `src/CMakeLists.txt` also generates canonical import libraries (`libglide2x_3dfx.dll.a` and `libglide3x_3dfx.dll.a`) mapping MinGW `__stdcall` references (`Func@N`) directly to `_Func@N`, so Win32 tools compiled with MinGW link identically to authentic 1990s MSVC/Watcom executables and run drop-in against `glide-ng` as well as real 3dfx drivers or third-party wrappers.
