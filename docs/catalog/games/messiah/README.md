@@ -6,11 +6,12 @@
 | **Year** | 2000 *(v1.2 patch: 2000)* |
 | **Platform(s)** | `Win32 / Wine (glide3x.dll)` |
 | **Glide API & Version** | **Glide 3.x (`glide3x.dll`, Voodoo5 `3.10` `PIXEXT` / Voodoo3 `3.10` / Voodoo2 `3.03`)** |
-| **Glide Resolution(s)** | `640×480` · `800×600` · higher modes via `OPTIONS → VIDEO SETTINGS` (`MessiahGlide3x.exe`) |
+| **Glide Resolution(s)** | `640×480` · `800×600` · `1024×768` · `1280×1024` · `1600×1200` via `OPTIONS → VIDEO SETTINGS` (`MessiahGlide3x.exe`) |
 | **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
 | **Recommended Card Profile** | `Voodoo5` (`3.10`, native **`PIXEXT` 4× FSAA** via `grSstWinOpenExt`) · `Voodoo3` (`3.10`) · `Voodoo2` (`3.03`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (**Voodoo5 `PIXEXT` `4×` AA** + Linear, recommended) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `3.10`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` declarative launcher) · [`patches/mci-resume-fix.json`](./patches/mci-resume-fix.json) (Audio CD unpause fix for Wine `mcicda.dll`) |
 | **Status** | Verified |
 
 ---
@@ -36,9 +37,19 @@ Under **`glide-ng`**, **`MessiahGlide3x.exe`** runs reliably across **Vulkan** (
 
 ## Setup & Launch
 
-Install CD1 **`DATA1.CAB`**, apply the **`v1.2`** update, and copy **`glide-ng`'s** Win32 **`glide3x.dll`** into the **`Messiah`** directory next to **`MessiahGlide3x.exe`**.
+### Quick Start (`glide-wine`, Linux)
 
-### One-Time Wine Prefix & Disc Setup
+```bash
+glide-wine init --game-dir=/path/to/messiah --catalog=messiah
+cd /path/to/messiah
+./run.sh install   # mounts Data CD1 (mess1.cue), runs SETUP.EXE, disables EREG2000 popup
+./run.sh patch     # applies v1.2 patch + messiah/mci-resume-fix Audio CD resume patch
+./run.sh --preset=hq --variant=1280
+```
+
+Available `--variant=` presets: `640`, `800` (default), `1024`, `1280`, `1600`, and `d3d` (`MessiahD3D.exe`). Match `--variant=` to the resolution selected in `OPTIONS → VIDEO SETTINGS`.
+
+### Manual Wine Prefix & Disc Setup
 
 ```bash
 WINEARCH=win32 WINEPREFIX=/path/to/prefix wineboot -u
@@ -85,17 +96,14 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.voodoo3.ini \
 
 ### Option D: OpenGL 3.3 Core (WGL)
 
-Interplay's **`Mmac3.dll`** FMV movie player switches to DirectDraw on the **same `HWND`** between the menu and gameplay. On Wine, temporarily set `renderer=no3d` when using **`opengl_es` (WGL)** so `wined3d` does not collide with `SetPixelFormat()` on the reused window:
+Thanks to `win32_overlay = true` (default) and `win32_restore_display_mode = true` (enabled in all *Messiah* presets), **OpenGL 3.3 Core (WGL)** works cleanly across `Mmac3.dll` DirectDraw video transitions without Wine `renderer=no3d` registry overrides:
 
 ```bash
-WINEARCH=win32 WINEPREFIX=/path/to/prefix wine reg add \
-  'HKCU\Software\Wine\Direct3D' /v renderer /t REG_SZ /d no3d /f
 WINEARCH=win32 WINEPREFIX=/path/to/prefix \
 WINEDLLOVERRIDES="glide3x=n" GLIDE_NG_BACKEND=opengl_es \
-  wine explorer /desktop=MS,640x480 MessiahGlide3x.exe -i
+GLIDE_NG_CONFIG=/path/to/glide-ng.hq.ini \
+  wine explorer /desktop=MS,1280x1024 MessiahGlide3x.exe -i
 ```
-
-Delete the `renderer` registry value afterward if launching **`MessiahD3D.exe`** (Direct3D 7).
 
 ### Option E: CPU Software Rasterizer (`glide-ng.software.ini` — `2×2 SSAA`)
 
@@ -117,7 +125,7 @@ All captures below are from *Messiah* **`v1.2`** (`640×480`) opening sector ins
 | ![Main Menu](./screenshots/01_main_menu.webp)<br>**1. Main Menu (`Voodoo5` `4×` AA · `640×480`)**<br>Rotating silver wireframe badge and translucent glowing blue text highlights. | ![Video Settings Dialog (Voodoo5)](./screenshots/02_video_settings_voodoo5.webp)<br>**2. `VIDEO SETTINGS` (`VOODOO5` Detected)**<br>Reports `DRIVER: 3DFX INTERACTIVE`, `DEVICE: VOODOO5`, gamma calibration ramp, and native `FULL SCENE ANTI-ALIASING` toggle. |
 | ![Direct3D 7 HAL Baseline](./screenshots/03_d3d_baseline.webp)<br>**3. Direct3D 7 HAL Baseline (`MessiahD3D.exe`)**<br>WineD3D Direct3D 7 reference of the burning-barrel alley firefight and red laser door `02`. | ![Glide 3.x Voodoo2 Vulkan 1x](./screenshots/04_glide_vk_voodoo2.webp)<br>**4. Glide 3.x — Vulkan `1×` (`Voodoo2 3.03`)**<br>Clean parity with the D3D7 baseline across dynamic glow sparks, laser barrier, shadows, and hexagonal floor panels. |
 | ![Glide 3.x Voodoo5 PIXEXT 4x](./screenshots/05_glide_vk_voodoo5.webp)<br>**5. Glide 3.x — Vulkan `Voodoo5` `PIXEXT` `4×` AA (`glide-ng.hq.ini`)**<br>Opened via **`grSstWinOpenExt(..., GR_PIXFMT_AA_4_ARGB_8888)`**; smooth curved worker armor, glowing golden overhead halo, and crisp steel ribbing. | ![Glide 3.x Voodoo3 Close-Up](./screenshots/06_glide_vk_voodoo3.webp)<br>**6. Glide 3.x — Vulkan `Voodoo3` (`3.10`) Close-Up**<br>Real-time RT-LOD Light Cop mesh silhouetted against additive barrel flames and neon gate lighting. |
-| ![Glide 3.x OpenGL WGL](./screenshots/07_glide_gl.webp)<br>**7. Glide 3.x — OpenGL 3.3 Core (WGL)**<br>Hardware OpenGL 3.3 Core parity across `grSstWinClose` / FMV transition / reopen (with Wine `renderer=no3d`). | ![Glide 3.x Software SSAA](./screenshots/08_glide_sw_ssaa.webp)<br>**8. Glide 3.x — CPU Software AVX2 (`2×2 SSAA`)**<br>Zero-GPU rasterizer matching Direct3D 7's exact camera angle, burning flames, ceiling spark cluster, and smooth diagonal edges. |
+| ![Glide 3.x OpenGL WGL](./screenshots/07_glide_gl.webp)<br>**7. Glide 3.x — OpenGL 3.3 Core (WGL)**<br>Hardware OpenGL 3.3 Core parity across `grSstWinClose` / FMV transition / reopen (`win32_overlay = true`). | ![Glide 3.x Software SSAA](./screenshots/08_glide_sw_ssaa.webp)<br>**8. Glide 3.x — CPU Software AVX2 (`2×2 SSAA`)**<br>Zero-GPU rasterizer matching Direct3D 7's exact camera angle, burning flames, ceiling spark cluster, and smooth diagonal edges. |
 
 ---
 
@@ -132,9 +140,11 @@ All captures below are from *Messiah* **`v1.2`** (`640×480`) opening sector ins
 ## Quirks, Known Issues & Controls
 
 ### Installation & Engine Notes
-* **DirectDraw FMV window resize (`Mmac3.dll`):** When transitioning from the menu through `intro.mve` into gameplay, `Mmac3.dll` calls `SetDisplayMode(640, 480)`. On headless/virtual-desktop X11 displays without dynamic RandR switching, launching with **`explorer /desktop=MS,640x480`** avoids leaving black margins around the `640×480` canvas after the movie ends.
+* **DirectDraw FMV stuck `640×480` mode (`Mmac3.dll`):** When playing `.mve` cutscenes or the menu Intro, `Mmac3.dll` calls `IDirectDraw::SetDisplayMode(640, 480, 16)` and exits with `SetCooperativeLevel(DDSCL_NORMAL)` without calling `RestoreDisplayMode()`. All *Messiah* presets enable **`[display] win32_restore_display_mode = true`**, which automatically restores the native/Gamescope desktop mode on the next `grSstWinOpen()` so higher gameplay resolutions (`800×600`–`1600×1200`) stay razor-sharp.
+* **Music soundtrack (`CD2`) & unpause fix (`messiah/mci-resume-fix`):** Background music tracks live as pure Redbook CD-Audio on disc 2 (`mess2.cue`, 33 tracks, mounted raw via CDEmu in `game.sh`). On Wine `mcicda.dll`, unpausing (`Esc → RESUME`) triggers `FAILURE TO READ FROM AUDIO CD!!!` because `MessiahGlide3x.exe` v1.2 passes `MCI_NOTIFY | MCI_TO` (`0x09`) without `MCI_FROM` even though `dwFrom` is already populated; applying [`patches/mci-resume-fix.json`](./patches/mci-resume-fix.json) (`./run.sh patch`) fixes resume cleanly (`0x1e5a: 09 -> 0d`). Without CD2 mounted, dismissing the startup prompt plays all sound effects and voiceovers normally.
+* **Interplay registration popup:** `game.sh`'s `post_install` / `post_patch` hooks rename `EREG2000/Reg32.exe` to `Reg32.exe.disabled` so the registration dialog does not appear on launch.
+* **Relative mouse/touchpad look in Gamescope:** Pass `--force-grab-cursor` to `gamescope` (pre-configured in [`game.sh`](./game.sh)) so pointer motion does not spin unilaterally on touchpads or Wayland compositors.
 * **Corrupted config / controls reset:** All key bindings and video settings are saved in **`Messiah.cfg`**. Delete `Messiah.cfg` in the game folder to restore factory defaults.
-* **Music soundtrack (`CD2`):** Background music tracks live as Red Book CD-audio on disc 2 (`mess2.cue`). Without CD2 mounted, dismissing the startup prompt plays all sound effects and voiceovers normally.
 
 ### Useful Controls
 

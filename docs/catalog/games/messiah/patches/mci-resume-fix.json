@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "messiah/mci-resume-fix",
+  "title": "Messiah v1.2 Wine MCI Audio CD Resume Fix",
+  "category": "wine-compatibility",
+  "summary": "Changes the mciSendCommandA(MCI_PLAY) flags in CDResume() (VA 0x401e56, file offset 0x1e5a) of MessiahGlide3x.exe (v1.2) from 0x09 (MCI_NOTIFY | MCI_TO) to 0x0d (MCI_NOTIFY | MCI_FROM | MCI_TO) so unpausing gameplay passes the already-populated dwFrom track field instead of hitting Wine mcicda.dll's broken IOCTL_CDROM_READ_Q_CHANNEL resume query (MCIERR_OUTOFRANGE / 0x11a).",
+  "notes": "Wine's mcicda.dll streams Redbook CD audio digitally via IOCTL_CDROM_RAW_READ rather than hardware analog playback, so CDEmu's hardware Q-channel does not track the paused position. Because Messiah's CDResume() already populates MCI_PLAY_PARMS.dwFrom with the current track on both branches (VA 0x401db6 and 0x401e09), adding MCI_FROM (0x04) cleanly restarts the current track on unpause and eliminates the 'FAILURE TO READ FROM AUDIO CD!!!' banner.",
+  "variants": [
+    {
+      "name": "Official v1.2 Patch (MessiahGlide3x.exe)",
+      "target": "MessiahGlide3x.exe",
+      "expected_size": 1069056,
+      "orig_sha256": "29e02cd43a7a312542cb30978691e4ea53159a46565e318da6b98257cd21b8a0",
+      "patched_sha256": "bf94aec88191b8a3cf5e2aec91926716bb10745bf4f241b28bc6018cf4d4e61f",
+      "hunks": [
+        {
+          "offset": "0x1e5a",
+          "orig": "09",
+          "patch": "0d",
+          "comment": "VA 0x401e56: mov dword ptr [esp+8], 0x9 -> 0xd (MCI_NOTIFY|MCI_TO -> MCI_NOTIFY|MCI_FROM|MCI_TO)"
+        }
+      ]
+    }
+  ]
+}
