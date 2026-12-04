@@ -1379,6 +1379,11 @@ void RasterizeTriangleLoopsTraits(
             green = cLocalG_comb;
             blue = cLocalB_comb;
             break;
+          case 2:
+            red = aLocal_fbi;
+            green = aLocal_fbi;
+            blue = aLocal_fbi;
+            break;
           case 3:
             red = cOtherR_comb * factR_comb;
             green = cOtherG_comb * factG_comb;

@@ -1155,6 +1155,11 @@ void SoftwareBackend::RasterizeTriangleLoops(
                 finalG = cLocalG;
                 finalB = cLocalB;
                 break;
+              case 2:
+                finalR = aLocal;
+                finalG = aLocal;
+                finalB = aLocal;
+                break;
               case 3:
                 finalR = cOtherR * factR;
                 finalG = cOtherG * factG;
