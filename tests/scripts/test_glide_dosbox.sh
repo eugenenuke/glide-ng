@@ -573,6 +573,8 @@ mkdir -p "$FAKE_CATALOG_PATCH"
 CATALOG_COUNT=0
 for cat_sh in "${REPO_ROOT}/docs/catalog/games/"*/game.sh; do
   [[ -f "$cat_sh" ]] || continue
+  # Skip Win32 glide-wine catalog recipes (validated by GlideWineLauncherSmoke).
+  grep -qE '^[[:space:]]*WIN_GAME_DIR=' "$cat_sh" && continue
   CATALOG_COUNT=$((CATALOG_COUNT + 1))
   cat_dir="$(dirname "$cat_sh")"
   slug="$(basename "$cat_dir")"
