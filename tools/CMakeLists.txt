@@ -237,6 +237,24 @@ add_dos_glide_executable(glide_conformance
         "${CMAKE_CURRENT_SOURCE_DIR}/common/glide2_dos_ovl.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance.h"
 )
+if(BUILD_TESTING)
+    add_test(
+        NAME Glide2Conformance
+        COMMAND $<TARGET_FILE:glide2_conformance> --strict
+    )
+    set_tests_properties(Glide2Conformance PROPERTIES
+        ENVIRONMENT "GLIDE_NG_HEADLESS=1"
+        TIMEOUT 30
+    )
+    add_test(
+        NAME Glide3ConformanceVoodoo5
+        COMMAND $<TARGET_FILE:glide3_conformance> --strict
+    )
+    set_tests_properties(Glide3ConformanceVoodoo5 PROPERTIES
+        ENVIRONMENT "GLIDE_NG_HEADLESS=1;GLIDE_NG_CARD_MODEL=Voodoo5"
+        TIMEOUT 30
+    )
+endif()
 endif()
 
 

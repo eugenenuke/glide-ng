@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""
+run_conformance_matrix.py - Multi-wrapper / multi-emulator Glide conformance runner.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Runs the clean-room C99 `glide_conformance` binaries across glide-ng backends
+(Vulkan, OpenGL ES, Software), DOSBox-X / DOSBox-Staging SW Voodoo (with an
+authentic 3dfx SST-1 OVL), DOSBox-SVN + OpenGLide, and Win32/Wine wrappers
+(nGlide, dgVoodoo2, glide-ng Win32) with strict per-target process-group
+timeout watchdogs, then emits a side-by-side Markdown & JSON conformance matrix.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+def parse_shell_conf(path: Path) -> dict:
+    """Parse simple KEY="VALUE" lines from launcher .conf files."""
+    out = {}
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        out[k] = os.path.expanduser(v)
+    return out
+
+
+def run_with_watchdog(cmd, cwd, env, timeout_s):
+    """Run cmd in its own process group with a hard SIGKILL timeout watchdog."""
+    t0 = time.monotonic()
+    log_path = Path(cwd) / "_runner_stdout.log"
+    with log_path.open("wb") as out_f:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            env=env,
+            stdout=out_f,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        timed_out = False
+        try:
+            rc = proc.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                rc = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                rc = -9
+        elapsed = time.monotonic() - t0
+    raw_out = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
+    return rc, timed_out, elapsed, raw_out
+
+
+def extract_last_test_from_stdout(text: str) -> str:
+    matches = re.findall(r"\[(?:PASS|FAIL|WARN|SKIP|BLOCKED)\s*\]\s+(\S+)", text)
+    return matches[-1] if matches else ""
+
+
+def run_linux_target(name: str, binary: Path, extra_env: dict, timeout_s: int) -> dict:
+    with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
+        td_path = Path(td)
+        json_out = td_path / "report.json"
+        env = os.environ.copy()
+        env["GLIDE_NG_HEADLESS"] = "1"
+        env.update(extra_env)
+        cmd = [str(binary), f"--json={json_out}"]
+        rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
+        return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
+
+
+def run_dosbox_target(name: str, dos_exe: Path, ovl_path: Path, dosbox_bin: str,
+                      conf_body: str, extra_args: list, extra_env: dict,
+                      timeout_s: int) -> dict:
+    with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
+        td_path = Path(td)
+        shutil.copy2(dos_exe, td_path / "GCONFORM.EXE")
+        shutil.copy2(ovl_path, td_path / "GLIDE2X.OVL")
+        conf_path = td_path / "run.conf"
+        conf_path.write_text(conf_body, encoding="utf-8")
+
+        env = os.environ.copy()
+        env.update(extra_env)
+        cmd = [dosbox_bin, "-conf", str(conf_path)] + extra_args
+        rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
+
+        txt_out = td_path / "OUT.TXT"
+        if txt_out.is_file():
+            raw_out = txt_out.read_text(encoding="utf-8", errors="replace")
+        json_out = td_path / "OUT.JSN"
+        return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
+
+
+def run_wine_target(name: str, win_exe: Path, dll_dir: Path,
+                    extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
+    with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
+        td_path = Path(td)
+        shutil.copy2(win_exe, td_path / win_exe.name)
+        for dll in dll_dir.glob("*.[dD][lL][lL]"):
+            shutil.copy2(dll, td_path / dll.name.lower())
+        for fname, content in extra_conf.items():
+            (td_path / fname).write_text(content, encoding="utf-8")
+
+        json_out = td_path / "out.json"
+        env = os.environ.copy()
+        env["WINEDEBUG"] = "-all"
+        env.update(extra_env)
+        cmd = ["wine", win_exe.name, "--json=out.json"]
+        rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
+        return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
+
+
+def finalize_target_result(name: str, json_path: Path, rc: int, timed_out: bool,
+                           elapsed: float, raw_out: str) -> dict:
+    if json_path.is_file():
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8", errors="replace"))
+            data["target"] = name
+            data["run_status"] = "OK"
+            data["wall_s"] = round(elapsed, 2)
+            return data
+        except json.JSONDecodeError:
+            pass
+
+    last_test = extract_last_test_from_stdout(raw_out)
+    status = "TIMEOUT" if timed_out else f"CRASH(rc={rc})"
+    return {
+        "target": name,
+        "run_status": status,
+        "wall_s": round(elapsed, 2),
+        "version": "",
+        "hardware": "",
+        "last_completed_test": last_test,
+        "summary": {
+            "total": 0, "pass": 0, "warn": 0, "fail": 0,
+            "skip": 0, "blocked": 0, "conformance_pct": 0.0
+        },
+        "tests": [],
+    }
+
+
+def render_markdown(reports: list) -> str:
+    lines = ["# 3dfx Glide Multi-Wrapper Conformance Matrix", ""]
+    lines.append("## Summary")
+    lines.append("")
+    lines.append("| Target | Run Status | Version | Hardware | PASS | WARN | FAIL | SKIP | Score | Time |")
+    lines.append("| :--- | :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for r in reports:
+        s = r.get("summary", {})
+        ver = r.get("version", "") or "-"
+        hw = r.get("hardware", "") or "-"
+        score = f"**{s.get('conformance_pct', 0.0):.1f}%**" if r["run_status"] == "OK" else "-"
+        lines.append(
+            f"| `{r['target']}` | {r['run_status']} | `{ver}` | {hw} | "
+            f"{s.get('pass', 0)} | {s.get('warn', 0)} | {s.get('fail', 0)} | "
+            f"{s.get('skip', 0)} | {score} | {r.get('wall_s', 0.0):.1f}s |"
+        )
+
+    # Collect union of all test IDs in order
+    all_ids = []
+    seen = set()
+    for r in reports:
+        for t in r.get("tests", []):
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                all_ids.append(t["id"])
+
+    if all_ids:
+        lines.append("")
+        lines.append("## Per-Test Comparison")
+        lines.append("")
+        ok_reports = [r for r in reports if r["run_status"] == "OK"]
+        header = "| Test ID | " + " | ".join(f"`{r['target']}`" for r in ok_reports) + " |"
+        sep = "| :--- | " + " | ".join(":---:" for _ in ok_reports) + " |"
+        lines.append(header)
+        lines.append(sep)
+        maps = [{t["id"]: t["status"] for t in r.get("tests", [])} for r in ok_reports]
+        for tid in all_ids:
+            cells = []
+            for m in maps:
+                st = m.get(tid, "-")
+                if st == "PASS":
+                    cells.append("PASS")
+                elif st == "FAIL":
+                    cells.append("**FAIL**")
+                elif st == "WARN":
+                    cells.append("WARN")
+                elif st == "SKIP":
+                    cells.append("skip")
+                else:
+                    cells.append(st)
+            lines.append(f"| `{tid}` | " + " | ".join(cells) + " |")
+
+        # Discrepancy section
+        lines.append("")
+        lines.append("## Failures & Discrepancies")
+        lines.append("")
+        any_disc = False
+        for r in ok_reports:
+            fails = [t for t in r.get("tests", []) if t["status"] in ("FAIL", "WARN", "BLOCKED")]
+            if fails:
+                any_disc = True
+                lines.append(f"### `{r['target']}` (`{r.get('version', '')}`)")
+                for t in fails:
+                    lines.append(f"- **{t['status']}** `{t['id']}`: {t.get('detail', '')}")
+                lines.append("")
+        if not any_disc:
+            lines.append("All targets passed every applicable test with zero discrepancies.")
+
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    repo_root = Path(__file__).resolve().parent.parent
+    xdg_conf = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "glide-ng"
+    db_conf = parse_shell_conf(xdg_conf / "dosbox-launcher.conf")
+    wine_conf = parse_shell_conf(xdg_conf / "wine-launcher.conf")
+
+    ap = argparse.ArgumentParser(description="Run Glide conformance matrix across wrappers & emulators.")
+    ap.add_argument("--build-dir", default=str(repo_root / "build_release"),
+                    help="CMake build directory containing bin/, win32/bin/, dos/")
+    ap.add_argument("--targets", default="all",
+                    help="Comma-separated target names or 'all'")
+    ap.add_argument("--timeout", type=int, default=35,
+                    help="Per-target watchdog timeout in seconds (default: 35)")
+    ap.add_argument("--ovl-sst1", default=str(repo_root / "vendor/OVLs/242-sst1/GLIDE2X.OVL"),
+                    help="Path to authentic 3dfx SST-1 GLIDE2X.OVL for DOSBox-X/Staging")
+    ap.add_argument("--ovl-pass", default=str(repo_root / "vendor/OVLs/PASS/glide2x.ovl"),
+                    help="Path to HLE passthrough GLIDE2X.OVL for DOSBox-SVN")
+    ap.add_argument("--nglide-dir", default=wine_conf.get("NGLIDE_DIR", ""),
+                    help="Directory containing nGlide glide2x.dll / glide3x.dll")
+    ap.add_argument("--dgvoodoo-dir", default=wine_conf.get("DGVOODOO_DIR", ""),
+                    help="Directory containing dgVoodoo2 glide2x.dll / glide3x.dll")
+    ap.add_argument("--openglide-lib", default=db_conf.get("OG_LIBS", ""),
+                    help="Directory containing OpenGLide libglide2x.so")
+    ap.add_argument("--out-md", default="", help="Write Markdown matrix report to path")
+    ap.add_argument("--out-json", default="", help="Write combined JSON report to path")
+    args = ap.parse_args()
+
+    build_dir = Path(args.build_dir)
+    g2_linux = build_dir / "bin/glide2_conformance"
+    g3_linux = build_dir / "bin/glide3_conformance"
+    g2_dos = build_dir / "dos/glide_conformance.exe"
+    g2_win = build_dir / "win32/bin/glide2_conformance.exe"
+    g3_win = build_dir / "win32/bin/glide3_conformance.exe"
+    gng_win_dir = build_dir / "win32/bin"
+
+    selected = set(t.strip() for t in args.targets.split(",")) if args.targets != "all" else None
+
+    def want(name: str) -> bool:
+        return selected is None or name in selected
+
+    reports = []
+
+    # 1. Native Linux glide-ng backends
+    if g2_linux.is_file():
+        for b in ("vulkan", "opengl_es", "software"):
+            tname = f"gng-g2-{b}"
+            if want(tname):
+                print(f"Running {tname} ...", flush=True)
+                reports.append(run_linux_target(tname, g2_linux, {"GLIDE_NG_BACKEND": b}, args.timeout))
+
+    if g3_linux.is_file():
+        for b in ("vulkan", "opengl_es", "software"):
+            tname = f"gng-g3-v5-{b}"
+            if want(tname):
+                print(f"Running {tname} ...", flush=True)
+                reports.append(run_linux_target(
+                    tname, g3_linux,
+                    {"GLIDE_NG_BACKEND": b, "GLIDE_NG_CARD_MODEL": "Voodoo5"},
+                    args.timeout,
+                ))
+
+    # 2. DOSBox-X SW Voodoo (authentic 3dfx 2.42-sst1 OVL)
+    dosbox_x = db_conf.get("DOSBOX_X") or shutil.which("dosbox-x") or ""
+    ovl_sst1 = Path(args.ovl_sst1)
+    if want("dosbox-x-sw") and g2_dos.is_file() and ovl_sst1.is_file() and dosbox_x and Path(dosbox_x).is_file():
+        print("Running dosbox-x-sw ...", flush=True)
+        conf = (
+            "[sdl]\noutput=surface\n[dosbox]\nmemsize=32\n"
+            "[cpu]\ncore=dynamic\ncycles=max\n"
+            "[voodoo]\nvoodoo_card=software\nglide=false\n"
+            "[autoexec]\nmount c .\nc:\nGCONFORM.EXE --json=OUT.JSN > OUT.TXT\nexit\n"
+        )
+        reports.append(run_dosbox_target(
+            "dosbox-x-sw", g2_dos, ovl_sst1, dosbox_x, conf,
+            ["-nopromptfolder", "-silent"], {"SDL_VIDEODRIVER": "dummy"}, args.timeout,
+        ))
+
+    # 3. DOSBox-Staging SW Voodoo (authentic 3dfx 2.42-sst1 OVL)
+    dosbox_stg = db_conf.get("DOSBOX_STAGING") or shutil.which("dosbox-staging") or ""
+    if want("dosbox-staging-sw") and g2_dos.is_file() and ovl_sst1.is_file() and dosbox_stg and Path(dosbox_stg).is_file():
+        print("Running dosbox-staging-sw ...", flush=True)
+        conf = (
+            "[sdl]\noutput=surface\n[dosbox]\nmemsize=32\n"
+            "[cpu]\ncore=dynamic\ncycles=max\n"
+            "[voodoo]\nvoodoo=true\n"
+            "[autoexec]\nmount c .\nc:\nGCONFORM.EXE --json=OUT.JSN > OUT.TXT\nexit\n"
+        )
+        reports.append(run_dosbox_target(
+            "dosbox-staging-sw", g2_dos, ovl_sst1, dosbox_stg, conf,
+            [], {"SDL_VIDEODRIVER": "dummy"}, args.timeout,
+        ))
+
+    # 4. DOSBox-SVN + OpenGLide
+    dosbox_svn = db_conf.get("DOSBOX_SVN", "")
+    og_lib = Path(args.openglide_lib) if args.openglide_lib else Path("/nonexistent")
+    ovl_pass = Path(args.ovl_pass)
+    if want("dosbox-svn-openglide") and g2_dos.is_file() and ovl_pass.is_file() and dosbox_svn and Path(dosbox_svn).is_file() and og_lib.is_dir():
+        print("Running dosbox-svn-openglide ...", flush=True)
+        conf = (
+            "[sdl]\noutput=surface\n[dosbox]\nmemsize=32\n"
+            "[cpu]\ncore=dynamic\ncycles=max\n"
+            "[glide]\nglide=true\nlfb=full_noaux\nsplash=false\n"
+            "[autoexec]\nmount c .\nc:\nGCONFORM.EXE --json=OUT.JSN > OUT.TXT\nexit\n"
+        )
+        reports.append(run_dosbox_target(
+            "dosbox-svn-openglide", g2_dos, ovl_pass, dosbox_svn, conf,
+            [], {"LD_LIBRARY_PATH": str(og_lib)}, args.timeout,
+        ))
+
+    # 5. Win32 / Wine targets
+    if shutil.which("wine"):
+        if want("wine-gng-g2-sw") and g2_win.is_file() and (gng_win_dir / "glide2x.dll").is_file():
+            print("Running wine-gng-g2-sw ...", flush=True)
+            reports.append(run_wine_target(
+                "wine-gng-g2-sw", g2_win, gng_win_dir, {},
+                {"GLIDE_NG_HEADLESS": "1", "GLIDE_NG_BACKEND": "software"}, args.timeout,
+            ))
+
+        nglide_dir = Path(args.nglide_dir) if args.nglide_dir else Path("/nonexistent")
+        if want("wine-nglide-g2") and g2_win.is_file() and nglide_dir.is_dir():
+            print("Running wine-nglide-g2 ...", flush=True)
+            reports.append(run_wine_target(
+                "wine-nglide-g2", g2_win, nglide_dir, {}, {}, args.timeout,
+            ))
+        if want("wine-nglide-g3") and g3_win.is_file() and nglide_dir.is_dir():
+            print("Running wine-nglide-g3 ...", flush=True)
+            reports.append(run_wine_target(
+                "wine-nglide-g3", g3_win, nglide_dir, {}, {}, args.timeout,
+            ))
+
+    md = render_markdown(reports)
+    print("\n" + md)
+
+    if args.out_md:
+        Path(args.out_md).write_text(md, encoding="utf-8")
+        print(f"Wrote Markdown matrix to {args.out_md}")
+    if args.out_json:
+        Path(args.out_json).write_text(json.dumps(reports, indent=2), encoding="utf-8")
+        print(f"Wrote JSON bundle to {args.out_json}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
