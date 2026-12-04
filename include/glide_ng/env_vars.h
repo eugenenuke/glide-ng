@@ -122,6 +122,7 @@
   X(MAX_FPS,             GLIDE_NG_ENV_MAX_FPS,             "display.max_fps",          "display")   \
   X(WINDOW_SCALE,        GLIDE_NG_ENV_WINDOW_SCALE,        "display.window_scale",     "display")   \
   X(FULLSCREEN,          GLIDE_NG_ENV_FULLSCREEN,          "display.fullscreen",       "display")   \
+  X(WIN32_OVERLAY,       GLIDE_NG_ENV_WIN32_OVERLAY,       "display.win32_overlay",    "display")   \
   X(WIN32_RESTORE_DISPLAY_MODE, GLIDE_NG_ENV_WIN32_RESTORE_DISPLAY_MODE, "display.win32_restore_display_mode", "display") \
   X(MSAA,                GLIDE_NG_ENV_MSAA,                "display.msaa",             "display")   \
   X(PRESENTATION_FILTER, GLIDE_NG_ENV_PRESENTATION_FILTER, "display.presentation_filter", "display") \

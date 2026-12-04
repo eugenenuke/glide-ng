@@ -15,7 +15,7 @@ RUN_CMD=("GAME.EXE")
 # DEFAULT_VARIANT=""
 # DEFAULT_PRESET=""
 # DEFAULT_GAMESCOPE="800x600"          # Match the game's Glide resolution (omit if mouse warping breaks)
-# GAMESCOPE_ARGS=("-F" "linear")
+# GAMESCOPE_ARGS=("-F" "linear")       # Add "--force-grab-cursor" for relative-mouse / touchpad titles
 # DEFAULT_DESKTOP="1024x768"
 # CPU_AFFINITY="0"                     # Pin 'run' to core(s) via taskset -c (helps RDTSC-sensitive engines)
 # GAME_ENV=("GLIDE_NG_NO_SPLASH=1")    # Global per-game env (add GLIDE_NG_WIN32_OVERLAY=0 for pure-Glide HWND binding)
@@ -24,7 +24,8 @@ RUN_CMD=("GAME.EXE")
 # WINE_PREFIX defaults to $GAME_DIR; WINE_ARCH applies only to new prefixes
 # WINE_ARCH="win32"
 # CDIMG="${GAME_MEDIA_DIR}/MyGame.cue"
-# CD_METHOD="auto"                     # auto | none
+# CDIMG_INSTALL="${GAME_MEDIA_DIR}/MyGame_CD1.cue"  # Optional install-only data disc (when CDIMG is Audio CD2)
+# CD_METHOD="auto"                     # auto | cdemu | audio | none
 # PATCH_DIR="${GAME_MEDIA_DIR}/patches"
 # PATCH_ARCHIVE="${GAME_MEDIA_DIR}/patch.zip"
 # PATCH_DEST="${WINE_PREFIX}/drive_c/${WIN_GAME_DIR}"
