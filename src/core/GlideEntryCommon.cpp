@@ -1177,18 +1177,19 @@ void DisableAllEffects(SharedFrontendState& st, bool clearCachedFogMode) {
   st.alphaSrcBlend = 4;  // GR_BLEND_ONE
   st.alphaDstBlend = 0;  // GR_BLEND_ZERO
   st.alphaBlendOp = 0;   // GR_BLEND_OP_ADD
+  st.depthMode = 0;      // GR_DEPTHBUFFER_DISABLE
   st.depthCompare = 1;   // GR_CMP_LESS / existing default
   st.depthMask = false;
+  st.depthBias = 0;
   st.alphaTestOp = 7;    // GR_CMP_ALWAYS
+  st.chromakeyMode = 0;  // GR_CHROMAKEY_DISABLE
   if (clearCachedFogMode) {
     st.fogMode = 0;      // GR_FOG_DISABLE
   }
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
-    const bool auxEnabled = (st.effectiveAuxBuffers > 0);
     b->SetBlendState(st.rgbSrcBlend, st.rgbDstBlend, st.alphaSrcBlend,
                      st.alphaDstBlend);
-    b->SetDepthState(auxEnabled ? st.depthMode : 0u, st.depthCompare,
-                     auxEnabled ? st.depthMask : false, st.depthBias);
+    b->SetDepthState(0u, st.depthCompare, false, 0);
     b->SetAlphaTestState(st.alphaTestOp, st.alphaTestRef);
     b->SetFogMode(0);
     b->SetChromakeyMode(0);
@@ -1390,6 +1391,11 @@ bool LfbUnlockWithState(const SharedFrontendState& st, uint32_t type,
   config.constantAlpha = st.lfbConstantAlpha;
   config.rgbSrcBlend = st.rgbSrcBlend;
   config.rgbDstBlend = st.rgbDstBlend;
+  config.clipEnabled = config.pixelPipeline;
+  config.clipMinX = st.clipMinX;
+  config.clipMinY = st.clipMinY;
+  config.clipMaxX = st.clipMaxX;
+  config.clipMaxY = st.clipMaxY;
   const bool allowOpaqueDefer =
       !config.pixelPipeline || IsLfbPixelPipelineOpaque(st);
   return LfbManager::GetInstance().Unlock(type, buffer, config,
@@ -1406,6 +1412,11 @@ void FlushActiveLfbWriteLock(const SharedFrontendState& st) {
   config.constantAlpha = st.lfbConstantAlpha;
   config.rgbSrcBlend = st.rgbSrcBlend;
   config.rgbDstBlend = st.rgbDstBlend;
+  config.clipEnabled = config.pixelPipeline;
+  config.clipMinX = st.clipMinX;
+  config.clipMinY = st.clipMinY;
+  config.clipMaxX = st.clipMaxX;
+  config.clipMaxY = st.clipMaxY;
   lfb.FlushActiveWriteLock(config);
 }
 

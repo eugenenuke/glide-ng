@@ -219,46 +219,67 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
         }
     };
 
+    const bool applyClip = config.pixelPipeline && config.clipEnabled;
+    const uint32_t clipMinX = applyClip ? std::min(config.clipMinX, width) : 0u;
+    const uint32_t clipMaxX = applyClip ? std::min(config.clipMaxX, width) : width;
+    const uint32_t clipMinY = applyClip ? std::min(config.clipMinY, height) : 0u;
+    const uint32_t clipMaxY = applyClip ? std::min(config.clipMaxY, height) : height;
+
     if (slot.origin == 0) { // GR_ORIGIN_UPPER_LEFT
         for (const auto& band : dirtyBands) {
-            const uint32_t bandRows = band.endY - band.startY + 1u;
-            const uint32_t spanW = band.maxX - band.minX + 1u;
-            const size_t bandOffset =
-                static_cast<size_t>(band.startY) * stride +
-                static_cast<size_t>(band.minX) * pixelSize;
-            const size_t bandBytes =
-                static_cast<size_t>(bandRows) * spanW * pixelSize;
-            TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
-            b->WriteLFB(slot.buffer, band.minX, band.startY, spanW,
-                        bandRows, stride, srcFmt, stagingData + bandOffset,
-                        origData + bandOffset, config);
-            resetBandSpan(band, spanW);
+            const uint32_t fullSpanW = band.maxX - band.minX + 1u;
+            const uint32_t subMinX = std::max(band.minX, clipMinX);
+            const uint32_t subMaxXExcl = std::min(band.maxX + 1u, clipMaxX);
+            const uint32_t subMinY = std::max(band.startY, clipMinY);
+            const uint32_t subMaxYExcl = std::min(band.endY + 1u, clipMaxY);
+            if (subMinX < subMaxXExcl && subMinY < subMaxYExcl) {
+                const uint32_t subW = subMaxXExcl - subMinX;
+                const uint32_t subH = subMaxYExcl - subMinY;
+                const size_t bandOffset =
+                    static_cast<size_t>(subMinY) * stride +
+                    static_cast<size_t>(subMinX) * pixelSize;
+                const size_t bandBytes =
+                    static_cast<size_t>(subH) * subW * pixelSize;
+                TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
+                b->WriteLFB(slot.buffer, subMinX, subMinY, subW,
+                            subH, stride, srcFmt, stagingData + bandOffset,
+                            origData + bandOffset, config);
+            }
+            resetBandSpan(band, fullSpanW);
         }
     } else { // GR_ORIGIN_LOWER_LEFT: map tight [minX..maxX] x [startY..endY] to top-down dstY
         for (const auto& band : dirtyBands) {
+            const uint32_t fullSpanW = band.maxX - band.minX + 1u;
             const uint32_t bandRows = band.endY - band.startY + 1u;
-            const uint32_t spanW = band.maxX - band.minX + 1u;
-            const size_t spanRowBytes = static_cast<size_t>(spanW) * pixelSize;
-            const size_t bandBytes = static_cast<size_t>(bandRows) * spanRowBytes;
-            if (slot.flipScratch.size() < bandBytes) {
-                slot.flipScratch.resize(bandBytes);
+            const uint32_t dstYTop = height - 1u - band.endY;
+            const uint32_t subMinX = std::max(band.minX, clipMinX);
+            const uint32_t subMaxXExcl = std::min(band.maxX + 1u, clipMaxX);
+            const uint32_t subMinY = std::max(dstYTop, clipMinY);
+            const uint32_t subMaxYExcl = std::min(dstYTop + bandRows, clipMaxY);
+            if (subMinX < subMaxXExcl && subMinY < subMaxYExcl) {
+                const uint32_t subW = subMaxXExcl - subMinX;
+                const uint32_t subH = subMaxYExcl - subMinY;
+                const size_t subRowBytes = static_cast<size_t>(subW) * pixelSize;
+                const size_t bandBytes = static_cast<size_t>(subH) * subRowBytes;
+                if (slot.flipScratch.size() < bandBytes) {
+                    slot.flipScratch.resize(bandBytes);
+                }
+                const size_t xByteOffset = static_cast<size_t>(subMinX) * pixelSize;
+                for (uint32_t r = 0; r < subH; ++r) {
+                    const uint32_t topY = subMinY + r;
+                    const uint32_t guestRow = height - 1u - topY;
+                    const uint8_t* srcRow =
+                        stagingData + static_cast<size_t>(guestRow) * stride + xByteOffset;
+                    uint8_t* dstRow =
+                        slot.flipScratch.data() + static_cast<size_t>(r) * subRowBytes;
+                    std::memcpy(dstRow, srcRow, subRowBytes);
+                }
+                TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
+                b->WriteLFB(slot.buffer, subMinX, subMinY, subW, subH,
+                            static_cast<int32_t>(subRowBytes), srcFmt,
+                            slot.flipScratch.data(), origData, config);
             }
-            const size_t xByteOffset = static_cast<size_t>(band.minX) * pixelSize;
-            for (uint32_t r = 0; r < bandRows; ++r) {
-                const uint32_t guestRow = band.endY - r;
-                const uint8_t* srcRow =
-                    stagingData + static_cast<size_t>(guestRow) * stride + xByteOffset;
-                uint8_t* dstRow =
-                    slot.flipScratch.data() + static_cast<size_t>(r) * spanRowBytes;
-                std::memcpy(dstRow, srcRow, spanRowBytes);
-            }
-            const uint32_t dstY = height - 1u - band.endY;
-            TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
-            // originalBuffer holds uniform sentinel across all pixels, so offset 0 matches any tight span.
-            b->WriteLFB(slot.buffer, band.minX, dstY, spanW, bandRows,
-                        static_cast<int32_t>(spanRowBytes), srcFmt,
-                        slot.flipScratch.data(), origData, config);
-            resetBandSpan(band, spanW);
+            resetBandSpan(band, fullSpanW);
         }
     }
 

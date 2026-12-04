@@ -15,6 +15,11 @@ struct LfbPipelineConfig {
   uint8_t constantAlpha{255};
   uint32_t rgbSrcBlend{1};  // Default: GR_BLEND_ONE (1)
   uint32_t rgbDstBlend{0};  // Default: GR_BLEND_ZERO (0)
+  bool clipEnabled{false};
+  uint32_t clipMinX{0};
+  uint32_t clipMinY{0};
+  uint32_t clipMaxX{0};
+  uint32_t clipMaxY{0};
 };
 
 /**
