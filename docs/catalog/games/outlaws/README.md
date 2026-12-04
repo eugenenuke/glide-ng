@@ -7,10 +7,11 @@
 | **Platform(s)** | `Win32 / Wine (glide2x.dll / glide.dll)` |
 | **Glide API & Version** | **Glide 2.x (`LECGL23.DLL` → `glide2x.dll`)** · **Glide 2.11 (`LECGLIDE.DLL` → `glide.dll`)** |
 | **Glide Resolution(s)** | `512×384` · `640×480` (`Display Width` / `Height` registry keys or `olcfg.exe`) |
-| **Frame Pacing** | Uncapped (`max_fps = 60` optional) |
+| **Frame Pacing** | `max_fps = 60` recommended *(uncapped `300–1200 FPS` stalls Jedi Engine's red damage-flash decay timer)* |
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.11` for `LECGLIDE.DLL`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`LECGL23.DLL` `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) (`LECGLIDE.DLL` Glide 2.11) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (`glide-wine` declarative launcher with Wine-free `OUTLAWS/` copy & `v1.1` → `v2.0` → `v2.01` SFX unpacking) |
 | **Status** | Verified |
 
 ---
@@ -38,9 +39,19 @@ Both Glide drivers work natively through `glide-ng` (`glide2x.dll` and `glide.dl
 
 ## Setup & Launch
 
-Stage the `OUTLAWS\` folder from CD 1 into `game/`, apply `v1.1`, `v2.0`, and `v2.01`, copy both **`glide2x.dll`** (`LECGL23.DLL`) and **`glide.dll`** (`LECGLIDE.DLL`) next to `olwin.exe`, and mount `cd_drive/` with `.windows-label` set to **`OUTLAWS_1`** as Wine's `D:` **`cdrom`** drive.
+### Quick Start (`glide-wine`, Linux)
 
-### One-Time Wine Prefix & Registry Setup
+```bash
+glide-wine init --game-dir=/path/to/outlaws --catalog=outlaws
+cd /path/to/outlaws
+./run.sh install   # copies OUTLAWS/ from CD1 & applies REG_SZ keys (no 16-bit SETUP.EXE)
+./run.sh patch     # unpacks v1.1, v2.0 & v2.01 patches natively (no 16-bit winevdm)
+./run.sh --preset=hq
+```
+
+> **Mouse & frame pacing:** `game.sh` passes `--force-grab-cursor` to `gamescope` for smooth relative mouse look, and all presets cap at `max_fps = 60` so Jedi Engine's red damage-flash tint decays cleanly (at uncapped `300–1200 FPS`, the red screen tint can stay stuck after taking damage).
+
+### Manual Wine Prefix & Registry Setup
 
 > **Important:** *Outlaws* reads `Display Width`, `Display Height`, and `SafeExit` as **Windows `REG_SZ` text strings** (`"640"`, `"480"`, `"YUP"` — **NOT** `REG_DWORD`!). Writing `REG_DWORD` produces an immediate `memory.c Line: 653 (size > 0)` assertion on startup.
 
@@ -74,7 +85,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
   wine explorer /desktop=Outlaws,640x480 ./olwin.exe
 ```
 
-Add `GLIDE_NG_BACKEND=opengl_es` to use the Win32 WGL OpenGL 3.3 Core backend without editing the preset *(under Wine, set `HKCU\Software\Wine\Direct3D\renderer = no3d` when using `opengl_es` so WineD3D's `gl` DirectDraw menus do not contend with the `HWND`'s single Win32 `SetPixelFormat` slot; Vulkan and Software backends work with the default WineD3D setting)*. Switch `Display Driver` to **`LECGLIDE.DLL`** with [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) to run on the **Glide 2.11 (`glide.dll`)** driver (`olcfg.exe` lists both side by side).
+Add `GLIDE_NG_BACKEND=opengl_es` to use the Win32 WGL OpenGL 3.3 Core backend without editing the preset (`win32_overlay = true` handles the DirectDraw SMUSH menu → Glide transition cleanly without Wine `renderer=no3d`). Switch `Display Driver` to **`LECGLIDE.DLL`** with [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) to run on the **Glide 2.11 (`glide.dll`)** driver (`olcfg.exe` lists both side by side).
 
 ### Option B: Best Visuals (`glide-ng.hq.ini` — Vulkan `4× MSAA` + Linear) *(Recommended)*
 
