@@ -43,6 +43,45 @@ static ConfStatus test_lfb_readback_preflight(ConfContext* ctx) {
   ctx->caps.lfb_readback_ok    = (rr_ok || lk_ok) ? 1 : 0;
 
   if (!ctx->caps.lfb_readback_ok) {
+    /* Some Vulkan/DXVK-based wrappers (e.g., gxvk) lazily defer grBufferClear
+     * until a draw starts a render pass. Probe a drawn magenta quad so pixel
+     * tests can still run while flagging the deferred-clear bug as WARN. */
+    uint16_t px_draw_rr = 0, px_draw_lk = 0;
+    int draw_rr_ok = 0, draw_lk_ok = 0;
+
+    grConstantColorValue(0xFFFF00FFu);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    conf_draw_quad(280.0f, 200.0f, 360.0f, 280.0f, 0.0f, 1.0f, 255, 0, 255, 255);
+    conf_finish();
+
+    if (grLfbReadRegion(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 2, &px_draw_rr) &&
+        conf_rgb565_near(px_draw_rr, 255, 0, 255, 8)) {
+      draw_rr_ok = 1;
+    }
+    memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    if (grLfbLock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER,
+                  GR_LFBWRITEMODE_ANY, GR_ORIGIN_UPPER_LEFT, FXFALSE, &info)) {
+      if (info.lfbPtr != NULL && info.strideInBytes >= 640 * 2) {
+        const uint8_t* row = (const uint8_t*)info.lfbPtr + (size_t)240 * (size_t)info.strideInBytes;
+        px_draw_lk = ((const uint16_t*)row)[320];
+        if (conf_rgb565_near(px_draw_lk, 255, 0, 255, 8)) {
+          draw_lk_ok = 1;
+        }
+      }
+      grLfbUnlock(GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER);
+    }
+
+    if (draw_rr_ok || draw_lk_ok) {
+      ctx->caps.lfb_read_region_ok = draw_rr_ok;
+      ctx->caps.lfb_lock_read_ok   = draw_lk_ok;
+      ctx->caps.lfb_readback_ok    = 1;
+      conf_set_detail(ctx, "clear-only readback failed (0x%04x/0x%04x, deferred clear); post-draw readback OK (0x%04x/0x%04x)",
+                      (unsigned)px_rr, (unsigned)px_lk, (unsigned)px_draw_rr, (unsigned)px_draw_lk);
+      return ctx->strict ? CONF_FAIL : CONF_WARN;
+    }
+
     conf_set_detail(ctx, "BOTH grLfbReadRegion (0x%04x) and grLfbLock(READ) (0x%04x) failed to read 0xF81F",
                     (unsigned)px_rr, (unsigned)px_lk);
     return CONF_FAIL;

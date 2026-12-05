@@ -1111,8 +1111,11 @@ static ConfStatus test_lfb_write_pipeline_blend(ConfContext* ctx) {
 
   grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
                  GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  /* Per 3dfx sst1/glide3/src/glfb.c:245-247, grLfbConstantAlpha loads zaColor[31:24],
+   * which supplies the LFB pixel's iterated/local alpha (GR_COMBINE_LOCAL_ITERATED),
+   * not color0 (GR_COMBINE_LOCAL_CONSTANT). */
   grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
-                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
   grLfbConstantAlpha(128);
   grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
                        GR_BLEND_ONE, GR_BLEND_ZERO);
@@ -1493,8 +1496,24 @@ static ConfStatus test_tex_trilinear_lodblend(ConfContext* ctx) {
   grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
   grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXTRUE);
 
-  /* 16x16 mapped to 11x11 -> scale ~1.45 -> log2 ~0.54 (blends Red + Green) */
+  /* Canonical 3dfx two-pass trilinear sequence (sst1/glide3/tests/test20.c):
+   * Pass 1 samples ODD LOD scaled by LOD_FRACTION; Pass 2 additively blends
+   * EVEN LOD scaled by ONE_MINUS_LOD_FRACTION.
+   * 16x16 mapped to 11x11 -> scale ~1.45 -> log2 ~0.54 (blends Red + Green). */
+  grTexCombine(GR_TMU0,
+               GR_COMBINE_FUNCTION_BLEND_LOCAL, GR_COMBINE_FACTOR_LOD_FRACTION,
+               GR_COMBINE_FUNCTION_BLEND_LOCAL, GR_COMBINE_FACTOR_LOD_FRACTION,
+               FXFALSE, FXFALSE);
   conf_draw_tex_quad(20, 20, 31, 31, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ZERO);
+  grTexCombine(GR_TMU0,
+               GR_COMBINE_FUNCTION_BLEND_LOCAL, GR_COMBINE_FACTOR_ONE_MINUS_LOD_FRACTION,
+               GR_COMBINE_FUNCTION_BLEND_LOCAL, GR_COMBINE_FACTOR_ONE_MINUS_LOD_FRACTION,
+               FXFALSE, FXFALSE);
+  conf_draw_tex_quad(20, 20, 31, 31, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ZERO, GR_BLEND_ZERO);
   grTexMipMapMode(GR_TMU0, GR_MIPMAP_DISABLE, FXFALSE);
   conf_finish();
 
