@@ -900,8 +900,16 @@ static ConfStatus test_raster_stipple_pattern(ConfContext* ctx) {
     }
   }
 #else
-  fn_mode = grStippleMode;
-  fn_pat  = grStipplePattern;
+  {
+    void* sym_mode = dlsym(RTLD_DEFAULT, "grStippleMode");
+    void* sym_pat  = dlsym(RTLD_DEFAULT, "grStipplePattern");
+    if (sym_mode) memcpy(&fn_mode, &sym_mode, sizeof(fn_mode));
+    if (sym_pat)  memcpy(&fn_pat,  &sym_pat,  sizeof(fn_pat));
+    if (!fn_mode || !fn_pat) {
+      conf_set_detail(ctx, "grStippleMode/grStipplePattern not exported");
+      return CONF_SKIP;
+    }
+  }
 #endif
 
   conf_reset_render_state(ctx);
