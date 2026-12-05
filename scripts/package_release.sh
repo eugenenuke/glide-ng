@@ -216,7 +216,7 @@ Full documentation & per-game catalog presets:
 EOF
   fi
   mkdir -p "${TOOLS_DIR}/win32"
-  for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe; do
+  for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe glide2_conformance.exe glide3_conformance.exe; do
     if [[ -f "${WIN32_BIN_DIR}/${exe}" ]]; then
       strip_pe_with_debug "${WIN32_BIN_DIR}/${exe}" "${TOOLS_DIR}/win32/${exe}" "${DBG_DIR}/win32/${exe}.debug" --strip-all
     fi
@@ -260,7 +260,7 @@ Full documentation & per-game DOSBox presets:
 EOF
   fi
   mkdir -p "${TOOLS_DIR}/dos"
-  for exe in glide_info.exe glide_bench.exe glide_envtest.exe; do
+  for exe in glide_info.exe glide_bench.exe glide_envtest.exe glide_conformance.exe; do
     if [[ -f "${DOS_DIR}/${exe}" ]]; then
       cp "${DOS_DIR}/${exe}" "${TOOLS_DIR}/dos/${exe}"
     fi
@@ -272,6 +272,7 @@ LINUX_CORE_TOOLS=(
   glide2_info glide3_info
   glide2_bench glide3_bench
   glide2_envtest glide3_envtest
+  glide2_conformance glide3_conformance
   glide2_cube glide3_cube
   glide2_gears glide3_gears
 )
@@ -404,12 +405,13 @@ License: GNU GPLv3 (GPL-3.0-or-later)
 CONTENTS
 --------
 - win32/            glide2_info.exe, glide3_info.exe, glide2_bench.exe, glide3_bench.exe,
-                    glide2_envtest.exe, glide3_envtest.exe
+                    glide2_envtest.exe, glide3_envtest.exe,
+                    glide2_conformance.exe, glide3_conformance.exe
                     (Place next to glide2x.dll & glide3x.dll from glide-ng-${VERSION}-win32.zip.)
-- dos/              glide_info.exe, glide_bench.exe, glide_envtest.exe
+- dos/              glide_info.exe, glide_bench.exe, glide_envtest.exe, glide_conformance.exe
                     (CauseWay DOS/32; pair with GLIDE2X.OVL from glide-ng-${VERSION}-dos.zip.)
-- linux-x86_64-*/   Native Linux tools + glide2_cube / glide3_cube / glide2_gears /
-                    glide3_gears (+ demos/ interactive showcases).
+- linux-x86_64-*/   Native Linux tools (incl. glide2_conformance, glide3_conformance) +
+                    glide2_cube / glide3_cube / glide2_gears / glide3_gears (+ demos/).
                     Launch with LD_LIBRARY_PATH pointing at the matching Linux runtime archive:
                       LD_LIBRARY_PATH=/path/to/glide-ng-${VERSION}-linux-<distro>-x86_64 ./glide2_bench
 EOF
