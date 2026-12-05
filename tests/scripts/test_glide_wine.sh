@@ -737,5 +737,82 @@ assert_contains "dispatcher Wine --ddraw= lists cnc-ddraw" "$DISP_OUT" "cnc-ddra
 assert_contains "dispatcher Wine --ddraw= lists dgvoodoo" "$DISP_OUT" "dgvoodoo"
 
 echo ""
+echo "=== 4. Multi-version wrapper selection (@version) tests ==="
+VER_ROOT="${TMP_ROOT}/wrapper-versions"
+mkdir -p \
+  "${VER_ROOT}/dgv/2.63" \
+  "${VER_ROOT}/dgv/v2.8/x32" \
+  "${VER_ROOT}/dgv/v2.8.2/x32/Napalm" \
+  "${VER_ROOT}/nglide/2.10"
+touch \
+  "${VER_ROOT}/dgv/2.63/Glide2x.dll" \
+  "${VER_ROOT}/dgv/v2.8/x32/Glide2x.dll" \
+  "${VER_ROOT}/dgv/v2.8.2/x32/Glide2x.dll" \
+  "${VER_ROOT}/dgv/v2.8.2/x32/Napalm/Glide3x.dll" \
+  "${VER_ROOT}/nglide/2.10/glide2x.dll"
+
+VER_UNIT_OUT="$(
+  source "${TOOL_DIR}/lib/wrappers.sh"
+  OPT_DRY_RUN=0
+  DGVOODOO_DIR=""
+  DGVOODOO_NAPALM_DIR=""
+  DGVOODOO_VERSIONS_DIR="${VER_ROOT}/dgv"
+  DGVOODOO_DEFAULT_VERSION=""
+  NGLIDE_DIR=""
+  NGLIDE_VERSIONS_DIR="${VER_ROOT}/nglide"
+  NGLIDE_DEFAULT_VERSION=""
+
+  printf 'KNOWN_VER=%s\n' "$(is_known_wrapper 'dgvoodoo@2.8.2' && echo yes || echo no)"
+  printf 'KNOWN_EMPTY=%s\n' "$(is_known_wrapper 'dgvoodoo@' && echo yes || echo no)"
+  printf 'KNOWN_NATIVE=%s\n' "$(is_known_wrapper 'native@1.0' && echo yes || echo no)"
+  printf 'LIST_DGV=%s\n' "$(list_wrapper_versions dgvoodoo | tr '\n' ',' | sed 's/,$//')"
+
+  resolve_wrapper 'dgvoodoo@2.63'
+  printf 'V263_DIRS=%s TAG=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_TAG"
+
+  resolve_wrapper 'dgvoodoo@2.8.2'
+  printf 'V282_DIRS=%s TAG=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_TAG"
+
+  resolve_wrapper 'dgvoodoo-napalm@2.8.2'
+  printf 'VNAP_DIRS=%s TAG=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_TAG"
+
+  resolve_wrapper 'dgvoodoo'
+  printf 'LATEST_DIRS=%s VER=%s TAG=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_VERSION" "$WRAPPER_TAG"
+
+  DGVOODOO_DEFAULT_VERSION="v2.8"
+  resolve_wrapper 'dgvoodoo'
+  printf 'DEF_DIRS=%s VER=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_VERSION"
+
+  resolve_wrapper 'nglide@2.10'
+  printf 'NG210_DIRS=%s TAG=%s\n' "${WRAPPER_DIRS[*]}" "$WRAPPER_TAG"
+)"
+assert_contains "is_known_wrapper accepts dgvoodoo@2.8.2" "$VER_UNIT_OUT" "KNOWN_VER=yes"
+assert_contains "is_known_wrapper rejects empty @version" "$VER_UNIT_OUT" "KNOWN_EMPTY=no"
+assert_contains "is_known_wrapper rejects native@version" "$VER_UNIT_OUT" "KNOWN_NATIVE=no"
+assert_contains "list_wrapper_versions version-sorts subdirs" "$VER_UNIT_OUT" "LIST_DGV=2.63,v2.8,v2.8.2"
+assert_contains "dgvoodoo@2.63 resolves direct dir and tag" "$VER_UNIT_OUT" "V263_DIRS=${VER_ROOT}/dgv/2.63 TAG=dgv-2.63"
+assert_contains "dgvoodoo@2.8.2 matches v-prefix and x32/ layout" "$VER_UNIT_OUT" "V282_DIRS=${VER_ROOT}/dgv/v2.8.2/x32 TAG=dgv-2.8.2"
+assert_contains "dgvoodoo-napalm@2.8.2 prepends Napalm dir" "$VER_UNIT_OUT" "VNAP_DIRS=${VER_ROOT}/dgv/v2.8.2/x32/Napalm ${VER_ROOT}/dgv/v2.8.2/x32 TAG=dgv-napalm-2.8.2"
+assert_contains "unversioned dgvoodoo picks latest sorted version when DGVOODOO_DIR unset" "$VER_UNIT_OUT" "LATEST_DIRS=${VER_ROOT}/dgv/v2.8.2/x32 VER=v2.8.2 TAG=dgv"
+assert_contains "DGVOODOO_DEFAULT_VERSION overrides latest fallback" "$VER_UNIT_OUT" "DEF_DIRS=${VER_ROOT}/dgv/v2.8/x32 VER=v2.8"
+assert_contains "nglide@2.10 resolves versioned nGlide" "$VER_UNIT_OUT" "NG210_DIRS=${VER_ROOT}/nglide/2.10 TAG=nglide-2.10"
+
+# End-to-end CLI dry-run + error handling for @version
+OUT="$(DGVOODOO_VERSIONS_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo@2.8.2 --dry-run 2>&1)"
+assert_contains "CLI dry-run dgvoodoo@2.8.2 uses x32 WINEPATH" "$OUT" 'v2.8.2\\x32'
+assert_contains "CLI dry-run dgvoodoo@2.8.2 sets versioned tag" "$OUT" 'tag=dgv-2.8.2'
+OUT="$(DGVOODOO_VERSIONS_DIR="${VER_ROOT}/dgv" run_mock doctor 2>&1)"
+assert_contains "doctor prints discovered dgvoodoo versions" "$OUT" "dgvoodoo versions"
+assert_contains "doctor lists v2.8.2" "$OUT" "v2.8.2"
+
+if DGVOODOO_VERSIONS_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo@9.99 >/dev/null 2>&1; then
+  echo "  [FAIL] unknown @version should fail without --dry-run"
+  FAIL=$((FAIL + 1))
+else
+  echo "  [PASS] unknown @version exits non-zero"
+  PASS=$((PASS + 1))
+fi
+
+echo ""
 echo "Summary: ${PASS} passed, ${FAIL} failed."
 (( FAIL == 0 ))

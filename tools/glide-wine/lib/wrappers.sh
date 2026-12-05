@@ -2,10 +2,32 @@
 
 DDRAW_STAGED_LINKS=()
 
+split_wrapper_spec() {
+  local raw="$1"
+  if [[ "$raw" == *@* ]]; then
+    WRAPPER_SPEC_NAME="${raw%%@*}"
+    WRAPPER_SPEC_VERSION="${raw#*@}"
+  else
+    WRAPPER_SPEC_NAME="$raw"
+    WRAPPER_SPEC_VERSION=""
+  fi
+}
+
 is_known_wrapper() {
-  case "${1,,}" in
-    gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|native|none|stock)
+  local raw="$1"
+  local base="$raw" ver=""
+  if [[ "$raw" == *@* ]]; then
+    base="${raw%%@*}"
+    ver="${raw#*@}"
+    [[ -z "$ver" || "$ver" == */* ]] && return 1
+  fi
+  case "${base,,}" in
+    gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm)
       return 0
+      ;;
+    native|none|stock)
+      [[ -z "$ver" ]] && return 0
+      return 1
       ;;
     *)
       return 1
@@ -14,7 +36,8 @@ is_known_wrapper() {
 }
 
 normalize_wrapper() {
-  case "${1,,}" in
+  local base="${1%%@*}"
+  case "${base,,}" in
     gng|glide-ng)
       echo "gng"
       ;;
@@ -31,17 +54,95 @@ normalize_wrapper() {
       echo "native"
       ;;
     *)
-      echo "Error: unknown Glide wrapper '$1' (expected gng, nglide, dgvoodoo, dgvoodoo-napalm, or native)." >&2
+      echo "Error: unknown Glide wrapper '$1' (expected gng, nglide, dgvoodoo, dgvoodoo-napalm, or native; optional @version)." >&2
       exit 1
       ;;
   esac
+}
+
+wrapper_dir_has_glide_dlls() {
+  local dir="$1"
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+  find "$dir" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .
+}
+
+resolve_wrapper_dll_dir() {
+  local base="$1"
+  if wrapper_dir_has_glide_dlls "$base"; then
+    printf '%s\n' "$base"
+    return 0
+  fi
+  if wrapper_dir_has_glide_dlls "${base}/x32"; then
+    printf '%s\n' "${base}/x32"
+    return 0
+  fi
+  return 1
+}
+
+wrapper_versions_dir_for() {
+  case "$1" in
+    gng)
+      printf '%s\n' "${GNG_VERSIONS_DIR:-}"
+      ;;
+    nglide)
+      printf '%s\n' "${NGLIDE_VERSIONS_DIR:-}"
+      ;;
+    dgvoodoo|dgvoodoo-napalm)
+      printf '%s\n' "${DGVOODOO_VERSIONS_DIR:-}"
+      ;;
+  esac
+}
+
+wrapper_default_version_for() {
+  case "$1" in
+    gng)
+      printf '%s\n' "${GNG_DEFAULT_VERSION:-}"
+      ;;
+    nglide)
+      printf '%s\n' "${NGLIDE_DEFAULT_VERSION:-}"
+      ;;
+    dgvoodoo|dgvoodoo-napalm)
+      printf '%s\n' "${DGVOODOO_DEFAULT_VERSION:-}"
+      ;;
+  esac
+}
+
+list_wrapper_versions() {
+  local canon="$1"
+  local vdir
+  vdir="$(wrapper_versions_dir_for "$canon")"
+  [[ -n "$vdir" && -d "$vdir" ]] || return 0
+  local d
+  for d in "${vdir}"/*; do
+    [[ -d "$d" ]] || continue
+    if resolve_wrapper_dll_dir "$d" >/dev/null 2>&1; then
+      basename -- "$d"
+    fi
+  done | LC_ALL=C sort -V
+}
+
+find_wrapper_version_dir() {
+  local canon="$1" ver="$2"
+  local vdir
+  vdir="$(wrapper_versions_dir_for "$canon")"
+  [[ -n "$vdir" && -d "$vdir" ]] || return 1
+  local cand stripped="${ver#v}"
+  for cand in "$ver" "v${stripped}" "$stripped"; do
+    if [[ -d "${vdir}/${cand}" ]] && resolve_wrapper_dll_dir "${vdir}/${cand}" >/dev/null 2>&1; then
+      printf '%s\n' "${vdir}/${cand}"
+      return 0
+    fi
+  done
+  return 1
 }
 
 resolve_wrapper() {
   local req="${1:-${DEFAULT_WRAPPER:-gng}}"
   [[ -z "$req" ]] && req="gng"
 
-  WRAPPER="$(normalize_wrapper "$req")"
+  split_wrapper_spec "$req"
+  WRAPPER="$(normalize_wrapper "$WRAPPER_SPEC_NAME")"
+  WRAPPER_VERSION="$WRAPPER_SPEC_VERSION"
   WRAPPER_TAG=""
   WRAPPER_DIRS=()
   WRAPPER_DLL_OVERRIDES=()
@@ -49,31 +150,99 @@ resolve_wrapper() {
   case "$WRAPPER" in
     gng)
       WRAPPER_TAG="gng"
-      [[ -n "${GNG_WIN32_DIR:-}" ]] && WRAPPER_DIRS=("$GNG_WIN32_DIR")
       WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
       ;;
     nglide)
       WRAPPER_TAG="nglide"
-      [[ -n "${NGLIDE_DIR:-}" ]] && WRAPPER_DIRS=("$NGLIDE_DIR")
       WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
       ;;
     dgvoodoo)
       WRAPPER_TAG="dgv"
-      [[ -n "${DGVOODOO_DIR:-}" ]] && WRAPPER_DIRS=("$DGVOODOO_DIR")
       WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
       ;;
     dgvoodoo-napalm)
       WRAPPER_TAG="dgv-napalm"
-      [[ -n "${DGVOODOO_NAPALM_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_NAPALM_DIR")
-      [[ -n "${DGVOODOO_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_DIR")
       WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
       ;;
     native)
       WRAPPER_TAG="native"
+      if [[ -n "$WRAPPER_VERSION" ]]; then
+        echo "Error: wrapper 'native' does not support @version ('${req}')." >&2
+        exit 1
+      fi
+      return 0
       ;;
   esac
 
-  [[ "$WRAPPER" == "native" ]] && return 0
+  if [[ -n "$WRAPPER_VERSION" ]]; then
+    local vroot="" dll_dir=""
+    vroot="$(find_wrapper_version_dir "$WRAPPER" "$WRAPPER_VERSION" || true)"
+    if [[ -z "$vroot" ]]; then
+      local vdir avail
+      vdir="$(wrapper_versions_dir_for "$WRAPPER")"
+      avail="$(list_wrapper_versions "$WRAPPER" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+      if (( OPT_DRY_RUN )); then
+        echo "[dry-run] Warning: wrapper version '${WRAPPER}@${WRAPPER_VERSION}' not found in ${vdir:-<unset>} (available: ${avail:-none})." >&2
+        WRAPPER_TAG="${WRAPPER_TAG}-${WRAPPER_VERSION//[^A-Za-z0-9._-]/_}"
+        return 0
+      fi
+      echo "Error: wrapper version '${WRAPPER}@${WRAPPER_VERSION}' not found in ${vdir:-<unset>} (available: ${avail:-none})." >&2
+      exit 1
+    fi
+    dll_dir="$(resolve_wrapper_dll_dir "$vroot")"
+    if [[ "$WRAPPER" == "dgvoodoo-napalm" ]]; then
+      if [[ -d "${dll_dir}/Napalm" ]]; then
+        WRAPPER_DIRS+=("${dll_dir}/Napalm")
+      elif [[ -d "${vroot}/Napalm" ]]; then
+        WRAPPER_DIRS+=("${vroot}/Napalm")
+      fi
+    fi
+    WRAPPER_DIRS+=("$dll_dir")
+    WRAPPER_TAG="${WRAPPER_TAG}-${WRAPPER_VERSION//[^A-Za-z0-9._-]/_}"
+  else
+    case "$WRAPPER" in
+      gng)
+        [[ -n "${GNG_WIN32_DIR:-}" ]] && WRAPPER_DIRS=("$GNG_WIN32_DIR")
+        ;;
+      nglide)
+        [[ -n "${NGLIDE_DIR:-}" ]] && WRAPPER_DIRS=("$NGLIDE_DIR")
+        ;;
+      dgvoodoo)
+        [[ -n "${DGVOODOO_DIR:-}" ]] && WRAPPER_DIRS=("$DGVOODOO_DIR")
+        ;;
+      dgvoodoo-napalm)
+        [[ -n "${DGVOODOO_NAPALM_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_NAPALM_DIR")
+        [[ -n "${DGVOODOO_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_DIR")
+        ;;
+    esac
+
+    # Fallback to *_VERSIONS_DIR (default version, or latest sorted version)
+    # when no direct directory is configured.
+    if (( ${#WRAPPER_DIRS[@]} == 0 )); then
+      local def_ver="" picked_ver="" vroot="" dll_dir=""
+      def_ver="$(wrapper_default_version_for "$WRAPPER")"
+      if [[ -n "$def_ver" ]]; then
+        picked_ver="$def_ver"
+      else
+        picked_ver="$(list_wrapper_versions "$WRAPPER" | tail -n 1)"
+      fi
+      if [[ -n "$picked_ver" ]]; then
+        vroot="$(find_wrapper_version_dir "$WRAPPER" "$picked_ver" || true)"
+        if [[ -n "$vroot" ]]; then
+          dll_dir="$(resolve_wrapper_dll_dir "$vroot")"
+          if [[ "$WRAPPER" == "dgvoodoo-napalm" ]]; then
+            if [[ -d "${dll_dir}/Napalm" ]]; then
+              WRAPPER_DIRS+=("${dll_dir}/Napalm")
+            elif [[ -d "${vroot}/Napalm" ]]; then
+              WRAPPER_DIRS+=("${vroot}/Napalm")
+            fi
+          fi
+          WRAPPER_DIRS+=("$dll_dir")
+          WRAPPER_VERSION="$picked_ver"
+        fi
+      fi
+    fi
+  fi
 
   if (( ${#WRAPPER_DIRS[@]} == 0 )); then
     if (( OPT_DRY_RUN )); then
@@ -94,7 +263,7 @@ resolve_wrapper() {
       echo "Error: wrapper directory missing for '${WRAPPER}': ${d}" >&2
       exit 1
     fi
-    if find "$d" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .; then
+    if wrapper_dir_has_glide_dlls "$d"; then
       any_dll=1
     fi
   done

@@ -55,6 +55,32 @@ _glide_wine_extract_ini_presets() {
   done | LC_ALL=C sort -u
 }
 
+_glide_wine_list_wrappers() {
+  local conf="${GLIDE_WINE_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/wine-launcher.conf}"
+  (
+    GNG_VERSIONS_DIR=""
+    NGLIDE_VERSIONS_DIR=""
+    DGVOODOO_VERSIONS_DIR="${HOME}/.local/share/lutris/runtime/dgvoodoo2"
+    if [[ -f "$conf" ]]; then
+      # shellcheck disable=SC1090
+      source "$conf" >/dev/null 2>&1 || true
+    fi
+    printf '%s\n' gng nglide dgvoodoo dgvoodoo-napalm native
+    local vdir d base
+    shopt -s nullglob
+    for pair in "gng:${GNG_VERSIONS_DIR}" "nglide:${NGLIDE_VERSIONS_DIR}" "dgvoodoo:${DGVOODOO_VERSIONS_DIR}" "dgvoodoo-napalm:${DGVOODOO_VERSIONS_DIR}"; do
+      local wname="${pair%%:*}"
+      vdir="${pair#*:}"
+      [[ -n "$vdir" && -d "$vdir" ]] || continue
+      for d in "${vdir}"/*; do
+        [[ -d "$d" ]] || continue
+        base="$(basename -- "$d")"
+        printf '%s@%s\n' "$wname" "$base"
+      done
+    done
+  ) | LC_ALL=C sort -u
+}
+
 _glide_wine_list_runners() {
   local conf="${GLIDE_WINE_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/wine-launcher.conf}"
   (
@@ -137,7 +163,7 @@ _glide_wine_complete() {
     local vals=""
     case "$eq_flag" in
       --wrapper)
-        vals="gng nglide dgvoodoo dgvoodoo-napalm native"
+        vals="$(_glide_wine_list_wrappers | tr '\n' ' ')"
         ;;
       --ddraw)
         vals="builtin cnc-ddraw dgvoodoo dxwrapper ddrawcompat"
@@ -251,7 +277,8 @@ _glide_wine_complete() {
   esac
 
   local actions="run shell sh cmd exec install patch setup conf reconfigure reg tricks winetricks winecfg regedit joy kill runners init doctor info"
-  local wrappers="gng nglide dgvoodoo dgv dgvoodoo-napalm native"
+  local wrappers
+  wrappers="$(_glide_wine_list_wrappers | tr '\n' ' ') dgv"
   local opts="--wrapper= --ddraw= --no-ddraw --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
 
   if (( COMP_CWORD == 1 )); then
@@ -271,9 +298,9 @@ _glide_wine_complete() {
   local has_action=0 has_wrapper=0 i w
   for (( i = 1; i < COMP_CWORD; ++i )); do
     w="${COMP_WORDS[i]}"
-    case "$w" in
+    case "${w%%@*}" in
       run|shell|sh|cmd|exec|install|patch|setup|conf|reconfigure|reg|tricks|winetricks|winecfg|regedit|joy|kill|runners|init|doctor|info)
-        has_action=1
+        [[ "$w" != *@* ]] && has_action=1
         ;;
       gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|native|none|stock)
         has_wrapper=1

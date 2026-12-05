@@ -24,12 +24,12 @@ Actions:
   doctor, info             Check Wine/Proton/umu/winetricks/cdemu, 32-bit Vulkan ICDs, wrappers, and ./game.sh health
 
 Wrappers & Runners:
-  gng                      Inject glide-ng Win32 DLLs via WINEPATH (default)
-  nglide                   Inject nGlide DLLs via WINEPATH
-  dgvoodoo, dgv            Inject dgVoodoo2 DLLs via WINEPATH
-  dgvoodoo-napalm, napalm  Inject dgVoodoo2 Napalm Glide3x (falling back to dgVoodoo2) via WINEPATH
+  gng[@VER]                Inject glide-ng Win32 DLLs via WINEPATH (default)
+  nglide[@VER]             Inject nGlide DLLs via WINEPATH
+  dgvoodoo[@VER], dgv      Inject dgVoodoo2 DLLs via WINEPATH (e.g. dgvoodoo@2.8.2)
+  dgvoodoo-napalm[@VER]    Inject dgVoodoo2 Napalm Glide3x (falling back to dgVoodoo2) via WINEPATH
   native                   No wrapper DLL injection (stock prefix / native DLLs)
-  --wrapper=NAME           Explicit wrapper override (gng | nglide | dgvoodoo | dgvoodoo-napalm | native)
+  --wrapper=NAME[@VER]     Explicit wrapper override (gng | nglide | dgvoodoo | dgvoodoo-napalm | native)
   --ddraw=NAME             Layer a DirectDraw wrapper alongside Glide (builtin | cnc-ddraw | dgvoodoo | dxwrapper | ddrawcompat)
   --no-ddraw               Force Wine builtin ddraw.dll (overrides game DEFAULT_DDRAW / DLL_OVERRIDES)
   --runner=NAME|PATH       Select Wine/Proton runner (system | ge-proton | wine-11.6-... | Steam Proton | path)
@@ -466,6 +466,18 @@ cmd_doctor() {
   check_wrapper_dir_status "NGLIDE_DIR" "$NGLIDE_DIR" 0 || true
   check_wrapper_dir_status "DGVOODOO_DIR" "$DGVOODOO_DIR" 0 || true
   check_wrapper_dir_status "DGVOODOO_NAPALM" "$DGVOODOO_NAPALM_DIR" 0 || true
+  local wver_canon wver_dir wver_list
+  for wver_canon in gng nglide dgvoodoo; do
+    wver_dir="$(wrapper_versions_dir_for "$wver_canon")"
+    if [[ -n "$wver_dir" && -d "$wver_dir" ]]; then
+      wver_list="$(list_wrapper_versions "$wver_canon" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+      if [[ -n "$wver_list" ]]; then
+        print_check_row "OK" "${wver_canon} versions" "${wver_list} (${wver_dir})"
+      else
+        print_check_row "INFO" "${wver_canon} versions" "none found in ${wver_dir}"
+      fi
+    fi
+  done
 
   echo ""
   echo "DirectDraw Win32 Wrappers:"

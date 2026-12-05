@@ -6,6 +6,15 @@
 # DGVOODOO_DIR="/path/to/dgvoodoo"
 # DGVOODOO_NAPALM_DIR="/path/to/dgvoodoo/Napalm"
 
+# Optional versioned wrapper roots for <wrapper>@<version> selection
+# (subdirectories may hold glide*.dll directly or inside x32/)
+# GNG_VERSIONS_DIR="/path/to/gng-versions"
+# GNG_DEFAULT_VERSION=""
+# NGLIDE_VERSIONS_DIR="/path/to/nglide-versions"
+# NGLIDE_DEFAULT_VERSION=""
+# DGVOODOO_VERSIONS_DIR="${HOME}/.local/share/lutris/runtime/dgvoodoo2"
+# DGVOODOO_DEFAULT_VERSION=""
+
 # DirectDraw wrapper directories (auto-discovers cnc-ddraw/, dgvoodoo/, dxwrapper/, ddrawcompat/ subdirs)
 # DDRAW_DIR="/path/to/ddraw"
 # DDRAW_CNC_DIR="/path/to/ddraw/cnc-ddraw"
