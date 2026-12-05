@@ -200,8 +200,11 @@ void     conf_sig_mix_u32(ConfContext* ctx, uint32_t v);
 void     conf_set_detail(ConfContext* ctx, const char* fmt, ...);
 void     conf_dump_backbuffer_ppm(ConfContext* ctx, const char* test_id);
 
-/* --- Glide 2/3 texture table download shim --- */
+/* --- Glide 2/3 texture table download shims --- */
 void conf_download_tex_table(GrChipID_t tmu, GrTexTable_t type, void* data);
+void conf_download_tex_table_partial(GrChipID_t tmu, GrTexTable_t type,
+                                     void* data, int start, int end);
+void conf_select_ncc_table(GrChipID_t tmu, GrNCCTable_t table);
 
 /* --- Test suite registration getters --- */
 const ConfTestCase* conf_get_abi_tests(int* out_count);

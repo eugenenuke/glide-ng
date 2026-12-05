@@ -345,6 +345,25 @@ void conf_download_tex_table(GrChipID_t tmu, GrTexTable_t type, void* data) {
 #endif
 }
 
+void conf_download_tex_table_partial(GrChipID_t tmu, GrTexTable_t type,
+                                     void* data, int start, int end) {
+#if GLIDE_VERSION == 3
+  (void)tmu;
+  grTexDownloadTablePartial(type, data, start, end);
+#else
+  grTexDownloadTablePartial(tmu, type, data, start, end);
+#endif
+}
+
+void conf_select_ncc_table(GrChipID_t tmu, GrNCCTable_t table) {
+#if GLIDE_VERSION == 3
+  (void)tmu;
+  grTexNCCTable(table);
+#else
+  grTexNCCTable(tmu, table);
+#endif
+}
+
 void conf_dump_backbuffer_ppm(ConfContext* ctx, const char* test_id) {
   int w = ctx->caps.screen_w > 0 ? ctx->caps.screen_w : 640;
   int h = ctx->caps.screen_h > 0 ? ctx->caps.screen_h : 480;

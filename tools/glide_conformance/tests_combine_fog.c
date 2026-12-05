@@ -301,6 +301,59 @@ static ConfStatus test_fog_multipass(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 6b. Subtract-local and add-local-alpha color combine functions */
+static ConfStatus test_combine_minus_local_modes(ConfContext* ctx) {
+  uint16_t px_sub = 0, px_sml = 0, px_ala = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* A: SCALE_OTHER_MINUS_LOCAL: factor * (other - local)
+   * Local=ITERATED=(50,50,50,128), Other=CONSTANT=(200,150,50), factor=ONE -> (150,100,0) */
+  grConstantColorValue(0xFFC89632u);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL,
+                 GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_CONSTANT, FXFALSE);
+  conf_draw_quad(20, 20, 80, 80, 0, 1.0f, 50, 50, 50, 128);
+
+  /* B: SCALE_MINUS_LOCAL_ADD_LOCAL: (-local * factor) + local = (1 - factor) * local
+   * Local=ITERATED=(200,0,100,128), factor=LOCAL_ALPHA(0.5) -> (100,0,50) */
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_MINUS_LOCAL_ADD_LOCAL,
+                 GR_COMBINE_FACTOR_LOCAL_ALPHA,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  conf_draw_quad(100, 20, 160, 80, 0, 1.0f, 200, 0, 100, 128);
+
+  /* C: SCALE_OTHER_ADD_LOCAL_ALPHA: other * factor + a_local (broadcast to RGB)
+   * Local=ITERATED=(0,0,0,128), Other=CONSTANT=(100,50,0), factor=ONE -> (228,178,128) */
+  grConstantColorValue(0xFF643200u);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER_ADD_LOCAL_ALPHA,
+                 GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_CONSTANT, FXFALSE);
+  conf_draw_quad(180, 20, 240, 80, 0, 1.0f, 0, 0, 0, 128);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_sub) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_sml) ||
+      !conf_read_backbuffer_pixel(ctx, 210, 50, &px_ala)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_sub, 150, 100, 0,   16) ||
+      !conf_rgb565_near(px_sml, 100, 0,   50,  16) ||
+      !conf_rgb565_near(px_ala, 228, 178, 128, 18)) {
+    uint8_t r1, g1, b1, r2, g2, b2, r3, g3, b3;
+    conf_unpack_rgb565(px_sub, &r1, &g1, &b1);
+    conf_unpack_rgb565(px_sml, &r2, &g2, &b2);
+    conf_unpack_rgb565(px_ala, &r3, &g3, &b3);
+    conf_set_detail(ctx, "SUB=(%u,%u,%u)[150,100,0] SML=(%u,%u,%u)[100,0,50] ALA=(%u,%u,%u)[228,178,128]",
+                    r1, g1, b1, r2, g2, b2, r3, g3, b3);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "SCALE_OTHER_MINUS_LOCAL / MINUS_LOCAL_ADD_LOCAL / ADD_LOCAL_ALPHA verified");
+  return CONF_PASS;
+}
+
 #if GLIDE_VERSION == 2
 /* 7. GR_FOG_WITH_ITERATED_Z (ooz [0..65535] with depth buffer disabled)
  * Cross-checked against 3dfx gglide.c (SST_FOG_Z | STATE_REQUIRES_OOZ) and
@@ -340,8 +393,9 @@ static ConfStatus test_fog_iterated_z(ConfContext* ctx) {
 #endif
 
 static const ConfTestCase kCombineFogTests[] = {
-  { "combine.functions",     "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,     0 },
-  { "combine.factors",       "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,       0 },
+  { "combine.functions",        "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,        0 },
+  { "combine.minus_local_modes","combine", "SCALE_OTHER_MINUS_LOCAL & MINUS/ADD_ALPHA",1, test_combine_minus_local_modes,0 },
+  { "combine.factors",          "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,          0 },
   { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
   { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
   { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },

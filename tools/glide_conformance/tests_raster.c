@@ -696,24 +696,278 @@ static ConfStatus test_raster_degenerate_offscreen(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 17. GR_DITHER_DISABLE vs GR_DITHER_4x4 ordered dithering */
+static ConfStatus test_raster_dither_modes(ConfContext* ctx) {
+  uint16_t patch_off[16 * 16];
+  uint16_t patch_on[16 * 16];
+  int i;
+  int uniq_off = 0, uniq_on = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Color (132, 130, 132) falls between RGB565 quantization steps */
+  grConstantColorValue(0xFF848284u);
+  grDitherMode(GR_DITHER_DISABLE);
+  conf_draw_quad(20, 20, 80, 80, 0, 1.0f, 132, 130, 132, 255);
+
+  grDitherMode(GR_DITHER_4x4);
+  conf_draw_quad(100, 20, 160, 80, 0, 1.0f, 132, 130, 132, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_rect(ctx,  40, 40, 16, 16, patch_off) ||
+      !conf_read_backbuffer_rect(ctx, 120, 40, 16, 16, patch_on)) {
+    return CONF_FAIL;
+  }
+
+  for (i = 1; i < 256; ++i) {
+    if (patch_off[i] != patch_off[0]) uniq_off++;
+    if (patch_on[i] != patch_on[0]) uniq_on++;
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)(uniq_off * 1000 + uniq_on));
+
+  if (!conf_rgb565_near(patch_off[0], 132, 130, 132, 10) ||
+      !conf_rgb565_near(patch_on[0], 132, 130, 132, 16)) {
+    conf_set_detail(ctx, "mid-tone color off=0x%04x on=0x%04x expected ~(132,130,132)",
+                    (unsigned)patch_off[0], (unsigned)patch_on[0]);
+    return CONF_FAIL;
+  }
+  if (uniq_off > 0) {
+    conf_set_detail(ctx, "GR_DITHER_DISABLE had spatial variance (%d/255 diffs)", uniq_off);
+    return CONF_FAIL;
+  }
+  if (uniq_on == 0) {
+    conf_set_detail(ctx, "GR_DITHER_4x4 uniform (pure 32-bit presentation without 16-bit Bayer matrix)");
+    return CONF_WARN;
+  }
+  conf_set_detail(ctx, "DITHER_DISABLE=uniform DITHER_4x4=%d/255 dithered diffs", uniq_on);
+  return CONF_PASS;
+}
+
+/* 18. Indexed polygons (G2 grDrawPolygon) / Triangle strips & fans (G3) */
+static ConfStatus test_raster_indexed_polygon_and_strips(ConfContext* ctx) {
+#if GLIDE_VERSION == 3
+  static ConfVertex strip_v[4];
+  static ConfVertex fan_v[4];
+  uint16_t px_s1 = 0, px_s2 = 0, px_f1 = 0, px_f2 = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* Triangle strip quad (20..120, 20..120) Green */
+  conf_set_vert(&strip_v[0],  20,  20, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&strip_v[1], 120,  20, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&strip_v[2],  20, 120, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&strip_v[3], 120, 120, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawVertexArrayContiguous(GR_TRIANGLE_STRIP, 4, strip_v, (FxU32)sizeof(ConfVertex));
+
+  /* Triangle fan quad (160..260, 20..120) Cyan */
+  conf_set_vert(&fan_v[0], 160,  20, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&fan_v[1], 260,  20, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&fan_v[2], 260, 120, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&fan_v[3], 160, 120, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, fan_v, (FxU32)sizeof(ConfVertex));
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  40,  40, &px_s1) ||
+      !conf_read_backbuffer_pixel(ctx, 100, 100, &px_s2) ||
+      !conf_read_backbuffer_pixel(ctx, 180,  40, &px_f1) ||
+      !conf_read_backbuffer_pixel(ctx, 240, 100, &px_f2)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_s1, 0, 255, 0,   8) ||
+      !conf_rgb565_near(px_s2, 0, 255, 0,   8) ||
+      !conf_rgb565_near(px_f1, 0, 255, 255, 8) ||
+      !conf_rgb565_near(px_f2, 0, 255, 255, 8)) {
+    conf_set_detail(ctx, "STRIP=(0x%04x,0x%04x) FAN=(0x%04x,0x%04x)",
+                    (unsigned)px_s1, (unsigned)px_s2, (unsigned)px_f1, (unsigned)px_f2);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_TRIANGLE_STRIP & GR_TRIANGLE_FAN verified");
+  return CONF_PASS;
+#else
+  ConfVertex vlist[5];
+  static const int ilist[4] = { 4, 2, 0, 3 };
+  uint16_t px_in = 0, px_out = 0;
+
+  if (!G2_HAS_OPTIONAL_FUNC(grDrawPolygon)) {
+    conf_set_detail(ctx, "grDrawPolygon not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFF00FF80u);
+
+  /* Populate out-of-order array so wrong sequential fetch would miss */
+  conf_set_vert(&vlist[0], 160, 160, 0, 1.0f, 0, 255, 128, 255, 0, 0, 0, 0); /* BR */
+  conf_set_vert(&vlist[1], 500, 400, 0, 1.0f, 0, 255, 128, 255, 0, 0, 0, 0); /* Unused decoy */
+  conf_set_vert(&vlist[2], 160,  40, 0, 1.0f, 0, 255, 128, 255, 0, 0, 0, 0); /* TR */
+  conf_set_vert(&vlist[3],  40, 160, 0, 1.0f, 0, 255, 128, 255, 0, 0, 0, 0); /* BL */
+  conf_set_vert(&vlist[4],  40,  40, 0, 1.0f, 0, 255, 128, 255, 0, 0, 0, 0); /* TL */
+  grDrawPolygon(4, ilist, vlist);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 100, 100, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx, 400, 350, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 128, 10) ||
+      !conf_rgb565_near(px_out, 0, 0, 0, 8)) {
+    conf_set_detail(ctx, "grDrawPolygon in=0x%04x out=0x%04x", (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grDrawPolygon non-sequential indexed quad verified");
+  return CONF_PASS;
+#endif
+}
+
+#if GLIDE_VERSION == 2
+/* 19. Antialiased triangle & line primitives (G2) */
+static ConfStatus test_raster_aa_primitives(ConfContext* ctx) {
+  ConfVertex a, b, c, l1, l2;
+  uint16_t patch[32 * 32];
+  uint16_t px_tri = 0;
+  int i, line_hits = 0;
+
+  if (!G2_HAS_OPTIONAL_FUNC(grAADrawTriangle) ||
+      !G2_HAS_OPTIONAL_FUNC(grAADrawLine)) {
+    conf_set_detail(ctx, "grAADrawTriangle/Line not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grConstantColorValue(0xFFFF8000u);
+
+  conf_set_vert(&a, 100, 40,  0, 1.0f, 255, 128, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 180, 160, 0, 1.0f, 255, 128, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c,  40, 160, 0, 1.0f, 255, 128, 0, 255, 0, 0, 0, 0);
+  grAADrawTriangle(&a, &b, &c, FXTRUE, FXTRUE, FXTRUE);
+
+  grConstantColorValue(0xFF00FFFFu);
+  conf_set_vert(&l1, 220,  60, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&l2, 240,  60, 0, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  grAADrawLine(&l1, &l2);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 100, 120, &px_tri) ||
+      !conf_read_backbuffer_rect(ctx, 215, 50, 32, 20, patch)) {
+    return CONF_FAIL;
+  }
+  for (i = 0; i < 32 * 20; ++i) {
+    uint8_t r, g, bl;
+    conf_unpack_rgb565(patch[i], &r, &g, &bl);
+    if (g > 100 || bl > 100) line_hits++;
+  }
+  if (!conf_rgb565_near(px_tri, 255, 128, 0, 16) || line_hits == 0) {
+    conf_set_detail(ctx, "AA tri=0x%04x line_hits=%d", (unsigned)px_tri, line_hits);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grAADrawTriangle interior & grAADrawLine(%d hits) verified", line_hits);
+  return CONF_PASS;
+}
+#else
+/* 19. Glide 3.x stipple pattern */
+static ConfStatus test_raster_stipple_pattern(ConfContext* ctx) {
+  uint16_t patch[16 * 16];
+  int i, lit = 0, unlit = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFFFFFFFFu);
+  grStipplePattern(0xAAAA5555u);
+  grStippleMode(GR_STIPPLE_PATTERN);
+  conf_draw_quad(100, 100, 200, 200, 0, 1.0f, 255, 255, 255, 255);
+  grStippleMode(GR_STIPPLE_DISABLE);
+  conf_finish();
+
+  if (!conf_read_backbuffer_rect(ctx, 120, 120, 16, 16, patch)) return CONF_FAIL;
+  for (i = 0; i < 256; ++i) {
+    if (patch[i] == 0u) unlit++;
+    else if (conf_rgb565_near(patch[i], 255, 255, 255, 10)) lit++;
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)(lit * 1000 + unlit));
+  if (lit < 96 || unlit < 96) {
+    conf_set_detail(ctx, "stipple 0xAAAA5555 gave lit=%d unlit=%d (expected ~128/128)", lit, unlit);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_STIPPLE_PATTERN lit=%d unlit=%d / 256 verified", lit, unlit);
+  return CONF_PASS;
+}
+
+/* 20. Glide 3.x GR_CLIP_COORDS + grViewport + grDepthRange */
+static ConfStatus test_raster_clip_coords_viewport(ConfContext* ctx) {
+  static ConfVertex q[4];
+  uint16_t px_in = 0, px_out = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFF00FF00u);
+
+  grCoordinateSpace(GR_CLIP_COORDS);
+  grViewport(160, 120, 320, 240);
+  grDepthRange(0.0f, 1.0f);
+
+  conf_set_vert(&q[0], -1.0f, -1.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1],  1.0f, -1.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2],  1.0f,  1.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3], -1.0f,  1.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, q, (FxU32)sizeof(ConfVertex));
+
+  /* Restore WINDOW_COORDS and full 640x480 viewport before readback/return */
+  grDepthRange(0.0f, 1.0f);
+  grCoordinateSpace(GR_WINDOW_COORDS);
+  grViewport(0, 0, 640, 480);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 320, 240, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx,  80,  60, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 0, 8) ||
+      !conf_rgb565_near(px_out, 0, 0, 0, 8)) {
+    conf_set_detail(ctx, "CLIP_COORDS vp(160,120,320,240): center=0x%04x(G) out=0x%04x(K)",
+                    (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_CLIP_COORDS + grViewport(160,120,320,240) verified");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kRasterTests[] = {
-  { "lfb.readback_preflight",     "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,      0 },
-  { "raster.clear_colormask",     "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,      0 },
-  { "raster.clip_clear",          "raster", "grBufferClear scissored to grClipWindow",1, test_raster_clip_clear,           0 },
-  { "raster.flat_triangle",       "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle,        0 },
-  { "raster.gouraud",             "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud,              0 },
-  { "raster.clip_window",         "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window,          0 },
-  { "raster.cull_mode",           "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode,            0 },
-  { "raster.polygon_list",        "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list,         0 },
-  { "raster.point_line",          "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line,           0 },
-  { "raster.shared_edge",         "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,          0 },
-  { "raster.degenerate_offscreen","raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen, 0 },
-  { "depth.wbuffer",              "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer,               0 },
-  { "depth.zbuffer",              "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer,               0 },
-  { "depth.bias_level",           "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                  0 },
-  { "alpha.test",                 "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                  0 },
-  { "alpha.blend",                "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                 0 },
-  { "alpha.chromakey",            "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,             0 }
+  { "lfb.readback_preflight",          "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,            0 },
+  { "raster.clear_colormask",          "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,            0 },
+  { "raster.clip_clear",               "raster", "grBufferClear scissored to grClipWindow",1, test_raster_clip_clear,                 0 },
+  { "raster.flat_triangle",            "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle,              0 },
+  { "raster.gouraud",                  "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud,                    0 },
+  { "raster.clip_window",              "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window,                0 },
+  { "raster.cull_mode",                "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode,                  0 },
+  { "raster.polygon_list",             "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list,               0 },
+  { "raster.indexed_polygon_and_strips","raster","Indexed polygon (G2) / strip & fan (G3)",1, test_raster_indexed_polygon_and_strips, 0 },
+  { "raster.point_line",               "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line,                 0 },
+#if GLIDE_VERSION == 2
+  { "raster.aa_primitives",            "raster", "grAADrawTriangle & grAADrawLine",        1, test_raster_aa_primitives,              0 },
+#else
+  { "raster.stipple_pattern",          "raster", "grStippleMode/Pattern 8x4 checkerboard", 1, test_raster_stipple_pattern,            0 },
+  { "raster.clip_coords_viewport",     "raster", "GR_CLIP_COORDS + grViewport transform",  1, test_raster_clip_coords_viewport,       0 },
+#endif
+  { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
+  { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },
+  { "raster.degenerate_offscreen",     "raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen,       0 },
+  { "depth.wbuffer",                   "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer,                     0 },
+  { "depth.zbuffer",                   "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer,                     0 },
+  { "depth.bias_level",                "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                        0 },
+  { "alpha.test",                      "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                        0 },
+  { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },
+  { "alpha.chromakey",                 "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,                   0 }
 };
 
 const ConfTestCase* conf_get_raster_tests(int* out_count) {
