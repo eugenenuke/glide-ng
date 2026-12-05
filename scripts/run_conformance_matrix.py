@@ -77,12 +77,14 @@ def extract_last_test_from_stdout(text: str) -> str:
     return matches[-1] if matches else ""
 
 
-def run_linux_target(name: str, binary: Path, extra_env: dict, timeout_s: int) -> dict:
+def run_linux_target(name: str, binary: Path, extra_env: dict, timeout_s: int,
+                     headless_gng: bool = True) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
         td_path = Path(td)
         json_out = td_path / "report.json"
         env = os.environ.copy()
-        env["GLIDE_NG_HEADLESS"] = "1"
+        if headless_gng:
+            env["GLIDE_NG_HEADLESS"] = "1"
         env.update(extra_env)
         cmd = [str(binary), f"--json={json_out}"]
         rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
@@ -246,12 +248,20 @@ def render_markdown(reports: list) -> str:
                     cells.append(st)
             lines.append(f"| `{tid}` | " + " | ".join(cells) + " |")
 
-        # Discrepancy section
+        # Discrepancy section (includes crashed / timed-out targets)
         lines.append("")
         lines.append("## Failures & Discrepancies")
         lines.append("")
         any_disc = False
-        for r in ok_reports:
+        for r in reports:
+            if r["run_status"] != "OK":
+                any_disc = True
+                last_t = r.get("last_completed_test", "")
+                tail = f" (last completed: `{last_t}`)" if last_t else " (before first completed test)"
+                lines.append(f"### `{r['target']}`")
+                lines.append(f"- **{r['run_status']}**{tail}")
+                lines.append("")
+                continue
             fails = [t for t in r.get("tests", []) if t["status"] in ("FAIL", "WARN", "BLOCKED")]
             if fails:
                 any_disc = True
@@ -292,6 +302,8 @@ def main() -> int:
                     help="Path to dgVoodoo2_45.zip (older 2.4x baseline)")
     ap.add_argument("--openglide-lib", default=db_conf.get("OG_LIBS", ""),
                     help="Directory containing OpenGLide libglide2x.so")
+    ap.add_argument("--dgvoodoo-extra", action="append", default=[],
+                    help="Extra Wine dgVoodoo2 target as LABEL=DIR (repeatable)")
     ap.add_argument("--out-md", default="", help="Write Markdown matrix report to path")
     ap.add_argument("--out-json", default="", help="Write combined JSON report to path")
     args = ap.parse_args()
@@ -361,9 +373,27 @@ def main() -> int:
             [], {"SDL_VIDEODRIVER": "dummy"}, args.timeout,
         ))
 
-    # 4. DOSBox-SVN + OpenGLide
+    # 4. Native Linux OpenGLide & DOSBox-SVN + OpenGLide
     dosbox_svn = db_conf.get("DOSBOX_SVN", "")
     og_lib = Path(args.openglide_lib) if args.openglide_lib else Path("/nonexistent")
+    if og_lib.is_dir():
+        if want("openglide-g2") and g2_linux.is_file() and (
+            (og_lib / "libglide2x.so").is_file() or (og_lib / "libglide2x.so.0").is_file()
+        ):
+            print("Running openglide-g2 ...", flush=True)
+            reports.append(run_linux_target(
+                "openglide-g2", g2_linux, {"LD_LIBRARY_PATH": str(og_lib)},
+                args.timeout, headless_gng=False,
+            ))
+        if want("openglide-g3") and g3_linux.is_file() and (
+            (og_lib / "libglide3x.so").is_file() or (og_lib / "libglide3x.so.0").is_file()
+        ):
+            print("Running openglide-g3 ...", flush=True)
+            reports.append(run_linux_target(
+                "openglide-g3", g3_linux, {"LD_LIBRARY_PATH": str(og_lib)},
+                args.timeout, headless_gng=False,
+            ))
+
     ovl_pass = Path(args.ovl_pass)
     if want("dosbox-svn-openglide") and g2_dos.is_file() and ovl_pass.is_file() and dosbox_svn and Path(dosbox_svn).is_file() and og_lib.is_dir():
         print("Running dosbox-svn-openglide ...", flush=True)
@@ -455,6 +485,35 @@ def main() -> int:
                     "wine-dgvoodoo245-g3", g3_win, dgv245_zip,
                     {"3Dfx/Glide3x.dll": "glide3x.dll"},
                     {}, {}, args.timeout,
+                ))
+
+        for spec in args.dgvoodoo_extra:
+            if "=" not in spec:
+                print(f"Warning: ignoring invalid --dgvoodoo-extra '{spec}' (expected LABEL=DIR)", file=sys.stderr)
+                continue
+            label, raw_dir = spec.split("=", 1)
+            label = label.strip()
+            base_dir = Path(os.path.expanduser(raw_dir.strip()))
+            if not label or not base_dir.is_dir():
+                continue
+            dll_dir = (base_dir / "x32") if (base_dir / "x32").is_dir() else base_dir
+            dll_names = {p.name.lower() for p in dll_dir.glob("*.[dD][lL][lL]")}
+            conf_path = base_dir / "dgVoodoo.conf"
+            extra_conf = {
+                "dgVoodoo.conf": conf_path.read_text(encoding="utf-8", errors="replace")
+                if conf_path.is_file() else dgv_conf_v2
+            }
+            if want(f"wine-{label}-g2") and g2_win.is_file() and "glide2x.dll" in dll_names:
+                tname = f"wine-{label}-g2"
+                print(f"Running {tname} ...", flush=True)
+                reports.append(run_wine_target(
+                    tname, g2_win, dll_dir, extra_conf, {}, args.timeout,
+                ))
+            if want(f"wine-{label}-g3") and g3_win.is_file() and "glide3x.dll" in dll_names:
+                tname = f"wine-{label}-g3"
+                print(f"Running {tname} ...", flush=True)
+                reports.append(run_wine_target(
+                    tname, g3_win, dll_dir, extra_conf, {}, args.timeout,
                 ))
 
     md = render_markdown(reports)
