@@ -269,7 +269,7 @@ inline void SanitizeVertex(const SharedFrontendState& st, ModernVertex& mv) {
   if (__builtin_expect(g_boundsCheckEnabled.load(std::memory_order_relaxed), 0)) {
     CheckVertexBoundsSlow(st, mv);
   }
-  if (st.depthMode == 0) {
+  if (st.depthMode == 0 && (st.fogMode & 0x0Fu) != 3u) {
     mv.pos[2] = 0.0f;
   }
   if (st.boundTex[0] == kUnboundTexAddress &&
@@ -312,7 +312,7 @@ inline void SanitizeTriangle(const SharedFrontendState& st, ModernVertex& va,
   }
   UnwrapCoherent12x4Axis(va.pos[0], vb.pos[0], vc.pos[0]);
   UnwrapCoherent12x4Axis(va.pos[1], vb.pos[1], vc.pos[1]);
-  if (st.depthMode == 0) {
+  if (st.depthMode == 0 && (st.fogMode & 0x0Fu) != 3u) {
     va.pos[2] = 0.0f;
     vb.pos[2] = 0.0f;
     vc.pos[2] = 0.0f;

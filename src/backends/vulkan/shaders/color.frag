@@ -7,6 +7,7 @@ layout(location = 3) centroid in vec2 fragTmuOow;
 layout(location = 4) centroid in float fragFogCoord;
 layout(location = 5) in vec4 fragTexCenter;
 layout(location = 6) in vec3 fragQCenter;
+layout(location = 7) centroid in float fragOOZ;
 
 layout(location = 0) out vec4 outColor;
 #ifdef USE_DUAL_SRC_BLEND
@@ -880,6 +881,8 @@ void main() {
     float f = 0.0;
     if (fogSource == 4u) {  // UNIFIED_FOG_WITH_ITERATED_ALPHA
       f = fragColor.a;
+    } else if (fogSource == 3u) {  // GR_FOG_WITH_ITERATED_Z
+      f = clamp(fragOOZ, 0.0, 1.0);
     } else {  // Table-based fog (O(1) IEEE-754 mantissa index + packed uvec4[4])
       // Authentic 3dfx GR_PARAM_FOG_EXT supplies reciprocal 1/W_fog into the
       // FBI W iterator (matching h5/glide3/tests/test34.c & gglide.c:5922).

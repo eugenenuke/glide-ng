@@ -228,6 +228,7 @@ centroid out float fragOOW;
 centroid out vec4 fragTexCoord; // Passes s0, t0, s1, t1
 centroid out vec2 fragTmuOow;
 centroid out float fragFogCoord;
+centroid out float fragOOZ;
 // Non-centroid (pixel-center) affine interpolants dedicated to screen-space
 // dFdx/dFdy gradient computation so MSAA centroid shifts along triangle edges
 // and internal quad diagonals never spike mipmap LOD.
@@ -280,6 +281,7 @@ void main() {
     fragFogCoord = inFogCoord;
     fragTexCenter = inTex;
     fragQCenter = vec3(inPos.w, inTmuOow.x, inTmuOow.y);
+    fragOOZ = inPos.z;
 }
 )";
 
@@ -292,6 +294,7 @@ centroid in float fragOOW;
 centroid in vec4 fragTexCoord; // Passes s0, t0, s1, t1
 centroid in vec2 fragTmuOow;
 centroid in float fragFogCoord;
+centroid in float fragOOZ;
 in vec4 fragTexCenter;
 in vec3 fragQCenter;
 
@@ -929,6 +932,8 @@ void main() {
         float f = 0.0;
         if (fogSource == 4) { // UNIFIED_FOG_WITH_ITERATED_ALPHA
             f = fragColor.a; // Raw interpolated vertex alpha
+        } else if (fogSource == 3) { // GR_FOG_WITH_ITERATED_Z
+            f = clamp(fragOOZ, 0.0, 1.0);
         } else { // Table-based fog (O(1) IEEE-754 mantissa index + packed uvec4[4])
             float rawOow = (fogSource == 1) ? fragFogCoord : fragOOW;
             float clampedOow = clamp(rawOow, 1.9073486e-5, 1.0);

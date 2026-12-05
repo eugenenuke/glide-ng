@@ -16,6 +16,7 @@ layout(location = 4) centroid out float fragFogCoord;
 // and internal quad diagonals never spike mipmap LOD.
 layout(location = 5) out vec4 fragTexCenter;
 layout(location = 6) out vec3 fragQCenter;
+layout(location = 7) centroid out float fragOOZ;
 
 // Viewport and constant-color configuration passed via push constants
 layout(push_constant) uniform PushConstants {
@@ -96,10 +97,11 @@ void main() {
   float ndcY = (inPos.y / (pcs.viewportHeight / 2.0)) - 1.0;
 
   float rawDepth = inPos.z;
-  if (pcs.depthBufferMode == 2u || pcs.depthBufferMode == 4u) {
-    // True W-buffer depth is written per-fragment via gl_FragDepth in
-    // color.frag (USE_WBUFFER_DEPTH). Keep clip-space Z strictly inside [0, 1]
-    // so oow > 1.0 (W < 1.0) or negative depthBias never triggers near/far
+  if (pcs.depthBufferMode == 0u || pcs.depthBufferMode == 2u || pcs.depthBufferMode == 4u) {
+    // When depth buffering is disabled or W-buffer depth is written per-fragment
+    // via gl_FragDepth (USE_WBUFFER_DEPTH), keep clip-space Z strictly inside
+    // [0, 1] so out-of-range ooz (used by GR_FOG_WITH_ITERATED_Z or untouched
+    // vertex data), oow > 1.0, or negative depthBias never triggers near/far
     // frustum clipping even if VkPhysicalDeviceFeatures::depthClamp is absent.
     rawDepth = 0.5;
   } else if (pcs.depthBufferMode == 1u) {
@@ -117,4 +119,5 @@ void main() {
   fragFogCoord = inFogCoord;
   fragTexCenter = inTex;
   fragQCenter = vec3(inPos.w, inTmuOow.x, inTmuOow.y);
+  fragOOZ = inPos.z;
 }

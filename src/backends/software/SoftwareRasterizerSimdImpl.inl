@@ -691,7 +691,7 @@ void RasterizeTriangleLoopsTraits(
   const SimdI stencilInvWriteMask_vec(
       static_cast<int32_t>(~stencilWriteMask) & 0xFF);
   alignas(64) float fogTableF[64];
-  if (fogMode != 0 && (fogMode & 0x0F) != 4) {
+  if (fogMode != 0 && (fogMode & 0x0F) != 4 && (fogMode & 0x0F) != 3) {
     for (int i = 0; i < 64; ++i) {
       fogTableF[i] = static_cast<float>(state.fogTable[i]) / 255.0f;
     }
@@ -1602,6 +1602,9 @@ void RasterizeTriangleLoopsTraits(
         uint32_t fogSource = fogMode & 0x0F;
         if (fogSource == 4) {
           f_vec = iterA;
+        } else if (fogSource == 3) {
+          const SimdF zFog = Fma(w2_vec, dc_z, Fma(w1_vec, db_z, a_z));
+          f_vec = Min(Max(zFog, zero_vec), one_vec);
         } else if (fogSource == 1) {
           const SimdF fogVal =
               Fma(w2_vec, dc_fog, Fma(w1_vec, db_fog, a_fog));

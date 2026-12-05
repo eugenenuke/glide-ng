@@ -377,6 +377,8 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
     float f = 0.0f;
     if (fogSource == 4) {
       f = v.color[3];
+    } else if (fogSource == 3) {
+      f = std::max(0.0f, std::min(1.0f, v.pos[2]));
     } else {
       float eyeW = 0.0f;
       if (fogSource == 1) {

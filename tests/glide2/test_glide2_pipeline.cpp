@@ -810,6 +810,49 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     REQUIRE(std::abs(static_cast<int>((farPx >> 16) & 0xFFu) - 64) <= 4);
   }
 
+  SECTION("GR_FOG_WITH_ITERATED_Z blends using normalized ooz [0..65535]") {
+    grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grConstantColorValue(0x000000FFu);  // ABGR Pure Red
+    grFogColorValue(0x00FF0000u);       // ABGR Pure Blue
+    grFogMode(GR_FOG_WITH_ITERATED_Z);
+    grBufferClear(0x00000000, 0, GR_WDEPTHVALUE_FARTHEST);
+
+    auto drawOozQuad = [](float x0, float x1, float ooz) {
+      GrVertex a{}, b{}, c{}, d{};
+      a.x = x0; a.y = 100.0f; a.ooz = ooz; a.oow = 1.0f;
+      b.x = x1; b.y = 100.0f; b.ooz = ooz; b.oow = 1.0f;
+      c.x = x1; c.y = 300.0f; c.ooz = ooz; c.oow = 1.0f;
+      d.x = x0; d.y = 300.0f; d.ooz = ooz; d.oow = 1.0f;
+      grDrawTriangle(&a, &b, &c);
+      grDrawTriangle(&a, &c, &d);
+    };
+
+    drawOozQuad(60.0f, 160.0f, 0.0f);       // f = 0.0 -> Red (255,0,0)
+    drawOozQuad(180.0f, 280.0f, 32768.0f);  // f ~ 0.5 -> Purple (~128,0,128)
+    drawOozQuad(300.0f, 400.0f, 65535.0f);  // f = 1.0 -> Blue (0,0,255)
+    grSstIdle();
+
+    uint32_t px0 = 0, px1 = 0, px2 = 0;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 110, 200, 1, 1, 4, &px0) ==
+            FXTRUE);
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 230, 200, 1, 1, 4, &px1) ==
+            FXTRUE);
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 350, 200, 1, 1, 4, &px2) ==
+            FXTRUE);
+
+    REQUIRE(static_cast<int>(px0 & 0xFFu) >= 245);
+    REQUIRE(static_cast<int>((px0 >> 16) & 0xFFu) <= 10);
+    REQUIRE(std::abs(static_cast<int>(px1 & 0xFFu) - 128) <= 8);
+    REQUIRE(std::abs(static_cast<int>((px1 >> 16) & 0xFFu) - 128) <= 8);
+    REQUIRE(static_cast<int>(px2 & 0xFFu) <= 10);
+    REQUIRE(static_cast<int>((px2 >> 16) & 0xFFu) >= 245);
+    grFogMode(GR_FOG_DISABLE);
+  }
+
   SECTION("Mipmapped texture with largeLod=GR_LOD_64 selects correct mip") {
     // Build a 64x64..1x1 RGB565 mip chain (largeLod=GR_LOD_64=2, smallLod=8):
     //   mip 0 (64x64): pure RED   (0xF800)

@@ -1315,6 +1315,10 @@ void SoftwareBackend::RasterizeTriangleLoops(
           float f = 0.0f;
           if (fogSource == 4) {  // UNIFIED_FOG_WITH_ITERATED_ALPHA
             f = w0 * a.color[3] + w1 * b.color[3] + w2 * c.color[3];
+          } else if (fogSource == 3) {  // GR_FOG_WITH_ITERATED_Z
+            const float zFog =
+                a.pos[2] + w1 * (b.pos[2] - a.pos[2]) + w2 * (c.pos[2] - a.pos[2]);
+            f = std::max(0.0f, std::min(1.0f, zFog));
           } else {  // Table-based fog
             const float invDepth =
                 (fogSource == 1)
