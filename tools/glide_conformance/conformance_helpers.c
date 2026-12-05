@@ -86,7 +86,7 @@ void conf_setup_vertex_layout(void) {
 #endif
 }
 
-int conf_open_window(ConfContext* ctx, GrOriginLocation_t origin) {
+int conf_open_window_fmt(ConfContext* ctx, GrColorFormat_t fmt, GrOriginLocation_t origin) {
   FxU32 hwnd = 0;
   if (ctx->caps.is_open) {
     conf_close_window(ctx);
@@ -98,7 +98,7 @@ int conf_open_window(ConfContext* ctx, GrOriginLocation_t origin) {
 #if GLIDE_VERSION == 3
   ctx->caps.ctx = grSstWinOpen(
       hwnd, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
-      GR_COLORFORMAT_ARGB, origin, 2, 1);
+      fmt, origin, 2, 1);
   if (!ctx->caps.ctx) {
     return 0;
   }
@@ -109,7 +109,7 @@ int conf_open_window(ConfContext* ctx, GrOriginLocation_t origin) {
 #else
   if (!grSstWinOpen(
           hwnd, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
-          GR_COLORFORMAT_ARGB, origin, 2, 1)) {
+          fmt, origin, 2, 1)) {
     return 0;
   }
   ctx->caps.is_open = 1;
@@ -118,6 +118,10 @@ int conf_open_window(ConfContext* ctx, GrOriginLocation_t origin) {
 #endif
   conf_reset_render_state(ctx);
   return 1;
+}
+
+int conf_open_window(ConfContext* ctx, GrOriginLocation_t origin) {
+  return conf_open_window_fmt(ctx, GR_COLORFORMAT_ARGB, origin);
 }
 
 void conf_close_window(ConfContext* ctx) {

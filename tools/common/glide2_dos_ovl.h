@@ -42,7 +42,12 @@
 #    include <windows.h>
 #  endif
 #else
-#  if defined(__linux__) || defined(__unix__)
+#  if defined(_WIN32)
+#    ifndef WIN32_LEAN_AND_MEAN
+#      define WIN32_LEAN_AND_MEAN
+#    endif
+#    include <windows.h>
+#  elif defined(__linux__) || defined(__unix__)
 #    ifndef _GNU_SOURCE
 #      define _GNU_SOURCE
 #    endif
@@ -158,6 +163,22 @@ typedef void (FX_CALL *gtool_any_proc_fn)(void);
   X(void,              grLfbConstantDepth,              "_GRLFBCONSTANTDEPTH@4",              "_grLfbConstantDepth@4",              (FxU16 depth)) \
   X(void,              grLfbWriteColorFormat,           "_GRLFBWRITECOLORFORMAT@4",           "_grLfbWriteColorFormat@4",           (GrColorFormat_t colorFormat)) \
   X(FxU32,             grSstStatus,                     "_GRSSTSTATUS@0",                     "_grSstStatus@0",                     (void)) \
+  X(void,              guFogGenerateExp2,               "_GUFOGGENERATEEXP2@8",               "_guFogGenerateExp2@8",               (GrFog_t fogtable[GR_FOG_TABLE_SIZE], float density)) \
+  X(GrMipMapId_t,      guTexAllocateMemory,             "_GUTEXALLOCATEMEMORY@60",            "_guTexAllocateMemory@60",            (GrChipID_t tmu, FxU8 odd_even_mask, int width, int height, GrTextureFormat_t fmt, GrMipMapMode_t mm_mode, GrLOD_t smallest_lod, GrLOD_t largest_lod, GrAspectRatio_t aspect, GrTextureClampMode_t s_clamp_mode, GrTextureClampMode_t t_clamp_mode, GrTextureFilterMode_t minfilter_mode, GrTextureFilterMode_t magfilter_mode, float lod_bias, FxBool trilinear)) \
+  X(void,              guTexDownloadMipMap,             "_GUTEXDOWNLOADMIPMAP@12",            "_guTexDownloadMipMap@12",            (GrMipMapId_t mmid, const void* src, const GuNccTable* table)) \
+  X(void,              guTexSource,                     "_GUTEXSOURCE@4",                     "_guTexSource@4",                     (GrMipMapId_t id)) \
+  X(void,              guTexCombineFunction,            "_GUTEXCOMBINEFUNCTION@8",            "_guTexCombineFunction@8",            (GrChipID_t tmu, GrTextureCombineFnc_t fnc)) \
+  X(GrMipMapId_t,      guTexGetCurrentMipMap,           "_GUTEXGETCURRENTMIPMAP@4",           "_guTexGetCurrentMipMap@4",           (GrChipID_t tmu)) \
+  X(GrMipMapInfo*,     guTexGetMipMapInfo,              "_GUTEXGETMIPMAPINFO@4",              "_guTexGetMipMapInfo@4",              (GrMipMapId_t mmid)) \
+  X(void,              grTexNCCTable,                   "_GRTEXNCCTABLE@8",                   "_grTexNCCTable@8",                   (GrChipID_t tmu, GrNCCTable_t table)) \
+  X(void,              grTexMultibase,                  "_GRTEXMULTIBASE@8",                  "_grTexMultibase@8",                  (GrChipID_t tmu, FxBool enable)) \
+  X(void,              grTexMultibaseAddress,           "_GRTEXMULTIBASEADDRESS@20",          "_grTexMultibaseAddress@20",          (GrChipID_t tmu, GrTexBaseRange_t range, FxU32 startAddress, FxU32 evenOdd, GrTexInfo* info)) \
+  X(void,              grDrawPolygon,                   "_GRDRAWPOLYGON@12",                  "_grDrawPolygon@12",                  (int nverts, const int ilist[], const GrVertex vlist[])) \
+  X(void,              grAADrawTriangle,                "_GRAADRAWTRIANGLE@24",               "_grAADrawTriangle@24",               (const GrVertex* a, const GrVertex* b, const GrVertex* c, FxBool ab_antialias, FxBool bc_antialias, FxBool ca_antialias)) \
+  X(void,              grAADrawLine,                    "_GRAADRAWLINE@8",                    "_grAADrawLine@8",                    (const GrVertex* v1, const GrVertex* v2)) \
+  X(void,              grAADrawPoint,                   "_GRAADRAWPOINT@4",                   "_grAADrawPoint@4",                   (const GrVertex* pt)) \
+  X(void,              grHints,                         "_GRHINTS@8",                         "_grHints@8",                         (GrHint_t hintType, FxU32 hintMask)) \
+  X(void,              grLfbWriteColorSwizzle,          "_GRLFBWRITECOLORSWIZZLE@8",          "_grLfbWriteColorSwizzle@8",          (FxBool swizzleBytes, FxBool swapWords)) \
   X(const char*,       grGetString,                     "_GRGETSTRING@4",                     "_grGetString@4",                     (FxU32 pname)) \
   X(gtool_any_proc_fn, grGetProcAddress,                "_GRGETPROCADDRESS@4",                "_grGetProcAddress@4",                (char* procName))
 
@@ -245,6 +266,22 @@ GLIDE2_OVL_OPTIONAL_FUNCS_X(GLIDE2_DECLARE_PFN_)
 #define grLfbConstantDepth              g_g2ovl_grLfbConstantDepth
 #define grLfbWriteColorFormat           g_g2ovl_grLfbWriteColorFormat
 #define grSstStatus                     g_g2ovl_grSstStatus
+#define guFogGenerateExp2               g_g2ovl_guFogGenerateExp2
+#define guTexAllocateMemory             g_g2ovl_guTexAllocateMemory
+#define guTexDownloadMipMap             g_g2ovl_guTexDownloadMipMap
+#define guTexSource                     g_g2ovl_guTexSource
+#define guTexCombineFunction            g_g2ovl_guTexCombineFunction
+#define guTexGetCurrentMipMap           g_g2ovl_guTexGetCurrentMipMap
+#define guTexGetMipMapInfo              g_g2ovl_guTexGetMipMapInfo
+#define grTexNCCTable                   g_g2ovl_grTexNCCTable
+#define grTexMultibase                  g_g2ovl_grTexMultibase
+#define grTexMultibaseAddress           g_g2ovl_grTexMultibaseAddress
+#define grDrawPolygon                   g_g2ovl_grDrawPolygon
+#define grAADrawTriangle                g_g2ovl_grAADrawTriangle
+#define grAADrawLine                    g_g2ovl_grAADrawLine
+#define grAADrawPoint                   g_g2ovl_grAADrawPoint
+#define grHints                         g_g2ovl_grHints
+#define grLfbWriteColorSwizzle          g_g2ovl_grLfbWriteColorSwizzle
 
 #define G2_HAS_OPTIONAL_FUNC(name) (g_g2ovl_##name != NULL)
 
@@ -253,6 +290,8 @@ extern int gtool_glide_load(char* source_out, size_t source_sz,
 extern void gtool_glide_unload(void);
 extern const char* gtool_glide2_try_get_string(FxU32 pname);
 extern int gtool_try_get_proc_address(const char* proc_name);
+extern int gtool_probe_symbol(const char* upper_sym, const char* mixed_sym,
+                              const char* plain_sym);
 
 #ifdef GLIDE_TOOL_LOADER_IMPLEMENTATION
 
@@ -697,6 +736,14 @@ int gtool_try_get_proc_address(const char* proc_name) {
   return (g_g2ovl_grGetProcAddress(buf) != NULL) ? 1 : 0;
 }
 
+int gtool_probe_symbol(const char* upper_sym, const char* mixed_sym,
+                       const char* plain_sym) {
+  if (!g_g2ovl_handle) {
+    return 0;
+  }
+  return gtool_ovl_resolve(g_g2ovl_handle, upper_sym, mixed_sym, plain_sym) != NULL ? 1 : 0;
+}
+
 #endif /* GLIDE_TOOL_LOADER_IMPLEMENTATION */
 
 #else /* Linux / POSIX / Win32-Glide3 direct linking */
@@ -756,6 +803,23 @@ static inline int gtool_try_get_proc_address(const char* proc_name) {
   return (grGetProcAddress(buf) != NULL) ? 1 : 0;
 }
 #endif
+
+static inline int gtool_probe_symbol(const char* upper_sym, const char* mixed_sym,
+                                     const char* plain_sym) {
+#if defined(_WIN32)
+  HMODULE mod = GetModuleHandleA("glide3x.dll");
+  if (!mod) return 0;
+  if (mixed_sym && GetProcAddress(mod, mixed_sym) != NULL) return 1;
+  if (plain_sym && GetProcAddress(mod, plain_sym) != NULL) return 1;
+  if (upper_sym && GetProcAddress(mod, upper_sym) != NULL) return 1;
+  return 0;
+#else
+  (void)upper_sym;
+  (void)mixed_sym;
+  if (!plain_sym || plain_sym[0] == '\0') return 0;
+  return (dlsym(RTLD_DEFAULT, plain_sym) != NULL) ? 1 : 0;
+#endif
+}
 
 #endif /* DOS / Win32 vs Linux */
 

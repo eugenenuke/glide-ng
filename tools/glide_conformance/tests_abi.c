@@ -5,6 +5,224 @@
  */
 #include "conformance.h"
 
+/* 0. Canonical public export inventory */
+static ConfStatus test_abi_export_coverage(ConfContext* ctx) {
+#if GLIDE_VERSION == 2
+  typedef struct { const char* u; const char* m; const char* p; int req; } Sym2Spec;
+  static const Sym2Spec kSyms2[] = {
+    { "_GRGLIDEINIT@0", "_grGlideInit@0", "grGlideInit", 1 },
+    { "_GRGLIDESHUTDOWN@0", "_grGlideShutdown@0", "grGlideShutdown", 1 },
+    { "_GRGLIDEGETVERSION@4", "_grGlideGetVersion@4", "grGlideGetVersion", 1 },
+    { "_GRSSTQUERYHARDWARE@4", "_grSstQueryHardware@4", "grSstQueryHardware", 1 },
+    { "_GRSSTQUERYBOARDS@4", "_grSstQueryBoards@4", "grSstQueryBoards", 0 },
+    { "_GRSSTSELECT@4", "_grSstSelect@4", "grSstSelect", 1 },
+    { "_GRSSTWINOPEN@28", "_grSstWinOpen@28", "grSstWinOpen", 1 },
+    { "_GRSSTWINCLOSE@0", "_grSstWinClose@0", "grSstWinClose", 1 },
+    { "_GRSSTSCREENWIDTH@0", "_grSstScreenWidth@0", "grSstScreenWidth", 1 },
+    { "_GRSSTSCREENHEIGHT@0", "_grSstScreenHeight@0", "grSstScreenHeight", 1 },
+    { "_GRSSTORIGIN@4", "_grSstOrigin@4", "grSstOrigin", 0 },
+    { "_GRSSTSTATUS@0", "_grSstStatus@0", "grSstStatus", 0 },
+    { "_GRSSTIDLE@0", "_grSstIdle@0", "grSstIdle", 1 },
+    { "_GRBUFFERCLEAR@12", "_grBufferClear@12", "grBufferClear", 1 },
+    { "_GRBUFFERSWAP@4", "_grBufferSwap@4", "grBufferSwap", 1 },
+    { "_GRRENDERBUFFER@4", "_grRenderBuffer@4", "grRenderBuffer", 1 },
+    { "_GRCLIPWINDOW@16", "_grClipWindow@16", "grClipWindow", 1 },
+    { "_GRCULLMODE@4", "_grCullMode@4", "grCullMode", 1 },
+    { "_GRDITHERMODE@4", "_grDitherMode@4", "grDitherMode", 1 },
+    { "_GRCOLORMASK@8", "_grColorMask@8", "grColorMask", 1 },
+    { "_GRDEPTHBUFFERMODE@4", "_grDepthBufferMode@4", "grDepthBufferMode", 1 },
+    { "_GRDEPTHBUFFERFUNCTION@4", "_grDepthBufferFunction@4", "grDepthBufferFunction", 1 },
+    { "_GRDEPTHMASK@4", "_grDepthMask@4", "grDepthMask", 1 },
+    { "_GRDEPTHBIASLEVEL@4", "_grDepthBiasLevel@4", "grDepthBiasLevel", 0 },
+    { "_GRCOLORCOMBINE@20", "_grColorCombine@20", "grColorCombine", 1 },
+    { "_GRALPHACOMBINE@20", "_grAlphaCombine@20", "grAlphaCombine", 1 },
+    { "_GRALPHABLENDFUNCTION@16", "_grAlphaBlendFunction@16", "grAlphaBlendFunction", 1 },
+    { "_GRALPHATESTFUNCTION@4", "_grAlphaTestFunction@4", "grAlphaTestFunction", 1 },
+    { "_GRALPHATESTREFERENCEVALUE@4", "_grAlphaTestReferenceValue@4", "grAlphaTestReferenceValue", 1 },
+    { "_GRCONSTANTCOLORVALUE@4", "_grConstantColorValue@4", "grConstantColorValue", 1 },
+    { "_GRCHROMAKEYMODE@4", "_grChromakeyMode@4", "grChromakeyMode", 1 },
+    { "_GRCHROMAKEYVALUE@4", "_grChromakeyValue@4", "grChromakeyValue", 1 },
+    { "_GRFOGMODE@4", "_grFogMode@4", "grFogMode", 1 },
+    { "_GRFOGCOLORVALUE@4", "_grFogColorValue@4", "grFogColorValue", 1 },
+    { "_GRFOGTABLE@4", "_grFogTable@4", "grFogTable", 1 },
+    { "_GRDRAWTRIANGLE@12", "_grDrawTriangle@12", "grDrawTriangle", 1 },
+    { "_GRDRAWPOINT@4", "_grDrawPoint@4", "grDrawPoint", 0 },
+    { "_GRDRAWLINE@8", "_grDrawLine@8", "grDrawLine", 0 },
+    { "_GRDRAWPOLYGON@12", "_grDrawPolygon@12", "grDrawPolygon", 0 },
+    { "_GRDRAWPOLYGONVERTEXLIST@8", "_grDrawPolygonVertexList@8", "grDrawPolygonVertexList", 1 },
+    { "_GRAADRAWTRIANGLE@24", "_grAADrawTriangle@24", "grAADrawTriangle", 0 },
+    { "_GRAADRAWLINE@8", "_grAADrawLine@8", "grAADrawLine", 0 },
+    { "_GRAADRAWPOINT@4", "_grAADrawPoint@4", "grAADrawPoint", 0 },
+    { "_GRGLIDEGETSTATE@4", "_grGlideGetState@4", "grGlideGetState", 0 },
+    { "_GRGLIDESETSTATE@4", "_grGlideSetState@4", "grGlideSetState", 0 },
+    { "_GRDISABLEALLEFFECTS@0", "_grDisableAllEffects@0", "grDisableAllEffects", 1 },
+    { "_GRGAMMACORRECTIONVALUE@4", "_grGammaCorrectionValue@4", "grGammaCorrectionValue", 0 },
+    { "_GRGLIDESHAMELESSPLUG@4", "_grGlideShamelessPlug@4", "grGlideShamelessPlug", 0 },
+    { "_GRSPLASH@20", "_grSplash@20", "grSplash", 0 },
+    { "_GRHINTS@8", "_grHints@8", "grHints", 0 },
+    { "_GRTEXMINADDRESS@4", "_grTexMinAddress@4", "grTexMinAddress", 1 },
+    { "_GRTEXMAXADDRESS@4", "_grTexMaxAddress@4", "grTexMaxAddress", 1 },
+    { "_GRTEXCALCMEMREQUIRED@16", "_grTexCalcMemRequired@16", "grTexCalcMemRequired", 1 },
+    { "_GRTEXTEXTUREMEMREQUIRED@8", "_grTexTextureMemRequired@8", "grTexTextureMemRequired", 1 },
+    { "_GRTEXDOWNLOADMIPMAP@16", "_grTexDownloadMipMap@16", "grTexDownloadMipMap", 1 },
+    { "_GRTEXDOWNLOADMIPMAPLEVEL@32", "_grTexDownloadMipMapLevel@32", "grTexDownloadMipMapLevel", 0 },
+    { "_GRTEXDOWNLOADMIPMAPLEVELPARTIAL@40", "_grTexDownloadMipMapLevelPartial@40", "grTexDownloadMipMapLevelPartial", 0 },
+    { "_GRTEXDOWNLOADTABLE@12", "_grTexDownloadTable@12", "grTexDownloadTable", 1 },
+    { "_GRTEXDOWNLOADTABLEPARTIAL@20", "_grTexDownloadTablePartial@20", "grTexDownloadTablePartial", 0 },
+    { "_GRTEXNCCTABLE@8", "_grTexNCCTable@8", "grTexNCCTable", 0 },
+    { "_GRTEXSOURCE@16", "_grTexSource@16", "grTexSource", 1 },
+    { "_GRTEXCOMBINE@28", "_grTexCombine@28", "grTexCombine", 1 },
+    { "_GRTEXFILTERMODE@12", "_grTexFilterMode@12", "grTexFilterMode", 1 },
+    { "_GRTEXCLAMPMODE@12", "_grTexClampMode@12", "grTexClampMode", 1 },
+    { "_GRTEXMIPMAPMODE@12", "_grTexMipMapMode@12", "grTexMipMapMode", 1 },
+    { "_GRTEXLODBIASVALUE@8", "_grTexLodBiasValue@8", "grTexLodBiasValue", 1 },
+    { "_GRTEXDETAILCONTROL@16", "_grTexDetailControl@16", "grTexDetailControl", 0 },
+    { "_GRTEXMULTIBASE@8", "_grTexMultibase@8", "grTexMultibase", 0 },
+    { "_GRTEXMULTIBASEADDRESS@20", "_grTexMultibaseAddress@20", "grTexMultibaseAddress", 0 },
+    { "_GRLFBLOCK@24", "_grLfbLock@24", "grLfbLock", 1 },
+    { "_GRLFBUNLOCK@8", "_grLfbUnlock@8", "grLfbUnlock", 1 },
+    { "_GRLFBREADREGION@28", "_grLfbReadRegion@28", "grLfbReadRegion", 1 },
+    { "_GRLFBWRITEREGION@32", "_grLfbWriteRegion@32", "grLfbWriteRegion", 1 },
+    { "_GRLFBCONSTANTALPHA@4", "_grLfbConstantAlpha@4", "grLfbConstantAlpha", 0 },
+    { "_GRLFBCONSTANTDEPTH@4", "_grLfbConstantDepth@4", "grLfbConstantDepth", 0 },
+    { "_GRLFBWRITECOLORFORMAT@4", "_grLfbWriteColorFormat@4", "grLfbWriteColorFormat", 0 },
+    { "_GRLFBWRITECOLORSWIZZLE@8", "_grLfbWriteColorSwizzle@8", "grLfbWriteColorSwizzle", 0 },
+    { "_GUCOLORCOMBINEFUNCTION@4", "_guColorCombineFunction@4", "guColorCombineFunction", 0 },
+    { "_GUALPHASOURCE@4", "_guAlphaSource@4", "guAlphaSource", 0 },
+    { "_GUFOGGENERATEEXP@8", "_guFogGenerateExp@8", "guFogGenerateExp", 0 },
+    { "_GUFOGGENERATEEXP2@8", "_guFogGenerateExp2@8", "guFogGenerateExp2", 0 },
+    { "_GUFOGGENERATELINEAR@12", "_guFogGenerateLinear@12", "guFogGenerateLinear", 0 },
+    { "_GUFOGTABLEINDEXTOW@4", "_guFogTableIndexToW@4", "guFogTableIndexToW", 0 },
+    { "_GUTEXMEMRESET@0", "_guTexMemReset@0", "guTexMemReset", 0 },
+    { "_GUTEXMEMQUERYAVAIL@4", "_guTexMemQueryAvail@4", "guTexMemQueryAvail", 0 },
+    { "_GUTEXALLOCATEMEMORY@60", "_guTexAllocateMemory@60", "guTexAllocateMemory", 0 },
+    { "_GUTEXDOWNLOADMIPMAP@12", "_guTexDownloadMipMap@12", "guTexDownloadMipMap", 0 },
+    { "_GUTEXSOURCE@4", "_guTexSource@4", "guTexSource", 0 },
+    { "_GUTEXCOMBINEFUNCTION@8", "_guTexCombineFunction@8", "guTexCombineFunction", 0 },
+    { "_GUTEXGETCURRENTMIPMAP@4", "_guTexGetCurrentMipMap@4", "guTexGetCurrentMipMap", 0 },
+    { "_GUTEXGETMIPMAPINFO@4", "_guTexGetMipMapInfo@4", "guTexGetMipMapInfo", 0 }
+  };
+  int total = (int)(sizeof(kSyms2) / sizeof(kSyms2[0]));
+  int present = 0, req_missing = 0, i;
+  for (i = 0; i < total; ++i) {
+    if (gtool_probe_symbol(kSyms2[i].u, kSyms2[i].m, kSyms2[i].p)) {
+      present++;
+    } else if (kSyms2[i].req) {
+      req_missing++;
+    }
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)present);
+  conf_set_detail(ctx, "%d/%d Glide 2.x canonical exports present (req_missing=%d)",
+                  present, total, req_missing);
+  if (req_missing > 0) return CONF_FAIL;
+  return (present == total) ? CONF_PASS : CONF_WARN;
+#else
+  typedef struct { const char* m; const char* p; int req; } Sym3Spec;
+  static const Sym3Spec kCore3[] = {
+    { "_grGlideInit@0", "grGlideInit", 1 },
+    { "_grGlideShutdown@0", "grGlideShutdown", 1 },
+    { "_grGetString@4", "grGetString", 1 },
+    { "_grGet@12", "grGet", 1 },
+    { "_grReset@4", "grReset", 1 },
+    { "_grQueryResolutions@8", "grQueryResolutions", 1 },
+    { "_grGetProcAddress@4", "grGetProcAddress", 1 },
+    { "_grSstSelect@4", "grSstSelect", 1 },
+    { "_grSstWinOpen@28", "grSstWinOpen", 1 },
+    { "_grSstWinClose@4", "grSstWinClose", 1 },
+    { "_grSstOrigin@4", "grSstOrigin", 1 },
+    { "_grBufferClear@12", "grBufferClear", 1 },
+    { "_grBufferSwap@4", "grBufferSwap", 1 },
+    { "_grRenderBuffer@4", "grRenderBuffer", 1 },
+    { "_grFinish@0", "grFinish", 1 },
+    { "_grFlush@0", "grFlush", 1 },
+    { "_grClipWindow@16", "grClipWindow", 1 },
+    { "_grCoordinateSpace@4", "grCoordinateSpace", 1 },
+    { "_grViewport@16", "grViewport", 1 },
+    { "_grDepthRange@8", "grDepthRange", 1 },
+    { "_grCullMode@4", "grCullMode", 1 },
+    { "_grDitherMode@4", "grDitherMode", 1 },
+    { "_grColorMask@8", "grColorMask", 1 },
+    { "_grDepthBufferMode@4", "grDepthBufferMode", 1 },
+    { "_grDepthBufferFunction@4", "grDepthBufferFunction", 1 },
+    { "_grDepthMask@4", "grDepthMask", 1 },
+    { "_grDepthBiasLevel@4", "grDepthBiasLevel", 1 },
+    { "_grColorCombine@20", "grColorCombine", 1 },
+    { "_grAlphaCombine@20", "grAlphaCombine", 1 },
+    { "_grAlphaBlendFunction@16", "grAlphaBlendFunction", 1 },
+    { "_grAlphaTestFunction@4", "grAlphaTestFunction", 1 },
+    { "_grAlphaTestReferenceValue@4", "grAlphaTestReferenceValue", 1 },
+    { "_grConstantColorValue@4", "grConstantColorValue", 1 },
+    { "_grChromakeyMode@4", "grChromakeyMode", 1 },
+    { "_grChromakeyValue@4", "grChromakeyValue", 1 },
+    { "_grFogMode@4", "grFogMode", 1 },
+    { "_grFogColorValue@4", "grFogColorValue", 1 },
+    { "_grFogTable@4", "grFogTable", 1 },
+    { "_grVertexLayout@12", "grVertexLayout", 1 },
+    { "_grDrawPoint@4", "grDrawPoint", 1 },
+    { "_grDrawLine@8", "grDrawLine", 1 },
+    { "_grDrawTriangle@12", "grDrawTriangle", 1 },
+    { "_grDrawVertexArray@12", "grDrawVertexArray", 1 },
+    { "_grDrawVertexArrayContiguous@16", "grDrawVertexArrayContiguous", 1 },
+    { "_grStippleMode@4", "grStippleMode", 0 },
+    { "_grStipplePattern@4", "grStipplePattern", 0 },
+    { "_grEnable@4", "grEnable", 1 },
+    { "_grDisable@4", "grDisable", 1 },
+    { "_grDisableAllEffects@0", "grDisableAllEffects", 1 },
+    { "_grLoadGammaTable@16", "grLoadGammaTable", 1 },
+    { "_grGlideGetState@4", "grGlideGetState", 1 },
+    { "_grGlideSetState@4", "grGlideSetState", 1 },
+    { "_grLfbLock@24", "grLfbLock", 1 },
+    { "_grLfbUnlock@8", "grLfbUnlock", 1 },
+    { "_grLfbReadRegion@28", "grLfbReadRegion", 1 },
+    { "_grLfbWriteRegion@36", "grLfbWriteRegion", 1 },
+    { "_grTexMinAddress@4", "grTexMinAddress", 1 },
+    { "_grTexMaxAddress@4", "grTexMaxAddress", 1 },
+    { "_grTexCalcMemRequired@16", "grTexCalcMemRequired", 1 },
+    { "_grTexDownloadMipMap@16", "grTexDownloadMipMap", 1 },
+    { "_grTexDownloadTable@8", "grTexDownloadTable", 1 },
+    { "_grTexSource@16", "grTexSource", 1 },
+    { "_grTexCombine@28", "grTexCombine", 1 },
+    { "_grTexFilterMode@12", "grTexFilterMode", 1 },
+    { "_grTexClampMode@12", "grTexClampMode", 1 },
+    { "_grTexMipMapMode@12", "grTexMipMapMode", 1 },
+    { "_grTexLodBiasValue@8", "grTexLodBiasValue", 1 },
+    { "_grTexNCCTable@4", "grTexNCCTable", 1 },
+    { "_guFogGenerateLinear@12", "guFogGenerateLinear", 0 },
+    { "_guFogGenerateExp2@8", "guFogGenerateExp2", 0 }
+  };
+  static const char* const kExt3Procs[] = {
+    "grColorCombineExt", "grAlphaCombineExt",
+    "grTexColorCombineExt", "grTexAlphaCombineExt",
+    "grConstantColorValueExt", "grAlphaBlendFunctionExt",
+    "grChromaRangeModeExt", "grChromaRangeExt",
+    "grTexChromaModeExt", "grTexChromaRangeExt",
+    "grColorMaskExt", "grBufferClearExt",
+    "grStencilFuncExt", "grStencilMaskExt", "grStencilOpExt",
+    "grLfbConstantStencilExt", "grTextureBufferExt", "grGetGammaTableExt"
+  };
+  int core_tot = (int)(sizeof(kCore3) / sizeof(kCore3[0]));
+  int core_ok = 0, req_missing = 0, ext_ok = 0, i;
+  int ext_tot = (int)(sizeof(kExt3Procs) / sizeof(kExt3Procs[0]));
+  for (i = 0; i < core_tot; ++i) {
+    if (gtool_probe_symbol(NULL, kCore3[i].m, kCore3[i].p)) {
+      core_ok++;
+    } else if (kCore3[i].req) {
+      req_missing++;
+    }
+  }
+  for (i = 0; i < ext_tot; ++i) {
+    if (gtool_try_get_proc_address(kExt3Procs[i]) > 0) {
+      ext_ok++;
+    }
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)(core_ok | (ext_ok << 8)));
+  conf_set_detail(ctx, "core=%d/%d (req_missing=%d) VSA100_procs=%d/%d",
+                  core_ok, core_tot, req_missing, ext_ok, ext_tot);
+  if (req_missing > 0) return CONF_FAIL;
+  return (core_ok == core_tot) ? CONF_PASS : CONF_WARN;
+#endif
+}
+
 /* 1. Version & identity strings */
 static ConfStatus test_abi_version_string(ConfContext* ctx) {
   if (ctx->caps.version_str[0] == '\0') {
@@ -367,17 +585,200 @@ static ConfStatus test_state_disable_all_effects(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+#if GLIDE_VERSION == 3
+/* 11. grQueryResolutions & grReset(GR_VERTEX_PARAMETER) */
+static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
+  static GrResolution res_list[128];
+  GrResolution tmpl;
+  FxI32 bytes_needed, bytes_got, n_entries, i;
+  int found_640x480 = 0;
+
+  tmpl.resolution = (GrScreenResolution_t)GR_QUERY_ANY;
+  tmpl.refresh = (GrScreenRefresh_t)GR_QUERY_ANY;
+  tmpl.numColorBuffers = GR_QUERY_ANY;
+  tmpl.numAuxBuffers = GR_QUERY_ANY;
+
+  bytes_needed = grQueryResolutions(&tmpl, NULL);
+  if (bytes_needed <= 0 || (bytes_needed % (FxI32)sizeof(GrResolution)) != 0) {
+    conf_set_detail(ctx, "grQueryResolutions(&tmpl, NULL) invalid byte count=%ld",
+                    (long)bytes_needed);
+    return CONF_FAIL;
+  }
+
+  n_entries = bytes_needed / (FxI32)sizeof(GrResolution);
+  if (n_entries > 128) n_entries = 128;
+  memset(res_list, 0, sizeof(res_list));
+  bytes_got = grQueryResolutions(&tmpl, res_list);
+  if (bytes_got <= 0) {
+    conf_set_detail(ctx, "grQueryResolutions populate failed (%ld)", (long)bytes_got);
+    return CONF_FAIL;
+  }
+  for (i = 0; i < n_entries; ++i) {
+    if (res_list[i].resolution == GR_RESOLUTION_640x480) {
+      found_640x480 = 1;
+      break;
+    }
+  }
+  if (!found_640x480) {
+    conf_set_detail(ctx, "GR_RESOLUTION_640x480 missing among %ld modes", (long)n_entries);
+    return CONF_FAIL;
+  }
+
+  if (!grReset(GR_VERTEX_PARAMETER)) {
+    conf_set_detail(ctx, "grReset(GR_VERTEX_PARAMETER) returned FXFALSE");
+    conf_setup_vertex_layout();
+    return CONF_WARN;
+  }
+  /* Always restore shared test vertex layout after grReset(GR_VERTEX_PARAMETER) */
+  conf_setup_vertex_layout();
+
+  conf_set_detail(ctx, "modes=%ld (640x480 present) grReset(VERTEX_PARAMETER)=OK",
+                  (long)(bytes_needed / (FxI32)sizeof(GrResolution)));
+  return CONF_PASS;
+}
+
+/* 12. grLoadGammaTable & grGetGammaTableExt round-trip */
+static ConfStatus test_abi_gamma_table(ConfContext* ctx) {
+  typedef void (FX_CALL *pfn_GetGamma)(FxU32, FxU32*, FxU32*, FxU32*);
+  static FxU32 r_set[256], g_set[256], b_set[256];
+  static FxU32 r_got[256], g_got[256], b_got[256];
+  static FxU32 r_id[256], g_id[256], b_id[256];
+  pfn_GetGamma fn_get = NULL;
+  GrProc proc;
+  FxI32 n_entries = 256;
+  FxU32 i;
+  int mismatches = 0;
+
+  if (!ctx->caps.has_ext_getgamma) {
+    conf_set_detail(ctx, "GETGAMMA extension not advertised");
+    return CONF_SKIP;
+  }
+  proc = grGetProcAddress("grGetGammaTableExt");
+  if (!proc) {
+    conf_set_detail(ctx, "GETGAMMA advertised but grGetGammaTableExt missing");
+    return CONF_FAIL;
+  }
+  memcpy(&fn_get, &proc, sizeof(fn_get));
+
+  if (grGet(GR_GAMMA_TABLE_ENTRIES, sizeof(n_entries), &n_entries) == 0 ||
+      n_entries <= 0 || n_entries > 256) {
+    n_entries = 256;
+  }
+  for (i = 0; i < (FxU32)n_entries; ++i) {
+    r_id[i] = i;
+    g_id[i] = i;
+    b_id[i] = i;
+    r_set[i] = (i * 3u) / 4u;
+    g_set[i] = (i > 10u) ? (i - 10u) : 0u;
+    b_set[i] = (i + 15u < 255u) ? (i + 15u) : 255u;
+  }
+
+  grLoadGammaTable((FxU32)n_entries, r_set, g_set, b_set);
+  memset(r_got, 0, sizeof(r_got));
+  memset(g_got, 0, sizeof(g_got));
+  memset(b_got, 0, sizeof(b_got));
+  fn_get((FxU32)n_entries, r_got, g_got, b_got);
+
+  for (i = 0; i < (FxU32)n_entries; ++i) {
+    if (abs((int)r_got[i] - (int)r_set[i]) > 2 ||
+        abs((int)g_got[i] - (int)g_set[i]) > 2 ||
+        abs((int)b_got[i] - (int)b_set[i]) > 2) {
+      mismatches++;
+    }
+  }
+
+  /* Restore identity gamma ramp cleanly */
+  grLoadGammaTable((FxU32)n_entries, r_id, g_id, b_id);
+
+  if (mismatches > 0) {
+    conf_set_detail(ctx, "%d gamma LUT entries mismatched (e.g. idx128 got %lu/%lu/%lu exp %lu/%lu/%lu)",
+                    mismatches, (unsigned long)r_got[128], (unsigned long)g_got[128],
+                    (unsigned long)b_got[128], (unsigned long)r_set[128],
+                    (unsigned long)g_set[128], (unsigned long)b_set[128]);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "%ld-entry gamma LUT round-trip verified", (long)n_entries);
+  return CONF_PASS;
+}
+#endif
+
+/* 13. GrColorFormat_t channel packing (ABGR, RGBA, BGRA) via destructive reopen */
+static ConfStatus test_colorfmt_abgr_rgba_bgra(ConfContext* ctx) {
+  typedef struct {
+    GrColorFormat_t fmt;
+    const char* name;
+    GrColor_t clr_blue;
+    GrColor_t cval_green;
+  } ColorFmtSpec;
+  /* Cross-checked against 3dfx Ref Manual + cvg/h3/h5 _grSwizzleColor:
+   *   ABGR: 0xAABBGGRR
+   *   RGBA: 0xRRGGBBAA
+   *   BGRA: 0xBBGGRRAA */
+  static const ColorFmtSpec kSpecs[] = {
+    { GR_COLORFORMAT_ABGR, "ABGR", 0xFFFF0000u, 0xFF00FF00u },
+    { GR_COLORFORMAT_RGBA, "RGBA", 0x0000FFFFu, 0x00FF00FFu },
+    { GR_COLORFORMAT_BGRA, "BGRA", 0xFF0000FFu, 0x00FF00FFu }
+  };
+  int i;
+  char fail_buf[256];
+  fail_buf[0] = '\0';
+
+  for (i = 0; i < 3; ++i) {
+    uint16_t px_clr = 0, px_quad = 0;
+    if (!conf_open_window_fmt(ctx, kSpecs[i].fmt, GR_ORIGIN_UPPER_LEFT)) {
+      conf_open_window(ctx, GR_ORIGIN_UPPER_LEFT);
+      conf_set_detail(ctx, "grSstWinOpen failed for %s", kSpecs[i].name);
+      return CONF_FAIL;
+    }
+    grBufferClear(kSpecs[i].clr_blue, 0, GR_WDEPTHVALUE_FARTHEST);
+    grConstantColorValue(kSpecs[i].cval_green);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f, 0, 0, 0, 255);
+    conf_finish();
+
+    if (!conf_read_backbuffer_pixel(ctx,  50,  50, &px_clr) ||
+        !conf_read_backbuffer_pixel(ctx, 150, 150, &px_quad)) {
+      conf_open_window(ctx, GR_ORIGIN_UPPER_LEFT);
+      conf_set_detail(ctx, "readback failed for %s", kSpecs[i].name);
+      return CONF_FAIL;
+    }
+    if (!conf_rgb565_near(px_clr, 0, 0, 255, 8) ||
+        !conf_rgb565_near(px_quad, 0, 255, 0, 8)) {
+      snprintf(fail_buf + strlen(fail_buf), sizeof(fail_buf) - strlen(fail_buf),
+               "%s(clr=0x%04x,quad=0x%04x) ",
+               kSpecs[i].name, (unsigned)px_clr, (unsigned)px_quad);
+    }
+  }
+
+  /* Restore canonical ARGB UPPER_LEFT cleanly */
+  conf_open_window(ctx, GR_ORIGIN_UPPER_LEFT);
+
+  if (fail_buf[0] != '\0') {
+    conf_set_detail(ctx, "colorfmt channel mismatch: %s", fail_buf);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "ABGR/RGBA/BGRA grBufferClear & grConstantColorValue verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kAbiTests[] = {
-  { "abi.version_string",       "abi",   "Version & identity strings",               0, test_abi_version_string,        0 },
-  { "abi.hw_query_invariants",  "abi",   "Hardware query invariants",                0, test_abi_hw_query_invariants,     0 },
-  { "abi.screen_dimensions",    "abi",   "Screen dimensions (640x480)",              0, test_abi_screen_dimensions,       0 },
-  { "abi.tex_address_range",    "abi",   "TMU min/max texture address & alignment",  0, test_abi_tex_address_range,       0 },
-  { "abi.tex_calc_mem_required","abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required,   0 },
-  { "abi.fog_table_math",       "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math,          0 },
-  { "abi.optional_exports",     "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports,        0 },
-  { "state.win_reopen",         "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
-  { "state.get_set_roundtrip",  "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
-  { "state.disable_all_effects","state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 }
+  { "abi.export_coverage",       "abi",   "Canonical public ABI export inventory",    0, test_abi_export_coverage,       0 },
+  { "abi.version_string",        "abi",   "Version & identity strings",               0, test_abi_version_string,        0 },
+  { "abi.hw_query_invariants",   "abi",   "Hardware query invariants",                0, test_abi_hw_query_invariants,     0 },
+  { "abi.screen_dimensions",     "abi",   "Screen dimensions (640x480)",              0, test_abi_screen_dimensions,       0 },
+  { "abi.tex_address_range",     "abi",   "TMU min/max texture address & alignment",  0, test_abi_tex_address_range,       0 },
+  { "abi.tex_calc_mem_required", "abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required,   0 },
+  { "abi.fog_table_math",        "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math,          0 },
+  { "abi.optional_exports",      "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports,        0 },
+#if GLIDE_VERSION == 3
+  { "abi.query_resolutions_reset","abi",  "grQueryResolutions & grReset(VERTEX)",     0, test_abi_query_resolutions_reset, 0 },
+  { "abi.gamma_table",           "abi",   "grLoadGammaTable & grGetGammaTableExt",    0, test_abi_gamma_table,           0 },
+#endif
+  { "state.win_reopen",          "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
+  { "colorfmt.abgr_rgba_bgra",   "state", "GR_COLORFORMAT_ABGR/RGBA/BGRA packing",    1, test_colorfmt_abgr_rgba_bgra,     1 },
+  { "state.get_set_roundtrip",   "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
+  { "state.disable_all_effects", "state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 }
 };
 
 const ConfTestCase* conf_get_abi_tests(int* out_count) {

@@ -166,6 +166,7 @@ typedef struct ConfTestCase {
 } ConfTestCase;
 
 /* --- Platform / window helpers --- */
+int  conf_open_window_fmt(ConfContext* ctx, GrColorFormat_t fmt, GrOriginLocation_t origin);
 int  conf_open_window(ConfContext* ctx, GrOriginLocation_t origin);
 void conf_close_window(ConfContext* ctx);
 void conf_shutdown_platform(void);
@@ -204,6 +205,7 @@ void conf_download_tex_table(GrChipID_t tmu, GrTexTable_t type, void* data);
 
 /* --- Test suite registration getters --- */
 const ConfTestCase* conf_get_abi_tests(int* out_count);
+const ConfTestCase* conf_get_gu_tests(int* out_count);
 const ConfTestCase* conf_get_raster_tests(int* out_count);
 const ConfTestCase* conf_get_combine_fog_tests(int* out_count);
 const ConfTestCase* conf_get_tex_lfb_tests(int* out_count);

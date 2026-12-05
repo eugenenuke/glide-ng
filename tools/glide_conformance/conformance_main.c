@@ -84,6 +84,13 @@ static int collect_all_tests(const ConfTestCase* out[CONF_MAX_TESTS]) {
       }
     }
 
+    arr = conf_get_gu_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
+
     arr = conf_get_raster_tests(&n);
     for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
       if (strcmp(arr[i].id, "lfb.readback_preflight") == 0) continue;
@@ -115,7 +122,7 @@ static void print_usage(const char* argv0) {
   printf("3dfx Glide %d.x Conformance Test Suite (%s)\n\n",
          GLIDE_VERSION, gtool_platform_name());
   printf("Options:\n");
-  printf("  --suite <list>         Comma-separated suites: all, abi, state, lfb, raster,\n");
+  printf("  --suite <list>         Comma-separated suites: all, abi, gu, state, lfb, raster,\n");
   printf("                         depth, alpha, combine, fog, tex, ext (default: all)\n");
   printf("  --filter <substr>      Run only tests whose ID contains <substr>\n");
   printf("  --json <file>          Write structured JSON conformance report\n");

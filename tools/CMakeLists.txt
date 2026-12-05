@@ -192,6 +192,7 @@ set(GLIDE_CONFORMANCE_SOURCES
     glide_conformance/conformance_main.c
     glide_conformance/conformance_helpers.c
     glide_conformance/tests_abi.c
+    glide_conformance/tests_gu.c
     glide_conformance/tests_raster.c
     glide_conformance/tests_combine_fog.c
     glide_conformance/tests_tex_lfb.c
@@ -223,6 +224,7 @@ add_dos_glide_executable(glide_conformance
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_main.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_helpers.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_abi.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_gu.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_raster.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_combine_fog.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_tex_lfb.c"

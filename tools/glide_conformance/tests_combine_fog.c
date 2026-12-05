@@ -301,12 +301,53 @@ static ConfStatus test_fog_multipass(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+#if GLIDE_VERSION == 2
+/* 7. GR_FOG_WITH_ITERATED_Z (ooz [0..65535] with depth buffer disabled)
+ * Cross-checked against 3dfx gglide.c (SST_FOG_Z | STATE_REQUIRES_OOZ) and
+ * 86Box vid_voodoo_reg.c/vid_voodoo_render.h (fog_a = (ooz * 4096) >> 20). */
+static ConfStatus test_fog_iterated_z(ConfContext* ctx) {
+  uint16_t px0 = 0, px_mid = 0, px1 = 0;
+
+  conf_reset_render_state(ctx);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFFFF0000u); /* Red */
+  grFogColorValue(0x000000FFu);      /* Blue */
+  grFogMode(GR_FOG_WITH_ITERATED_Z);
+
+  conf_draw_quad( 20, 20,  80, 80,     0.0f, 1.0f, 255, 0, 0, 255); /* f = 0 -> Red */
+  conf_draw_quad(100, 20, 160, 80, 32768.0f, 1.0f, 255, 0, 0, 255); /* f = 0.5 -> Purple */
+  conf_draw_quad(180, 20, 240, 80, 65535.0f, 1.0f, 255, 0, 0, 255); /* f = 1 -> Blue */
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px0) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_mid) ||
+      !conf_read_backbuffer_pixel(ctx, 210, 50, &px1)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px0,    255, 0, 0,   12) ||
+      !conf_rgb565_near(px_mid, 128, 0, 128, 16) ||
+      !conf_rgb565_near(px1,    0,   0, 255, 12)) {
+    uint8_t r, g, b;
+    conf_unpack_rgb565(px_mid, &r, &g, &b);
+    conf_set_detail(ctx, "ooz=0:0x%04x(R) ooz=32k:(%u,%u,%u)[128,0,128] ooz=65k:0x%04x(B)",
+                    (unsigned)px0, r, g, b, (unsigned)px1);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_FOG_WITH_ITERATED_Z 0/50/100% verified");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kCombineFogTests[] = {
   { "combine.functions",     "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,     0 },
   { "combine.factors",       "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,       0 },
   { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
   { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
   { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
+#if GLIDE_VERSION == 2
+  { "fog.iterated_z",        "fog",     "GR_FOG_WITH_ITERATED_Z (ooz [0..65535])",  1, test_fog_iterated_z,        0 },
+#endif
   { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 }
 };
 
