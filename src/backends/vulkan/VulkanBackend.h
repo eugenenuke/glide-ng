@@ -560,6 +560,9 @@ class VulkanBackend : public GlideStateTracker {
   void SetChromakeyValue(uint32_t value) override;
   void SetChromakeyRange(uint32_t minColor, uint32_t maxColor,
                          uint32_t mode) override;
+  void SetTexChromakeyMode(uint32_t tmu, uint32_t mode) override;
+  void SetTexChromakeyRange(uint32_t tmu, uint32_t minColor, uint32_t maxColor,
+                            uint32_t mode) override;
   void SetFogMode(uint32_t mode) override;
   void SetFogColor(uint32_t color) override;
   void SetFogTable(const uint8_t* table) override;

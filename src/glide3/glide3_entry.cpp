@@ -709,6 +709,8 @@ struct GlideWrapperState {
   uint32_t extTexColorCombine[2];
   uint32_t extTexAlphaCombine[2];
   uint32_t tmuConstantColor[2];
+  uint32_t hasTexChromaRangeMode;
+  uint32_t texChromaRangeMode[2];
 };
 
 static_assert(sizeof(GlideWrapperState) <= 1024,
@@ -1914,6 +1916,10 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
               sizeof(s_state.extTexAlphaCombine));
   std::memcpy(ws->tmuConstantColor, s_state.tmuConstantColor,
               sizeof(s_state.tmuConstantColor));
+  ws->hasTexChromaRangeMode = 1u;
+  for (int i = 0; i < 2; ++i) {
+    ws->texChromaRangeMode[i] = s_state.texChromaState[i].rangeMode;
+  }
 }
 
 FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
@@ -2075,6 +2081,15 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
     s_state.extAlphaCombine = 0u;
     s_state.extTexColorCombine[0] = s_state.extTexColorCombine[1] = 0u;
     s_state.extTexAlphaCombine[0] = s_state.extTexAlphaCombine[1] = 0u;
+  }
+  if (ws->hasTexChromaRangeMode != 0u) {
+    for (int i = 0; i < 2; ++i) {
+      s_state.texChromaState[i].rangeMode = ws->texChromaRangeMode[i];
+    }
+  } else {
+    for (int i = 0; i < 2; ++i) {
+      s_state.texChromaState[i].rangeMode = s_state.texChromaState[i].mode;
+    }
   }
 
   // Apply states to backend
@@ -2435,8 +2450,16 @@ FX_ENTRY void FX_CALL grChromaRangeModeExt(GrChromakeyMode_t mode) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::State);
   GLIDE_LOG(DEBUG, "Frontend",
             "grChromaRangeModeExt (Glide 3.x): mode=" << mode);
-  s_state.chromakeyRangeMode = mode;
-  EntryCommon::SetChromakeyMode(s_state, mode);
+  if (mode == GR_CHROMARANGE_ENABLE_EXT) {
+    s_state.chromakeyRangeMode |= 0x10000000u;
+    EntryCommon::SetChromakeyMode(s_state, 1u);
+  } else {
+    s_state.chromakeyRangeMode &= ~0x10000000u;
+    EntryCommon::SetChromakeyMode(s_state, 0u);
+  }
+  EntryCommon::SetChromakeyRange(s_state, s_state.chromakeyRangeMin,
+                                 s_state.chromakeyRangeMax,
+                                 s_state.chromakeyRangeMode);
 }
 
 FX_ENTRY void FX_CALL grChromaRangeExt(GrColor_t minColor, GrColor_t maxColor,
@@ -2446,8 +2469,14 @@ FX_ENTRY void FX_CALL grChromaRangeExt(GrColor_t minColor, GrColor_t maxColor,
             "grChromaRangeExt (Glide 3.x): min=0x"
                 << std::hex << minColor << ", max=0x" << maxColor
                 << ", mode=" << std::dec << mode);
+  const uint32_t rawMode = static_cast<uint32_t>(mode);
+  const uint32_t hwMatchBits =
+      ((rawMode & 0x1F000000u) != 0u) ? (rawMode & 0x1F000000u)
+                                      : ((rawMode & 0x0Fu) << 24u);
+  const uint32_t combinedMode =
+      (s_state.chromakeyRangeMode & 0x10000000u) | hwMatchBits;
   s_state.chromakeyValue = minColor;
-  EntryCommon::SetChromakeyRange(s_state, minColor, maxColor, mode);
+  EntryCommon::SetChromakeyRange(s_state, minColor, maxColor, combinedMode);
 }
 
 FX_ENTRY void FX_CALL grTexChromaMode(GrChipID_t tmu,

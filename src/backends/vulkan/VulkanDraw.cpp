@@ -1389,8 +1389,8 @@ void VulkanBackend::PopulatePushConstants(PushConstants& pcs) {
   flags |= (texChromaEnabled & 3u) << VkPushFlag::kTexChromaEnableShift;
 
   uint32_t texChromaRangeMode = 0;
-  if (m_texChromaRangeMode[0] != 0) texChromaRangeMode |= (1u << 0);
-  if (m_texChromaRangeMode[1] != 0) texChromaRangeMode |= (1u << 1);
+  if (m_texChromaMode[0] != 0) texChromaRangeMode |= (1u << 0);
+  if (m_texChromaMode[1] != 0) texChromaRangeMode |= (1u << 1);
   flags |= (texChromaRangeMode & 3u) << VkPushFlag::kTexChromaRangeShift;
 
   flags |= (m_ditherMode & 3u) << VkPushFlag::kDitherModeShift;

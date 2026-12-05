@@ -386,9 +386,10 @@ highp uint fetchFogWord(int wIdx) {
 bool IsColorInRange(vec3 color, vec3 minColor, vec3 maxColor, uint rangeMode) {
     bool rangeEnabled = ((rangeMode >> 28u) & 1u) == 1u;
     if (rangeEnabled) {
-        bool rMatch = (color.r >= minColor.r && color.r <= maxColor.r);
-        bool gMatch = (color.g >= minColor.g && color.g <= maxColor.g);
-        bool bMatch = (color.b >= minColor.b && color.b <= maxColor.b);
+        const float eps = 0.0019;
+        bool rMatch = (color.r >= minColor.r - eps && color.r <= maxColor.r + eps);
+        bool gMatch = (color.g >= minColor.g - eps && color.g <= maxColor.g + eps);
+        bool bMatch = (color.b >= minColor.b - eps && color.b <= maxColor.b + eps);
         
         bool blueExcl  = ((rangeMode >> 24u) & 1u) == 1u;
         bool greenExcl = ((rangeMode >> 25u) & 1u) == 1u;
@@ -1465,7 +1466,7 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
 
     for (int i = 0; i < 2; ++i) {
       enabled[i] = m_texChromaMode[i];
-      rangeMode[i] = m_texChromaRangeMode[i];
+      rangeMode[i] = GetEffectiveTexChromaRangeMode(static_cast<uint32_t>(i));
 
       float rMin = 0.0f, gMin = 0.0f, bMin = 0.0f, aMin = 0.0f;
       float rMax = 0.0f, gMax = 0.0f, bMax = 0.0f, aMax = 0.0f;

@@ -53,6 +53,7 @@ struct SharedFrontendState {
     uint32_t mode{0};
     uint32_t minColor{0};
     uint32_t maxColor{0};
+    uint32_t rangeMode{0};
   };
   TexChromaState texChromaState[2]{};
 

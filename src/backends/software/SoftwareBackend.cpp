@@ -2292,8 +2292,8 @@ void SoftwareBackend::ResolveActiveState() {
   state.texChromaMin[1] = m_texChromaMin[1];
   state.texChromaMax[0] = m_texChromaMax[0];
   state.texChromaMax[1] = m_texChromaMax[1];
-  state.texChromaRangeMode[0] = m_texChromaRangeMode[0];
-  state.texChromaRangeMode[1] = m_texChromaRangeMode[1];
+  state.texChromaRangeMode[0] = GetEffectiveTexChromaRangeMode(0);
+  state.texChromaRangeMode[1] = GetEffectiveTexChromaRangeMode(1);
 
   state.activeRenderBufferIdx =
       (m_activeRenderBuffer == 0) ? m_frontBufferIdx : m_backBufferIdx;

@@ -2925,4 +2925,200 @@ TEST_CASE(
   CHECK(testedBackends >= 1);
 }
 
+TEST_CASE(
+    "Glide 3.x grChromaRangeModeExt & grTexChromaModeExt range matching across "
+    "backends",
+    "[Glide3][Chromakey][ChromaRange]") {
+#if defined(__unix__) && !defined(__APPLE__)
+  void* handle = OpenGlide3Handle();
+  REQUIRE(handle != nullptr);
+
+  using InitFunc = void (*)();
+  using ShutdownFunc = void (*)();
+  using SstSelectFunc = void (*)(int);
+  using WinOpenFunc = FxU32 (*)(AnyPtr, FxU32, FxU32, FxU32, FxU32, int, int);
+  using WinCloseFunc = FxBool (*)(FxU32);
+  using ResetFunc = FxBool (*)(FxU32);
+  using LayoutFunc = void (*)(FxU32, FxI32, FxU32);
+  using ClearFunc = void (*)(FxU32, FxU8, FxU32);
+  using ColorCombineFunc = void (*)(FxI32, FxI32, FxI32, FxI32, FxBool);
+  using AlphaCombineFunc = void (*)(FxI32, FxI32, FxI32, FxI32, FxBool);
+  using TexCombineFunc =
+      void (*)(GrChipID_t, FxI32, FxI32, FxI32, FxI32, FxBool, FxBool);
+  using BlendFunc = void (*)(FxI32, FxI32, FxI32, FxI32);
+  using TexMinFunc = FxU32 (*)(GrChipID_t);
+  using TexDownloadFunc = void (*)(GrChipID_t, FxU32, FxU32, GrTexInfo*);
+  using TexSourceFunc = void (*)(GrChipID_t, FxU32, FxU32, GrTexInfo*);
+  using TexFilterFunc = void (*)(GrChipID_t, FxI32, FxI32);
+  using TexClampFunc = void (*)(GrChipID_t, FxI32, FxI32);
+  using DrawTriFunc = void (*)(const void*, const void*, const void*);
+  using ReadRegionFunc =
+      FxBool (*)(FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*);
+  using ChromaRangeModeFunc = void (*)(FxI32);
+  using ChromaRangeFunc = void (*)(GrColor_t, GrColor_t, FxI32);
+  using TexChromaModeFunc = void (*)(GrChipID_t, FxI32);
+  using TexChromaRangeFunc = void (*)(GrChipID_t, GrColor_t, GrColor_t, FxI32);
+
+  auto glideInit = reinterpret_cast<InitFunc>(::dlsym(handle, "grGlideInit"));
+  auto glideShutdown =
+      reinterpret_cast<ShutdownFunc>(::dlsym(handle, "grGlideShutdown"));
+  auto sstSelect =
+      reinterpret_cast<SstSelectFunc>(::dlsym(handle, "grSstSelect"));
+  auto winOpen =
+      reinterpret_cast<WinOpenFunc>(::dlsym(handle, "grSstWinOpen"));
+  auto winClose =
+      reinterpret_cast<WinCloseFunc>(::dlsym(handle, "grSstWinClose"));
+  auto resetFn = reinterpret_cast<ResetFunc>(::dlsym(handle, "grReset"));
+  auto vertexLayout =
+      reinterpret_cast<LayoutFunc>(::dlsym(handle, "grVertexLayout"));
+  auto bufClear =
+      reinterpret_cast<ClearFunc>(::dlsym(handle, "grBufferClear"));
+  auto colorCombine =
+      reinterpret_cast<ColorCombineFunc>(::dlsym(handle, "grColorCombine"));
+  auto alphaCombine =
+      reinterpret_cast<AlphaCombineFunc>(::dlsym(handle, "grAlphaCombine"));
+  auto texCombine =
+      reinterpret_cast<TexCombineFunc>(::dlsym(handle, "grTexCombine"));
+  auto alphaBlend =
+      reinterpret_cast<BlendFunc>(::dlsym(handle, "grAlphaBlendFunction"));
+  auto texMin =
+      reinterpret_cast<TexMinFunc>(::dlsym(handle, "grTexMinAddress"));
+  auto texDownload =
+      reinterpret_cast<TexDownloadFunc>(::dlsym(handle, "grTexDownloadMipMap"));
+  auto texSource =
+      reinterpret_cast<TexSourceFunc>(::dlsym(handle, "grTexSource"));
+  auto texFilter =
+      reinterpret_cast<TexFilterFunc>(::dlsym(handle, "grTexFilterMode"));
+  auto texClamp =
+      reinterpret_cast<TexClampFunc>(::dlsym(handle, "grTexClampMode"));
+  auto drawTri =
+      reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
+  auto readRegion =
+      reinterpret_cast<ReadRegionFunc>(::dlsym(handle, "grLfbReadRegion"));
+  auto chromaRangeMode = reinterpret_cast<ChromaRangeModeFunc>(
+      ::dlsym(handle, "grChromaRangeModeExt"));
+  auto chromaRange =
+      reinterpret_cast<ChromaRangeFunc>(::dlsym(handle, "grChromaRangeExt"));
+  auto texChromaMode = reinterpret_cast<TexChromaModeFunc>(
+      ::dlsym(handle, "grTexChromaModeExt"));
+  auto texChromaRange = reinterpret_cast<TexChromaRangeFunc>(
+      ::dlsym(handle, "grTexChromaRangeExt"));
+
+  REQUIRE(glideInit != nullptr);
+  REQUIRE(chromaRangeMode != nullptr);
+  REQUIRE(chromaRange != nullptr);
+  REQUIRE(texChromaMode != nullptr);
+  REQUIRE(texChromaRange != nullptr);
+
+  struct ChromaVtx {
+    float x, y, oow;
+    float r, g, b, a;
+    float s0, t0;
+  };
+  auto drawQuad = [&](float x0, float y0, float x1, float y1,
+                      float r, float g, float b) {
+    ChromaVtx q[4] = {
+        {x0, y0, 1.0f, r, g, b, 255.0f, 0.0f, 0.0f},
+        {x1, y0, 1.0f, r, g, b, 255.0f, 256.0f, 0.0f},
+        {x1, y1, 1.0f, r, g, b, 255.0f, 256.0f, 256.0f},
+        {x0, y1, 1.0f, r, g, b, 255.0f, 0.0f, 256.0f},
+    };
+    drawTri(&q[0], &q[1], &q[2]);
+    drawTri(&q[0], &q[2], &q[3]);
+  };
+
+  std::vector<uint16_t> tex(8 * 8, 0u);
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 4; ++x) tex[y * 8 + x] = 0x0780u;  // (0, 240, 0) in RGB565
+    for (int x = 4; x < 8; ++x) tex[y * 8 + x] = 0xF800u;  // (255, 0, 0) in RGB565
+  }
+  GrTexInfo ti{};
+  ti.smallLodLog2 = GR_LOD_LOG2_8;
+  ti.largeLodLog2 = GR_LOD_LOG2_8;
+  ti.aspectRatioLog2 = GR_ASPECT_LOG2_1x1;
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = tex.data();
+
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    DYNAMIC_SECTION("Backend: " << beName) {
+      ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+      ::setenv("GLIDE_NG_BACKEND", beName, 1);
+      ::setenv("GLIDE_NG_CARD_MODEL", "voodoo5", 1);
+
+      glideInit();
+      sstSelect(0);
+      FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                          GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+      REQUIRE(ctx != 0u);
+
+      resetFn(GR_VERTEX_PARAMETER);
+      vertexLayout(GR_PARAM_XY, offsetof(ChromaVtx, x), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_Q, offsetof(ChromaVtx, oow), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_RGB, offsetof(ChromaVtx, r), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_A, offsetof(ChromaVtx, a), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_ST0, offsetof(ChromaVtx, s0), GR_PARAM_ENABLE);
+
+      bufClear(0xFF0000FFu, 255u, 0xFFFFu);  // Blue background
+
+      // 1. Framebuffer ChromaRange enabled BEFORE calling grChromaRangeExt(..., 0)
+      colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      alphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+      alphaBlend(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+      chromaRangeMode(GR_CHROMARANGE_ENABLE_EXT);
+      chromaRange(0xFF00C000u, 0xFF00FF40u, GR_CHROMARANGE_RGB_ALL_EXT);
+      drawQuad(20, 20, 80, 80, 0.0f, 240.0f, 0.0f);    // In range -> discarded (Blue)
+      drawQuad(100, 20, 160, 80, 255.0f, 0.0f, 0.0f);  // Out of range -> Red
+      chromaRangeMode(GR_CHROMARANGE_DISABLE_EXT);
+
+      // 2. TMU TexChroma enabled BEFORE calling grTexChromaRangeExt(..., 0)
+      colorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                   GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+      alphaCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                   GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+      texCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE,
+                 FXFALSE);
+      texFilter(GR_TMU0, GR_TEXTUREFILTER_POINT_SAMPLED,
+                GR_TEXTUREFILTER_POINT_SAMPLED);
+      texClamp(GR_TMU0, GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP);
+      alphaBlend(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                 GR_BLEND_ONE, GR_BLEND_ZERO);
+      FxU32 addr = texMin(GR_TMU0);
+      texDownload(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+      texSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+      texChromaMode(GR_TMU0, GR_TEXCHROMA_ENABLE_EXT);
+      texChromaRange(GR_TMU0, 0xFF00C000u, 0xFF00FF40u,
+                     GR_TEXCHROMARANGE_RGB_ALL_EXT);
+      drawQuad(180, 20, 260, 100, 255.0f, 255.0f, 255.0f);
+      texChromaMode(GR_TMU0, GR_TEXCHROMA_DISABLE_EXT);
+
+      uint16_t pxFbRej = 0, pxFbPass = 0, pxTexRej = 0, pxTexPass = 0;
+      REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 50, 50, 1, 1, 2, &pxFbRej));
+      REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 130, 50, 1, 1, 2, &pxFbPass));
+      REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 200, 60, 1, 1, 2, &pxTexRej));
+      REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 240, 60, 1, 1, 2, &pxTexPass));
+
+      auto isBlue = [](uint16_t px) {
+        return ((px >> 11) & 0x1Fu) <= 3u && ((px >> 5) & 0x3Fu) <= 6u &&
+               (px & 0x1Fu) >= 28u;
+      };
+      auto isRed = [](uint16_t px) {
+        return ((px >> 11) & 0x1Fu) >= 28u && ((px >> 5) & 0x3Fu) <= 6u &&
+               (px & 0x1Fu) <= 3u;
+      };
+      CHECK(isBlue(pxFbRej));
+      CHECK(isRed(pxFbPass));
+      CHECK(isBlue(pxTexRej));
+      CHECK(isRed(pxTexPass));
+
+      winClose(ctx);
+      glideShutdown();
+    }
+  }
+  ::dlclose(handle);
+#endif
+}
+
 

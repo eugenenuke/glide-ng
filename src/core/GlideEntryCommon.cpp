@@ -263,8 +263,8 @@ void SharedFrontendState::Reset(uint8_t defaultLfbConstantAlpha,
   texAlphaInvert[0] = texAlphaInvert[1] = false;
   boundTex[0] = boundTex[1] = 0xFFFFFFFFu;
 
-  texChromaState[0] = {0, 0, 0};
-  texChromaState[1] = {0, 0, 0};
+  texChromaState[0] = {0, 0, 0, 0};
+  texChromaState[1] = {0, 0, 0, 0};
   texLodBias[0] = texLodBias[1] = 0.0f;
   texDetailBias[0] = texDetailBias[1] = 0;
   texDetailScale[0] = texDetailScale[1] = 0;
@@ -534,7 +534,7 @@ void ApplySharedStateToBackend(const SharedFrontendState& st,
     b->SetTexChromakeyMode(tmu, st.texChromaState[tmu].mode);
     b->SetTexChromakeyRange(tmu, st.texChromaState[tmu].minColor,
                             st.texChromaState[tmu].maxColor,
-                            st.texChromaState[tmu].mode);
+                            st.texChromaState[tmu].rangeMode);
     uint32_t effMipMode = st.mipmapMode[tmu];
     bool effLodBlend = st.lodBlend[tmu];
     ResolveEffectiveMipMap(effMipMode, effLodBlend, cfg);
@@ -1140,7 +1140,7 @@ void SetTexChromakeyMode(SharedFrontendState& st, uint32_t tmu, uint32_t mode) {
 void SetTexChromakeyRange(SharedFrontendState& st, uint32_t tmu,
                           uint32_t minColor, uint32_t maxColor, uint32_t mode) {
   if (tmu >= 2) return;
-  st.texChromaState[tmu].mode = mode;
+  st.texChromaState[tmu].rangeMode = mode;
   st.texChromaState[tmu].minColor = minColor;
   st.texChromaState[tmu].maxColor = maxColor;
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
@@ -1183,6 +1183,7 @@ void DisableAllEffects(SharedFrontendState& st, bool clearCachedFogMode) {
   st.depthBias = 0;
   st.alphaTestOp = 7;    // GR_CMP_ALWAYS
   st.chromakeyMode = 0;  // GR_CHROMAKEY_DISABLE
+  st.chromakeyRangeMode = 0;
   if (clearCachedFogMode) {
     st.fogMode = 0;      // GR_FOG_DISABLE
   }
@@ -1193,6 +1194,7 @@ void DisableAllEffects(SharedFrontendState& st, bool clearCachedFogMode) {
     b->SetAlphaTestState(st.alphaTestOp, st.alphaTestRef);
     b->SetFogMode(0);
     b->SetChromakeyMode(0);
+    b->SetChromakeyRange(st.chromakeyRangeMin, st.chromakeyRangeMax, 0u);
   }
 }
 

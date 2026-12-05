@@ -293,6 +293,18 @@ class GlideStateTracker : public IGraphicsBackend {
   uint32_t GetTexChromaRangeMode(uint32_t tmu) const {
     return tmu < 2 ? m_texChromaRangeMode[tmu] : 0;
   }
+  // Normalize TMU chroma range flags into hardware bits [28:24]:
+  // caller flags (0=GR_TEXCHROMARANGE_RGB_ALL_EXT, or 4-bit excl/union mask)
+  // enable range matching (BIT(28) = 0x10000000) alongside shifted match bits,
+  // while preserving already-shifted 0x1F000000 masks from legacy callers.
+  uint32_t GetEffectiveTexChromaRangeMode(uint32_t tmu) const noexcept {
+    if (tmu >= 2u) return 0u;
+    const uint32_t raw = m_texChromaRangeMode[tmu];
+    const uint32_t hwMatchBits =
+        ((raw & 0x1F000000u) != 0u) ? (raw & 0x0F000000u)
+                                    : ((raw & 0x0Fu) << 24u);
+    return 0x10000000u | hwMatchBits;
+  }
 
   bool SwapBuffers() override = 0;
   void FlushBins() override = 0;

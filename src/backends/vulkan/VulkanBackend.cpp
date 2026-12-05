@@ -2034,6 +2034,25 @@ void VulkanBackend::SetChromakeyRange(uint32_t minColor, uint32_t maxColor,
   GlideStateTracker::SetChromakeyRange_Locked(minColor, maxColor, mode);
 }
 
+void VulkanBackend::SetTexChromakeyMode(uint32_t tmu, uint32_t mode) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (tmu >= 2u || m_texChromaMode[tmu] == mode) return;
+  FlushBatch(true);
+  GlideStateTracker::SetTexChromakeyMode_Locked(tmu, mode);
+}
+
+void VulkanBackend::SetTexChromakeyRange(uint32_t tmu, uint32_t minColor,
+                                         uint32_t maxColor, uint32_t mode) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (tmu >= 2u) return;
+  if (m_texChromaMin[tmu] == minColor && m_texChromaMax[tmu] == maxColor &&
+      m_texChromaRangeMode[tmu] == mode) {
+    return;
+  }
+  FlushBatch(true);
+  GlideStateTracker::SetTexChromakeyRange_Locked(tmu, minColor, maxColor, mode);
+}
+
 void VulkanBackend::SetFogMode(uint32_t mode) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (mode != m_fogMode) {

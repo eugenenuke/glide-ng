@@ -464,9 +464,10 @@ vec3 evaluateFbiExtColor(uint packed, vec4 iterColor, vec4 constColor,
 bool IsColorInRange(vec3 color, vec3 minColor, vec3 maxColor, uint rangeMode) {
   bool rangeEnabled = ((rangeMode >> 28u) & 1u) == 1u;
   if (rangeEnabled) {
-    bool rMatch = (color.r >= minColor.r && color.r <= maxColor.r);
-    bool gMatch = (color.g >= minColor.g && color.g <= maxColor.g);
-    bool bMatch = (color.b >= minColor.b && color.b <= maxColor.b);
+    const float eps = 0.0019;
+    bool rMatch = (color.r >= minColor.r - eps && color.r <= maxColor.r + eps);
+    bool gMatch = (color.g >= minColor.g - eps && color.g <= maxColor.g + eps);
+    bool bMatch = (color.b >= minColor.b - eps && color.b <= maxColor.b + eps);
 
     bool blueExcl = ((rangeMode >> 24u) & 1u) == 1u;
     bool greenExcl = ((rangeMode >> 25u) & 1u) == 1u;
