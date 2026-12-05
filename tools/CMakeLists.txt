@@ -191,6 +191,7 @@ endif()
 set(GLIDE_CONFORMANCE_SOURCES
     glide_conformance/conformance_main.c
     glide_conformance/conformance_helpers.c
+    glide_conformance/conformance_specs.c
     glide_conformance/tests_abi.c
     glide_conformance/tests_gu.c
     glide_conformance/tests_raster.c
@@ -224,6 +225,7 @@ add_dos_glide_executable(glide_conformance
     SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_main.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_helpers.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance_specs.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_abi.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_gu.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_raster.c"

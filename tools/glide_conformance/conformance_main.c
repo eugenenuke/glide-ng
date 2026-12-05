@@ -6,7 +6,92 @@
 #define GLIDE_TOOL_LOADER_IMPLEMENTATION 1
 #include "conformance.h"
 
-#define CONF_MAX_TESTS 192
+#define CONF_MAX_TESTS     192
+#define CONF_MAX_BLOCKLIST 64
+
+typedef struct ConfBlockEntry {
+  char id[64];
+  char reason[192];
+} ConfBlockEntry;
+
+static ConfBlockEntry g_blocklist[CONF_MAX_BLOCKLIST];
+static int g_blocklist_count = 0;
+
+static void add_blocklist_entry(const char* id, const char* reason) {
+  if (!id || id[0] == '\0' || g_blocklist_count >= CONF_MAX_BLOCKLIST) {
+    return;
+  }
+  snprintf(g_blocklist[g_blocklist_count].id,
+           sizeof(g_blocklist[g_blocklist_count].id), "%s", id);
+  snprintf(g_blocklist[g_blocklist_count].reason,
+           sizeof(g_blocklist[g_blocklist_count].reason), "%s",
+           (reason && reason[0]) ? reason : "known crash/hang in target wrapper");
+  g_blocklist_count++;
+}
+
+static void parse_fail_tests_csv(const char* csv) {
+  const char* p = csv;
+  if (!p) return;
+  while (*p) {
+    char tok[64];
+    size_t n = 0;
+    while (*p == ' ' || *p == '\t' || *p == ',') p++;
+    while (*p && *p != ',' && n + 1 < sizeof(tok)) {
+      tok[n++] = *p++;
+    }
+    while (n > 0 && (tok[n - 1] == ' ' || tok[n - 1] == '\t')) n--;
+    tok[n] = '\0';
+    if (n > 0) {
+      add_blocklist_entry(tok, "known crash/hang in target wrapper");
+    }
+    while (*p && *p != ',') p++;
+  }
+}
+
+static int load_blocklist_file(const char* path) {
+  FILE* fp = fopen(path, "r");
+  char line[320];
+  if (!fp) {
+    fprintf(stderr, "ERROR: Failed to open blocklist file: %s\n", path);
+    return 0;
+  }
+  while (fgets(line, (int)sizeof(line), fp) != NULL) {
+    char* s = line;
+    char* colon;
+    size_t len;
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s == '\0' || *s == '\n' || *s == '\r' || *s == '#') continue;
+    len = strlen(s);
+    while (len > 0 && (s[len - 1] == '\n' || s[len - 1] == '\r' ||
+                       s[len - 1] == ' '  || s[len - 1] == '\t')) {
+      s[--len] = '\0';
+    }
+    colon = strchr(s, ':');
+    if (colon) {
+      char* r = colon + 1;
+      *colon = '\0';
+      len = strlen(s);
+      while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t')) s[--len] = '\0';
+      while (*r == ' ' || *r == '\t') r++;
+      add_blocklist_entry(s, r);
+    } else {
+      add_blocklist_entry(s, "known crash/hang in target wrapper");
+    }
+  }
+  fclose(fp);
+  return 1;
+}
+
+static const char* find_blocklist_reason(const char* id) {
+  int i;
+  if (!id) return NULL;
+  for (i = 0; i < g_blocklist_count; ++i) {
+    if (strcmp(g_blocklist[i].id, id) == 0) {
+      return g_blocklist[i].reason;
+    }
+  }
+  return NULL;
+}
 
 static void json_write_escaped(FILE* fp, const char* s) {
   fputc('"', fp);
@@ -132,6 +217,8 @@ static void print_usage(const char* argv0) {
   printf("  --suite <list>         Comma-separated suites: all, abi, gu, state, lfb, raster,\n");
   printf("                         depth, alpha, combine, fog, tex, ext (default: all)\n");
   printf("  --filter <substr>      Run only tests whose ID contains <substr>\n");
+  printf("  --fail-tests <list>    Comma-separated test IDs to mark FAIL without running\n");
+  printf("  --blocklist <file>     File of 'test_id[: reason]' lines to mark FAIL safely\n");
   printf("  --json <file>          Write structured JSON conformance report\n");
   printf("  --md <file>            Write Markdown conformance report\n");
   printf("  --strict               Treat WARN outcomes as FAIL\n");
@@ -273,6 +360,9 @@ static void write_json_report(const char* path, const ConfContext* ctx,
     fprintf(fp, ", \"elapsed_ms\": %.2f", results[i].elapsed_ms);
     fprintf(fp, ", \"probe_sig\": \"0x%08lx\"", (unsigned long)results[i].probe_sig);
     fprintf(fp, ", \"detail\": "); json_write_escaped(fp, results[i].detail);
+    fprintf(fp, ", \"observed\": "); json_write_escaped(fp, results[i].detail);
+    fprintf(fp, ", \"expected\": "); json_write_escaped(fp, results[i].expected);
+    fprintf(fp, ", \"source_of_truth\": "); json_write_escaped(fp, results[i].source_of_truth);
     fprintf(fp, "}%s\n", (i + 1 < count) ? "," : "");
   }
   fprintf(fp, "  ]\n");
@@ -308,6 +398,21 @@ static void write_md_report(const char* path, const ConfContext* ctx,
             results[i].id, results[i].suite,
             conf_status_str(results[i].status),
             results[i].elapsed_ms, results[i].detail);
+  }
+  if (n_fail > 0 || n_warn > 0 || n_blocked > 0) {
+    fprintf(fp, "\n## Discrepancy Audit (Expected vs. Observed)\n\n");
+    for (i = 0; i < count; ++i) {
+      if (results[i].status == CONF_FAIL ||
+          results[i].status == CONF_WARN ||
+          results[i].status == CONF_BLOCKED) {
+        fprintf(fp, "### `[%s]` `%s` — %s\n",
+                conf_status_str(results[i].status), results[i].id, results[i].title);
+        fprintf(fp, "- **Expected:** %s\n", results[i].expected ? results[i].expected : "-");
+        fprintf(fp, "- **Observed:** %s\n", results[i].detail);
+        fprintf(fp, "- **Source of Truth:** %s\n\n",
+                results[i].source_of_truth ? results[i].source_of_truth : "-");
+      }
+    }
   }
   fclose(fp);
 }
@@ -354,6 +459,14 @@ int main(int argc, char** argv) {
       filter_arg = argv[++i];
     } else if (strncmp(argv[i], "--filter=", 9) == 0) {
       filter_arg = argv[i] + 9;
+    } else if (strcmp(argv[i], "--fail-tests") == 0 && i + 1 < argc) {
+      parse_fail_tests_csv(argv[++i]);
+    } else if (strncmp(argv[i], "--fail-tests=", 13) == 0) {
+      parse_fail_tests_csv(argv[i] + 13);
+    } else if (strcmp(argv[i], "--blocklist") == 0 && i + 1 < argc) {
+      if (!load_blocklist_file(argv[++i])) return 2;
+    } else if (strncmp(argv[i], "--blocklist=", 12) == 0) {
+      if (!load_blocklist_file(argv[i] + 12)) return 2;
     } else if (strcmp(argv[i], "--json") == 0 && i + 1 < argc) {
       json_path = argv[++i];
     } else if (strncmp(argv[i], "--json=", 7) == 0) {
@@ -443,16 +556,23 @@ int main(int argc, char** argv) {
     ctx.cur_detail[0] = '\0';
     ctx.cur_sig = 2166136261u;
 
-    if (tc->needs_lfb_readback && !ctx.caps.lfb_readback_ok) {
-      st = CONF_BLOCKED;
-      conf_set_detail(&ctx, "blocked: LFB readback preflight failed");
-      t0 = t1 = 0.0;
-    } else {
-      t0 = gtool_time_sec();
-      st = tc->fn(&ctx);
-      t1 = gtool_time_sec();
-      if (st == CONF_FAIL && tc->needs_lfb_readback) {
-        conf_dump_backbuffer_ppm(&ctx, tc->id);
+    {
+      const char* bl_reason = find_blocklist_reason(tc->id);
+      if (bl_reason != NULL) {
+        st = CONF_FAIL;
+        conf_set_detail(&ctx, "blocklisted: %s", bl_reason);
+        t0 = t1 = 0.0;
+      } else if (tc->needs_lfb_readback && !ctx.caps.lfb_readback_ok) {
+        st = CONF_BLOCKED;
+        conf_set_detail(&ctx, "blocked: LFB readback preflight failed");
+        t0 = t1 = 0.0;
+      } else {
+        t0 = gtool_time_sec();
+        st = tc->fn(&ctx);
+        t1 = gtool_time_sec();
+        if (st == CONF_FAIL && tc->needs_lfb_readback) {
+          conf_dump_backbuffer_ppm(&ctx, tc->id);
+        }
       }
     }
 
@@ -464,6 +584,8 @@ int main(int argc, char** argv) {
     results[ran_count].id         = tc->id;
     results[ran_count].suite      = tc->suite;
     results[ran_count].title      = tc->title;
+    conf_lookup_test_spec(tc->id, &results[ran_count].expected,
+                          &results[ran_count].source_of_truth);
     results[ran_count].status     = st;
     results[ran_count].elapsed_ms = (t1 - t0) * 1000.0;
     results[ran_count].probe_sig  = ctx.cur_sig;
@@ -480,6 +602,10 @@ int main(int argc, char** argv) {
 
     printf(" [%-7s] %-28s (%5.1f ms)  %s\n",
            conf_status_str(st), tc->id, (t1 - t0) * 1000.0, ctx.cur_detail);
+    if (ctx.verbose && (st == CONF_FAIL || st == CONF_WARN || st == CONF_BLOCKED)) {
+      printf("           Expected : %s\n", results[ran_count - 1].expected);
+      printf("           Source   : %s\n", results[ran_count - 1].source_of_truth);
+    }
     fflush(stdout);
   }
 

@@ -141,6 +141,8 @@ typedef struct ConfTestResult {
   const char* id;
   const char* suite;
   const char* title;
+  const char* expected;
+  const char* source_of_truth;
   ConfStatus  status;
   double      elapsed_ms;
   char        detail[512];
@@ -219,7 +221,9 @@ const ConfTestCase* conf_get_combine_fog_tests(int* out_count);
 const ConfTestCase* conf_get_tex_lfb_tests(int* out_count);
 const ConfTestCase* conf_get_vsa100_tests(int* out_count);
 
-/* --- Status string --- */
+/* --- Status string & CIS-style spec metadata --- */
 const char* conf_status_str(ConfStatus s);
+void conf_lookup_test_spec(const char* id, const char** out_expected,
+                           const char** out_source);
 
 #endif /* GLIDE_CONFORMANCE_H */
