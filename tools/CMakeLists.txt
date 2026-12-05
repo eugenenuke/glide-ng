@@ -196,6 +196,7 @@ set(GLIDE_CONFORMANCE_SOURCES
     glide_conformance/tests_raster.c
     glide_conformance/tests_combine_fog.c
     glide_conformance/tests_tex_lfb.c
+    glide_conformance/tests_vsa100.c
 )
 
 add_executable(glide2_conformance ${GLIDE_CONFORMANCE_SOURCES})
@@ -228,6 +229,7 @@ add_dos_glide_executable(glide_conformance
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_raster.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_combine_fog.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_tex_lfb.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/tests_vsa100.c"
     INCLUDES
         "${CMAKE_SOURCE_DIR}/include"
         "${CMAKE_SOURCE_DIR}/include/glide2"

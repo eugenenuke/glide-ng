@@ -112,6 +112,13 @@ static int collect_all_tests(const ConfTestCase* out[CONF_MAX_TESTS]) {
         out[total++] = &arr[i];
       }
     }
+
+    arr = conf_get_vsa100_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
   }
 
   return total;
@@ -164,12 +171,16 @@ static void probe_hardware_caps(ConfContext* ctx) {
     if (grGet(GR_MEMORY_TMU, sizeof(v), &v) > 0) c->tmu_ram_kb = (int)(v / 1024);
     if (grGet(GR_MAX_TEXTURE_SIZE, sizeof(v), &v) > 0 && v > 0) c->max_tex_size = (int)v;
 
-    c->has_ext_texfmt   = str_contains_ci(c->extensions_str, "TEXFMT");
-    c->has_ext_combine  = str_contains_ci(c->extensions_str, "COMBINE");
-    c->has_ext_pixext   = str_contains_ci(c->extensions_str, "PIXEXT");
-    c->has_ext_texbuf   = str_contains_ci(c->extensions_str, "TEXTUREBUFFER");
-    c->has_ext_texuma   = str_contains_ci(c->extensions_str, "TEXUMA");
-    c->has_ext_getgamma = str_contains_ci(c->extensions_str, "GETGAMMA");
+    c->has_ext_texfmt      = str_contains_ci(c->extensions_str, "TEXFMT");
+    c->has_ext_combine     = str_contains_ci(c->extensions_str, "COMBINE");
+    c->has_ext_pixext      = str_contains_ci(c->extensions_str, "PIXEXT");
+    c->has_ext_texbuf      = str_contains_ci(c->extensions_str, "TEXTUREBUFFER");
+    c->has_ext_texuma      = str_contains_ci(c->extensions_str, "TEXUMA");
+    c->has_ext_getgamma    = str_contains_ci(c->extensions_str, "GETGAMMA");
+    c->has_ext_chromarange = str_contains_ci(c->extensions_str, "CHROMARANGE");
+    c->has_ext_texchroma   = str_contains_ci(c->extensions_str, "TEXCHROMA");
+    c->has_ext_fogcoord    = str_contains_ci(c->extensions_str, "FOGCOORD");
+    c->has_ext_pal6666     = str_contains_ci(c->extensions_str, "PALETTE6666");
   }
 #else
   {

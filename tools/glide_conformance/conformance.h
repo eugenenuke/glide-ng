@@ -85,6 +85,7 @@ typedef struct ConfVertex {
   float r, g, b, a;
   float s0, t0;
   float s1, t1;
+  float fog;
 } ConfVertex;
 #else
 typedef GrVertex ConfVertex;
@@ -125,6 +126,10 @@ typedef struct ConfCaps {
   int   has_ext_texbuf;       /* VSA-100 TEXTUREBUFFER */
   int   has_ext_texuma;       /* VSA-100 TEXUMA */
   int   has_ext_getgamma;     /* VSA-100 GETGAMMA */
+  int   has_ext_chromarange;  /* CHROMARANGE */
+  int   has_ext_texchroma;    /* TEXCHROMA */
+  int   has_ext_fogcoord;     /* FOGCOORD */
+  int   has_ext_pal6666;      /* PALETTE6666 */
   int   is_open;
 #if GLIDE_VERSION == 3
   GrContext_t ctx;
@@ -212,6 +217,7 @@ const ConfTestCase* conf_get_gu_tests(int* out_count);
 const ConfTestCase* conf_get_raster_tests(int* out_count);
 const ConfTestCase* conf_get_combine_fog_tests(int* out_count);
 const ConfTestCase* conf_get_tex_lfb_tests(int* out_count);
+const ConfTestCase* conf_get_vsa100_tests(int* out_count);
 
 /* --- Status string --- */
 const char* conf_status_str(ConfStatus s);

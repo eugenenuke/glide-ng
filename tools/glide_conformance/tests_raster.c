@@ -876,16 +876,41 @@ static ConfStatus test_raster_aa_primitives(ConfContext* ctx) {
 #else
 /* 19. Glide 3.x stipple pattern */
 static ConfStatus test_raster_stipple_pattern(ConfContext* ctx) {
+  typedef void (FX_CALL *pfn_StippleMode)(GrStippleMode_t);
+  typedef void (FX_CALL *pfn_StipplePattern)(GrStipplePattern_t);
+  pfn_StippleMode fn_mode = NULL;
+  pfn_StipplePattern fn_pat = NULL;
   uint16_t patch[16 * 16];
   int i, lit = 0, unlit = 0;
+
+#if defined(_WIN32)
+  {
+    HMODULE mod = GetModuleHandleA("glide3x.dll");
+    if (mod) {
+      FARPROC p_mode = GetProcAddress(mod, "_grStippleMode@4");
+      FARPROC p_pat  = GetProcAddress(mod, "_grStipplePattern@4");
+      if (!p_mode) p_mode = GetProcAddress(mod, "grStippleMode");
+      if (!p_pat)  p_pat  = GetProcAddress(mod, "grStipplePattern");
+      if (p_mode) memcpy(&fn_mode, &p_mode, sizeof(fn_mode));
+      if (p_pat)  memcpy(&fn_pat,  &p_pat,  sizeof(fn_pat));
+    }
+    if (!fn_mode || !fn_pat) {
+      conf_set_detail(ctx, "grStippleMode/grStipplePattern not exported");
+      return CONF_SKIP;
+    }
+  }
+#else
+  fn_mode = grStippleMode;
+  fn_pat  = grStipplePattern;
+#endif
 
   conf_reset_render_state(ctx);
   grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
   grConstantColorValue(0xFFFFFFFFu);
-  grStipplePattern(0xAAAA5555u);
-  grStippleMode(GR_STIPPLE_PATTERN);
+  fn_pat(0xAAAA5555u);
+  fn_mode(GR_STIPPLE_PATTERN);
   conf_draw_quad(100, 100, 200, 200, 0, 1.0f, 255, 255, 255, 255);
-  grStippleMode(GR_STIPPLE_DISABLE);
+  fn_mode(GR_STIPPLE_DISABLE);
   conf_finish();
 
   if (!conf_read_backbuffer_rect(ctx, 120, 120, 16, 16, patch)) return CONF_FAIL;
