@@ -496,11 +496,16 @@ def main() -> int:
                 if Path(sdl2_cand).is_file():
                     og_ng_env["LD_PRELOAD"] = sdl2_cand
                     break
-            # openglide-ng segfaults on a second grSstWinOpen in the same process.
+            # openglide-ng segfaults on any second grSstWinOpen in the same process.
+            og_ng_reopen_reason = "openglide-ng segfaults on second grSstWinOpen in same process"
             reports.append(run_linux_target(
                 "openglide-ng-g2", g2_linux, og_ng_env,
                 args.timeout, headless_gng=False,
-                blocklist={"state.win_reopen": "openglide-ng segfaults on second grSstWinOpen in same process"},
+                blocklist={
+                    "state.win_reopen": og_ng_reopen_reason,
+                    "colorfmt.abgr_rgba_bgra": og_ng_reopen_reason,
+                    "lfb.origin_lower_left": og_ng_reopen_reason,
+                },
             ))
 
     ovl_pass = Path(args.ovl_pass)

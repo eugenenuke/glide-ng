@@ -796,6 +796,21 @@ static ConfStatus test_abi_gamma_correction_rgb(ConfContext* ctx) {
     grGammaCorrectionValue(1.0f);
   }
 #endif
+  if (ctx->caps.lfb_readback_ok) {
+    uint16_t px = 0;
+    conf_reset_render_state(ctx);
+    grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+    grConstantColorValue(0xFFFF0000u);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    conf_draw_quad(20, 20, 100, 100, 0.0f, 1.0f, 0, 0, 0, 255);
+    conf_finish();
+    if (conf_read_backbuffer_pixel(ctx, 60, 60, &px) &&
+        !conf_rgb565_near(px, 255, 0, 0, 16)) {
+      conf_set_detail(ctx, "post-gamma restore corrupted pixel=0x%04x expected Red(0xf800)", (unsigned)px);
+      return CONF_FAIL;
+    }
+  }
   conf_set_detail(ctx, "guGammaCorrectionRGB apply & restore verified");
   return CONF_PASS;
 }
@@ -840,7 +855,7 @@ static const ConfTestCase kAbiTests[] = {
   { "abi.tex_calc_mem_required", "abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required,   0 },
   { "abi.fog_table_math",        "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math,          0 },
   { "abi.optional_exports",      "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports,        0 },
-  { "abi.gamma_correction_rgb",  "abi",   "guGammaCorrectionRGB apply & restore",     0, test_abi_gamma_correction_rgb,    0 },
+  { "abi.gamma_correction_rgb",  "abi",   "guGammaCorrectionRGB apply & restore",     0, test_abi_gamma_correction_rgb,    1 },
 #if GLIDE_VERSION == 3
   { "abi.query_resolutions_reset","abi",  "grQueryResolutions & grReset(VERTEX)",     0, test_abi_query_resolutions_reset, 0 },
   { "abi.gamma_table",           "abi",   "grLoadGammaTable & grGetGammaTableExt",    0, test_abi_gamma_table,           0 },
