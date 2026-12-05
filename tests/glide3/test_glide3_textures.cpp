@@ -2951,6 +2951,7 @@ TEST_CASE(
   using TexSourceFunc = void (*)(GrChipID_t, FxU32, FxU32, GrTexInfo*);
   using TexFilterFunc = void (*)(GrChipID_t, FxI32, FxI32);
   using TexClampFunc = void (*)(GrChipID_t, FxI32, FxI32);
+  using ConstantColorFunc = void (*)(GrColor_t);
   using DrawTriFunc = void (*)(const void*, const void*, const void*);
   using ReadRegionFunc =
       FxBool (*)(FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*);
@@ -2991,6 +2992,8 @@ TEST_CASE(
       reinterpret_cast<TexFilterFunc>(::dlsym(handle, "grTexFilterMode"));
   auto texClamp =
       reinterpret_cast<TexClampFunc>(::dlsym(handle, "grTexClampMode"));
+  auto constantColorValue = reinterpret_cast<ConstantColorFunc>(
+      ::dlsym(handle, "grConstantColorValue"));
   auto drawTri =
       reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
   auto readRegion =
@@ -3005,6 +3008,7 @@ TEST_CASE(
       ::dlsym(handle, "grTexChromaRangeExt"));
 
   REQUIRE(glideInit != nullptr);
+  REQUIRE(constantColorValue != nullptr);
   REQUIRE(chromaRangeMode != nullptr);
   REQUIRE(chromaRange != nullptr);
   REQUIRE(texChromaMode != nullptr);
@@ -3060,9 +3064,19 @@ TEST_CASE(
 
       bufClear(0xFF0000FFu, 255u, 0xFFFFu);  // Blue background
 
+      // Pre-bind an unrelated red texture on TMU0 before untextured draws to
+      // ensure stale TMU bindings never alter FBI chromakey cOther evaluation.
+      FxU32 addr = texMin(GR_TMU0);
+      std::vector<uint16_t> staleTex(8 * 8, 0xF800u);
+      GrTexInfo staleTi = ti;
+      staleTi.data = staleTex.data();
+      texDownload(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &staleTi);
+      texSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &staleTi);
+
       // 1. Framebuffer ChromaRange enabled BEFORE calling grChromaRangeExt(..., 0)
       colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
-                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_ITERATED,
+                   FXFALSE);
       alphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
                    GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
       alphaBlend(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
@@ -3070,6 +3084,12 @@ TEST_CASE(
       chromaRange(0xFF00C000u, 0xFF00FF40u, GR_CHROMARANGE_RGB_ALL_EXT);
       drawQuad(20, 20, 80, 80, 0.0f, 240.0f, 0.0f);    // In range -> discarded (Blue)
       drawQuad(100, 20, 160, 80, 255.0f, 0.0f, 0.0f);  // Out of range -> Red
+      // With OTHER_NONE (= OTHER_CONSTANT) and white constant color, cOther is
+      // white rather than iterated green, so the green quad must NOT discard.
+      constantColorValue(0xFFFFFFFFu);
+      colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      drawQuad(20, 120, 80, 180, 0.0f, 240.0f, 0.0f);
       chromaRangeMode(GR_CHROMARANGE_DISABLE_EXT);
 
       // 2. TMU TexChroma enabled BEFORE calling grTexChromaRangeExt(..., 0)
@@ -3085,7 +3105,6 @@ TEST_CASE(
       texClamp(GR_TMU0, GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP);
       alphaBlend(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
                  GR_BLEND_ONE, GR_BLEND_ZERO);
-      FxU32 addr = texMin(GR_TMU0);
       texDownload(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
       texSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
       texChromaMode(GR_TMU0, GR_TEXCHROMA_ENABLE_EXT);
@@ -3094,9 +3113,12 @@ TEST_CASE(
       drawQuad(180, 20, 260, 100, 255.0f, 255.0f, 255.0f);
       texChromaMode(GR_TMU0, GR_TEXCHROMA_DISABLE_EXT);
 
-      uint16_t pxFbRej = 0, pxFbPass = 0, pxTexRej = 0, pxTexPass = 0;
+      uint16_t pxFbRej = 0, pxFbPass = 0, pxFbOtherConst = 0, pxTexRej = 0,
+               pxTexPass = 0;
       REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 50, 50, 1, 1, 2, &pxFbRej));
       REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 130, 50, 1, 1, 2, &pxFbPass));
+      REQUIRE(
+          readRegion(GR_BUFFER_BACKBUFFER, 50, 150, 1, 1, 2, &pxFbOtherConst));
       REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 200, 60, 1, 1, 2, &pxTexRej));
       REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 240, 60, 1, 1, 2, &pxTexPass));
 
@@ -3108,8 +3130,13 @@ TEST_CASE(
         return ((px >> 11) & 0x1Fu) >= 28u && ((px >> 5) & 0x3Fu) <= 6u &&
                (px & 0x1Fu) <= 3u;
       };
+      auto isGreen = [](uint16_t px) {
+        return ((px >> 11) & 0x1Fu) <= 3u && ((px >> 5) & 0x3Fu) >= 54u &&
+               (px & 0x1Fu) <= 3u;
+      };
       CHECK(isBlue(pxFbRej));
       CHECK(isRed(pxFbPass));
+      CHECK(isGreen(pxFbOtherConst));
       CHECK(isBlue(pxTexRej));
       CHECK(isRed(pxTexPass));
 

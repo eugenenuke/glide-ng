@@ -451,7 +451,7 @@ class GlideStateTracker : public IGraphicsBackend {
   // activation on this helper avoids both redundant sampling and false
   // `divW <= 0.0` fragment discards on untextured primitives.
   bool DoesCombinerReadTexture_Locked() const noexcept {
-    if (m_chromakeyMode != 0u) return true;
+    if (m_chromakeyMode != 0u && m_colorCombinerOther == 1u) return true;
     if (m_texChromaMode[0] != 0u || m_texChromaMode[1] != 0u) return true;
     if ((m_extColorCombine & kExtCombineActiveBit) != 0u ||
         (m_extAlphaCombine & kExtCombineActiveBit) != 0u) {

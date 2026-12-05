@@ -1441,29 +1441,32 @@ void RasterizeTriangleLoopsTraits(
       // post-blend on color channels only (authentic 3dfx pipeline order).
       SimdF blendAlphaVal = alpha;
 
-      // 8. Chromakey Emulation (matches SST-1 / Scalar / Vulkan / GLES:
-      // tests cOther when texturing is active, or final combined RGB when
-      // untextured, so bound-but-unused TMU textures never punch holes in
-      // untextured Gouraud polygons).
+      // 8. Chromakey Emulation (matches authentic 3dfx cOther semantics, or
+      // tex/combined RGB under VSA-100 ext combine, independent of stale
+      // unbound-by-combiner TMU textures).
       if (chromakeyMode == 1) {
         const bool hasTex = HasTexture || hasTexture1;
         SimdF testR = red;
         SimdF testG = green;
         SimdF testB = blue;
-        if (hasTex) {
-          if ((extColorCombine & 0x80000000u) != 0u || colorCombinerOther == 1) {
+        if ((extColorCombine & 0x80000000u) != 0u) {
+          if (hasTex) {
             testR = texR;
             testG = texG;
             testB = texB;
-          } else if (colorCombinerOther == 0) {
-            testR = iterR;
-            testG = iterG;
-            testB = iterB;
-          } else {
-            testR = constR_vec;
-            testG = constG_vec;
-            testB = constB_vec;
           }
+        } else if (colorCombinerOther == 1) {
+          testR = texR;
+          testG = texG;
+          testB = texB;
+        } else if (colorCombinerOther == 0) {
+          testR = iterR;
+          testG = iterG;
+          testB = iterB;
+        } else {
+          testR = constR_vec;
+          testG = constG_vec;
+          testB = constB_vec;
         }
 
         SimdM chromaFail;

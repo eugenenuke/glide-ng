@@ -856,9 +856,12 @@ void main() {
 
   vec4 col = vec4(finalC, finalA);
 
-  // Chromakey Emulation
+  // Chromakey Emulation (compare authentic FBI cOther, or tex/combined RGB under ext combine)
   if (chromakeyEnabled) {
-    vec3 chromaTestColor = ((pcs.textureEnabled & 3u) != 0u) ? cOther : col.rgb;
+    vec3 chromaTestColor =
+        ((pcs.extColorCombine & 0x80000000u) != 0u)
+            ? (((pcs.textureEnabled & 3u) != 0u) ? texColor.rgb : col.rgb)
+            : cOther;
     bool rangeEnabled = ((pcs.chromakeyRangeMode >> 28u) & 1u) == 1u;
     bool discardPixel = false;
     if (rangeEnabled) {

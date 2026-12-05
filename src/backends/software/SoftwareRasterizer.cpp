@@ -1217,12 +1217,13 @@ void SoftwareBackend::RasterizeTriangleLoops(
           blendAlphaVal = alpha;
         }
 
-        // Chromakey Emulation
+        // Chromakey Emulation (compare authentic FBI cOther, or tex/combined RGB under ext combine)
         if (keepPixel && chromakeyMode == 1) {  // GR_CHROMAKEY_ENABLE
-          bool hasTex = HasTexture || hasTexture1;
-          float testR = hasTex ? cOtherR : red;
-          float testG = hasTex ? cOtherG : green;
-          float testB = hasTex ? cOtherB : blue;
+          const bool useExt = (extColorCombine & kExtCombineActiveBit) != 0u;
+          const bool hasTex = HasTexture || hasTexture1;
+          float testR = (!useExt || hasTex) ? cOtherR : red;
+          float testG = (!useExt || hasTex) ? cOtherG : green;
+          float testB = (!useExt || hasTex) ? cOtherB : blue;
 
           bool rangeEnabled = ((chromakeyRangeMode >> 28) & 1) == 1;
           if (rangeEnabled) {

@@ -308,12 +308,30 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
   float blue = std::clamp(finalBF, 0.0f, 1.0f);
   float alpha = std::clamp(finalAlphaF, 0.0f, 1.0f);
 
-  // 2.5. Chromakey Emulation (compare TMU output when textured, else combined RGB)
+  // 2.5. Chromakey Emulation (authentic FBI cOther, or tex/combined RGB under ext combine)
   if (state.chromakeyMode == 1) {
-    const bool hasAnyTex = hasTex0 || hasTex1;
-    const float testR = hasAnyTex ? texR : red;
-    const float testG = hasAnyTex ? texG : green;
-    const float testB = hasAnyTex ? texB : blue;
+    float testR = red;
+    float testG = green;
+    float testB = blue;
+    if ((state.extColorCombine & kExtCombineActiveBit) != 0u) {
+      if (hasTex0 || hasTex1) {
+        testR = texR;
+        testG = texG;
+        testB = texB;
+      }
+    } else if (state.colorCombinerOther == 1u) {
+      testR = texR;
+      testG = texG;
+      testB = texB;
+    } else if (state.colorCombinerOther == 0u) {
+      testR = iterR;
+      testG = iterG;
+      testB = iterB;
+    } else {
+      testR = constantR;
+      testG = constantG;
+      testB = constantB;
+    }
     bool chromaFail = false;
     const bool rangeEnabled = ((state.chromakeyRangeMode >> 28) & 1u) == 1u;
     if (rangeEnabled) {

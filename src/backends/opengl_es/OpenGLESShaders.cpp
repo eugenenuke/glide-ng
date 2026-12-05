@@ -896,9 +896,11 @@ void main() {
 
     vec4 col = vec4(finalC, finalA);
 
-    // Milestone 10: Chromakey Emulation
+    // Milestone 10: Chromakey Emulation (compare authentic FBI cOther, or tex/combined RGB under ext combine)
     if (uChromakeyEnabled == 1) {
-        vec3 chromaTestColor = (uTextureEnabled[0] == 1 || uTextureEnabled[1] == 1) ? cOther : col.rgb;
+        vec3 chromaTestColor = ((uExtCombine[0] & 0x80000000u) != 0u)
+            ? ((uTextureEnabled[0] == 1 || uTextureEnabled[1] == 1) ? texColor.rgb : col.rgb)
+            : cOther;
         if (uChromakeyRangeEnabled == 1) {
             bool rMatch = (chromaTestColor.r >= uChromakeyRangeMin.r && chromaTestColor.r <= uChromakeyRangeMax.r);
             bool gMatch = (chromaTestColor.g >= uChromakeyRangeMin.g && chromaTestColor.g <= uChromakeyRangeMax.g);

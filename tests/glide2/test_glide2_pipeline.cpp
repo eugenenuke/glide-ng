@@ -1033,10 +1033,12 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
   REQUIRE(fogMode != nullptr);
   REQUIRE(texSource != nullptr);
 
-  // Reset combiners to draw simple iterated vertex colors:
+  // Reset combiners to draw simple iterated vertex colors while routing
+  // GR_COMBINE_OTHER_ITERATED (0) into cOther so authentic chromakey compares
+  // iterated RGB:
   // GR_COMBINE_FUNCTION_LOCAL = 1, GR_COMBINE_FACTOR_NONE = 0,
-  // GR_COMBINE_LOCAL_ITERATED = 0, GR_COMBINE_OTHER_NONE = 2
-  colorCombine(1, 0, 0, 2, 0);
+  // GR_COMBINE_LOCAL_ITERATED = 0, GR_COMBINE_OTHER_ITERATED = 0
+  colorCombine(1, 0, 0, 0, 0);
   alphaCombine(1, 0, 0, 2, 0);
 
   // Disable depth buffering, alpha testing, texturing on both TMUs, and
