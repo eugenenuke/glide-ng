@@ -77,8 +77,13 @@ def extract_last_test_from_stdout(text: str) -> str:
     return matches[-1] if matches else ""
 
 
+def write_blocklist_file(path: Path, blocklist: dict) -> None:
+    lines = [f"{tid}: {reason}" for tid, reason in blocklist.items()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def run_linux_target(name: str, binary: Path, extra_env: dict, timeout_s: int,
-                     headless_gng: bool = True) -> dict:
+                     headless_gng: bool = True, blocklist: dict = None) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
         td_path = Path(td)
         json_out = td_path / "report.json"
@@ -87,17 +92,27 @@ def run_linux_target(name: str, binary: Path, extra_env: dict, timeout_s: int,
             env["GLIDE_NG_HEADLESS"] = "1"
         env.update(extra_env)
         cmd = [str(binary), f"--json={json_out}"]
+        if blocklist:
+            bl_path = td_path / "blocklist.txt"
+            write_blocklist_file(bl_path, blocklist)
+            cmd.append(f"--blocklist={bl_path}")
         rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
         return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
 
 
 def run_dosbox_target(name: str, dos_exe: Path, ovl_path: Path, dosbox_bin: str,
                       conf_body: str, extra_args: list, extra_env: dict,
-                      timeout_s: int) -> dict:
+                      timeout_s: int, blocklist: dict = None) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
         td_path = Path(td)
         shutil.copy2(dos_exe, td_path / "GCONFORM.EXE")
         shutil.copy2(ovl_path, td_path / "GLIDE2X.OVL")
+        if blocklist:
+            write_blocklist_file(td_path / "BLIST.TXT", blocklist)
+            conf_body = conf_body.replace(
+                "GCONFORM.EXE --json=OUT.JSN",
+                "GCONFORM.EXE --blocklist=BLIST.TXT --json=OUT.JSN",
+            )
         conf_path = td_path / "run.conf"
         conf_path.write_text(conf_body, encoding="utf-8")
 
@@ -128,7 +143,8 @@ def merge_winedll_overrides(base_val: str, extra: str) -> str:
 
 
 def run_wine_staged(name: str, win_exe: Path, td_path: Path,
-                    extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
+                    extra_conf: dict, extra_env: dict, timeout_s: int,
+                    extra_cli: list = None, blocklist: dict = None) -> dict:
     for fname, content in extra_conf.items():
         (td_path / fname).write_text(content, encoding="utf-8")
 
@@ -141,18 +157,66 @@ def run_wine_staged(name: str, win_exe: Path, td_path: Path,
         env.get("WINEDLLOVERRIDES", ""), "winedbg.exe=d"
     )
     cmd = ["wine", win_exe.name, "--json=out.json"]
+    if extra_cli:
+        cmd.extend(extra_cli)
+    if blocklist:
+        write_blocklist_file(td_path / "blocklist.txt", blocklist)
+        cmd.append("--blocklist=blocklist.txt")
     rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
     return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
 
 
 def run_wine_target(name: str, win_exe: Path, dll_dir: Path,
-                    extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
+                    extra_conf: dict, extra_env: dict, timeout_s: int,
+                    extra_cli: list = None, blocklist: dict = None) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
         td_path = Path(td)
         shutil.copy2(win_exe, td_path / win_exe.name)
         for dll in dll_dir.glob("*.[dD][lL][lL]"):
             shutil.copy2(dll, td_path / dll.name.lower())
-        return run_wine_staged(name, win_exe, td_path, extra_conf, extra_env, timeout_s)
+        return run_wine_staged(name, win_exe, td_path, extra_conf, extra_env,
+                               timeout_s, extra_cli=extra_cli, blocklist=blocklist)
+
+
+def run_wine_split_target(name: str, win_exe: Path, dll_dir: Path,
+                          suite_groups: list, extra_conf: dict,
+                          extra_env: dict, timeout_s: int) -> dict:
+    """Run suites across separate Wine processes and merge results (for wrappers
+    that suffer internal state corruption across large combined runs)."""
+    merged = None
+    seen = set()
+    total_wall = 0.0
+    for grp in suite_groups:
+        res = run_wine_target(name, win_exe, dll_dir, extra_conf, extra_env,
+                              timeout_s, extra_cli=[f"--suite={grp}"])
+        total_wall += res.get("wall_s", 0.0)
+        if res["run_status"] != "OK":
+            res["wall_s"] = round(total_wall, 2)
+            return res
+        if merged is None:
+            merged = dict(res)
+            merged["tests"] = []
+        for t in res.get("tests", []):
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                merged["tests"].append(t)
+    if merged is None:
+        return finalize_target_result(name, Path("/nonexistent"), 1, False, total_wall, "")
+    tests = merged["tests"]
+    n_pass = sum(1 for t in tests if t["status"] == "PASS")
+    n_warn = sum(1 for t in tests if t["status"] == "WARN")
+    n_fail = sum(1 for t in tests if t["status"] == "FAIL")
+    n_skip = sum(1 for t in tests if t["status"] == "SKIP")
+    n_blk  = sum(1 for t in tests if t["status"] == "BLOCKED")
+    appl = n_pass + n_warn + n_fail + n_blk
+    pct = (100.0 * (n_pass + 0.5 * n_warn) / appl) if appl > 0 else 0.0
+    merged["wall_s"] = round(total_wall, 2)
+    merged["summary"] = {
+        "total": len(tests), "pass": n_pass, "warn": n_warn,
+        "fail": n_fail, "skip": n_skip, "blocked": n_blk,
+        "conformance_pct": round(pct, 2),
+    }
+    return merged
 
 
 def run_wine_zip_target(name: str, win_exe: Path, zip_path: Path, zip_entries: dict,
@@ -267,7 +331,14 @@ def render_markdown(reports: list) -> str:
                 any_disc = True
                 lines.append(f"### `{r['target']}` (`{r.get('version', '')}`)")
                 for t in fails:
-                    lines.append(f"- **{t['status']}** `{t['id']}`: {t.get('detail', '')}")
+                    obs = t.get("observed") or t.get("detail", "")
+                    exp = t.get("expected", "")
+                    src = t.get("source_of_truth", "")
+                    lines.append(f"- **{t['status']}** `{t['id']}` — **Observed:** {obs}")
+                    if exp:
+                        lines.append(f"  - *Expected:* {exp}")
+                    if src:
+                        lines.append(f"  - *Source:* {src}")
                 lines.append("")
         if not any_disc:
             lines.append("All targets passed every applicable test with zero discrepancies.")
@@ -302,6 +373,8 @@ def main() -> int:
                     help="Path to dgVoodoo2_45.zip (older 2.4x baseline)")
     ap.add_argument("--openglide-lib", default=db_conf.get("OG_LIBS", ""),
                     help="Directory containing OpenGLide libglide2x.so")
+    ap.add_argument("--openglide-ng-lib", default="",
+                    help="Directory containing openglide-ng libglide2x.so")
     ap.add_argument("--dgvoodoo-extra", action="append", default=[],
                     help="Extra Wine dgVoodoo2 target as LABEL=DIR (repeatable)")
     ap.add_argument("--out-md", default="", help="Write Markdown matrix report to path")
@@ -389,9 +462,45 @@ def main() -> int:
             (og_lib / "libglide3x.so").is_file() or (og_lib / "libglide3x.so.0").is_file()
         ):
             print("Running openglide-g3 ...", flush=True)
+            # OpenGLide exports 19 Glide 3.x entry points under wrap3x_* while
+            # leaving Glide 2.x arities on the canonical gr* symbols, which
+            # crashes on 64-bit / mismatched-arity calls. Mark those tests FAIL
+            # via --blocklist so the rest of the 85-test suite completes.
+            og_g3_reason = "OpenGLide libglide3x.so exports wrap3x_* instead of canonical Glide 3.x ABI arity"
+            og_g3_blocklist = {
+                tid: og_g3_reason for tid in (
+                    "lfb.write_read_region",
+                    "lfb.write_region_neg_stride",
+                    "lfb.front_buffer_rw",
+                    "tex.remaining_formats",
+                    "tex.paletted_and_swap",
+                    "tex.table_partial_update",
+                    "tex.ncc_yiq",
+                    "tex.ncc_table_select",
+                    "tex.3df_loader",
+                )
+            }
             reports.append(run_linux_target(
                 "openglide-g3", g3_linux, {"LD_LIBRARY_PATH": str(og_lib)},
+                args.timeout, headless_gng=False, blocklist=og_g3_blocklist,
+            ))
+
+    og_ng_lib = Path(args.openglide_ng_lib) if args.openglide_ng_lib else Path("/nonexistent")
+    if og_ng_lib.is_dir():
+        if want("openglide-ng-g2") and g2_linux.is_file() and (
+            (og_ng_lib / "libglide2x.so").is_file() or (og_ng_lib / "libglide2x.so.0").is_file()
+        ):
+            print("Running openglide-ng-g2 ...", flush=True)
+            og_ng_env = {"LD_LIBRARY_PATH": str(og_ng_lib)}
+            for sdl2_cand in ("/usr/lib/libSDL2-2.0.so.0", "/usr/lib64/libSDL2-2.0.so.0", "/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"):
+                if Path(sdl2_cand).is_file():
+                    og_ng_env["LD_PRELOAD"] = sdl2_cand
+                    break
+            # openglide-ng segfaults on a second grSstWinOpen in the same process.
+            reports.append(run_linux_target(
+                "openglide-ng-g2", g2_linux, og_ng_env,
                 args.timeout, headless_gng=False,
+                blocklist={"state.win_reopen": "openglide-ng segfaults on second grSstWinOpen in same process"},
             ))
 
     ovl_pass = Path(args.ovl_pass)
@@ -403,9 +512,15 @@ def main() -> int:
             "[glide]\nglide=true\nlfb=full_noaux\nsplash=false\n"
             "[autoexec]\nmount c .\nc:\nGCONFORM.EXE --json=OUT.JSN > OUT.TXT\nexit\n"
         )
+        # DOSBox-SVN HLE glide.cpp lacks guTexGetMipMapInfo (CauseWay error 09).
+        db_hle_reason = "DOSBox HLE glide.cpp lacks guTexGetMipMapInfo (CauseWay error 09)"
         reports.append(run_dosbox_target(
             "dosbox-svn-openglide", g2_dos, ovl_pass, dosbox_svn, conf,
             [], {"LD_LIBRARY_PATH": str(og_lib)}, args.timeout,
+            blocklist={
+                "gu.tex_allocator": db_hle_reason,
+                "gu.tex_attr_endian_fb": db_hle_reason,
+            },
         ))
 
     # 5. Win32 / Wine targets
@@ -425,8 +540,12 @@ def main() -> int:
             ))
         if want("wine-nglide-g3") and g3_win.is_file() and nglide_dir.is_dir():
             print("Running wine-nglide-g3 ...", flush=True)
-            reports.append(run_wine_target(
-                "wine-nglide-g3", g3_win, nglide_dir, {}, {}, args.timeout,
+            # Split non-ext and ext across two Wine processes to avoid nGlide's
+            # internal heap corruption when tex + VSA-100 ext run in one process.
+            reports.append(run_wine_split_target(
+                "wine-nglide-g3", g3_win, nglide_dir,
+                ["abi,state,gu,raster,depth,alpha,combine,fog,lfb,tex", "ext"],
+                {}, {}, args.timeout,
             ))
 
         dgv_conf_v2 = (
