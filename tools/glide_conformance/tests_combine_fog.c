@@ -392,11 +392,71 @@ static ConfStatus test_fog_iterated_z(ConfContext* ctx) {
 }
 #endif
 
+#if GLIDE_VERSION == 2
+/* 5b. grConstantColorValue4, grTexCombineFunction, grAlphaControlsITRGBLighting */
+static ConfStatus test_combine_const4_and_texcomb(ConfContext* ctx) {
+  static uint16_t tex[8 * 8];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_c4 = 0, px_tc = 0;
+  int i;
+
+  if (!G2_HAS_OPTIONAL_FUNC(grConstantColorValue4) ||
+      !G2_HAS_OPTIONAL_FUNC(grTexCombineFunction) ||
+      !G2_HAS_OPTIONAL_FUNC(grAlphaControlsITRGBLighting)) {
+    conf_set_detail(ctx, "grConstantColorValue4/grTexCombineFunction not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grConstantColorValue4(255.0f, 200.0f, 100.0f, 0.0f);
+  conf_draw_quad(20, 20, 80, 80, 0.0f, 1.0f, 0, 0, 0, 255);
+
+  for (i = 0; i < 64; ++i) tex[i] = conf_pack_rgb565(0, 255, 255);
+  memset(&ti, 0, sizeof(ti));
+  ti.largeLod = CONF_LOD_8;
+  ti.smallLod = CONF_LOD_8;
+  ti.aspectRatio = CONF_ASPECT_1x1;
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = tex;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_DECAL);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  conf_draw_tex_quad(100, 20, 160, 80, 0.0f, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  grAlphaControlsITRGBLighting(FXTRUE);
+  grAlphaControlsITRGBLighting(FXFALSE);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 50, 50, &px_c4) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_tc)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_c4, 200, 100, 0, 14) ||
+      !conf_rgb565_near(px_tc, 0, 255, 255, 12)) {
+    conf_set_detail(ctx, "const4=0x%04x(200,100,0) texcomb=0x%04x(cyan)",
+                    (unsigned)px_c4, (unsigned)px_tc);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grConstantColorValue4 & grTexCombineFunction(DECAL) verified");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kCombineFogTests[] = {
   { "combine.functions",        "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,        0 },
   { "combine.minus_local_modes","combine", "SCALE_OTHER_MINUS_LOCAL & MINUS/ADD_ALPHA",1, test_combine_minus_local_modes,0 },
   { "combine.factors",          "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,          0 },
   { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
+#if GLIDE_VERSION == 2
+  { "combine.const4_and_texcomb","combine","grConstantColorValue4 & grTexCombineFunc", 1, test_combine_const4_and_texcomb, 0 },
+#endif
   { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
   { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
 #if GLIDE_VERSION == 2

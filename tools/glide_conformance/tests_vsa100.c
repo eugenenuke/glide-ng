@@ -643,6 +643,34 @@ static ConfStatus test_ext_vsa100_palette6666(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 10. grSelectContext, grAlphaControlsITRGBLighting & VSA-100 TBuffer/Aux proc probes */
+static ConfStatus test_state_context_and_tbuffer(ConfContext* ctx) {
+  typedef void (FX_CALL *pfn_TBufferWriteMaskExt)(FxU32);
+  pfn_TBufferWriteMaskExt fn_tmask = NULL;
+  GrProc p;
+  int has_winopen_ext = 0, has_texaux = 0, has_auxbuf = 0, has_tmask = 0;
+
+  if (!grSelectContext(ctx->caps.ctx)) {
+    conf_set_detail(ctx, "grSelectContext(active_ctx) returned FXFALSE");
+    return CONF_FAIL;
+  }
+  grAlphaControlsITRGBLighting(FXFALSE);
+
+  if (get_ext_proc("grSstWinOpenExt") != NULL) has_winopen_ext = 1;
+  if (get_ext_proc("grTextureAuxBufferExt") != NULL) has_texaux = 1;
+  if (get_ext_proc("grAuxBufferExt") != NULL) has_auxbuf = 1;
+  p = get_ext_proc("grTBufferWriteMaskExt");
+  if (p != NULL) {
+    memcpy(&fn_tmask, &p, sizeof(fn_tmask));
+    fn_tmask(0xFu);
+    has_tmask = 1;
+  }
+
+  conf_set_detail(ctx, "grSelectContext OK; procs winOpenExt=%d texAux=%d aux=%d tmask=%d",
+                  has_winopen_ext, has_texaux, has_auxbuf, has_tmask);
+  return CONF_PASS;
+}
+
 static const ConfTestCase kVsa100Tests[] = {
   { "ext.vsa100_dxt3_dxt5",          "ext", "VSA-100 TEXFMT DXT3/DXT5 decode",           1, test_ext_vsa100_dxt3_dxt5,          0 },
   { "ext.vsa100_fxt1",               "ext", "VSA-100 TEXFMT FXT1 CC_CHROMA decode",      1, test_ext_vsa100_fxt1,               0 },
@@ -652,7 +680,8 @@ static const ConfTestCase kVsa100Tests[] = {
   { "ext.vsa100_texturebuffer_rtt",  "ext", "VSA-100 TEXTUREBUFFER render-to-texture",   1, test_ext_vsa100_texturebuffer_rtt,  0 },
   { "ext.vsa100_chromarange_texchroma", "ext", "VSA-100 CHROMARANGE & TEXCHROMA gating", 1, test_ext_vsa100_chromarange_texchroma, 0 },
   { "ext.vsa100_fogcoord",           "ext", "FOGCOORD grFogMode(TABLE_ON_FOGCOORD_EXT)", 1, test_ext_vsa100_fogcoord,           0 },
-  { "ext.vsa100_palette6666",        "ext", "PALETTE6666 RGBA6666 indexed texture",      1, test_ext_vsa100_palette6666,        0 }
+  { "ext.vsa100_palette6666",        "ext", "PALETTE6666 RGBA6666 indexed texture",      1, test_ext_vsa100_palette6666,        0 },
+  { "state.context_and_tbuffer",     "state","grSelectContext, ITRGBLighting & TBuffer", 0, test_state_context_and_tbuffer,     0 }
 };
 
 const ConfTestCase* conf_get_vsa100_tests(int* out_count) {

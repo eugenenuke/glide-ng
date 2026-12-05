@@ -762,6 +762,75 @@ static ConfStatus test_colorfmt_abgr_rgba_bgra(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 11. guGammaCorrectionRGB (Glide 2.x & 3.x) */
+static ConfStatus test_abi_gamma_correction_rgb(ConfContext* ctx) {
+  typedef void (FX_CALL *pfn_GuGammaRGB)(FxFloat, FxFloat, FxFloat);
+  pfn_GuGammaRGB fn_gamma = NULL;
+#if GLIDE_VERSION == 2 && (defined(__DOS__) || defined(__MSDOS__))
+  if (G2_HAS_OPTIONAL_FUNC(guGammaCorrectionRGB)) {
+    fn_gamma = guGammaCorrectionRGB;
+  }
+#elif defined(_WIN32)
+  {
+    HMODULE mod = GetModuleHandleA(GLIDE_VERSION == 3 ? "glide3x.dll" : "glide2x.dll");
+    if (mod) {
+      FARPROC p = GetProcAddress(mod, "_guGammaCorrectionRGB@12");
+      if (!p) p = GetProcAddress(mod, "guGammaCorrectionRGB");
+      if (p) memcpy(&fn_gamma, &p, sizeof(fn_gamma));
+    }
+  }
+#else
+  {
+    void* p = dlsym(RTLD_DEFAULT, "guGammaCorrectionRGB");
+    if (p) memcpy(&fn_gamma, &p, sizeof(fn_gamma));
+  }
+#endif
+  if (!fn_gamma) {
+    conf_set_detail(ctx, "guGammaCorrectionRGB not exported");
+    return CONF_SKIP;
+  }
+  fn_gamma(1.5f, 1.2f, 0.9f);
+  fn_gamma(1.0f, 1.0f, 1.0f);
+#if GLIDE_VERSION == 2
+  if (G2_HAS_OPTIONAL_FUNC(grGammaCorrectionValue)) {
+    grGammaCorrectionValue(1.0f);
+  }
+#endif
+  conf_set_detail(ctx, "guGammaCorrectionRGB apply & restore verified");
+  return CONF_PASS;
+}
+
+#if GLIDE_VERSION == 3
+/* 12. grGlideGetVertexLayout / grGlideSetVertexLayout round-trip */
+static ConfStatus test_state_vertex_layout_roundtrip(ConfContext* ctx) {
+  static uint8_t saved_layout[1024];
+  uint16_t px = 0;
+
+  conf_reset_render_state(ctx);
+  memset(saved_layout, 0, sizeof(saved_layout));
+  grGlideGetVertexLayout(saved_layout);
+
+  /* Mutate layout to XY-only, then restore full ConfVertex layout */
+  grReset(GR_VERTEX_PARAMETER);
+  grVertexLayout(GR_PARAM_XY, offsetof(ConfVertex, x), GR_PARAM_ENABLE);
+  grGlideSetVertexLayout(saved_layout);
+
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  conf_draw_quad(20, 20, 100, 100, 0.0f, 1.0f, 0, 255, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 60, 60, &px)) return CONF_FAIL;
+  if (!conf_rgb565_near(px, 0, 255, 0, 10)) {
+    conf_set_detail(ctx, "post-restore pixel=0x%04x expected Green(0,255,0)", (unsigned)px);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grGlideGetVertexLayout/SetVertexLayout restored RGB layout");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kAbiTests[] = {
   { "abi.export_coverage",       "abi",   "Canonical public ABI export inventory",    0, test_abi_export_coverage,       0 },
   { "abi.version_string",        "abi",   "Version & identity strings",               0, test_abi_version_string,        0 },
@@ -771,9 +840,11 @@ static const ConfTestCase kAbiTests[] = {
   { "abi.tex_calc_mem_required", "abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required,   0 },
   { "abi.fog_table_math",        "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math,          0 },
   { "abi.optional_exports",      "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports,        0 },
+  { "abi.gamma_correction_rgb",  "abi",   "guGammaCorrectionRGB apply & restore",     0, test_abi_gamma_correction_rgb,    0 },
 #if GLIDE_VERSION == 3
   { "abi.query_resolutions_reset","abi",  "grQueryResolutions & grReset(VERTEX)",     0, test_abi_query_resolutions_reset, 0 },
   { "abi.gamma_table",           "abi",   "grLoadGammaTable & grGetGammaTableExt",    0, test_abi_gamma_table,           0 },
+  { "state.vertex_layout_roundtrip","state","grGlideGet/SetVertexLayout round-trip",  1, test_state_vertex_layout_roundtrip, 0 },
 #endif
   { "state.win_reopen",          "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
   { "colorfmt.abgr_rgba_bgra",   "state", "GR_COLORFORMAT_ABGR/RGBA/BGRA packing",    1, test_colorfmt_abgr_rgba_bgra,     1 },

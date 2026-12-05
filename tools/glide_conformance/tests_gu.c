@@ -293,11 +293,130 @@ static ConfStatus test_gu_fog_generators(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+#if GLIDE_VERSION == 2
+/* 5. guEndianSwap*, guTexChangeAttributes/DownloadMipMapLevel, guFbWrite/ReadRegion */
+static ConfStatus test_gu_tex_attr_endian_fb(ConfContext* ctx) {
+  static uint16_t tex[16 * 16];
+  static uint16_t fb_src[4 * 4];
+  static uint16_t fb_dst[4 * 4];
+  int i, fb_checked = 0;
+  uint16_t px = 0;
+
+  if (G2_HAS_OPTIONAL_FUNC(guEndianSwapWords)) {
+    FxU32 w = guEndianSwapWords(0x12345678u);
+    if (w != 0x56781234u) {
+      conf_set_detail(ctx, "guEndianSwapWords(0x12345678)=0x%08lx exp 0x56781234",
+                      (unsigned long)w);
+      return CONF_FAIL;
+    }
+  }
+  if (G2_HAS_OPTIONAL_FUNC(guEndianSwapBytes)) {
+    FxU16 b = guEndianSwapBytes(0x1234u);
+    if (b != 0x3412u) {
+      conf_set_detail(ctx, "guEndianSwapBytes(0x1234)=0x%04x exp 0x3412", (unsigned)b);
+      return CONF_FAIL;
+    }
+  }
+
+  if (G2_HAS_OPTIONAL_FUNC(guTexMemReset) &&
+      G2_HAS_OPTIONAL_FUNC(guTexAllocateMemory) &&
+      G2_HAS_OPTIONAL_FUNC(guTexChangeAttributes) &&
+      G2_HAS_OPTIONAL_FUNC(guTexDownloadMipMapLevel) &&
+      G2_HAS_OPTIONAL_FUNC(guTexSource) &&
+      G2_HAS_OPTIONAL_FUNC(guTexCombineFunction) &&
+      G2_HAS_OPTIONAL_FUNC(guColorCombineFunction)) {
+    GrMipMapId_t mmid;
+    const void* src_ptr = tex;
+    for (i = 0; i < 256; ++i) tex[i] = conf_pack_rgb565(0, 255, 0);
+
+    conf_reset_render_state(ctx);
+    grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+    guTexMemReset();
+    mmid = guTexAllocateMemory(
+        GR_TMU0, GR_MIPMAPLEVELMASK_BOTH, 16, 16, GR_TEXFMT_RGB_565,
+        GR_MIPMAP_DISABLE, CONF_LOD_16, CONF_LOD_16, CONF_ASPECT_1x1,
+        GR_TEXTURECLAMP_WRAP, GR_TEXTURECLAMP_WRAP,
+        GR_TEXTUREFILTER_POINT_SAMPLED, GR_TEXTUREFILTER_POINT_SAMPLED,
+        0.0f, FXFALSE);
+    if (mmid == GR_NULL_MIPMAP_HANDLE) {
+      conf_set_detail(ctx, "guTexAllocateMemory failed");
+      return CONF_FAIL;
+    }
+    guTexChangeAttributes(mmid, -1, -1, -1, -1, -1, -1, -1,
+                          GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP,
+                          GR_TEXTUREFILTER_POINT_SAMPLED,
+                          GR_TEXTUREFILTER_POINT_SAMPLED);
+    guTexDownloadMipMapLevel(mmid, CONF_LOD_16, &src_ptr);
+    guTexSource(mmid);
+    guTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_DECAL);
+    guColorCombineFunction(GR_COLORCOMBINE_DECAL_TEXTURE);
+    conf_draw_tex_quad(20, 20, 100, 100, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+    conf_finish();
+    guTexMemReset();
+
+    if (!conf_read_backbuffer_pixel(ctx, 60, 60, &px)) return CONF_FAIL;
+    if (!conf_rgb565_near(px, 0, 255, 0, 10)) {
+      conf_set_detail(ctx, "guTexChangeAttributes/DownloadLevel px=0x%04x exp Green",
+                      (unsigned)px);
+      return CONF_FAIL;
+    }
+  }
+
+  /* Dynamically probe guFbWriteRegion / guFbReadRegion (absent in OpenGLide) */
+  {
+    typedef void (FX_CALL *pfn_GuFbWrite)(int, int, int, int, const void*, int);
+    typedef void (FX_CALL *pfn_GuFbRead)(int, int, int, int, const void*, int);
+    pfn_GuFbWrite fn_w = NULL;
+    pfn_GuFbRead  fn_r = NULL;
+#if defined(__DOS__) || defined(__MSDOS__)
+    if (G2_HAS_OPTIONAL_FUNC(guFbWriteRegion) && G2_HAS_OPTIONAL_FUNC(guFbReadRegion)) {
+      fn_w = guFbWriteRegion;
+      fn_r = guFbReadRegion;
+    }
+#elif defined(_WIN32)
+    HMODULE mod = GetModuleHandleA("glide2x.dll");
+    if (mod) {
+      FARPROC pw = GetProcAddress(mod, "_guFbWriteRegion@24");
+      FARPROC pr = GetProcAddress(mod, "_guFbReadRegion@24");
+      if (!pw) pw = GetProcAddress(mod, "guFbWriteRegion");
+      if (!pr) pr = GetProcAddress(mod, "guFbReadRegion");
+      if (pw) memcpy(&fn_w, &pw, sizeof(fn_w));
+      if (pr) memcpy(&fn_r, &pr, sizeof(fn_r));
+    }
+#else
+    void* pw = dlsym(RTLD_DEFAULT, "guFbWriteRegion");
+    void* pr = dlsym(RTLD_DEFAULT, "guFbReadRegion");
+    if (pw) memcpy(&fn_w, &pw, sizeof(fn_w));
+    if (pr) memcpy(&fn_r, &pr, sizeof(fn_r));
+#endif
+    if (fn_w && fn_r) {
+      for (i = 0; i < 16; ++i) {
+        fb_src[i] = conf_pack_rgb565(255, 0, 0);
+        fb_dst[i] = 0u;
+      }
+      fn_w(140, 20, 4, 4, fb_src, 8);
+      fn_r(140, 20, 4, 4, fb_dst, 8);
+      if (!conf_rgb565_near(fb_dst[5], 255, 0, 0, 10)) {
+        conf_set_detail(ctx, "guFbReadRegion got 0x%04x exp Red(0xf800)",
+                        (unsigned)fb_dst[5]);
+        return CONF_FAIL;
+      }
+      fb_checked = 1;
+    }
+  }
+
+  conf_set_detail(ctx, "guEndianSwap, guTexChangeAttr/Level%s verified",
+                  fb_checked ? ", guFbWrite/ReadRegion" : "");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kGuTests[] = {
 #if GLIDE_VERSION == 2
   { "gu.color_combine_presets", "gu", "guColorCombineFunction presets",          1, test_gu_color_combine_presets, 0 },
   { "gu.alpha_source_presets",  "gu", "guAlphaSource CC/iterated/texture alpha", 1, test_gu_alpha_source_presets,  0 },
   { "gu.tex_allocator",         "gu", "guTexAllocateMemory/Download/Source",     1, test_gu_tex_allocator,         0 },
+  { "gu.tex_attr_endian_fb",    "gu", "guEndianSwap, guTexAttr/Level & guFbRW",  1, test_gu_tex_attr_endian_fb,    0 },
 #endif
   { "gu.fog_generators",        "gu", "guFogGenerateLinear & guFogGenerateExp2", 0, test_gu_fog_generators,        0 }
 };

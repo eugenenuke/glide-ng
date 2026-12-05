@@ -975,6 +975,95 @@ static ConfStatus test_raster_clip_coords_viewport(ConfContext* ctx) {
 }
 #endif
 
+#if GLIDE_VERSION == 2
+/* 21. Glide 2.x planar polygons, clip utility draws & AA polygons */
+static ConfStatus test_raster_planar_and_clip_utils(ConfContext* ctx) {
+  ConfVertex q[4];
+  int idx[4] = { 0, 1, 2, 3 };
+  uint16_t px_pp = 0, px_ppl = 0, px_tc = 0, px_pc = 0, px_aa = 0;
+
+  if (!G2_HAS_OPTIONAL_FUNC(grDrawPlanarPolygon) ||
+      !G2_HAS_OPTIONAL_FUNC(grDrawPlanarPolygonVertexList) ||
+      !G2_HAS_OPTIONAL_FUNC(guDrawTriangleWithClip) ||
+      !G2_HAS_OPTIONAL_FUNC(guDrawPolygonVertexListWithClip) ||
+      !G2_HAS_OPTIONAL_FUNC(guAADrawTriangleWithClip) ||
+      !G2_HAS_OPTIONAL_FUNC(grAADrawPolygon) ||
+      !G2_HAS_OPTIONAL_FUNC(grAADrawPolygonVertexList)) {
+    conf_set_detail(ctx, "planar/clip/AA polygon helpers not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* 1. grDrawPlanarPolygon -> Red */
+  conf_set_vert(&q[0],  20, 20, 0, 1, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1],  80, 20, 0, 1, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2],  80, 80, 0, 1, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3],  20, 80, 0, 1, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDrawPlanarPolygon(4, idx, q);
+
+  /* 2. grDrawPlanarPolygonVertexList -> Green */
+  conf_set_vert(&q[0], 100, 20, 0, 1, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1], 160, 20, 0, 1, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2], 160, 80, 0, 1, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3], 100, 80, 0, 1, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawPlanarPolygonVertexList(4, q);
+
+  /* 3. guDrawTriangleWithClip -> Blue */
+  conf_set_vert(&q[0], 220, 15, 0, 1, 0, 0, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1], 270, 85, 0, 1, 0, 0, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2], 180, 85, 0, 1, 0, 0, 255, 255, 0, 0, 0, 0);
+  guDrawTriangleWithClip(&q[0], &q[1], &q[2]);
+
+  /* 4. guDrawPolygonVertexListWithClip -> Yellow */
+  conf_set_vert(&q[0], 290, 20, 0, 1, 255, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1], 350, 20, 0, 1, 255, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2], 350, 80, 0, 1, 255, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3], 290, 80, 0, 1, 255, 255, 0, 255, 0, 0, 0, 0);
+  guDrawPolygonVertexListWithClip(4, q);
+
+  /* 5. guAADrawTriangleWithClip + grAADrawPolygon + grAADrawPolygonVertexList -> Cyan */
+  conf_set_vert(&q[0],  20, 120, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1],  80, 120, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2],  80, 180, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3],  20, 180, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  grAADrawPolygon(4, idx, q);
+  conf_set_vert(&q[0], 100, 120, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1], 160, 120, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2], 160, 180, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[3], 100, 180, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  grAADrawPolygonVertexList(4, q);
+  conf_set_vert(&q[0], 220, 115, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[1], 270, 185, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  conf_set_vert(&q[2], 180, 185, 0, 1, 0, 255, 255, 255, 0, 0, 0, 0);
+  guAADrawTriangleWithClip(&q[0], &q[1], &q[2]);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50,  50, &px_pp) ||
+      !conf_read_backbuffer_pixel(ctx, 130,  50, &px_ppl) ||
+      !conf_read_backbuffer_pixel(ctx, 220,  60, &px_tc) ||
+      !conf_read_backbuffer_pixel(ctx, 320,  50, &px_pc) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 150, &px_aa)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_pp,  255,   0,   0, 12) ||
+      !conf_rgb565_near(px_ppl,   0, 255,   0, 12) ||
+      !conf_rgb565_near(px_tc,    0,   0, 255, 12) ||
+      !conf_rgb565_near(px_pc,  255, 255,   0, 12) ||
+      !conf_rgb565_near(px_aa,    0, 255, 255, 12)) {
+    conf_set_detail(ctx, "pp=0x%04x ppl=0x%04x tc=0x%04x pc=0x%04x aa=0x%04x",
+                    (unsigned)px_pp, (unsigned)px_ppl, (unsigned)px_tc,
+                    (unsigned)px_pc, (unsigned)px_aa);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "planar polygons, guDraw*WithClip & grAADrawPolygon* verified");
+  return CONF_PASS;
+}
+#endif
+
 static const ConfTestCase kRasterTests[] = {
   { "lfb.readback_preflight",          "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,            0 },
   { "raster.clear_colormask",          "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,            0 },
@@ -988,6 +1077,7 @@ static const ConfTestCase kRasterTests[] = {
   { "raster.point_line",               "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line,                 0 },
 #if GLIDE_VERSION == 2
   { "raster.aa_primitives",            "raster", "grAADrawTriangle & grAADrawLine",        1, test_raster_aa_primitives,              0 },
+  { "raster.planar_and_clip_utils",    "raster", "Planar/AA polygons & guDraw*WithClip",   1, test_raster_planar_and_clip_utils,      0 },
 #else
   { "raster.stipple_pattern",          "raster", "grStippleMode/Pattern 8x4 checkerboard", 1, test_raster_stipple_pattern,            0 },
   { "raster.clip_coords_viewport",     "raster", "GR_CLIP_COORDS + grViewport transform",  1, test_raster_clip_coords_viewport,       0 },

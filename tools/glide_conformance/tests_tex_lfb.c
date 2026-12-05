@@ -1601,6 +1601,99 @@ static ConfStatus test_tex_multibase(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 26. gu3dfGetInfo & gu3dfLoad procedural 3df v1.1 RGB565 loader */
+static ConfStatus test_tex_3df_loader(ConfContext* ctx) {
+  static uint8_t tex_buf[512];
+  Gu3dfInfo info3df;
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  FILE* fp;
+  int x, y;
+  uint16_t px_left = 0, px_right = 0;
+  const char* fname = "conf_tmp.3df";
+
+#if GLIDE_VERSION == 2
+  if (!G2_HAS_OPTIONAL_FUNC(gu3dfGetInfo) || !G2_HAS_OPTIONAL_FUNC(gu3dfLoad)) {
+    conf_set_detail(ctx, "gu3dfGetInfo/gu3dfLoad not exported");
+    return CONF_SKIP;
+  }
+#endif
+
+  fp = fopen(fname, "wb");
+  if (!fp) {
+    conf_set_detail(ctx, "failed to create temp %s", fname);
+    return CONF_FAIL;
+  }
+  fprintf(fp, "3df v1.1\nrgb565\nlod range: 8 8\naspect ratio: 1 1\n");
+  for (y = 0; y < 8; ++y) {
+    for (x = 0; x < 8; ++x) {
+      uint16_t p = (x < 4) ? conf_pack_rgb565(255, 0, 0) : conf_pack_rgb565(0, 255, 0);
+      uint8_t be[2];
+      be[0] = (uint8_t)((p >> 8) & 0xFFu);
+      be[1] = (uint8_t)(p & 0xFFu);
+      fwrite(be, 1, 2, fp);
+    }
+  }
+  fclose(fp);
+
+  memset(&info3df, 0, sizeof(info3df));
+  if (!gu3dfGetInfo(fname, &info3df)) {
+    remove(fname);
+    conf_set_detail(ctx, "gu3dfGetInfo returned FXFALSE");
+    return CONF_FAIL;
+  }
+  if (info3df.header.width != 8 || info3df.header.height != 8 ||
+      info3df.mem_required < 128u || info3df.mem_required > sizeof(tex_buf)) {
+    remove(fname);
+    conf_set_detail(ctx, "gu3dfGetInfo bad header %ux%u mem=%lu",
+                    (unsigned)info3df.header.width, (unsigned)info3df.header.height,
+                    (unsigned long)info3df.mem_required);
+    return CONF_FAIL;
+  }
+  info3df.data = tex_buf;
+  if (!gu3dfLoad(fname, &info3df)) {
+    remove(fname);
+    conf_set_detail(ctx, "gu3dfLoad returned FXFALSE");
+    return CONF_FAIL;
+  }
+  remove(fname);
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.smallLodLog2    = info3df.header.small_lod;
+  ti.largeLodLog2    = info3df.header.large_lod;
+  ti.aspectRatioLog2 = info3df.header.aspect_ratio;
+#else
+  ti.smallLod    = info3df.header.small_lod;
+  ti.largeLod    = info3df.header.large_lod;
+  ti.aspectRatio = info3df.header.aspect_ratio;
+#endif
+  ti.format = info3df.header.format;
+  ti.data   = info3df.data;
+
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 100, 100, 0.0f, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 40, 60, &px_left) ||
+      !conf_read_backbuffer_pixel(ctx, 80, 60, &px_right)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_left, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px_right, 0, 255, 0, 12)) {
+    conf_set_detail(ctx, "3df render left=0x%04x(red) right=0x%04x(green)",
+                    (unsigned)px_left, (unsigned)px_right);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "gu3dfGetInfo & gu3dfLoad 8x8 RGB565 verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kTexLfbTests[] = {
   { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region,      0 },
   { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct,      0 },
@@ -1627,7 +1720,8 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.aspect_ratios",          "tex", "Non-square 2x1 aspect ratio S/T scaling",  1, test_tex_aspect_ratios,          0 },
   { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap,         0 },
   { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu,              0 },
-  { "tex.multibase",              "tex", "grTexMultibase split-address mipmaps",     1, test_tex_multibase,              0 }
+  { "tex.multibase",              "tex", "grTexMultibase split-address mipmaps",     1, test_tex_multibase,              0 },
+  { "tex.3df_loader",             "tex", "gu3dfGetInfo & gu3dfLoad .3df v1.1 RGB565",1, test_tex_3df_loader,             0 }
 #if GLIDE_VERSION == 3
   ,
   { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1,            0 },

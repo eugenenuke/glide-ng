@@ -177,6 +177,25 @@ typedef void (FX_CALL *gtool_any_proc_fn)(void);
   X(void,              grAADrawTriangle,                "_GRAADRAWTRIANGLE@24",               "_grAADrawTriangle@24",               (const GrVertex* a, const GrVertex* b, const GrVertex* c, FxBool ab_antialias, FxBool bc_antialias, FxBool ca_antialias)) \
   X(void,              grAADrawLine,                    "_GRAADRAWLINE@8",                    "_grAADrawLine@8",                    (const GrVertex* v1, const GrVertex* v2)) \
   X(void,              grAADrawPoint,                   "_GRAADRAWPOINT@4",                   "_grAADrawPoint@4",                   (const GrVertex* pt)) \
+  X(void,              grAADrawPolygon,                 "_GRAADRAWPOLYGON@12",                "_grAADrawPolygon@12",                (const int nverts, const int ilist[], const GrVertex vlist[])) \
+  X(void,              grAADrawPolygonVertexList,       "_GRAADRAWPOLYGONVERTEXLIST@8",       "_grAADrawPolygonVertexList@8",       (const int nverts, const GrVertex vlist[])) \
+  X(void,              grDrawPlanarPolygon,             "_GRDRAWPLANARPOLYGON@12",            "_grDrawPlanarPolygon@12",            (int nverts, const int ilist[], const GrVertex vlist[])) \
+  X(void,              grDrawPlanarPolygonVertexList,   "_GRDRAWPLANARPOLYGONVERTEXLIST@8",   "_grDrawPlanarPolygonVertexList@8",   (int nverts, const GrVertex vlist[])) \
+  X(void,              guDrawTriangleWithClip,          "_GUDRAWTRIANGLEWITHCLIP@12",         "_guDrawTriangleWithClip@12",         (const GrVertex* a, const GrVertex* b, const GrVertex* c)) \
+  X(void,              guDrawPolygonVertexListWithClip, "_GUDRAWPOLYGONVERTEXLISTWITHCLIP@8", "_guDrawPolygonVertexListWithClip@8", (int nverts, const GrVertex vlist[])) \
+  X(void,              guAADrawTriangleWithClip,        "_GUAADRAWTRIANGLEWITHCLIP@12",       "_guAADrawTriangleWithClip@12",       (const GrVertex* a, const GrVertex* b, const GrVertex* c)) \
+  X(void,              grConstantColorValue4,           "_GRCONSTANTCOLORVALUE4@16",          "_grConstantColorValue4@16",          (float a, float r, float g, float b)) \
+  X(void,              grAlphaControlsITRGBLighting,    "_GRALPHACONTROLSITRGBLIGHTING@4",    "_grAlphaControlsITRGBLighting@4",    (FxBool enable)) \
+  X(void,              grTexCombineFunction,            "_GRTEXCOMBINEFUNCTION@8",            "_grTexCombineFunction@8",            (GrChipID_t tmu, GrTextureCombineFnc_t fnc)) \
+  X(FxBool,            guTexChangeAttributes,           "_GUTEXCHANGEATTRIBUTES@48",          "_guTexChangeAttributes@48",          (GrMipMapId_t mmid, int width, int height, GrTextureFormat_t fmt, GrMipMapMode_t mm_mode, GrLOD_t smallest_lod, GrLOD_t largest_lod, GrAspectRatio_t aspect, GrTextureClampMode_t s_clamp_mode, GrTextureClampMode_t t_clamp_mode, GrTextureFilterMode_t minFilterMode, GrTextureFilterMode_t magFilterMode)) \
+  X(void,              guTexDownloadMipMapLevel,        "_GUTEXDOWNLOADMIPMAPLEVEL@12",       "_guTexDownloadMipMapLevel@12",       (GrMipMapId_t mmid, GrLOD_t lod, const void** src)) \
+  X(FxU32,             guEndianSwapWords,               "_GUENDIANSWAPWORDS@4",               "_guEndianSwapWords@4",               (FxU32 value)) \
+  X(FxU16,             guEndianSwapBytes,               "_GUENDIANSWAPBYTES@4",               "_guEndianSwapBytes@4",               (FxU16 value)) \
+  X(void,              guFbReadRegion,                  "_GUFBREADREGION@24",                 "_guFbReadRegion@24",                 (const int src_x, const int src_y, const int w, const int h, const void* dst, const int strideInBytes)) \
+  X(void,              guFbWriteRegion,                 "_GUFBWRITEREGION@24",                "_guFbWriteRegion@24",                (const int dst_x, const int dst_y, const int w, const int h, const void* src, const int strideInBytes)) \
+  X(FxBool,            gu3dfGetInfo,                    "_GU3DFGETINFO@8",                    "_gu3dfGetInfo@8",                    (const char* filename, Gu3dfInfo* info)) \
+  X(FxBool,            gu3dfLoad,                       "_GU3DFLOAD@8",                       "_gu3dfLoad@8",                       (const char* filename, Gu3dfInfo* data)) \
+  X(void,              guGammaCorrectionRGB,            "_GUGAMMACORRECTIONRGB@12",           "_guGammaCorrectionRGB@12",           (FxFloat red, FxFloat green, FxFloat blue)) \
   X(void,              grHints,                         "_GRHINTS@8",                         "_grHints@8",                         (GrHint_t hintType, FxU32 hintMask)) \
   X(void,              grLfbWriteColorSwizzle,          "_GRLFBWRITECOLORSWIZZLE@8",          "_grLfbWriteColorSwizzle@8",          (FxBool swizzleBytes, FxBool swapWords)) \
   X(const char*,       grGetString,                     "_GRGETSTRING@4",                     "_grGetString@4",                     (FxU32 pname)) \
@@ -280,6 +299,25 @@ GLIDE2_OVL_OPTIONAL_FUNCS_X(GLIDE2_DECLARE_PFN_)
 #define grAADrawTriangle                g_g2ovl_grAADrawTriangle
 #define grAADrawLine                    g_g2ovl_grAADrawLine
 #define grAADrawPoint                   g_g2ovl_grAADrawPoint
+#define grAADrawPolygon                 g_g2ovl_grAADrawPolygon
+#define grAADrawPolygonVertexList       g_g2ovl_grAADrawPolygonVertexList
+#define grDrawPlanarPolygon             g_g2ovl_grDrawPlanarPolygon
+#define grDrawPlanarPolygonVertexList   g_g2ovl_grDrawPlanarPolygonVertexList
+#define guDrawTriangleWithClip          g_g2ovl_guDrawTriangleWithClip
+#define guDrawPolygonVertexListWithClip g_g2ovl_guDrawPolygonVertexListWithClip
+#define guAADrawTriangleWithClip        g_g2ovl_guAADrawTriangleWithClip
+#define grConstantColorValue4           g_g2ovl_grConstantColorValue4
+#define grAlphaControlsITRGBLighting    g_g2ovl_grAlphaControlsITRGBLighting
+#define grTexCombineFunction            g_g2ovl_grTexCombineFunction
+#define guTexChangeAttributes           g_g2ovl_guTexChangeAttributes
+#define guTexDownloadMipMapLevel        g_g2ovl_guTexDownloadMipMapLevel
+#define guEndianSwapWords               g_g2ovl_guEndianSwapWords
+#define guEndianSwapBytes               g_g2ovl_guEndianSwapBytes
+#define guFbReadRegion                  g_g2ovl_guFbReadRegion
+#define guFbWriteRegion                 g_g2ovl_guFbWriteRegion
+#define gu3dfGetInfo                    g_g2ovl_gu3dfGetInfo
+#define gu3dfLoad                       g_g2ovl_gu3dfLoad
+#define guGammaCorrectionRGB            g_g2ovl_guGammaCorrectionRGB
 #define grHints                         g_g2ovl_grHints
 #define grLfbWriteColorSwizzle          g_g2ovl_grLfbWriteColorSwizzle
 
