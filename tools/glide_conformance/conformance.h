@@ -162,11 +162,13 @@ typedef struct ConfTestCase {
   const char* title;
   int         needs_lfb_readback;
   ConfTestFn  fn;
+  int         is_destructive_reopen;
 } ConfTestCase;
 
 /* --- Platform / window helpers --- */
 int  conf_open_window(ConfContext* ctx, GrOriginLocation_t origin);
 void conf_close_window(ConfContext* ctx);
+void conf_shutdown_platform(void);
 void conf_setup_vertex_layout(void);
 void conf_reset_render_state(ConfContext* ctx);
 

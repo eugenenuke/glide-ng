@@ -302,12 +302,12 @@ static ConfStatus test_fog_multipass(ConfContext* ctx) {
 }
 
 static const ConfTestCase kCombineFogTests[] = {
-  { "combine.functions",     "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions },
-  { "combine.factors",       "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors },
-  { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing },
-  { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table },
-  { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha },
-  { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass }
+  { "combine.functions",     "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,     0 },
+  { "combine.factors",       "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,       0 },
+  { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
+  { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
+  { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
+  { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 }
 };
 
 const ConfTestCase* conf_get_combine_fog_tests(int* out_count) {

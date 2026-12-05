@@ -985,27 +985,27 @@ static ConfStatus test_ext_vsa100_stencil(ConfContext* ctx) {
 #endif
 
 static const ConfTestCase kTexLfbTests[] = {
-  { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region },
-  { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct },
-  { "lfb.origin_lower_left",      "lfb", "GR_ORIGIN_LOWER_LEFT raster & LFB flip",   1, test_lfb_origin_lower_left },
-  { "lfb.write_pixel_pipeline",   "lfb", "grLfbLock(pixelPipeline=FXTRUE) clip/key", 1, test_lfb_write_pixel_pipeline },
-  { "lfb.auxbuffer_readback",     "lfb", "GR_BUFFER_AUXBUFFER depth readback",       1, test_lfb_auxbuffer_readback },
-  { "lfb.front_buffer_rw",        "lfb", "GR_BUFFER_FRONTBUFFER Write/ReadRegion",   1, test_lfb_front_buffer_rw },
-  { "tex.uncompressed_formats",   "tex", "RGB565/332/1555/4444/I8/8332 formats",     1, test_tex_uncompressed_formats },
-  { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap },
-  { "tex.ncc_yiq",                "tex", "YIQ_422 NCC0 table decoding",              1, test_tex_ncc_yiq },
-  { "tex.chromakey_textured",     "tex", "Textured RGB565 chromakey punch-through",  1, test_tex_chromakey_textured },
-  { "tex.clamp_wrap",             "tex", "CLAMP vs WRAP texture addressing",         1, test_tex_clamp_wrap },
-  { "tex.filter_point_bilinear",  "tex", "POINT_SAMPLED vs BILINEAR seam blend",     1, test_tex_filter_point_bilinear },
-  { "tex.mipmap_lod",             "tex", "Mipmap LOD selection (1:1 vs 4:1)",        1, test_tex_mipmap_lod },
-  { "tex.aspect_ratios",          "tex", "Non-square 2x1 aspect ratio S/T scaling",  1, test_tex_aspect_ratios },
-  { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap },
-  { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu }
+  { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region,      0 },
+  { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct,      0 },
+  { "lfb.origin_lower_left",      "lfb", "GR_ORIGIN_LOWER_LEFT raster & LFB flip",   1, test_lfb_origin_lower_left,      1 },
+  { "lfb.write_pixel_pipeline",   "lfb", "grLfbLock(pixelPipeline=FXTRUE) clip/key", 1, test_lfb_write_pixel_pipeline,   0 },
+  { "lfb.auxbuffer_readback",     "lfb", "GR_BUFFER_AUXBUFFER depth readback",       1, test_lfb_auxbuffer_readback,     0 },
+  { "lfb.front_buffer_rw",        "lfb", "GR_BUFFER_FRONTBUFFER Write/ReadRegion",   1, test_lfb_front_buffer_rw,        0 },
+  { "tex.uncompressed_formats",   "tex", "RGB565/332/1555/4444/I8/8332 formats",     1, test_tex_uncompressed_formats,   0 },
+  { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap,      0 },
+  { "tex.ncc_yiq",                "tex", "YIQ_422 NCC0 table decoding",              1, test_tex_ncc_yiq,                0 },
+  { "tex.chromakey_textured",     "tex", "Textured RGB565 chromakey punch-through",  1, test_tex_chromakey_textured,     0 },
+  { "tex.clamp_wrap",             "tex", "CLAMP vs WRAP texture addressing",         1, test_tex_clamp_wrap,             0 },
+  { "tex.filter_point_bilinear",  "tex", "POINT_SAMPLED vs BILINEAR seam blend",     1, test_tex_filter_point_bilinear,  0 },
+  { "tex.mipmap_lod",             "tex", "Mipmap LOD selection (1:1 vs 4:1)",        1, test_tex_mipmap_lod,             0 },
+  { "tex.aspect_ratios",          "tex", "Non-square 2x1 aspect ratio S/T scaling",  1, test_tex_aspect_ratios,          0 },
+  { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap,         0 },
+  { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu,              0 }
 #if GLIDE_VERSION == 3
   ,
-  { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1 },
-  { "ext.vsa100_pixext",          "ext", "VSA-100 PIXEXT grColorMaskExt",            1, test_ext_vsa100_pixext },
-  { "ext.vsa100_stencil",         "ext", "VSA-100 PIXEXT 8-bit hardware stencil",    1, test_ext_vsa100_stencil }
+  { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1,            0 },
+  { "ext.vsa100_pixext",          "ext", "VSA-100 PIXEXT grColorMaskExt",            1, test_ext_vsa100_pixext,          0 },
+  { "ext.vsa100_stencil",         "ext", "VSA-100 PIXEXT 8-bit hardware stencil",    1, test_ext_vsa100_stencil,         0 }
 #endif
 };
 

@@ -697,23 +697,23 @@ static ConfStatus test_raster_degenerate_offscreen(ConfContext* ctx) {
 }
 
 static const ConfTestCase kRasterTests[] = {
-  { "lfb.readback_preflight",     "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight },
-  { "raster.clear_colormask",     "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask },
-  { "raster.clip_clear",          "raster", "grBufferClear scissored to grClipWindow",1, test_raster_clip_clear },
-  { "raster.flat_triangle",       "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle },
-  { "raster.gouraud",             "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud },
-  { "raster.clip_window",         "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window },
-  { "raster.cull_mode",           "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode },
-  { "raster.polygon_list",        "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list },
-  { "raster.point_line",          "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line },
-  { "raster.shared_edge",         "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge },
-  { "raster.degenerate_offscreen","raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen },
-  { "depth.wbuffer",              "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer },
-  { "depth.zbuffer",              "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer },
-  { "depth.bias_level",           "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias },
-  { "alpha.test",                 "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test },
-  { "alpha.blend",                "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend },
-  { "alpha.chromakey",            "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey }
+  { "lfb.readback_preflight",     "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,      0 },
+  { "raster.clear_colormask",     "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,      0 },
+  { "raster.clip_clear",          "raster", "grBufferClear scissored to grClipWindow",1, test_raster_clip_clear,           0 },
+  { "raster.flat_triangle",       "raster", "Flat triangle interior/exterior",        1, test_raster_flat_triangle,        0 },
+  { "raster.gouraud",             "raster", "Gouraud RGB centroid interpolation",     1, test_raster_gouraud,              0 },
+  { "raster.clip_window",         "raster", "grClipWindow half-open bounds",          1, test_raster_clip_window,          0 },
+  { "raster.cull_mode",           "raster", "grCullMode NEGATIVE & POSITIVE winding", 1, test_raster_cull_mode,            0 },
+  { "raster.polygon_list",        "raster", "Convex 5-vertex polygon rendering",      1, test_raster_polygon_list,         0 },
+  { "raster.point_line",          "raster", "grDrawPoint & grDrawLine",               1, test_raster_point_line,           0 },
+  { "raster.shared_edge",         "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,          0 },
+  { "raster.degenerate_offscreen","raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen, 0 },
+  { "depth.wbuffer",              "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer,               0 },
+  { "depth.zbuffer",              "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer,               0 },
+  { "depth.bias_level",           "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                  0 },
+  { "alpha.test",                 "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                  0 },
+  { "alpha.blend",                "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                 0 },
+  { "alpha.chromakey",            "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,             0 }
 };
 
 const ConfTestCase* conf_get_raster_tests(int* out_count) {

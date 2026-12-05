@@ -368,16 +368,16 @@ static ConfStatus test_state_disable_all_effects(ConfContext* ctx) {
 }
 
 static const ConfTestCase kAbiTests[] = {
-  { "abi.version_string",       "abi",   "Version & identity strings",               0, test_abi_version_string },
-  { "abi.hw_query_invariants",  "abi",   "Hardware query invariants",                0, test_abi_hw_query_invariants },
-  { "abi.screen_dimensions",    "abi",   "Screen dimensions (640x480)",              0, test_abi_screen_dimensions },
-  { "abi.tex_address_range",    "abi",   "TMU min/max texture address & alignment",  0, test_abi_tex_address_range },
-  { "abi.tex_calc_mem_required","abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required },
-  { "abi.fog_table_math",       "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math },
-  { "abi.optional_exports",     "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports },
-  { "state.win_reopen",         "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen },
-  { "state.get_set_roundtrip",  "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip },
-  { "state.disable_all_effects","state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects }
+  { "abi.version_string",       "abi",   "Version & identity strings",               0, test_abi_version_string,        0 },
+  { "abi.hw_query_invariants",  "abi",   "Hardware query invariants",                0, test_abi_hw_query_invariants,     0 },
+  { "abi.screen_dimensions",    "abi",   "Screen dimensions (640x480)",              0, test_abi_screen_dimensions,       0 },
+  { "abi.tex_address_range",    "abi",   "TMU min/max texture address & alignment",  0, test_abi_tex_address_range,       0 },
+  { "abi.tex_calc_mem_required","abi",   "grTexCalcMemRequired sizing & 8B align",   0, test_abi_tex_calc_mem_required,   0 },
+  { "abi.fog_table_math",       "abi",   "guFogTableIndexToW & guFogGenerateExp",    0, test_abi_fog_table_math,          0 },
+  { "abi.optional_exports",     "abi",   "Optional exports / extensions inventory",  0, test_abi_optional_exports,        0 },
+  { "state.win_reopen",         "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
+  { "state.get_set_roundtrip",  "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
+  { "state.disable_all_effects","state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 }
 };
 
 const ConfTestCase* conf_get_abi_tests(int* out_count) {

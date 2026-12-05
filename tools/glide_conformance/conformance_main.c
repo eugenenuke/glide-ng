@@ -6,7 +6,7 @@
 #define GLIDE_TOOL_LOADER_IMPLEMENTATION 1
 #include "conformance.h"
 
-#define CONF_MAX_TESTS 128
+#define CONF_MAX_TESTS 192
 
 static void json_write_escaped(FILE* fp, const char* s) {
   fputc('"', fp);
@@ -66,37 +66,45 @@ static int collect_all_tests(const ConfTestCase* out[CONF_MAX_TESTS]) {
   int total = 0;
   int n = 0;
   int i;
+  int pass;
   const ConfTestCase* arr;
 
-  /* 1. Raster suite first so lfb.readback_preflight runs before pixel tests */
+  /* 1. Raster preflight must run first to establish LFB readback capability */
   arr = conf_get_raster_tests(&n);
   if (n > 0 && strcmp(arr[0].id, "lfb.readback_preflight") == 0) {
     if (total < CONF_MAX_TESTS) out[total++] = &arr[0];
   }
 
-  /* 2. ABI & State tests */
-  arr = conf_get_abi_tests(&n);
-  for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
-    out[total++] = &arr[i];
-  }
+  /* 2. Collect non-destructive tests first (pass=0), then destructive reopen tests last (pass=1) */
+  for (pass = 0; pass < 2; ++pass) {
+    arr = conf_get_abi_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
 
-  /* 3. Remaining Raster / Depth / Alpha tests */
-  arr = conf_get_raster_tests(&n);
-  for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
-    if (strcmp(arr[i].id, "lfb.readback_preflight") == 0) continue;
-    out[total++] = &arr[i];
-  }
+    arr = conf_get_raster_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if (strcmp(arr[i].id, "lfb.readback_preflight") == 0) continue;
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
 
-  /* 4. Combine & Fog tests */
-  arr = conf_get_combine_fog_tests(&n);
-  for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
-    out[total++] = &arr[i];
-  }
+    arr = conf_get_combine_fog_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
 
-  /* 5. LFB, Texture & VSA-100 Extension tests */
-  arr = conf_get_tex_lfb_tests(&n);
-  for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
-    out[total++] = &arr[i];
+    arr = conf_get_tex_lfb_tests(&n);
+    for (i = 0; i < n && total < CONF_MAX_TESTS; ++i) {
+      if ((arr[i].is_destructive_reopen ? 1 : 0) == pass) {
+        out[total++] = &arr[i];
+      }
+    }
   }
 
   return total;
@@ -460,6 +468,7 @@ int main(int argc, char** argv) {
   conf_close_window(&ctx);
   grGlideShutdown();
   gtool_glide_unload();
+  conf_shutdown_platform();
 
   applicable = n_pass + n_warn + n_fail + n_blocked;
   score_pct = (applicable > 0) ? (100.0 * ((double)n_pass + 0.5 * (double)n_warn) / (double)applicable) : 0.0;

@@ -34,6 +34,10 @@ static FxU32 conf_ensure_win32_hwnd(int w, int h) {
         0, "GlideConformanceWnd", "glide_conformance",
         WS_POPUP | WS_VISIBLE,
         0, 0, w, h, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    if (g_conf_hwnd) {
+      ShowWindow(g_conf_hwnd, SW_SHOW);
+      UpdateWindow(g_conf_hwnd);
+    }
   }
   if (g_conf_hwnd) {
     MSG msg;
@@ -52,6 +56,12 @@ static void conf_destroy_win32_hwnd(void) {
   }
 }
 #endif
+
+void conf_shutdown_platform(void) {
+#if defined(_WIN32)
+  conf_destroy_win32_hwnd();
+#endif
+}
 
 const char* conf_status_str(ConfStatus s) {
   switch (s) {
@@ -121,9 +131,6 @@ void conf_close_window(ConfContext* ctx) {
   grSstWinClose();
 #endif
   ctx->caps.is_open = 0;
-#if defined(_WIN32)
-  conf_destroy_win32_hwnd();
-#endif
 }
 
 void conf_reset_render_state(ConfContext* ctx) {

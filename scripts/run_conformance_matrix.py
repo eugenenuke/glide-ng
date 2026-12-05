@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 
@@ -110,6 +111,38 @@ def run_dosbox_target(name: str, dos_exe: Path, ovl_path: Path, dosbox_bin: str,
         return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
 
 
+def merge_winedll_overrides(base_val: str, extra: str) -> str:
+    parts = [p.strip() for p in base_val.split(";") if p.strip()]
+    existing_keys = {p.split("=", 1)[0].strip().lower() for p in parts if "=" in p}
+    for item in extra.split(";"):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        k = item.split("=", 1)[0].strip().lower()
+        if k not in existing_keys:
+            parts.append(item)
+            existing_keys.add(k)
+    return ";".join(parts)
+
+
+def run_wine_staged(name: str, win_exe: Path, td_path: Path,
+                    extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
+    for fname, content in extra_conf.items():
+        (td_path / fname).write_text(content, encoding="utf-8")
+
+    json_out = td_path / "out.json"
+    env = os.environ.copy()
+    env["WINEDEBUG"] = "-all"
+    env["DXVK_LOG_LEVEL"] = "none"
+    env.update(extra_env)
+    env["WINEDLLOVERRIDES"] = merge_winedll_overrides(
+        env.get("WINEDLLOVERRIDES", ""), "winedbg.exe=d"
+    )
+    cmd = ["wine", win_exe.name, "--json=out.json"]
+    rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
+    return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
+
+
 def run_wine_target(name: str, win_exe: Path, dll_dir: Path,
                     extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
@@ -117,16 +150,19 @@ def run_wine_target(name: str, win_exe: Path, dll_dir: Path,
         shutil.copy2(win_exe, td_path / win_exe.name)
         for dll in dll_dir.glob("*.[dD][lL][lL]"):
             shutil.copy2(dll, td_path / dll.name.lower())
-        for fname, content in extra_conf.items():
-            (td_path / fname).write_text(content, encoding="utf-8")
+        return run_wine_staged(name, win_exe, td_path, extra_conf, extra_env, timeout_s)
 
-        json_out = td_path / "out.json"
-        env = os.environ.copy()
-        env["WINEDEBUG"] = "-all"
-        env.update(extra_env)
-        cmd = ["wine", win_exe.name, "--json=out.json"]
-        rc, timed_out, elapsed, raw_out = run_with_watchdog(cmd, td_path, env, timeout_s)
-        return finalize_target_result(name, json_out, rc, timed_out, elapsed, raw_out)
+
+def run_wine_zip_target(name: str, win_exe: Path, zip_path: Path, zip_entries: dict,
+                        extra_conf: dict, extra_env: dict, timeout_s: int) -> dict:
+    with tempfile.TemporaryDirectory(prefix=f"gconf_{name}_") as td:
+        td_path = Path(td)
+        shutil.copy2(win_exe, td_path / win_exe.name)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for member, dst_name in zip_entries.items():
+                data = zf.read(member)
+                (td_path / dst_name).write_bytes(data)
+        return run_wine_staged(name, win_exe, td_path, extra_conf, extra_env, timeout_s)
 
 
 def finalize_target_result(name: str, json_path: Path, rc: int, timed_out: bool,
@@ -250,6 +286,10 @@ def main() -> int:
                     help="Directory containing nGlide glide2x.dll / glide3x.dll")
     ap.add_argument("--dgvoodoo-dir", default=wine_conf.get("DGVOODOO_DIR", ""),
                     help="Directory containing dgVoodoo2 glide2x.dll / glide3x.dll")
+    ap.add_argument("--dgvoodoo263-zip", default=wine_conf.get("DGVOODOO_263_ZIP", ""),
+                    help="Path to dgVoodoo2_63.zip (Wine-compatible 2.6x baseline)")
+    ap.add_argument("--dgvoodoo245-zip", default=wine_conf.get("DGVOODOO_245_ZIP", ""),
+                    help="Path to dgVoodoo2_45.zip (older 2.4x baseline)")
     ap.add_argument("--openglide-lib", default=db_conf.get("OG_LIBS", ""),
                     help="Directory containing OpenGLide libglide2x.so")
     ap.add_argument("--out-md", default="", help="Write Markdown matrix report to path")
@@ -358,6 +398,64 @@ def main() -> int:
             reports.append(run_wine_target(
                 "wine-nglide-g3", g3_win, nglide_dir, {}, {}, args.timeout,
             ))
+
+        dgv_conf_v2 = (
+            "Version = 0x263\n"
+            "[General]\nFullScreenMode = false\n"
+            "[Glide]\nVideoCard = voodoo_2\nOnboardRAM = 8\nMemorySizeOfTMU = 4096\n"
+            "NumberOfTMUs = 2\nForceVerticalSync = false\n"
+            "3DfxWatermark = false\n3DfxSplashScreen = false\n"
+            "[DirectX]\ndgVoodooWatermark = false\n"
+        )
+        dgv_conf_napalm = (
+            "Version = 0x263\n"
+            "[General]\nFullScreenMode = false\n"
+            "[Glide]\nVideoCard = other_greater\nOnboardRAM = 16\nMemorySizeOfTMU = 8192\n"
+            "NumberOfTMUs = 2\nForceVerticalSync = false\n"
+            "3DfxWatermark = false\n3DfxSplashScreen = false\n"
+            "[DirectX]\ndgVoodooWatermark = false\n"
+        )
+
+        dgv263_zip = Path(args.dgvoodoo263_zip) if args.dgvoodoo263_zip else Path("/nonexistent")
+        if dgv263_zip.is_file():
+            if want("wine-dgvoodoo263-g2") and g2_win.is_file():
+                print("Running wine-dgvoodoo263-g2 ...", flush=True)
+                reports.append(run_wine_zip_target(
+                    "wine-dgvoodoo263-g2", g2_win, dgv263_zip,
+                    {"3Dfx/x86/Glide2x.dll": "glide2x.dll"},
+                    {"dgVoodoo.conf": dgv_conf_v2}, {}, args.timeout,
+                ))
+            if want("wine-dgvoodoo263-g3") and g3_win.is_file():
+                print("Running wine-dgvoodoo263-g3 ...", flush=True)
+                reports.append(run_wine_zip_target(
+                    "wine-dgvoodoo263-g3", g3_win, dgv263_zip,
+                    {"3Dfx/x86/Glide3x.dll": "glide3x.dll"},
+                    {"dgVoodoo.conf": dgv_conf_v2}, {}, args.timeout,
+                ))
+            if want("wine-dgvoodoo263-napalm") and g3_win.is_file():
+                print("Running wine-dgvoodoo263-napalm ...", flush=True)
+                reports.append(run_wine_zip_target(
+                    "wine-dgvoodoo263-napalm", g3_win, dgv263_zip,
+                    {"3Dfx/x86/Napalm/Glide3x.dll": "glide3x.dll"},
+                    {"dgVoodoo.conf": dgv_conf_napalm}, {}, args.timeout,
+                ))
+
+        dgv245_zip = Path(args.dgvoodoo245_zip) if args.dgvoodoo245_zip else Path("/nonexistent")
+        if dgv245_zip.is_file():
+            if want("wine-dgvoodoo245-g2") and g2_win.is_file():
+                print("Running wine-dgvoodoo245-g2 ...", flush=True)
+                reports.append(run_wine_zip_target(
+                    "wine-dgvoodoo245-g2", g2_win, dgv245_zip,
+                    {"3Dfx/Glide2x.dll": "glide2x.dll"},
+                    {}, {}, args.timeout,
+                ))
+            if want("wine-dgvoodoo245-g3") and g3_win.is_file():
+                print("Running wine-dgvoodoo245-g3 ...", flush=True)
+                reports.append(run_wine_zip_target(
+                    "wine-dgvoodoo245-g3", g3_win, dgv245_zip,
+                    {"3Dfx/Glide3x.dll": "glide3x.dll"},
+                    {}, {}, args.timeout,
+                ))
 
     md = render_markdown(reports)
     print("\n" + md)
