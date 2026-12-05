@@ -156,7 +156,7 @@ INI_TEST="${TMP_ROOT}/nfs5.ini"
 printf '[NFS5]\r\nThrashDriver=opengl1\r\nSingleProcAffinity=1\r\n' > "$INI_TEST"
 set_ini_key "$INI_TEST" "NFS5" "thrashdriver" "glide3x"
 set_ini_key "$INI_TEST" "NFS5" "NoMovies" "1"
-INI_BYTES="$(xxd -p "$INI_TEST" | tr -d '\n')"
+INI_BYTES="$(od -An -tx1 "$INI_TEST" | tr -d ' \n')"
 INI_TXT="$(tr -d '\r' < "$INI_TEST")"
 assert_contains "set_ini_key preserves CRLF" "$INI_BYTES" "0d0a"
 assert_contains "set_ini_key updates key case-insensitively" "$INI_TXT" "thrashdriver=glide3x"
@@ -431,8 +431,16 @@ GAME_ENV=("SDL_GAMECONTROLLERCONFIG=0500test,PS4 Controller,a:b0")
 EOF
 ln -sf "$GLIDE_WINE" "${MOCK_ROOT}/game/run.sh"
 
+# Provide mock system wine/wineserver/umu-run stubs so dry-run tests do not
+# require host Wine or umu-launcher on headless CI runners.
+mkdir -p "${MOCK_ROOT}/bin"
+printf '#!/usr/bin/env bash\necho "mock-wine"\n' > "${MOCK_ROOT}/bin/wine"
+printf '#!/usr/bin/env bash\nexit 0\n' > "${MOCK_ROOT}/bin/wineserver"
+printf '#!/usr/bin/env bash\necho "mock-umu-run"\n' > "${MOCK_ROOT}/bin/umu-run"
+chmod +x "${MOCK_ROOT}/bin/wine" "${MOCK_ROOT}/bin/wineserver" "${MOCK_ROOT}/bin/umu-run"
+
 run_mock() {
-  GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "${MOCK_ROOT}/game/run.sh" "$@"
+  PATH="${MOCK_ROOT}/bin:${PATH}" GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "${MOCK_ROOT}/game/run.sh" "$@"
 }
 
 MOCK_WIN="${MOCK_ROOT//\//\\}"
