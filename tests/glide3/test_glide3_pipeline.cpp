@@ -2773,3 +2773,136 @@ TEST_CASE("Glide 3.x: Batched VertexArray Triangle, Strip, Fan & Polygon Parity"
 #endif
 }
 
+TEST_CASE(
+    "Glide 3.x grDepthRange(0, 1) preserves [1..65535] W-buffer range across "
+    "backends",
+    "[Glide3][Depth][WBuffer]") {
+#if defined(__unix__) && !defined(__APPLE__)
+  void* handle = OpenGlide3Handle();
+  REQUIRE(handle != nullptr);
+
+  using InitFunc = void (*)();
+  using ShutdownFunc = void (*)();
+  using SstSelectFunc = void (*)(int);
+  using WinOpenFunc = FxU32 (*)(AnyPtr, FxU32, FxU32, FxU32, FxU32, int, int);
+  using WinCloseFunc = FxBool (*)(FxU32);
+  using ResetFunc = FxBool (*)(FxU32);
+  using LayoutFunc = void (*)(FxU32, FxI32, FxU32);
+  using CoordSpaceFunc = void (*)(FxU32);
+  using ViewportFunc = void (*)(FxI32, FxI32, FxI32, FxI32);
+  using DepthRangeFunc = void (*)(FxFloat, FxFloat);
+  using DepthModeFunc = void (*)(FxI32);
+  using DepthFncFunc = void (*)(FxI32);
+  using DepthMaskFunc = void (*)(FxBool);
+  using ClearFunc = void (*)(FxU32, FxU8, FxU32);
+  using ColorCombineFunc =
+      void (*)(FxI32, FxI32, FxI32, FxI32, FxBool);
+  using DrawTriFunc = void (*)(const void*, const void*, const void*);
+  using ReadRegionFunc =
+      FxBool (*)(FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*);
+
+  auto glideInit = reinterpret_cast<InitFunc>(::dlsym(handle, "grGlideInit"));
+  auto glideShutdown =
+      reinterpret_cast<ShutdownFunc>(::dlsym(handle, "grGlideShutdown"));
+  auto sstSelect =
+      reinterpret_cast<SstSelectFunc>(::dlsym(handle, "grSstSelect"));
+  auto winOpen =
+      reinterpret_cast<WinOpenFunc>(::dlsym(handle, "grSstWinOpen"));
+  auto winClose =
+      reinterpret_cast<WinCloseFunc>(::dlsym(handle, "grSstWinClose"));
+  auto resetFn = reinterpret_cast<ResetFunc>(::dlsym(handle, "grReset"));
+  auto vertexLayout =
+      reinterpret_cast<LayoutFunc>(::dlsym(handle, "grVertexLayout"));
+  auto coordSpace =
+      reinterpret_cast<CoordSpaceFunc>(::dlsym(handle, "grCoordinateSpace"));
+  auto viewport =
+      reinterpret_cast<ViewportFunc>(::dlsym(handle, "grViewport"));
+  auto depthRange =
+      reinterpret_cast<DepthRangeFunc>(::dlsym(handle, "grDepthRange"));
+  auto depthMode =
+      reinterpret_cast<DepthModeFunc>(::dlsym(handle, "grDepthBufferMode"));
+  auto depthFnc =
+      reinterpret_cast<DepthFncFunc>(::dlsym(handle, "grDepthBufferFunction"));
+  auto depthMask =
+      reinterpret_cast<DepthMaskFunc>(::dlsym(handle, "grDepthMask"));
+  auto bufClear =
+      reinterpret_cast<ClearFunc>(::dlsym(handle, "grBufferClear"));
+  auto colorCombine =
+      reinterpret_cast<ColorCombineFunc>(::dlsym(handle, "grColorCombine"));
+  auto drawTri = reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
+  auto readRegion =
+      reinterpret_cast<ReadRegionFunc>(::dlsym(handle, "grLfbReadRegion"));
+
+  REQUIRE(glideInit != nullptr);
+  REQUIRE(depthRange != nullptr);
+  REQUIRE(drawTri != nullptr);
+  REQUIRE(readRegion != nullptr);
+
+  struct WTestVtx {
+    float x, y, oow;
+    float r, g, b, a;
+  };
+
+  for (const char* beName : {"software", "vulkan", "opengl_es"}) {
+    DYNAMIC_SECTION("Backend: " << beName) {
+      ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+      ::setenv("GLIDE_NG_BACKEND", beName, 1);
+
+      glideInit();
+      sstSelect(0);
+      FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                          GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+      REQUIRE(ctx != 0u);
+
+      // Standard Glide 3.x clip-space Z setup sets grDepthRange(0.0f, 1.0f);
+      // returning to window coords with W-buffering must NOT clamp W>=1 to 1.0.
+      coordSpace(GR_CLIP_COORDS);
+      viewport(0, 0, 640, 480);
+      depthRange(0.0f, 1.0f);
+
+      coordSpace(GR_WINDOW_COORDS);
+      resetFn(GR_VERTEX_PARAMETER);
+      vertexLayout(GR_PARAM_XY, offsetof(WTestVtx, x), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_Q, offsetof(WTestVtx, oow), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_RGB, offsetof(WTestVtx, r), GR_PARAM_ENABLE);
+      vertexLayout(GR_PARAM_A, offsetof(WTestVtx, a), GR_PARAM_ENABLE);
+
+      colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+      depthMode(GR_DEPTHBUFFER_WBUFFER);
+      depthFnc(GR_CMP_LESS);
+      depthMask(FXTRUE);
+      bufClear(0xFF000000u, 0, 0xFFFFu);
+
+      // Draw near green triangle (W=2, oow=0.5), then far red triangle (W=10, oow=0.1)
+      WTestVtx nearTri[3] = {
+          {100.0f, 100.0f, 0.5f, 0.0f, 255.0f, 0.0f, 255.0f},
+          {300.0f, 100.0f, 0.5f, 0.0f, 255.0f, 0.0f, 255.0f},
+          {200.0f, 300.0f, 0.5f, 0.0f, 255.0f, 0.0f, 255.0f},
+      };
+      WTestVtx farTri[3] = {
+          {100.0f, 100.0f, 0.1f, 255.0f, 0.0f, 0.0f, 255.0f},
+          {300.0f, 100.0f, 0.1f, 255.0f, 0.0f, 0.0f, 255.0f},
+          {200.0f, 300.0f, 0.1f, 255.0f, 0.0f, 0.0f, 255.0f},
+      };
+      drawTri(&nearTri[0], &nearTri[1], &nearTri[2]);
+      drawTri(&farTri[0], &farTri[1], &farTri[2]);
+
+      uint16_t px = 0u;
+      REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 200u, 180u, 1u, 1u, 2u, &px) ==
+              FXTRUE);
+      const uint32_t r5 = (px >> 11) & 0x1Fu;
+      const uint32_t g6 = (px >> 5) & 0x3Fu;
+      const uint32_t b5 = px & 0x1Fu;
+      CHECK(r5 <= 4u);
+      CHECK(g6 >= 58u);
+      CHECK(b5 <= 4u);
+
+      winClose(ctx);
+      glideShutdown();
+    }
+  }
+  ::dlclose(handle);
+#endif
+}
+

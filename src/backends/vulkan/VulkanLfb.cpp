@@ -596,8 +596,8 @@ bool VulkanBackend::WriteAuxDepthLFB_Locked(
       const uint16_t d16 = rowIn[x];
       if (rowRef && d16 == rowRef[x]) continue;
       shadowRow[dstX + x] = d16;
-      const float dNorm =
-          DecodeAuxDepth16ToNorm(d16, m_depthMode, m_depthNear, m_depthFar);
+      const float dNorm = DecodeAuxDepth16ToNorm(
+          d16, m_depthMode, GetEffectiveWDepthNear(), GetEffectiveWDepthFar());
       const uint32_t u24 = std::min(
           kDepth24MaxU32, static_cast<uint32_t>(dNorm * kDepth24MaxF + 0.5f));
       // B8G8R8A8_UNORM little-endian 0xAARRGGBB: R=[23:16], G=[15:8], B=[7:0]
@@ -1494,7 +1494,8 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
         m_auxDepthShadow16.resize(totalPx);
       }
       const uint16_t packed = EncodeNormDepthToAux16(
-          m_clearDepthValue[activeIdx], m_depthMode, m_depthNear, m_depthFar);
+          m_clearDepthValue[activeIdx], m_depthMode, GetEffectiveWDepthNear(),
+          GetEffectiveWDepthFar());
       std::fill(m_auxDepthShadow16.begin(), m_auxDepthShadow16.end(), packed);
       m_auxDepthShadowGpuSlot = -1;
       m_auxDepthShadowValid = true;
@@ -1588,14 +1589,16 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
           vk::PipelineBindPoint::eCompute, m_auxDepthPackPipelineLayout.get(),
           0, 1, &m_auxDepthPackDescSets[slot], 0, nullptr);
 
-      const float depthSpan = m_depthFar - m_depthNear;
+      const float wNear = GetEffectiveWDepthNear();
+      const float wFar = GetEffectiveWDepthFar();
+      const float depthSpan = wFar - wNear;
       const AuxDepthPackPushConstants pc{
           m_headlessWidth,
           m_headlessHeight,
           ((m_depthMode == 2u || m_depthMode == 4u) && (depthSpan > 1e-6f))
               ? 1u
               : 0u,
-          m_depthNear,
+          wNear,
           depthSpan,
       };
       m_commandBuffer->pushConstants(m_auxDepthPackPipelineLayout.get(),
@@ -1672,8 +1675,8 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
       m_device->invalidateMappedMemoryRanges(memRange);
     }
     const uint32_t depthMode = m_depthMode;
-    const float depthNear = m_depthNear;
-    const float depthFar = m_depthFar;
+    const float depthNear = GetEffectiveWDepthNear();
+    const float depthFar = GetEffectiveWDepthFar();
     if (m_depthFormat == vk::Format::eD32Sfloat ||
         m_depthFormat == vk::Format::eD32SfloatS8Uint) {
       ConvertDepthToAux16_Float32(reinterpret_cast<const float*>(src),

@@ -261,6 +261,23 @@ class GlideStateTracker : public IGraphicsBackend {
   }
   float GetDepthNear() const { return m_depthNear; }
   float GetDepthFar() const { return m_depthFar; }
+  // Glide 3.x grDepthRange(n, f) with n, f in [0..1] maps GR_CLIP_COORDS
+  // Z-buffer depth (ProjectClipVertex), NOT the hardware [1..65535] W-buffer
+  // range (3dfx h5/glide3/src/distate.c). Preserve [1..65535] for W-buffering
+  // when depthNear/depthFar lie in [0..1], while honoring explicit non-[0..1]
+  // W ranges (e.g. legacy test_glide3_pipeline.cpp depthRange(2, 10)).
+  float GetEffectiveWDepthNear() const noexcept {
+    return (m_depthNear >= 0.0f && m_depthNear <= 1.0f &&
+            m_depthFar >= 0.0f && m_depthFar <= 1.0f)
+               ? 1.0f
+               : m_depthNear;
+  }
+  float GetEffectiveWDepthFar() const noexcept {
+    return (m_depthNear >= 0.0f && m_depthNear <= 1.0f &&
+            m_depthFar >= 0.0f && m_depthFar <= 1.0f)
+               ? 65535.0f
+               : m_depthFar;
+  }
   uint32_t GetDitherMode() const { return m_ditherMode; }
   uint32_t GetStippleMode() const { return m_stippleMode; }
   uint32_t GetStipplePattern() const { return m_stipplePattern; }

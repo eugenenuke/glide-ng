@@ -2167,8 +2167,8 @@ void SoftwareBackend::ResolveActiveState() {
   state.depthCompareOp = m_depthCompareOp;
   state.depthMask = m_depthMask;
   state.depthBiasLevel = m_depthBiasLevel;
-  state.depthNear = m_depthNear;
-  state.depthFar = m_depthFar;
+  state.depthNear = GetEffectiveWDepthNear();
+  state.depthFar = GetEffectiveWDepthFar();
   state.ditherMode = m_ditherMode;
   state.stippleMode = m_stippleMode;
   state.stipplePattern = m_stipplePattern;

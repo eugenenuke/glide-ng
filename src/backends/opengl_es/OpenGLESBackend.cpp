@@ -1414,8 +1414,8 @@ bool OpenGLESBackend::WriteAuxDepthLFB_Locked(
       const uint16_t d16 = rowIn[x];
       if (rowRef && d16 == rowRef[x]) continue;
       shadowRow[dstX + x] = d16;
-      const float dNorm =
-          DecodeAuxDepth16ToNorm(d16, m_depthMode, m_depthNear, m_depthFar);
+      const float dNorm = DecodeAuxDepth16ToNorm(
+          d16, m_depthMode, GetEffectiveWDepthNear(), GetEffectiveWDepthFar());
       const uint32_t u24 = std::min(
           kDepth24MaxU32, static_cast<uint32_t>(dNorm * kDepth24MaxF + 0.5f));
       // GL_RGBA/GL_UNSIGNED_BYTE little-endian bytes: [0]=R, [1]=G, [2]=B, [3]=A
@@ -2024,8 +2024,8 @@ bool OpenGLESBackend::ReadbackAuxDepthToShadow_Locked() {
   }
 
   const uint32_t depthMode = m_depthMode;
-  const float depthNear = m_depthNear;
-  const float depthFar = m_depthFar;
+  const float depthNear = GetEffectiveWDepthNear();
+  const float depthFar = GetEffectiveWDepthFar();
 
 #if defined(_WIN32)
   if (m_auxDepthFloatScratch.size() < totalPx) {

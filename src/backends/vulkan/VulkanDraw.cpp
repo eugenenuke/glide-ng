@@ -38,7 +38,8 @@ void VulkanBackend::RecordAuxShadowTriangle_Locked(const ModernVertex& a,
   }
   m_cpuAuxShadow.EnqueueTriangle(a, b, c, m_cullMode, m_sstOrigin, m_depthMode,
                                  m_depthCompareOp, m_depthBiasLevel,
-                                 m_depthNear, m_depthFar, x0, y0, x1, y1);
+                                 GetEffectiveWDepthNear(),
+                                 GetEffectiveWDepthFar(), x0, y0, x1, y1);
 }
 
 void VulkanBackend::ClearBuffer(uint32_t color, uint32_t alpha, float z,
@@ -171,8 +172,8 @@ void VulkanBackend::ClearBufferExt(uint32_t color, uint32_t alpha, float z,
     if (isSampleMaskedClear || (m_tbufferWriteMask & 0x0Fu) != 0x0Fu) {
       m_cpuAuxShadow.AbortFrame();
     } else {
-      const uint16_t clearVal16 =
-          EncodeNormDepthToAux16(z, m_depthMode, m_depthNear, m_depthFar);
+      const uint16_t clearVal16 = EncodeNormDepthToAux16(
+          z, m_depthMode, GetEffectiveWDepthNear(), GetEffectiveWDepthFar());
       m_cpuAuxShadow.OnDepthClear(
           clearVal16, m_headlessWidth, m_headlessHeight,
           static_cast<uint32_t>(clipRect.offset.x),
@@ -1049,8 +1050,8 @@ void VulkanBackend::FlushBatch(bool fromStateFlush) {
     PushConstants pcs{};
     PopulatePushConstants(pcs);
     const float biasNorm = DecodeAuxDepth16ToNorm(
-        static_cast<uint16_t>(m_depthBiasLevel), m_depthMode, m_depthNear,
-        m_depthFar);
+        static_cast<uint16_t>(m_depthBiasLevel), m_depthMode,
+        GetEffectiveWDepthNear(), GetEffectiveWDepthFar());
 
     // Pass 1: depth compare against biasNorm -> stamp stencil bit 0x80
     PushConstants pcs1 = pcs;
@@ -1368,8 +1369,8 @@ void VulkanBackend::PopulatePushConstants(PushConstants& pcs) {
   pcs.texChromaMax1 = packedTexChromaMax[1];
 
   // Phase 4 additions: depth range, stipple pattern, and packed flags
-  pcs.depthNear = m_depthNear;
-  pcs.depthFar = m_depthFar;
+  pcs.depthNear = GetEffectiveWDepthNear();
+  pcs.depthFar = GetEffectiveWDepthFar();
   pcs.stipplePattern = m_stipplePattern;
 
   uint32_t flags = 0;

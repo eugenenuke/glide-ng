@@ -1492,8 +1492,8 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   }
 
   if (dirtyMask & kGlesDirtyDepthRange) {
-    if (u.uDepthNear != -1) glUniform1f(u.uDepthNear, m_depthNear);
-    if (u.uDepthFar != -1) glUniform1f(u.uDepthFar, m_depthFar);
+    if (u.uDepthNear != -1) glUniform1f(u.uDepthNear, GetEffectiveWDepthNear());
+    if (u.uDepthFar != -1) glUniform1f(u.uDepthFar, GetEffectiveWDepthFar());
   }
 
   if (dirtyMask & kGlesDirtyDitherStipple) {

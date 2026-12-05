@@ -424,9 +424,11 @@ void SoftwareBackendBase::SyncSwAuxShadow_Locked() {
       (m_swAuxShadowW != guestW || m_swAuxShadowH != guestH ||
        m_swAuxShadowStride != targetStride ||
        m_swAuxShadow16.size() < requiredWords);
+  const float wNear = GetEffectiveWDepthNear();
+  const float wFar = GetEffectiveWDepthFar();
   const bool depthMappingChanged =
       (m_swAuxShadowDepthMode != m_depthMode ||
-       m_swAuxShadowNear != m_depthNear || m_swAuxShadowFar != m_depthFar);
+       m_swAuxShadowNear != wNear || m_swAuxShadowFar != wFar);
 
   if (layoutChanged) {
     m_swAuxShadowW = guestW;
@@ -445,8 +447,8 @@ void SoftwareBackendBase::SyncSwAuxShadow_Locked() {
   }
 
   m_swAuxShadowDepthMode = m_depthMode;
-  m_swAuxShadowNear = m_depthNear;
-  m_swAuxShadowFar = m_depthFar;
+  m_swAuxShadowNear = wNear;
+  m_swAuxShadowFar = wFar;
 
   if (!m_swAuxShadowFullDirty && m_swAuxDirtyTileList.empty()) {
     return;
@@ -485,8 +487,8 @@ void SoftwareBackendBase::SyncSwAuxShadow_Locked() {
   uint16_t* shadowBase = m_swAuxShadow16.data();
   const uint32_t ssaa = m_ssaaScale;
   const uint32_t mode = m_depthMode;
-  const float dNear = m_depthNear;
-  const float dFar = m_depthFar;
+  const float dNear = wNear;
+  const float dFar = wFar;
   const auto& kernels = GetSimdKernels();
 
   if (m_swAuxShadowFullDirty) {
@@ -599,14 +601,15 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
       const uint32_t depthY = (srcY + y) * m_ssaaScale;
       const float* depthRow =
           m_headlessDepthBuffer.data() + static_cast<size_t>(depthY) * m_headlessWidth;
+      const float wNear = GetEffectiveWDepthNear();
+      const float wFar = GetEffectiveWDepthFar();
       if (m_ssaaScale == 1u) {
         kernels.ConvertDepthToAux16Float32(depthRow + srcX, rowOut, copyW,
-                                           m_depthMode, m_depthNear,
-                                           m_depthFar);
+                                           m_depthMode, wNear, wFar);
       } else {
         for (uint32_t x = 0; x < copyW; ++x) {
           const float d = depthRow[(srcX + x) * m_ssaaScale];
-          rowOut[x] = EncodeNormDepthToAux16(d, m_depthMode, m_depthNear, m_depthFar);
+          rowOut[x] = EncodeNormDepthToAux16(d, m_depthMode, wNear, wFar);
         }
       }
     }
@@ -698,8 +701,8 @@ bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,
       for (uint32_t x = 0; x < copyW; ++x) {
         const uint16_t d16 = rowIn[x];
         if (rowRef && d16 == rowRef[x]) continue;
-        const float dNorm =
-            DecodeAuxDepth16ToNorm(d16, activeMode, m_depthNear, m_depthFar);
+        const float dNorm = DecodeAuxDepth16ToNorm(
+            d16, activeMode, GetEffectiveWDepthNear(), GetEffectiveWDepthFar());
         if (d16 == 0u) ++zeroCount;
         ++modifiedDepth;
         const uint32_t gx = dstX + x;
