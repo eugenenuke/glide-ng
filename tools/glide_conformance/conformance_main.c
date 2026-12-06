@@ -289,7 +289,11 @@ static void probe_hardware_caps(ConfContext* ctx) {
       if (hw.num_sst > 0) {
         grSstSelect(0);
         if (hw.SSTs[0].type == GR_SSTTYPE_VOODOO) {
-          snprintf(c->hardware_str, sizeof(c->hardware_str), "Voodoo Graphics (SST-1)");
+          if (hw.SSTs[0].sstBoard.VoodooConfig.fbiRev >= 0x100) {
+            snprintf(c->hardware_str, sizeof(c->hardware_str), "Voodoo2 (CVG)");
+          } else {
+            snprintf(c->hardware_str, sizeof(c->hardware_str), "Voodoo Graphics (SST-1)");
+          }
           c->num_tmu    = hw.SSTs[0].sstBoard.VoodooConfig.nTexelfx;
           c->fb_ram_kb  = hw.SSTs[0].sstBoard.VoodooConfig.fbRam * 1024;
           c->tmu_ram_kb = hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[0].tmuRam * 1024;
