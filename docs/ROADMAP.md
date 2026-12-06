@@ -45,8 +45,10 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 ## Upcoming Milestones
 
 ### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
-- **Status**: `[~] IMPLEMENTED — AWAITING USER VERIFICATION`
-- **Goal**: Add a dedicated pure-C99 `glide211_conformance` binary (Linux + Win98-compatible Win32 `MSVCRT.DLL`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`) validating the pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`/`WriteMode`/`Origin`/`BypassMode`, `guFbWriteRegion`/`guFbReadRegion`, core rasterization/combiners/depth/alpha/fog/textures, and `guTex*` allocator) for cross-validation against authentic 3dfx Win98 `glide.dll`, dgVoodoo2, nGlide, and `gxvk`.
+- **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
+- **Scope**:
+  - `[x]` Added standalone pure-C99 `glide211_conformance` (28 tests across Linux & Win98-compatible Win32 `MSVCRT.DLL` + `i586`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`).
+  - `[x]` Verified `28/28 (100.0%)` across `glide-ng` (Vulkan, OpenGL ES, Software, Wine) and validated against authentic 3dfx Win98 `Glide(tm) Version 2.1.1` on 86Box 7.0 (`26/28 = 92.9%`) alongside dgVoodoo2, `gxvk`, and nGlide.
 
 ### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-shrine-torus-demos`)
 - **Status**: `[ ] PENDING`
