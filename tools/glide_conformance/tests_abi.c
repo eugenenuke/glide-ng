@@ -352,11 +352,13 @@ static ConfStatus test_abi_tex_calc_mem_required(ConfContext* ctx) {
       return CONF_FAIL;
     }
   }
-  if (s_1_332 != 8u) {
+  /* SST-1/CVG use 8-byte texture alignment (1x1 RGB332 -> 8);
+   * H3/Voodoo3/VSA-100 use 16-byte texture alignment (1x1 RGB332 -> 16). */
+  if (s_1_332 != 8u && s_1_332 != 16u) {
     if (s_1_332 == 1u) {
       warns++;
     } else {
-      conf_set_detail(ctx, "1x1 RGB332=%lu (expected 8)", (unsigned long)s_1_332);
+      conf_set_detail(ctx, "1x1 RGB332=%lu (expected 8 or 16)", (unsigned long)s_1_332);
       return CONF_FAIL;
     }
   }
@@ -588,7 +590,7 @@ static ConfStatus test_state_disable_all_effects(ConfContext* ctx) {
 #if GLIDE_VERSION == 3
 /* 11. grQueryResolutions & grReset(GR_VERTEX_PARAMETER) */
 static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
-  static GrResolution res_list[128];
+  GrResolution* res_list = NULL;
   GrResolution tmpl;
   FxI32 bytes_needed, bytes_got, n_entries, i;
   int found_640x480 = 0;
@@ -606,10 +608,14 @@ static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
   }
 
   n_entries = bytes_needed / (FxI32)sizeof(GrResolution);
-  if (n_entries > 128) n_entries = 128;
-  memset(res_list, 0, sizeof(res_list));
+  res_list = (GrResolution*)calloc((size_t)n_entries, sizeof(GrResolution));
+  if (!res_list) {
+    conf_set_detail(ctx, "allocation failed for %ld resolution entries", (long)n_entries);
+    return CONF_FAIL;
+  }
   bytes_got = grQueryResolutions(&tmpl, res_list);
   if (bytes_got <= 0) {
+    free(res_list);
     conf_set_detail(ctx, "grQueryResolutions populate failed (%ld)", (long)bytes_got);
     return CONF_FAIL;
   }
@@ -619,6 +625,7 @@ static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
       break;
     }
   }
+  free(res_list);
   if (!found_640x480) {
     conf_set_detail(ctx, "GR_RESOLUTION_640x480 missing among %ld modes", (long)n_entries);
     return CONF_FAIL;
