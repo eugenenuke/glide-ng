@@ -118,6 +118,9 @@ Markdown reports (`--md`) append a `## Discrepancy Audit (Expected vs. Observed)
 
 Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intentional modern-GPU divergences (e.g., 32-bit presentation without 16-bit 4×4 Bayer dithering, deferred-clear preflight, or missing optional extension procs).
 
+> [!NOTE]
+> A `100.0%` score for `glide-ng 0.9.5+` means all checks currently implemented in this suite pass—it is **not** a claim of 100% bug-free parity with 3dfx silicon across every commercial game. Because this suite is developed alongside `glide-ng`, every test expectation is independently cross-checked against official 3dfx Reference Manuals, `sst1`/`cvg`/`h3`/`h5` driver sources, and authentic 3dfx DOS/Windows 98 drivers on 86Box 7.0 (where authentic drivers pass every check not limited by 86Box's own Voodoo register emulation).
+
 ### Tier 1A — Glide 2.x Scoreboard (75 Tests)
 
 | Target | Platform / Driver | Version | Detected Hardware | PASS | WARN | FAIL | SKIP | Score | Notes |
