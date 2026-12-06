@@ -67,7 +67,7 @@ WINEPREFIX=/path/to/prefix wine reg add "$KEY" /v 'Thrash Resolution' /t REG_SZ 
 
 ```bash
 # Default Vulkan (Voodoo3, unlocks 1600x1200) via gamescope:
-taskset -c 0 gamescope -W 1024 -H 768 -F linear -- \
+gamescope -W 1024 -H 768 -F linear -- \
   env WINEPREFIX=/path/to/prefix WINEDLLOVERRIDES="glide3x=n" \
   GLIDE_NG_CONFIG=/path/to/glide-ng.ini wine ./nfshs.exe
 
@@ -103,7 +103,7 @@ All captures depict the `640×480` frontend menu, *Celtic Ruins* track loading s
 * **Recommended Card Profile (`Voodoo3` vs `Voodoo2`)**: `card_model = Voodoo3` (default in [`glide-ng.ini`](./glide-ng.ini) and [`glide-ng.hq.ini`](./glide-ng.hq.ini)) unlocks **`1600×1200`** in *Options → Graphics → Screen Size* via `grQueryResolutions` (`1280×1024` is not exposed by `voodoo2a.dll`). Use [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) if authentic `Voodoo2` (`3.03`) behavior capped at `1024×768` is preferred.
 * **Menu Text Smoothness (`presentation_filter = linear`)**: The `640×480` frontend menus render typography onto textured Glide 3.x quads. With `presentation_filter = nearest`, non-integer upscaling onto high-DPI displays (such as 1600p/2160p panels) produces uneven pixel rows and stepped menu text on Vulkan and OpenGL ES. Keeping `presentation_filter = linear` smooths the `640×480` menu upscale cleanly across all GPU backends.
 * **24-bit Gradients (`no_dither_sub = true`)**: Disables 16-bit RGB565 dither subtraction to keep twilight skies, atmospheric fog, and car bodywork reflections smooth.
-* **Performance Profile (`1024×768` race, uncapped)**: `voodoo2a.dll` submits ~250–285 draw calls per frame with ~1 state flush per draw and zero LFB writes (`LFB W=0`), making it lightweight on GPU backends (Vulkan ~5.9 ms median / ~170 FPS; OpenGL WGL ~10.1 ms / ~99 FPS) and CPU fill-rate bound on the software rasterizer (~58 ms / ~17 FPS at `1024×768`, ~55 FPS in `640×480` menus).
+* **Performance Profile (`1024×768` race)**: `voodoo2a.dll` submits ~250–285 draw calls per frame with ~1 state flush per draw and zero LFB writes (`LFB W=0`), making it lightweight on GPU backends (Vulkan ~5.9 ms median / ~170 FPS uncapped; OpenGL WGL ~10.1 ms / ~99 FPS uncapped) and hitting the 60 FPS cap on the multi-threaded AVX2 CPU software rasterizer when CPU affinity is left unpinned.
 
 ---
 
@@ -114,7 +114,7 @@ All captures depict the `640×480` frontend menu, *Celtic Ruins* track loading s
 * **Stock `D:\SETUP.EXE` MoveData `-117` Error**: Use the Inno Setup 5.5 replacement installer (`NFS4RCHS.exe`, requires `Version=winxp` in Wine) and re-apply the 3dfx Thrash registry keys afterward, because the installer resets the registry to `Software Renderer` (`softtri`).
 * **`3dsetup.exe` Working Directory**: `3dSetup\3dsetup.exe` reads `3ddata.dat` from the current working directory and fails with `Error! Could not open data file.` if launched from the game root. Run it from inside `3dSetup\` (handled automatically by `./run.sh setup` in [`game.sh`](./game.sh)).
 * **Alternative to `gamescope` (`--no-gamescope --ddraw=cnc-ddraw`)**: Launching with `--no-gamescope` alone can fail DirectDraw mode negotiation on HiDPI/Wayland desktops. Pairing `--no-gamescope` with `--ddraw=cnc-ddraw` provides a clean native fullscreen alternative to `gamescope`.
-* **Single-Core Affinity (`CPU_AFFINITY="0"`)**: Pinning `nfshs.exe` to a single CPU core prevents legacy FMV and race-timer races on multi-core hosts.
+* **Multi-Core Affinity (`CPU_AFFINITY` unset by default)**: Leave `CPU_AFFINITY` unset so `glide-ng`'s multi-threaded AVX2/AVX-512 Software rasterizer scales across all cores (reaches the 60 FPS cap at `1024×768`, vs ~17 FPS when pinned to a single core). Only enable `# CPU_AFFINITY="0"` in [`game.sh`](./game.sh) if legacy FMV or race-timer races appear on a specific host.
 
 ### Useful Controls
 * `Arrow Keys` — Steer / Accelerate / Brake

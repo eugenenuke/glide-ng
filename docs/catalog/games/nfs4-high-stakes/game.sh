@@ -6,8 +6,10 @@ GAME_MEDIA_DIR="${MEDIA_DIR}/3DFX/Need for Speed High Stakes"
 WIN_GAME_DIR="Program Files (x86)/Need For Speed Road Challenge (High Stakes)"
 RUN_CMD=("nfshs.exe")
 
-# Single-core CPU affinity avoids legacy FMV / timing races on multi-core hosts.
-CPU_AFFINITY="0"
+# Leave CPU_AFFINITY unset by default so glide-ng's multi-threaded AVX2/AVX-512
+# Software rasterizer can scale across cores (reaches 60 FPS at 1024x768).
+# Uncomment only if you encounter legacy FMV / timer races on a specific host:
+# CPU_AFFINITY="0"
 DEFAULT_GAMESCOPE="1024x768"
 GAMESCOPE_ARGS=("-F" "linear")
 
