@@ -887,12 +887,20 @@ static C211Status t_depth_wz(C211Ctx* ctx) {
 }
 
 static C211Status t_alpha_blend_chroma(C211Ctx* ctx) {
-  uint16_t pb = 0, pk = 0, pnk = 0;
+  uint16_t pb = 0, pk = 0, pnk = 0, pla = 0;
   reset_state();
   grBufferClear(0x000000FFu, 0, 0xFFFFu); /* Blue */
   grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA, GR_BLEND_ONE, GR_BLEND_ZERO);
   grConstantColorValue(0x80FF0000u); /* 50% Red */
   draw_quad(20, 20, 80, 80, 0, 1.0f, 255, 0, 0, 128, 0, 0, 0, 0);
+
+  /* GR_COMBINE_FUNCTION_LOCAL_ALPHA with CONSTANT alpha=0xFF -> opaque Red */
+  grConstantColorValue(0xFFFF0000u);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_ZERO,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_CONSTANT, FXFALSE);
+  draw_quad(260, 20, 320, 80, 0, 1.0f, 255, 0, 0, 0, 0, 0, 0, 0);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
   grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
 
   grChromakeyValue(0xFFFF00FFu);
@@ -903,13 +911,15 @@ static C211Status t_alpha_blend_chroma(C211Ctx* ctx) {
   draw_quad(180, 20, 240, 80, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);   /* kept -> Green */
   grChromakeyMode(GR_CHROMAKEY_DISABLE);
 
-  if (!read_bb_px(ctx, 50, 50, &pb) || !read_bb_px(ctx, 130, 50, &pk) || !read_bb_px(ctx, 210, 50, &pnk) ||
-      !near565(pb, 128, 0, 128, 22) || !near565(pk, 0, 0, 255, 10) || !near565(pnk, 0, 255, 0, 10)) {
-    set_detail(ctx, "blend=0x%04x(128,0,128) keyed=0x%04x(B) kept=0x%04x(G)",
-               (unsigned)pb, (unsigned)pk, (unsigned)pnk);
+  if (!read_bb_px(ctx, 50, 50, &pb) || !read_bb_px(ctx, 130, 50, &pk) ||
+      !read_bb_px(ctx, 210, 50, &pnk) || !read_bb_px(ctx, 290, 50, &pla) ||
+      !near565(pb, 128, 0, 128, 22) || !near565(pk, 0, 0, 255, 10) ||
+      !near565(pnk, 0, 255, 0, 10) || !near565(pla, 255, 0, 0, 12)) {
+    set_detail(ctx, "blend=0x%04x(128,0,128) keyed=0x%04x(B) kept=0x%04x(G) local_alpha=0x%04x(R)",
+               (unsigned)pb, (unsigned)pk, (unsigned)pnk, (unsigned)pla);
     return C211_FAIL;
   }
-  set_detail(ctx, "SRC_ALPHA blend & grChromakeyMode punch-through verified");
+  set_detail(ctx, "SRC_ALPHA blend, LOCAL_ALPHA & grChromakeyMode verified");
   return C211_PASS;
 }
 

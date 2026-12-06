@@ -137,9 +137,9 @@ static ConfStatus test_combine_factors(ConfContext* ctx) {
   return CONF_PASS;
 }
 
-/* 3. grAlphaCombine routing (iterated alpha + invert feeding alpha blend) */
+/* 3. grAlphaCombine routing (iterated alpha, invert, and LOCAL_ALPHA feeding alpha blend) */
 static ConfStatus test_combine_alpha_routing(ConfContext* ctx) {
-  uint16_t px_iter = 0, px_inv = 0;
+  uint16_t px_iter = 0, px_inv = 0, px_la = 0;
 
   conf_reset_render_state(ctx);
   grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
@@ -156,22 +156,31 @@ static ConfStatus test_combine_alpha_routing(ConfContext* ctx) {
   grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
                  GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXTRUE);
   conf_draw_quad(140, 40, 200, 100, 0, 1.0f, 255, 0, 0, 192);
+
+  /* GR_COMBINE_FUNCTION_LOCAL_ALPHA with CONSTANT alpha=0x80 (50%) -> (128, 0, 128) */
+  grConstantColorValue(0x80FF0000u);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_ZERO,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_CONSTANT, FXFALSE);
+  conf_draw_quad(240, 40, 300, 100, 0, 1.0f, 255, 0, 0, 0);
   conf_finish();
 
   if (!conf_read_backbuffer_pixel(ctx,  70, 70, &px_iter) ||
-      !conf_read_backbuffer_pixel(ctx, 170, 70, &px_inv)) {
+      !conf_read_backbuffer_pixel(ctx, 170, 70, &px_inv) ||
+      !conf_read_backbuffer_pixel(ctx, 270, 70, &px_la)) {
     return CONF_FAIL;
   }
   if (!conf_rgb565_near(px_iter, 191, 0, 64, 18) ||
-      !conf_rgb565_near(px_inv, 64, 0, 191, 18)) {
-    uint8_t r1, g1, b1, r2, g2, b2;
+      !conf_rgb565_near(px_inv, 64, 0, 191, 18) ||
+      !conf_rgb565_near(px_la, 128, 0, 128, 22)) {
+    uint8_t r1, g1, b1, r2, g2, b2, r3, g3, b3;
     conf_unpack_rgb565(px_iter, &r1, &g1, &b1);
     conf_unpack_rgb565(px_inv, &r2, &g2, &b2);
-    conf_set_detail(ctx, "iter=(%u,%u,%u)[191,0,64] inv=(%u,%u,%u)[64,0,191]",
-                    r1, g1, b1, r2, g2, b2);
+    conf_unpack_rgb565(px_la, &r3, &g3, &b3);
+    conf_set_detail(ctx, "iter=(%u,%u,%u)[191,0,64] inv=(%u,%u,%u)[64,0,191] local_alpha=(%u,%u,%u)[128,0,128]",
+                    r1, g1, b1, r2, g2, b2, r3, g3, b3);
     return CONF_FAIL;
   }
-  conf_set_detail(ctx, "grAlphaCombine iterated & invert verified");
+  conf_set_detail(ctx, "grAlphaCombine iterated, invert & LOCAL_ALPHA verified");
   return CONF_PASS;
 }
 
