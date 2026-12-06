@@ -636,6 +636,42 @@ static void collect_glide_info(ReportData* r) {
  * 2) On 640x480: LFB 565 lock/write/swap/readback + grLfbWriteRegion roundtrip
  * 3) On 640x480: TMU0 (and TMU1 if present) 64x64 RGB565 download + bind
  */
+#ifdef _WIN32
+static LRESULT CALLBACK probe_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static HWND create_probe_hwnd(void) {
+  static int registered = 0;
+  HWND hwnd;
+  if (!registered) {
+    WNDCLASSA wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = probe_wndproc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "GlideInfoProbeWnd";
+    wc.style = CS_OWNDC;
+    if (RegisterClassA(&wc) != 0) {
+      registered = 1;
+    }
+  }
+  hwnd = CreateWindowExA(0, "GlideInfoProbeWnd", "glide_info",
+                         WS_POPUP | WS_VISIBLE,
+                         0, 0, 640, 480, NULL, NULL,
+                         GetModuleHandleA(NULL), NULL);
+  if (hwnd) {
+    MSG msg;
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
+    while (PeekMessageA(&msg, hwnd, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessageA(&msg);
+    }
+  }
+  return hwnd;
+}
+#endif
+
 static void run_active_probe(ReportData* r) {
   static const struct {
     const char* label;
@@ -653,9 +689,7 @@ static void run_active_probe(ReportData* r) {
   int max_tmu;
   FxU32 probe_hwnd = 0;
 #ifdef _WIN32
-  HWND win_hwnd = CreateWindowA("STATIC", "glide_info", WS_POPUP,
-                                0, 0, 640, 480, NULL, NULL,
-                                GetModuleHandleA(NULL), NULL);
+  HWND win_hwnd = create_probe_hwnd();
   probe_hwnd = (FxU32)(uintptr_t)win_hwnd;
 #endif
 
