@@ -165,6 +165,15 @@ load_global_config() {
     DGVOODOO_NAPALM_DIR="${DGVOODOO_DIR}/Napalm"
   fi
 
+  # Prefer user's configured DGVOODOO_DIR for versioned subdirs when it holds
+  # versioned folders (instead of top-level DLLs) before falling back to Lutris.
+  if [[ -z "$DGVOODOO_VERSIONS_DIR" && -n "$DGVOODOO_DIR" && -d "$DGVOODOO_DIR" ]]; then
+    if [[ -z "$(discover_first_win32_glide_dir "$DGVOODOO_DIR")" ]]; then
+      DGVOODOO_VERSIONS_DIR="$DGVOODOO_DIR"
+      DGVOODOO_DIR=""
+    fi
+  fi
+
   if [[ -z "$DGVOODOO_VERSIONS_DIR" && -d "${HOME}/.local/share/lutris/runtime/dgvoodoo2" ]]; then
     DGVOODOO_VERSIONS_DIR="${HOME}/.local/share/lutris/runtime/dgvoodoo2"
   fi

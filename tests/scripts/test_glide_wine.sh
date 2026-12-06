@@ -813,6 +813,13 @@ else
   PASS=$((PASS + 1))
 fi
 
+# DGVOODOO_DIR containing versioned subdirs (no top-level DLLs) auto-promotes
+# to DGVOODOO_VERSIONS_DIR before any Lutris fallback.
+OUT="$(DGVOODOO_VERSIONS_DIR="" DGVOODOO_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo@2.63 --dry-run 2>&1)"
+assert_contains "DGVOODOO_DIR with versioned subdirs auto-promotes for @version" "$OUT" 'dgv\\2.63'
+OUT="$(DGVOODOO_VERSIONS_DIR="" DGVOODOO_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo@fakever 2>&1 || true)"
+assert_contains "DGVOODOO_DIR auto-promotion error points to DGVOODOO_DIR" "$OUT" "not found in ${VER_ROOT}/dgv"
+
 echo ""
 echo "Summary: ${PASS} passed, ${FAIL} failed."
 (( FAIL == 0 ))
