@@ -27,7 +27,7 @@ Criterion Studios' September 1996 sci-fi vehicle combat title *Scorched Planet* 
 | Executable / Renderer | Graphics API | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
 | **`spvoodoo.exe` + `rwdlvood.dll`** | **Glide 2.11 (`glide.dll`)** | **Yes (Recommended)** | Authentic 1996 RenderWare 3dfx Voodoo Graphics build (`D:\voodoo\`). Omit the CD's bundled 1996 `glide.dll`, `sst1init.dll`, and `fxmemmap.vxd`. |
-| **`splanetw.exe`** | Win32 Software (8-bit) | No *(Fails on stock WineD3D)* | Unfiltered Win32 software renderer; fails to start on WineD3D (`P8 texture loaded without a palette`), making `spvoodoo.exe` + `glide-ng` the reliable path on Linux/Wine. |
+| **`splanetw.exe`** | Win32 Software (8-bit) | No *(Comparison baseline)* | Unfiltered 8-bit Win32 software renderer; fails on stock WineD3D (`P8` palette), but runs cleanly via `--variant=software` (`RUN_DDRAW_software="dxwrapper"` in [`game.sh`](./game.sh)). |
 
 ---
 
@@ -65,6 +65,7 @@ All captures depict the `640×480` Options menu, LFB-rendered Smacker FMV briefi
 | ![Options Menu](./screenshots/01_options_menu.webp)<br>**1. Options Menu (`640×480`, Glide 2.11 Vulkan)**<br>Write-only LFB fiery backdrop paired with `SRC_ALPHA`-blended 3D icon widgets. | ![Mission Briefing FMV](./screenshots/02_mission_briefing.webp)<br>**2. Mission Briefing FMV (`640×480`, Glide 2.11 HQ)**<br>Smacker video playback (`smackw32.dll`) blitted cleanly through Glide 2.11 LFB writes. |
 | ![Stage 1 Vulkan 1x](./screenshots/03_stage1_vk.webp)<br>**3. Stage 1 Colony Approach — Vulkan `1×` ([`glide-ng.ini`](./glide-ng.ini))**<br>Bilinear-filtered desert dunes, dusk sky horizon, colony domes, and green cockpit radar. | ![Stage 1 Vulkan 4x MSAA HQ](./screenshots/04_stage1_hq.webp)<br>**4. Stage 1 Colony Approach — Vulkan `4× MSAA` HQ ([`glide-ng.hq.ini`](./glide-ng.hq.ini))**<br>Anti-aliased colony silhouettes and dune ridges with smooth 24-bit sunset gradients (`no_dither_sub = true`). |
 | ![Stage 1 OpenGL WGL](./screenshots/05_stage1_gl.webp)<br>**5. Stage 1 Colony Approach — OpenGL 3.3 Core / WGL (`--gl`)**<br>Exact parity with Vulkan across terrain shading, fog distance, and cockpit instruments. | ![Stage 1 Software AVX2](./screenshots/06_stage1_sw.webp)<br>**6. Stage 1 Colony Approach — CPU Software AVX2 ([`glide-ng.software.ini`](./glide-ng.software.ini))**<br>Pure CPU reference rasterizer matching GPU backends across both 3D terrain and `LOCAL_ALPHA` menu widgets (~276 FPS uncapped). |
+| ![Comparison Baseline Software Menu](./screenshots/07_ref_software_menu.webp)<br>**7. Comparison Baseline — Win32 Software Menu (`splanetw.exe` + `dxwrapper`)**<br>8-bit paletted software menu (`--variant=software`), noticeably coarser than Glide 2.11. | ![Comparison Baseline Software Stage 1](./screenshots/08_ref_software_stage1.webp)<br>**8. Comparison Baseline — Win32 Software Stage 1 (`splanetw.exe` + `dxwrapper`)**<br>Blocky unfiltered terrain and colony domes, contrasting sharply with Glide 2.11 bilinear filtering and `4× MSAA`. |
 
 ---
 

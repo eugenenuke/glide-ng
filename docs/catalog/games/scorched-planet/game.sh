@@ -31,6 +31,7 @@ REG_KEYS=(
 # === Optional Multi-Variant Overrides (--variant=NAME) ========================
 RUN_CMD_software=("splanetw.exe")
 RUN_WRAPPER_software="native"
+RUN_DDRAW_software="dxwrapper"
 RUN_GAMESCOPE_software="640x480"
 
 # === Lifecycle Hooks ==========================================================
