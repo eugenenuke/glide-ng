@@ -158,7 +158,7 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 
 | Target | Platform / Driver | Version | Detected Hardware | PASS | WARN | FAIL | SKIP | Score | Notes |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`glide-ng 0.9.5+` (Vulkan / GLES / Software / Wine)** | Linux (`libglide.so`) & Wine (`glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 28 | 0 | 0 | 0 | **100.0%** | Identical 28/28 across all 3 Linux backends and Wine |
+| **`glide-ng 0.9.5+` (Vulkan / GLES / Software / Wine)** | Linux (`libglide.so`) & Wine (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 28 | 0 | 0 | 0 | **100.0%** | Identical 28/28 across all 3 Linux backends and Wine |
 | **86Box 7.0 + 3dfx Voodoo Graphics** | Windows 98 (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Authentic 3dfx `Glide(tm) Version 2.1.1`; fails 86Box LFB clip & `guFbReadRegion` |
 | **dgVoodoo2 2.63** | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Passes fixed-1024-stride LFB, `LOWER_LEFT`, `grSstPassthruMode`, `guTex*` |
 | **dgVoodoo2 2.8.2** | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 25 | 0 | 3 | 0 | **89.3%** | Additionally fails `lfb.write_modes_555_888` under Wine |

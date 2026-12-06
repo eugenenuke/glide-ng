@@ -229,7 +229,7 @@ bool ParseCardModelString(const std::string& rawStr, CardModel& outModel) {
 }
 
 bool ParseApiVersionString(const std::string& rawStr, ApiVersion& outVer) {
-    if (rawStr == "2.1" || rawStr == "2.10" || rawStr == "2.11") { outVer = ApiVersion::GLIDE_2_11; return true; }
+    if (rawStr == "2.1" || rawStr == "2.10" || rawStr == "2.11" || rawStr == "2.1.1") { outVer = ApiVersion::GLIDE_2_11; return true; }
     if (rawStr == "2.3" || rawStr == "2.30") { outVer = ApiVersion::GLIDE_2_30; return true; }
     if (rawStr == "2.4" || rawStr == "2.40") { outVer = ApiVersion::GLIDE_2_40; return true; }
     if (rawStr == "2.42") { outVer = ApiVersion::GLIDE_2_42; return true; }

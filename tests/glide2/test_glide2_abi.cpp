@@ -148,7 +148,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     std::string version(verBuf);
     REQUIRE((version == "2.56" || version == "2.48" || version == "2.61" ||
              version == "2.43" || version == "2.40" || version == "2.42" ||
-             version == "2.11"));
+             version == "2.1.1"));
 
     GrHwConfiguration hw;
     std::memset(&hw, 0xA5, sizeof(hw));  // Ensure grSstQueryHardware initializes all fields

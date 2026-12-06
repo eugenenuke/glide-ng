@@ -90,7 +90,7 @@ TEST_CASE("Glide 2.11: Default SST-1 Profile & Hardware Identity", "[Glide211][P
 
   char ver[128] = {};
   grGlideGetVersion(ver);
-  CHECK(std::string(ver).find("2.11") != std::string::npos);
+  CHECK(std::string(ver).find("2.1.1") != std::string::npos);
 
   const auto& cfg = GlideWrapper::EmulationRegistry::GetInstance().GetConfig();
   CHECK(cfg.model == GlideWrapper::CardModel::VoodooGraphics);

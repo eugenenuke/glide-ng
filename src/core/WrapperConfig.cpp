@@ -210,7 +210,7 @@ ApiVersion GetDefaultGlide3Version(CardModel model) {
 
 const char* FormatApiVersionString(ApiVersion ver) {
     switch (ver) {
-        case ApiVersion::GLIDE_2_11: return "2.11";
+        case ApiVersion::GLIDE_2_11: return "2.1.1";
         case ApiVersion::GLIDE_2_30: return "2.30";
         case ApiVersion::GLIDE_2_40: return "2.40";
         case ApiVersion::GLIDE_2_42: return "2.42";
