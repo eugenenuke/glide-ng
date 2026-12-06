@@ -651,6 +651,13 @@ static void run_active_probe(ReportData* r) {
   ProbeResults* p = &r->probe;
   int i;
   int max_tmu;
+  FxU32 probe_hwnd = 0;
+#ifdef _WIN32
+  HWND win_hwnd = CreateWindowA("STATIC", "glide_info", WS_POPUP,
+                                0, 0, 640, 480, NULL, NULL,
+                                GetModuleHandleA(NULL), NULL);
+  probe_hwnd = (FxU32)(uintptr_t)win_hwnd;
+#endif
 
   memset(p, 0, sizeof(*p));
   p->executed = 1;
@@ -664,7 +671,7 @@ static void run_active_probe(ReportData* r) {
 
   for (i = 0; i < MAX_PROBE_RES; ++i) {
 #if GLIDE_VERSION == 3
-    GrContext_t ctx = grSstWinOpen(0, kResList[i].res_enum, GR_REFRESH_60Hz,
+    GrContext_t ctx = grSstWinOpen(probe_hwnd, kResList[i].res_enum, GR_REFRESH_60Hz,
                                    GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT,
                                    2, 1);
     if (ctx != 0) {
@@ -679,7 +686,7 @@ static void run_active_probe(ReportData* r) {
       grSstWinClose(ctx);
     }
 #else
-    if (grSstWinOpen(0, kResList[i].res_enum, GR_REFRESH_60Hz,
+    if (grSstWinOpen(probe_hwnd, kResList[i].res_enum, GR_REFRESH_60Hz,
                      GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT, 2, 1)) {
       p->res[i].opened = 1;
       p->res[i].actual_w = grSstScreenWidth();
@@ -694,12 +701,12 @@ static void run_active_probe(ReportData* r) {
   /* Open 640x480 once for LFB & TMU upload probes */
   {
 #if GLIDE_VERSION == 3
-    GrContext_t ctx = grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+    GrContext_t ctx = grSstWinOpen(probe_hwnd, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                                    GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT,
                                    2, 1);
     int opened = (ctx != 0);
 #else
-    int opened = grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+    int opened = grSstWinOpen(probe_hwnd, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                               GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT,
                               2, 1) ? 1 : 0;
 #endif
@@ -817,6 +824,11 @@ static void run_active_probe(ReportData* r) {
 #endif
     }
   }
+#ifdef _WIN32
+  if (win_hwnd) {
+    DestroyWindow(win_hwnd);
+  }
+#endif
 }
 
 static void print_probe_summary(FILE* out, const ProbeResults* p, int verbose) {

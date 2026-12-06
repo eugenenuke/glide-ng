@@ -983,6 +983,10 @@ static ConfStatus test_raster_clip_coords_viewport(ConfContext* ctx) {
   grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
   grConstantColorValue(0xFF00FF00u);
 
+  /* Per 3dfx cvg/glide3/tests/test32.c:398-403, GR_CLIP_COORDS expects homogeneous
+   * W via GR_PARAM_W (and GR_PARAM_Q disabled) rather than 1/w via GR_PARAM_Q. */
+  grVertexLayout(GR_PARAM_Q, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_DISABLE);
+  grVertexLayout(GR_PARAM_W, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_ENABLE);
   grCoordinateSpace(GR_CLIP_COORDS);
   grViewport(160, 120, 320, 240);
   grDepthRange(0.0f, 1.0f);
@@ -993,9 +997,11 @@ static ConfStatus test_raster_clip_coords_viewport(ConfContext* ctx) {
   conf_set_vert(&q[3], -1.0f,  1.0f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
   grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, q, (FxU32)sizeof(ConfVertex));
 
-  /* Restore WINDOW_COORDS and full 640x480 viewport before readback/return */
+  /* Restore WINDOW_COORDS, GR_PARAM_Q, and full 640x480 viewport before readback */
   grDepthRange(0.0f, 1.0f);
   grCoordinateSpace(GR_WINDOW_COORDS);
+  grVertexLayout(GR_PARAM_W, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_DISABLE);
+  grVertexLayout(GR_PARAM_Q, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_ENABLE);
   grViewport(0, 0, 640, 480);
   conf_finish();
 

@@ -226,7 +226,8 @@ static ConfStatus test_fog_table(ConfContext* ctx) {
   return CONF_PASS;
 }
 
-/* 5. GR_FOG_WITH_ITERATED_ALPHA */
+#if GLIDE_VERSION == 2
+/* 5. GR_FOG_WITH_ITERATED_ALPHA (explicitly #if 0'd out in 3dfx Glide 3.x cvg/h5 gglide.c) */
 static ConfStatus test_fog_iterated_alpha(ConfContext* ctx) {
   uint16_t px_0 = 0, px_half = 0, px_full = 0;
 
@@ -256,6 +257,7 @@ static ConfStatus test_fog_iterated_alpha(ConfContext* ctx) {
   conf_set_detail(ctx, "iterated-alpha fog 0/50/100%% verified");
   return CONF_PASS;
 }
+#endif
 
 /* 6. Multi-pass fog modifiers: GR_FOG_MULT2 & GR_FOG_ADD2 */
 static ConfStatus test_fog_multipass(ConfContext* ctx) {
@@ -457,8 +459,8 @@ static const ConfTestCase kCombineFogTests[] = {
   { "combine.const4_and_texcomb","combine","grConstantColorValue4 & grTexCombineFunc", 1, test_combine_const4_and_texcomb, 0 },
 #endif
   { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
-  { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
 #if GLIDE_VERSION == 2
+  { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
   { "fog.iterated_z",        "fog",     "GR_FOG_WITH_ITERATED_Z (ooz [0..65535])",  1, test_fog_iterated_z,        0 },
 #endif
   { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 }
