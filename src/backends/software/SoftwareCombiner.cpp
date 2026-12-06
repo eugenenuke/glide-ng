@@ -180,7 +180,8 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
       case 12: factA = 1.0f - texA; break;
     }
     switch (state.alphaCombinerFunc) {
-      case 1: finalAlphaF = aLocal; break;
+      case 1:
+      case 2: finalAlphaF = aLocal; break;
       case 3: finalAlphaF = aOther * factA; break;
       case 4:
       case 5: finalAlphaF = aOther * factA + aLocal; break;

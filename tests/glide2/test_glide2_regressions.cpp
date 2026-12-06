@@ -1438,3 +1438,96 @@ TEST_CASE("Glide 2.x: 2D GR_CMP_ALWAYS Sub-Viewport Depth Clear Quad Preserves "
 #endif
 }
 
+TEST_CASE(
+    "grAlphaCombine LOCAL_ALPHA evaluates local alpha in Software rasterizer "
+    "(Scorched Planet QUIT modal regression)",
+    "[Glide2][Combiner][Software]") {
+  // Scorched Planet (RenderWare rwdlvood.dll) draws 3D menu icons (e.g. the
+  // red checkmark/X on the QUIT GAME dialog) with:
+  //   grConstantColorValue(0xFFF04040)
+  //   grColorCombine(LOCAL, ZERO, CONSTANT, CONSTANT, FXFALSE)
+  //   grAlphaCombine(LOCAL_ALPHA, ZERO, CONSTANT, CONSTANT, FXFALSE)
+  //   grAlphaBlendFunction(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ZERO)
+  // Missing case 2 (GR_COMBINE_FUNCTION_LOCAL_ALPHA) in SoftwareBackend left
+  // finalA == 0.0f, making blended 3D UI elements invisible.
+  const char* prevBackendEnv = std::getenv("GLIDE_NG_BACKEND");
+  const std::string savedBackend = prevBackendEnv ? prevBackendEnv : "";
+  const bool hadBackend = (prevBackendEnv != nullptr);
+  const char* prevSimdEnv = std::getenv("GLIDE_NG_SW_SIMD");
+  const std::string savedSimd = prevSimdEnv ? prevSimdEnv : "";
+  const bool hadSimd = (prevSimdEnv != nullptr);
+
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_NO_SPLASH", "1", 1);
+  ::setenv("GLIDE_NG_BACKEND", "software", 1);
+
+  for (const char* simdTier : {"scalar", "avx2", "avx512"}) {
+    ::setenv("GLIDE_NG_SW_SIMD", simdTier, 1);
+    grGlideInit();
+    grSstSelect(0);
+    REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                         GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                         1) == FXTRUE);
+
+    grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grCullMode(GR_CULL_DISABLE);
+    grAlphaTestFunction(GR_CMP_ALWAYS);
+    grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                         GR_BLEND_ONE, GR_BLEND_ZERO);
+    grConstantColorValue(0xFFF04040u);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_ZERO,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_CONSTANT,
+                   FXFALSE);
+    grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_ZERO,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_CONSTANT,
+                   FXFALSE);
+    grBufferClear(0xFF000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+    GrVertex v0{}, v1{}, v2{};
+    v0.x = 100.0f; v0.y = 100.0f; v0.oow = 1.0f;
+    v1.x = 300.0f; v1.y = 100.0f; v1.oow = 1.0f;
+    v2.x = 100.0f; v2.y = 300.0f; v2.oow = 1.0f;
+    grDrawTriangle(&v0, &v1, &v2);
+
+    // Also exercise the general (non-fast-path) alpha combiner via invert=FXTRUE
+    // with constant alpha = 0x00 -> inverted to 0xFF (opaque green).
+    grConstantColorValue(0x0020E020u);
+    grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_ZERO,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_CONSTANT,
+                   FXTRUE);
+    GrVertex g0{}, g1{}, g2{};
+    g0.x = 350.0f; g0.y = 100.0f; g0.oow = 1.0f;
+    g1.x = 550.0f; g1.y = 100.0f; g1.oow = 1.0f;
+    g2.x = 350.0f; g2.y = 300.0f; g2.oow = 1.0f;
+    grDrawTriangle(&g0, &g1, &g2);
+
+    grBufferSwap(0);
+
+    uint32_t pxRed = 0, pxGreen = 0;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4,
+                            &pxRed) == FXTRUE);
+    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 400, 150, 1, 1, 4,
+                            &pxGreen) == FXTRUE);
+
+    INFO("SIMD tier: " << simdTier);
+    CHECK(((pxRed >> 16) & 0xFFu) >= 220u);
+    CHECK(((pxRed >> 8) & 0xFFu) <= 80u);
+    CHECK(((pxGreen >> 8) & 0xFFu) >= 200u);
+    CHECK(((pxGreen >> 16) & 0xFFu) <= 60u);
+
+    grSstWinClose();
+    grGlideShutdown();
+  }
+
+  if (hadSimd)
+    ::setenv("GLIDE_NG_SW_SIMD", savedSimd.c_str(), 1);
+  else
+    ::unsetenv("GLIDE_NG_SW_SIMD");
+  if (hadBackend)
+    ::setenv("GLIDE_NG_BACKEND", savedBackend.c_str(), 1);
+  else
+    ::unsetenv("GLIDE_NG_BACKEND");
+}
+
+

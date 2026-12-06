@@ -23,6 +23,7 @@ For the pre-beta engineering narrative covering early architecture decisions and
 ### Fixed
 - **Authentic Hardware Chromakey `cOther` Evaluation (`GlideStateTracker`, Vulkan, OpenGL ES, Software):** Evaluated FBI `grChromakeyMode` against authentic `cOther` independent of stale bound TMU0 textures on untextured draws, matching 3dfx silicon (`h3/tests/test09.c`).
 - **Conformance-Uncovered Spec & Backend Edge Cases (`Software`, `Vulkan`, `OpenGL ES`, `Glide 2.x/3.x`):** Fixed `GR_COMBINE_FUNCTION_LOCAL_ALPHA` in Software scalar/SIMD combiners, `grDisableAllEffects()` depth/chromakey reset, `pixelPipeline=FXTRUE` LFB `grClipWindow` scissoring, `GR_FOG_WITH_ITERATED_Z` across all 3 backends, Glide 3.x `grDepthRange` W-buffer preservation, `grTexChromaRangeExt` enable-bit preservation & Vulkan batch flushing, and Win32 window-reopen lifecycle ordering.
+- **Software Alpha Combiner `GR_COMBINE_FUNCTION_LOCAL_ALPHA` (`SoftwareCombiner`, `SoftwareRasterizer`, `SoftwareRasterizerSimdImpl`):** Handled `case 2` (`GR_COMBINE_FUNCTION_LOCAL_ALPHA`) alongside `case 1` (`LOCAL`) in the Software scalar, AVX2, and AVX-512 alpha combiner fast-path and general switches (previously evaluated to `0.0`, causing `SRC_ALPHA`-blended 3D UI elements such as *Scorched Planet*'s `QUIT GAME` icons to disappear on Software).
 
 ## [0.9.4] - 2026-12-04
 

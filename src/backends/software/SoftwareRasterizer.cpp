@@ -1032,6 +1032,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
             // Evaluate Alpha Combiner Function
             switch (alphaCombinerFunc) {
               case 1:
+              case 2:
                 finalA = aLocal;
                 break;
               case 3:

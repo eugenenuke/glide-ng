@@ -581,8 +581,8 @@ void RasterizeTriangleLoopsTraits(
 
   uint8_t acFastPath = 0;
   if (!alphaCombinerInvert && (extAlphaCombine & 0x80000000u) == 0u) {
-    if (alphaCombinerFunc == 1) {
-      acFastPath = 1;  // Local alpha
+    if (alphaCombinerFunc == 1 || alphaCombinerFunc == 2) {
+      acFastPath = 1;  // Local alpha (LOCAL / LOCAL_ALPHA)
     } else if (alphaCombinerFunc == 3 && alphaCombinerOther == 1 &&
                alphaCombinerFactor == 8) {
       acFastPath = 2;  // Texture alpha
@@ -1253,6 +1253,7 @@ void RasterizeTriangleLoopsTraits(
         alpha = zero_vec;
         switch (alphaCombinerFunc) {
           case 1:
+          case 2:
             alpha = aLocal_fbi;
             break;
           case 3:
