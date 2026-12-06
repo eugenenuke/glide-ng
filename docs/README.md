@@ -38,7 +38,7 @@ Technical references for contributors working on the wrapper core, frontends, ba
 | **[API Coverage & ABI](developer-guide/api-coverage.md)** | Glide 2.11 (`161` Linux / `274` Win32 PE exports), Glide 2.x (`152` Linux / `304` Win32 PE), DOS/32 `GLIDE2X.OVL` (`132` LE exports), and Glide 3.x (`129` Linux / `258` Win32 PE) surface summary, VSA-100 extensions, Win32 `__stdcall` / OS/2 LE conventions, and API wrapping vs. register-level emulation. |
 | **[Rendering Backends](developer-guide/backends.md)** | Vulkan SPIR-V/Early-Z/BCn/GPU-RTT pipeline, OpenGL ES 3.2 / WGL 3.3 Core backend, and Software AVX2/AVX-512 tiled rasterizer invariants. |
 | **[Testing & Verification](developer-guide/testing.md)** | Modular self-contained Catch2 test suites (`Glide211WrapperTests`, `Glide2xWrapperTests`, `Glide3xWrapperTests`), `ctest`, `glide_envtest`, and catalog INI validation. |
-| **[Conformance Suite & Matrix](developer-guide/conformance.md)** | Standalone C99 `glide_conformance` suite (75 Glide 2.x / 84 Glide 3.x tests across Linux, Win98–11/Wine, and DOS/32), CIS-benchmark reporting, `--blocklist` crash-guard, and reference matrix (incl. 86Box 3dfx hardware baselines). |
+| **[Conformance Suite & Matrix](developer-guide/conformance.md)** | Standalone C99 `glide_conformance` suite (75 Glide 2.x / 84 Glide 3.x tests across Linux, Win98–11/Wine, and DOS/32), CIS-like reporting, `--blocklist` crash-guard, and reference matrix (incl. 86Box 3dfx hardware baselines). |
 | **[Versioning & Releasing](developer-guide/releasing.md)** | SemVer 2.0 policy, single-source `VERSION`, tag-aware `build_version.h`, Win32 PE `VS_VERSION_INFO`, `scripts/bump_version.sh`, and release tagging workflow. |
 
 ---
