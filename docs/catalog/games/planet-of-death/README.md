@@ -1,16 +1,16 @@
-# Planet of Death / POD Gold (1997 — Win32 3dfx Glide 2.x)
+# Planet of Death / POD Gold (1997 — Win32 3dfx Glide 2.x & 2.11)
 
 | Field | Value |
 | :--- | :--- |
 | **Category** | Commercial Game |
-| **Year** | 1997 *(POD Gold, 1999)* |
-| **Platform(s)** | `Win32 / Wine (glide2x.dll)` |
-| **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.48` on Voodoo1) |
+| **Year** | 1997 *(OEM Glide 2.11, Feb 1997; POD Gold Glide 2.x, 1999)* |
+| **Platform(s)** | `Win32 / Wine (glide2x.dll / glide.dll)` |
+| **Glide API & Version** | **Glide 2.x** (`2.56` on Voodoo2 / `2.48` on Voodoo1 — POD Gold) · **Glide 2.11** (`2.1.1` on Voodoo1 — OEM Edition) |
 | **Glide Resolution(s)** | Fixed `640×480` on retail `PODX3DFX.EXE` (`DisplayMode=5` in `Ubi.ini`; `DisplayMode=6` `800×600` is GOG-build only) |
 | **Frame Pacing** | Uncapped *(physics speed scales with FPS — `max_fps = 60` required in presets)* |
-| **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
+| **Recommended Card Profile** | `Voodoo2` (default, POD Gold) · `VoodooGraphics` (`2.11` OEM / `2.48` Gold) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
-| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`Voodoo2`, `60 FPS` cap) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (`Voodoo1`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`Voodoo2`, `60 FPS` cap) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) (`Voodoo1` `2.11` OEM) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (`Voodoo1` `2.48`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
 | **Helper File(s)** | [`game.sh`](./game.sh) |
 | **Status** | Verified |
 
@@ -28,7 +28,8 @@ Because *POD*'s simulation loop is coupled to frame rate when uncapped — reach
 
 | Executable / Renderer | Graphics API | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
-| **`PODX3DFX.EXE`** *(POD Gold + `PodHacks`)* | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | MMX + 3dfx Glide 2.x build. Requires `PodHacks` (or `POD_P4AMD_Patcher`) to bypass the 1997 Pentium MMX CPUID check; `PodHacks` also spoofs 16-bit desktop depth and enables `DisplayMode=6` (`800×600`). |
+| **`PODX3DFX.EXE`** *(POD Gold + `PodHacks`)* | **Glide 2.x (`glide2x.dll`)** | **Yes (Recommended)** | MMX + 3dfx Glide 2.x build. Requires `PodHacks` (or `POD_P4AMD_Patcher`) to bypass the 1997 Pentium MMX CPUID check; `PodHacks` also spoofs 16-bit desktop depth. |
+| **`podx3dfx.exe` / `wpod3dfx.exe`** *(OEM Feb 1997 + `PodHacks`)* | **Glide 2.11 (`glide.dll`)** | **Yes (Verified)** | Original Pentium MMX OEM release importing **`glide.dll`**. Runs across Vulkan, OpenGL WGL, and CPU Software with [`glide-ng.glide211.ini`](./glide-ng.glide211.ini) (`WINEDLLOVERRIDES="glide=n"`). |
 | **`WPOD3DFX.EXE`** *(POD Gold)* | Glide 2.x (`glide2x.dll`) | Yes *(Alternate)* | Non-MMX 3dfx Glide 2.x executable. |
 | **`PODMMX.EXE`** *(POD Gold)* | CPU Software (MMX) | No *(Comparison baseline)* | Unfiltered software MMX renderer (`--variant=software` in [`game.sh`](./game.sh)). |
 | **`PODD3DX.EXE`** *(POD Gold)* | Direct3D 5 | No *(Comparison baseline)* | Legacy Direct3D 5 executable. |
@@ -103,6 +104,7 @@ All captures depict the `640×480` LFB frontend menus, 3D vehicle selector, and 
 * **Legacy `UBISETUP.EXE` Installer Fails on WoW64 Wine**: Unpack the uncompressed CD payload directly from `POD Gold.iso` and generate `C:\windows\UbiSoft\Ubi.ini` (automated by `./run.sh install` in [`game.sh`](./game.sh)).
 * **Modern CPU Detection & 16-bit Depth Check**: Stock `PODX3DFX.EXE` fails on post-Pentium-III CPUs and 32-bit desktops. Run `./run.sh setup` (`PodHacks.exe`) once and click `PODX3DFX.EXE` to enable the runtime hook (which also unlocks `DisplayMode=6` `800×600`).
 * **Intel Indeo Video Codec (`You must install Indeo to play the video`)**: Leave Intel Indeo (`ir41_32.dll`) **uninstalled** under Wine — registering `ir41_32.dll` causes Wine's `avifile` player to hang on the Ubisoft splash screen after `grSstWinClose` when attempting to play `INTROPOD.AVI`. Without Indeo registered, *POD* displays a brief prompt and skips cleanly into the Glide 2.x main menu.
+* **OEM Edition Exit Hang**: On the Feb 1997 OEM Glide 2.11 build (`podx3dfx.exe`), the game process may hang on exit *after* `grGlideShutdown (Glide 2.11)` has already completed cleanly (occurs across all 3 backends; kill the Wine process or exit `gamescope` cleanly).
 
 ### Useful Controls
 * `Arrow Keys` — Steer / Accelerate / Brake
