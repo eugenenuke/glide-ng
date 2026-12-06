@@ -146,6 +146,7 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 | **dgVoodoo2 2.8 / 2.8.2** | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 57 | 2 | 14 | 11 | **79.5%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
 | **dgVoodoo2 2.63 Napalm** | Wine (`Napalm/Glide3x.dll`) | `3.10` | dgVoodoo 2.63 | 62 | 2 | 19 | 1 | **75.9%** | Exercises VSA-100 extensions (`DXT1`/`3`/`5`, `FXT1`, `PIXEXT`, `COMBINE`, `TEXTUREBUFFER`) |
 | **nGlide 2.10** | Wine (`glide3x.dll`, split run) | `3.10.00.0658` | Voodoo5 (tm) | 59 | 2 | 23 | 0 | **71.4%** | Split `ext` into a separate process to avoid internal heap crash; passes `DXT1`/`PIXEXT`/stencil/512 |
+| **gxvk** (DXVK-based) | Wine (`glide3x.dll`) | `3.0` | Voodoo 4 4500 | 45 | 4 | 25 | 10 | **63.5%** | Blocklisted `ext.vsa100_chromarange_texchroma` (access violation); fails depth W/Z, stipple, mipmap, NCC |
 | **OpenGLide (`qemu-xtra` fork)** | Linux x86_64 (`libglide3x.so`) | `3.01` | Voodoo Banshee | 23 | 1 | 46 | 14 | **33.6%** | Exports 19 G3 functions as `wrap3x_*` (blocklisted 9 crashing ABI-mismatch tests) |
 
 ### Key Cross-Wrapper & 86Box Hardware Insights
