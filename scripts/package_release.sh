@@ -216,7 +216,7 @@ Full documentation & per-game catalog presets:
 EOF
   fi
   mkdir -p "${TOOLS_DIR}/win32"
-  for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe glide2_conformance.exe glide3_conformance.exe; do
+  for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe glide211_conformance.exe glide2_conformance.exe glide3_conformance.exe; do
     if [[ -f "${WIN32_BIN_DIR}/${exe}" ]]; then
       strip_pe_with_debug "${WIN32_BIN_DIR}/${exe}" "${TOOLS_DIR}/win32/${exe}" "${DBG_DIR}/win32/${exe}.debug" --strip-all
     fi
@@ -272,7 +272,7 @@ LINUX_CORE_TOOLS=(
   glide2_info glide3_info
   glide2_bench glide3_bench
   glide2_envtest glide3_envtest
-  glide2_conformance glide3_conformance
+  glide211_conformance glide2_conformance glide3_conformance
   glide2_cube glide3_cube
   glide2_gears glide3_gears
 )

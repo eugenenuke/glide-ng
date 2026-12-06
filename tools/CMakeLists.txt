@@ -198,6 +198,32 @@ add_dos_glide_executable(glide_envtest
 )
 endif()
 
+# --- Glide 2.11 Conformance Test Suite (Standalone Pure C99) ---
+add_executable(glide211_conformance glide_conformance/glide211_conformance.c)
+set_target_properties(glide211_conformance PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+target_include_directories(glide211_conformance PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/include/glide211"
+    "${CMAKE_SOURCE_DIR}/include/glide2"
+    "${CMAKE_SOURCE_DIR}/include/3dfx"
+)
+if(WIN32)
+    add_dependencies(glide211_conformance glide)
+    if(MINGW)
+        include(CheckCCompilerFlag)
+        check_c_compiler_flag("-mcrtdll=msvcrt-os" GLIDE_MINGW_HAS_MSVCRT_OS)
+        if(GLIDE_MINGW_HAS_MSVCRT_OS)
+            target_compile_options(glide211_conformance PRIVATE -mcrtdll=msvcrt-os -march=i586)
+            target_link_options(glide211_conformance PRIVATE -mcrtdll=msvcrt-os -static -mstackrealign)
+        else()
+            target_compile_options(glide211_conformance PRIVATE -march=i586)
+            target_link_options(glide211_conformance PRIVATE -static -mstackrealign)
+        endif()
+    endif()
+else()
+    target_link_libraries(glide211_conformance PRIVATE glide ${CMAKE_DL_LIBS} m)
+endif()
+
 # --- Glide 2.x / 3.x Conformance Test Suite (Unified Pure C99) ---
 set(GLIDE_CONFORMANCE_SOURCES
     glide_conformance/conformance_main.c
@@ -255,6 +281,14 @@ add_dos_glide_executable(glide_conformance
         "${CMAKE_CURRENT_SOURCE_DIR}/glide_conformance/conformance.h"
 )
 if(BUILD_TESTING)
+    add_test(
+        NAME Glide211Conformance
+        COMMAND $<TARGET_FILE:glide211_conformance> --strict
+    )
+    set_tests_properties(Glide211Conformance PROPERTIES
+        ENVIRONMENT "GLIDE_NG_HEADLESS=1"
+        TIMEOUT 30
+    )
     add_test(
         NAME Glide2Conformance
         COMMAND $<TARGET_FILE:glide2_conformance> --strict

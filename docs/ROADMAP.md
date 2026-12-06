@@ -45,7 +45,7 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 ## Upcoming Milestones
 
 ### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
-- **Status**: `[ ] PENDING`
+- **Status**: `[~] IMPLEMENTED — AWAITING USER VERIFICATION`
 - **Goal**: Add a dedicated pure-C99 `glide211_conformance` binary (Linux + Win98-compatible Win32 `MSVCRT.DLL`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`) validating the pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`/`WriteMode`/`Origin`/`BypassMode`, `guFbWriteRegion`/`guFbReadRegion`, core rasterization/combiners/depth/alpha/fog/textures, and `guTex*` allocator) for cross-validation against authentic 3dfx Win98 `glide.dll`, dgVoodoo2, nGlide, and `gxvk`.
 
 ### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-shrine-torus-demos`)
