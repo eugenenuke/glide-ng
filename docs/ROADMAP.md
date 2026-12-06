@@ -11,6 +11,15 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Recently Completed
 
+### M15a — 3dfx Glide 2.x / 3.x Conformance Suite, 86Box Hardware Baselines & Multi-Version `glide-wine`
+- **Branch**: `feat/glide-conformance` (merged into `main`)
+- **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
+- **Scope**:
+  - `[x]` Implemented standalone pure-C99 `glide2_conformance` (75 tests, 82.6% public ABI) and `glide3_conformance` (84 tests, 89.8% public ABI) across Linux, Win32 (Win98–11 `MSVCRT.DLL` + `i586`), and DOS/32 CauseWay (`GLIDE2X.OVL`), registered in CTest (`Glide2Conformance`, `Glide3ConformanceVoodoo5`) and packaged in `tools.zip`.
+  - `[x]` Added CIS-like (`Expected` / `Observed` / `Source of Truth`) JSON & Markdown reporting, `--blocklist` / `--fail-tests` crash-guarding, deferred-clear preflight fallback, and multi-wrapper `scripts/run_conformance_matrix.py`.
+  - `[x]` Validated against authentic 3dfx drivers on 86Box 7.0 (MS-DOS 6.22 SST-1 & Voodoo2; Windows 98 Voodoo2 & Voodoo3 3500) alongside DOSBox-X, DOSBox-Staging, dgVoodoo2 (2.45/2.63/2.8/2.8.2 + Napalm), nGlide 2.10, gxvk v0.1, OpenGLide, and `openglide-ng`, fixing 7 wrapper/backend conformance bugs and publishing [docs/developer-guide/conformance.md](developer-guide/conformance.md).
+  - `[x]` Added multi-version wrapper selection (`<wrapper>@<version>`, e.g., `dgvoodoo@2.8.2`) and Lutris `dgvoodoo2` auto-discovery to `tools/glide-wine/` with 188 smoke assertions.
+
 ### M14 — Glide 2.11 (`glide.dll`) Frontend & Early SST-1 Title Support
 - **Branch**: `feat/m14-glide211-dll` (merged into `main`)
 - **Status**: `[x] DONE (USER CONFIRMED — 2026-11-19)`
@@ -34,6 +43,10 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 ---
 
 ## Upcoming Milestones
+
+### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
+- **Status**: `[ ] PENDING`
+- **Goal**: Add a dedicated pure-C99 `glide211_conformance` binary (Linux + Win98-compatible Win32 `MSVCRT.DLL`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`) validating the pre-2.3 SST-1 ABI (`grSstOpen`, `grSstPassthruMode`, fixed-1024-pixel-stride `grLfbBegin`/`End`/`GetReadPtr`/`GetWritePtr`/`WriteMode`/`Origin`/`BypassMode`, `guFbWriteRegion`/`guFbReadRegion`, core rasterization/combiners/depth/alpha/fog/textures, and `guTex*` allocator) for cross-validation against authentic 3dfx Win98 `glide.dll`, dgVoodoo2, nGlide, and `gxvk`.
 
 ### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-shrine-torus-demos`)
 - **Status**: `[ ] PENDING`
