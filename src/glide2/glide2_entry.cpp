@@ -390,10 +390,11 @@ FX_ENTRY void FX_CALL grDrawTriangle(const GrVertex* a, const GrVertex* b,
 
   GLIDE_PROFILE_SCOPE("API::grDrawTriangle");
   GLIDE_LOG(TRACE, "Frontend",
-            "grDrawTriangle (Glide 2.x) invoked: a=(" << a->x << "," << a->y
-                                                      << ") b=(" << b->x << ","
-                                                      << b->y << ") c=(" << c->x
-                                                      << "," << c->y << ")");
+            "grDrawTriangle (Glide 2.x) invoked: a=("
+                << a->x << "," << a->y << ",oow=" << a->oow << ",rgba=" << a->r
+                << "," << a->g << "," << a->b << "," << a->a << ") b=(" << b->x
+                << "," << b->y << ",oow=" << b->oow << ") c=(" << c->x << ","
+                << c->y << ",oow=" << c->oow << ")");
   GLIDE_INCREMENT_TRIANGLES_PROCESSED(1);
 
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
@@ -1158,7 +1159,11 @@ FX_ENTRY void FX_CALL grTexCombine(GrChipID_t tmu, GrCombineFunction_t rgbFnc,
                                    GrCombineFactor_t alphaFactor,
                                    FxBool rgbInvert, FxBool alphaInvert) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::State);
-  GLIDE_LOG(DEBUG, "Frontend", "grTexCombine invoked for TMU=" << tmu);
+  GLIDE_LOG(DEBUG, "Frontend",
+            "grTexCombine invoked for TMU="
+                << tmu << " rgb=(" << rgbFnc << "," << rgbFactor << ","
+                << rgbInvert << ") alpha=(" << alphaFnc << "," << alphaFactor
+                << "," << alphaInvert << ")");
   EntryCommon::SetTexCombine(s_state, tmu, rgbFnc, rgbFactor, alphaFnc,
                              alphaFactor, rgbInvert != 0, alphaInvert != 0,
                              /*forwardInverts=*/false);
