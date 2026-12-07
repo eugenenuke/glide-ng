@@ -17,7 +17,7 @@ static LRESULT CALLBACK conf_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
   return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
-static FxU32 conf_ensure_win32_hwnd(int w, int h) {
+FxU32 conf_ensure_win32_hwnd(int w, int h) {
   if (!g_conf_wndclass_registered) {
     WNDCLASSA wc;
     memset(&wc, 0, sizeof(wc));

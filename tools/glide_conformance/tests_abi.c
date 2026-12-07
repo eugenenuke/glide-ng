@@ -229,6 +229,60 @@ static ConfStatus test_abi_version_string(ConfContext* ctx) {
     conf_set_detail(ctx, "version string is empty");
     return CONF_FAIL;
   }
+#if defined(_WIN32)
+  /* Authentic 3dfx Win32 DLLs embed a 040904E4 (US English / CP1252)
+   * VS_VERSION_INFO StringFileInfo block with FileVersion and
+   * "Graphics Subsystem" (queried directly by games such as Total
+   * Annihilation: Kingdoms' ChooseRenderer.exe). */
+  {
+    typedef DWORD (WINAPI *PFN_GetFileVersionInfoSizeA)(LPCSTR, LPDWORD);
+    typedef BOOL  (WINAPI *PFN_GetFileVersionInfoA)(LPCSTR, DWORD, DWORD, LPVOID);
+    typedef BOOL  (WINAPI *PFN_VerQueryValueA)(LPCVOID, LPCSTR, LPVOID*, PUINT);
+    HMODULE hGlide = GetModuleHandleA(
+#if GLIDE_VERSION == 3
+        "glide3x.dll"
+#else
+        "glide2x.dll"
+#endif
+    );
+    HMODULE hVer = LoadLibraryA("version.dll");
+    if (hGlide && hVer) {
+      PFN_GetFileVersionInfoSizeA pSize =
+          (PFN_GetFileVersionInfoSizeA)GetProcAddress(hVer, "GetFileVersionInfoSizeA");
+      PFN_GetFileVersionInfoA pInfo =
+          (PFN_GetFileVersionInfoA)GetProcAddress(hVer, "GetFileVersionInfoA");
+      PFN_VerQueryValueA pQuery =
+          (PFN_VerQueryValueA)GetProcAddress(hVer, "VerQueryValueA");
+      char modPath[MAX_PATH];
+      if (pSize && pInfo && pQuery &&
+          GetModuleFileNameA(hGlide, modPath, MAX_PATH) > 0) {
+        DWORD dummy = 0;
+        DWORD sz = pSize(modPath, &dummy);
+        void* buf = sz ? malloc((size_t)sz) : NULL;
+        LPVOID fvPtr = NULL, gsPtr = NULL;
+        UINT fvLen = 0, gsLen = 0;
+        int ok = 0;
+        if (buf && pInfo(modPath, 0, sz, buf) &&
+            pQuery(buf, "\\StringFileInfo\\040904E4\\FileVersion", &fvPtr, &fvLen) &&
+            fvPtr && fvLen > 0 &&
+            pQuery(buf, "\\StringFileInfo\\040904E4\\Graphics Subsystem", &gsPtr, &gsLen) &&
+            gsPtr && gsLen > 0) {
+          ok = 1;
+        }
+        free(buf);
+        FreeLibrary(hVer);
+        if (!ok) {
+          conf_set_detail(ctx, "missing Win32 VS_VERSION_INFO 040904E4 FileVersion or Graphics Subsystem");
+          return CONF_FAIL;
+        }
+      } else {
+        FreeLibrary(hVer);
+      }
+    } else if (hVer) {
+      FreeLibrary(hVer);
+    }
+  }
+#endif
   conf_set_detail(ctx, "ver='%s' hw='%s' renderer='%s'",
                   ctx->caps.version_str,
                   ctx->caps.hardware_str[0] ? ctx->caps.hardware_str : "-",
@@ -474,6 +528,68 @@ static ConfStatus test_state_win_reopen(ConfContext* ctx) {
     conf_set_detail(ctx, "post-reopen pixel=(%u,%u,%u) expected=(0,255,0)", r, g, b);
     return CONF_FAIL;
   }
+#if GLIDE_VERSION == 3
+  /* Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c) preserves grVertexLayout
+   * across grSstWinClose -> grSstWinOpen. Verify a compact 32-byte layout
+   * survives reopen without re-calling grVertexLayout. */
+  {
+    typedef struct {
+      float x, y, z, q;
+      FxU32 pargb;
+      float s, t;
+      FxU32 pad;
+    } CompactV32;
+    CompactV32 cv[3] = {
+      { 100.0f, 100.0f, 0.0f, 1.0f, 0xFF00FF00u, 0.0f, 0.0f, 0u },
+      { 260.0f, 100.0f, 0.0f, 1.0f, 0xFF00FF00u, 1.0f, 0.0f, 0u },
+      { 180.0f, 260.0f, 0.0f, 1.0f, 0xFF00FF00u, 0.5f, 1.0f, 0u }
+    };
+    FxU32 hwnd = 0;
+#if defined(_WIN32)
+    hwnd = conf_ensure_win32_hwnd(640, 480);
+#endif
+    grReset(GR_VERTEX_PARAMETER);
+    grVertexLayout(GR_PARAM_XY,    offsetof(CompactV32, x),     GR_PARAM_ENABLE);
+    grVertexLayout(GR_PARAM_Z,     offsetof(CompactV32, z),     GR_PARAM_ENABLE);
+    grVertexLayout(GR_PARAM_Q,     offsetof(CompactV32, q),     GR_PARAM_ENABLE);
+    grVertexLayout(GR_PARAM_PARGB, offsetof(CompactV32, pargb), GR_PARAM_ENABLE);
+    grVertexLayout(GR_PARAM_ST0,   offsetof(CompactV32, s),     GR_PARAM_ENABLE);
+
+    conf_close_window(ctx);
+    ctx->caps.ctx = grSstWinOpen(
+        hwnd, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+        GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+    if (!ctx->caps.ctx) {
+      conf_set_detail(ctx, "grSstWinOpen failed on vertex-layout reopen");
+      return CONF_FAIL;
+    }
+    ctx->caps.is_open = 1;
+    ctx->caps.screen_w = 640;
+    ctx->caps.screen_h = 480;
+    grDisableAllEffects();
+    grRenderBuffer(GR_BUFFER_BACKBUFFER);
+    grClipWindow(0, 0, 640, 480);
+    grCullMode(GR_CULL_DISABLE);
+    grColorMask(FXTRUE, FXFALSE);
+    grDepthMask(FXFALSE);
+    grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+    grConstantColorValue(0xFF00FF00u);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grDrawVertexArrayContiguous(GR_TRIANGLES, 3, cv, (FxU32)sizeof(CompactV32));
+    conf_finish();
+    px = 0;
+    if (!conf_read_backbuffer_pixel(ctx, 180, 150, &px) ||
+        !conf_rgb565_near(px, 0, 255, 0, 8)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px, &r, &g, &b);
+      conf_setup_vertex_layout();
+      conf_set_detail(ctx, "grVertexLayout lost across grSstWinOpen (px=%u,%u,%u)", r, g, b);
+      return CONF_FAIL;
+    }
+    conf_setup_vertex_layout();
+  }
+#endif
   conf_set_detail(ctx, "reopen + draw verified (0,255,0)");
   return CONF_PASS;
 }

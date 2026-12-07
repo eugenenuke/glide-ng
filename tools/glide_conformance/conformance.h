@@ -175,6 +175,9 @@ typedef struct ConfTestCase {
 /* --- Platform / window helpers --- */
 int  conf_open_window_fmt(ConfContext* ctx, GrColorFormat_t fmt, GrOriginLocation_t origin);
 int  conf_open_window(ConfContext* ctx, GrOriginLocation_t origin);
+#if defined(_WIN32)
+FxU32 conf_ensure_win32_hwnd(int w, int h);
+#endif
 void conf_close_window(ConfContext* ctx);
 void conf_shutdown_platform(void);
 void conf_setup_vertex_layout(void);

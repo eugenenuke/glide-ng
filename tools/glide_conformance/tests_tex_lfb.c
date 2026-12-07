@@ -499,8 +499,8 @@ static ConfStatus test_tex_filter_point_bilinear(ConfContext* ctx) {
   uint16_t tex[16 * 16];
   GrTexInfo ti;
   FxU32 addr = grTexMinAddress(GR_TMU0);
-  uint16_t px_pt = 0, px_bi = 0;
-  uint8_t br, bg, bb;
+  uint16_t px_pt = 0, px_bi = 0, px_mag = 0;
+  uint8_t br, bg, bb, mr, mg, mb;
   int y, x;
 
   conf_reset_render_state(ctx);
@@ -525,13 +525,20 @@ static ConfStatus test_tex_filter_point_bilinear(ConfContext* ctx) {
 
   grTexFilterMode(GR_TMU0, GR_TEXTUREFILTER_BILINEAR, GR_TEXTUREFILTER_BILINEAR);
   conf_draw_tex_quad(100, 20, 160, 80, 0, 1.0f, 255, 255, 255, 255, 128.0f, 128.0f, 128.0f, 128.0f);
+
+  /* Asymmetric min=POINT, mag=BILINEAR under magnification (LOD <= 0):
+   * must use magFilter (BILINEAR) and blend to purple ~(128, 0, 128). */
+  grTexFilterMode(GR_TMU0, GR_TEXTUREFILTER_POINT_SAMPLED, GR_TEXTUREFILTER_BILINEAR);
+  conf_draw_tex_quad(180, 20, 240, 80, 0, 1.0f, 255, 255, 255, 255, 128.0f, 128.0f, 128.0f, 128.0f);
   conf_finish();
 
   if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_pt) ||
-      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_bi)) {
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_bi) ||
+      !conf_read_backbuffer_pixel(ctx, 210, 50, &px_mag)) {
     return CONF_FAIL;
   }
   conf_unpack_rgb565(px_bi, &br, &bg, &bb);
+  conf_unpack_rgb565(px_mag, &mr, &mg, &mb);
   if (!(conf_rgb565_near(px_pt, 255, 0, 0, 10) || conf_rgb565_near(px_pt, 0, 0, 255, 10))) {
     conf_set_detail(ctx, "POINT_SAMPLED seam unexpectedly blended: 0x%04x", (unsigned)px_pt);
     return CONF_FAIL;
@@ -540,7 +547,12 @@ static ConfStatus test_tex_filter_point_bilinear(ConfContext* ctx) {
     conf_set_detail(ctx, "BILINEAR seam did not blend: (%u,%u,%u) expected ~(128,0,128)", br, bg, bb);
     return CONF_FAIL;
   }
-  conf_set_detail(ctx, "POINT=0x%04x BILINEAR=(%u,%u,%u)", (unsigned)px_pt, br, bg, bb);
+  if (mr < 80 || mb < 80 || mg > 20) {
+    conf_set_detail(ctx, "min=POINT/mag=BILINEAR did not blend under mag: (%u,%u,%u) expected ~(128,0,128)", mr, mg, mb);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "POINT=0x%04x BILINEAR=(%u,%u,%u) MAG_BI=(%u,%u,%u)",
+                  (unsigned)px_pt, br, bg, bb, mr, mg, mb);
   return CONF_PASS;
 }
 
