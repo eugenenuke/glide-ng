@@ -9,7 +9,7 @@ WIN_GAME_DIR="MyGame"
 RUN_CMD=("GAME.EXE")
 
 # Optional runtime defaults
-# DEFAULT_WRAPPER="gng"                # gng | nglide | dgvoodoo | dgvoodoo-napalm | native
+# DEFAULT_WRAPPER="gng"                # gng | nglide | dgvoodoo | dgvoodoo-napalm | gxvk | native
 # DEFAULT_DDRAW="builtin"              # builtin | cnc-ddraw | dgvoodoo | dxwrapper | ddrawcompat
 # DEFAULT_RUNNER="system"
 # DEFAULT_VARIANT=""

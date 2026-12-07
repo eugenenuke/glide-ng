@@ -60,15 +60,19 @@ _glide_wine_list_wrappers() {
   (
     GNG_VERSIONS_DIR=""
     NGLIDE_VERSIONS_DIR=""
-    DGVOODOO_VERSIONS_DIR="${HOME}/.local/share/lutris/runtime/dgvoodoo2"
+    DGVOODOO_VERSIONS_DIR=""
+    GXVK_VERSIONS_DIR=""
     if [[ -f "$conf" ]]; then
       # shellcheck disable=SC1090
       source "$conf" >/dev/null 2>&1 || true
     fi
-    printf '%s\n' gng nglide dgvoodoo dgvoodoo-napalm native
+    [[ -z "$DGVOODOO_VERSIONS_DIR" && -n "${DGVOODOO_DIR:-}" && -d "${DGVOODOO_DIR:-}" ]] && DGVOODOO_VERSIONS_DIR="$DGVOODOO_DIR"
+    [[ -z "$DGVOODOO_VERSIONS_DIR" && -d "${HOME}/.local/share/lutris/runtime/dgvoodoo2" ]] && DGVOODOO_VERSIONS_DIR="${HOME}/.local/share/lutris/runtime/dgvoodoo2"
+    [[ -z "$GXVK_VERSIONS_DIR" && -n "${GXVK_DIR:-}" && -d "${GXVK_DIR:-}" ]] && GXVK_VERSIONS_DIR="$GXVK_DIR"
+    printf '%s\n' gng nglide dgvoodoo dgvoodoo-napalm gxvk native
     local vdir d base
     shopt -s nullglob
-    for pair in "gng:${GNG_VERSIONS_DIR}" "nglide:${NGLIDE_VERSIONS_DIR}" "dgvoodoo:${DGVOODOO_VERSIONS_DIR}" "dgvoodoo-napalm:${DGVOODOO_VERSIONS_DIR}"; do
+    for pair in "gng:${GNG_VERSIONS_DIR}" "nglide:${NGLIDE_VERSIONS_DIR}" "dgvoodoo:${DGVOODOO_VERSIONS_DIR}" "dgvoodoo-napalm:${DGVOODOO_VERSIONS_DIR}" "gxvk:${GXVK_VERSIONS_DIR}"; do
       local wname="${pair%%:*}"
       vdir="${pair#*:}"
       [[ -n "$vdir" && -d "$vdir" ]] || continue
@@ -245,7 +249,9 @@ _glide_wine_complete() {
       return 0
       ;;
     --wrapper)
-      mapfile -t COMPREPLY < <(compgen -W "gng nglide dgvoodoo dgvoodoo-napalm native" -- "$cur")
+      local wvals
+      wvals="$(_glide_wine_list_wrappers | tr '\n' ' ')"
+      mapfile -t COMPREPLY < <(compgen -W "$wvals" -- "$cur")
       return 0
       ;;
     --ddraw)
@@ -302,7 +308,7 @@ _glide_wine_complete() {
       run|shell|sh|cmd|exec|install|patch|setup|conf|reconfigure|reg|tricks|winetricks|winecfg|regedit|joy|kill|runners|init|doctor|info)
         [[ "$w" != *@* ]] && has_action=1
         ;;
-      gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|native|none|stock)
+      gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|gxvk|native|none|stock)
         has_wrapper=1
         ;;
     esac

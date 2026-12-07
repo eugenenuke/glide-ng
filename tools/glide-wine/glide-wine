@@ -176,7 +176,7 @@ while [[ $# -gt 0 ]]; do
     --wrapper)
       shift
       if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
-        echo "Error: use --wrapper=gng|nglide|dgvoodoo|dgvoodoo-napalm|native." >&2
+        echo "Error: use --wrapper=gng|nglide|dgvoodoo|dgvoodoo-napalm|gxvk|native." >&2
         exit 1
       fi
       OPT_WRAPPER="$1"

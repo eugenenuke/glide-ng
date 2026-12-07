@@ -22,7 +22,7 @@ is_known_wrapper() {
     [[ -z "$ver" || "$ver" == */* ]] && return 1
   fi
   case "${base,,}" in
-    gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm)
+    gng|glide-ng|nglide|ng|dgvoodoo|dgv|dgvoodoo-napalm|dgv-napalm|napalm|gxvk)
       return 0
       ;;
     native|none|stock)
@@ -50,11 +50,14 @@ normalize_wrapper() {
     dgvoodoo-napalm|dgv-napalm|napalm)
       echo "dgvoodoo-napalm"
       ;;
+    gxvk)
+      echo "gxvk"
+      ;;
     native|none|stock)
       echo "native"
       ;;
     *)
-      echo "Error: unknown Glide wrapper '$1' (expected gng, nglide, dgvoodoo, dgvoodoo-napalm, or native; optional @version)." >&2
+      echo "Error: unknown Glide wrapper '$1' (expected gng, nglide, dgvoodoo, dgvoodoo-napalm, gxvk, or native; optional @version)." >&2
       exit 1
       ;;
   esac
@@ -90,6 +93,9 @@ wrapper_versions_dir_for() {
     dgvoodoo|dgvoodoo-napalm)
       printf '%s\n' "${DGVOODOO_VERSIONS_DIR:-}"
       ;;
+    gxvk)
+      printf '%s\n' "${GXVK_VERSIONS_DIR:-}"
+      ;;
   esac
 }
 
@@ -103,6 +109,9 @@ wrapper_default_version_for() {
       ;;
     dgvoodoo|dgvoodoo-napalm)
       printf '%s\n' "${DGVOODOO_DEFAULT_VERSION:-}"
+      ;;
+    gxvk)
+      printf '%s\n' "${GXVK_DEFAULT_VERSION:-}"
       ;;
   esac
 }
@@ -164,6 +173,10 @@ resolve_wrapper() {
       WRAPPER_TAG="dgv-napalm"
       WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
       ;;
+    gxvk)
+      WRAPPER_TAG="gxvk"
+      WRAPPER_DLL_OVERRIDES=("glide,glide2x,glide3x=n")
+      ;;
     native)
       WRAPPER_TAG="native"
       if [[ -n "$WRAPPER_VERSION" ]]; then
@@ -213,6 +226,9 @@ resolve_wrapper() {
       dgvoodoo-napalm)
         [[ -n "${DGVOODOO_NAPALM_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_NAPALM_DIR")
         [[ -n "${DGVOODOO_DIR:-}" ]] && WRAPPER_DIRS+=("$DGVOODOO_DIR")
+        ;;
+      gxvk)
+        [[ -n "${GXVK_DIR:-}" ]] && WRAPPER_DIRS=("$GXVK_DIR")
         ;;
     esac
 
