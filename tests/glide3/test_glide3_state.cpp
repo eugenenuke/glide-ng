@@ -1815,3 +1815,98 @@ TEST_CASE("Glide 3.x: OpenGL ES Uniform & Depth-Blend Cache Coherency",
   CHECK(testedBackends >= 1);
 }
 
+TEST_CASE("Glide 3.x grVertexLayout is preserved across grSstWinClose -> grSstWinOpen",
+          "[Glide3][State][VertexLayout]") {
+  void* handle = OpenGlide3Handle();
+  REQUIRE(handle != nullptr);
+
+  auto fnInit = reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideInit"));
+  auto fnShutdown =
+      reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideShutdown"));
+  auto fnWinOpen = reinterpret_cast<FxU32 (*)(
+      FxU32, GrScreenResolution_t, GrScreenRefresh_t, GrColorFormat_t,
+      GrOriginLocation_t, int, int)>(::dlsym(handle, "grSstWinOpen"));
+  auto fnWinClose =
+      reinterpret_cast<FxBool (*)(FxU32)>(::dlsym(handle, "grSstWinClose"));
+  auto fnReset =
+      reinterpret_cast<FxBool (*)(FxU32)>(::dlsym(handle, "grReset"));
+  auto fnLayout = reinterpret_cast<void (*)(FxU32, FxI32, FxU32)>(
+      ::dlsym(handle, "grVertexLayout"));
+  auto fnColorCombine =
+      reinterpret_cast<void (*)(FxU32, FxU32, FxU32, FxU32, FxBool)>(
+          ::dlsym(handle, "grColorCombine"));
+  auto fnConstColor = reinterpret_cast<void (*)(FxU32)>(
+      ::dlsym(handle, "grConstantColorValue"));
+  auto fnBufClear = reinterpret_cast<void (*)(FxU32, FxU32, FxU32)>(
+      ::dlsym(handle, "grBufferClear"));
+  auto fnDrawContig = reinterpret_cast<void (*)(FxU32, FxU32, void*, FxU32)>(
+      ::dlsym(handle, "grDrawVertexArrayContiguous"));
+  auto fnLfbReadRegion = reinterpret_cast<FxBool (*)(
+      FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*)>(
+      ::dlsym(handle, "grLfbReadRegion"));
+
+  REQUIRE(fnInit != nullptr);
+  REQUIRE(fnShutdown != nullptr);
+  REQUIRE(fnWinOpen != nullptr);
+  REQUIRE(fnWinClose != nullptr);
+  REQUIRE(fnReset != nullptr);
+  REQUIRE(fnLayout != nullptr);
+  REQUIRE(fnColorCombine != nullptr);
+  REQUIRE(fnConstColor != nullptr);
+  REQUIRE(fnBufClear != nullptr);
+  REQUIRE(fnDrawContig != nullptr);
+  REQUIRE(fnLfbReadRegion != nullptr);
+
+  struct CompactVert32 {
+    float x, y;
+    float z, q;
+    uint32_t pargb;
+    float s, t;
+    uint32_t pad;
+  };
+  static_assert(sizeof(CompactVert32) == 32, "CompactVert32 must be 32 bytes");
+
+  fnInit();
+  FxU32 ctx = fnWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                        GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+  REQUIRE(ctx != 0);
+
+  // Configure a compact 32-byte vertex layout (smaller than the 44-byte
+  // canonical default) before switching resolutions.
+  REQUIRE(fnReset(GR_VERTEX_PARAMETER) == FXTRUE);
+  fnLayout(GR_PARAM_XY, offsetof(CompactVert32, x), GR_PARAM_ENABLE);
+  fnLayout(GR_PARAM_Z, offsetof(CompactVert32, z), GR_PARAM_ENABLE);
+  fnLayout(GR_PARAM_Q, offsetof(CompactVert32, q), GR_PARAM_ENABLE);
+  fnLayout(GR_PARAM_PARGB, offsetof(CompactVert32, pargb), GR_PARAM_ENABLE);
+  fnLayout(GR_PARAM_ST0, offsetof(CompactVert32, s), GR_PARAM_ENABLE);
+
+  // Close and reopen at a new resolution without re-issuing grVertexLayout
+  // (matches Total Annihilation: Kingdoms 640x480 menu -> 1024x768/1280x1024).
+  REQUIRE(fnWinClose(ctx) == FXTRUE);
+  ctx = fnWinOpen(0, GR_RESOLUTION_800x600, GR_REFRESH_60Hz,
+                  GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+  REQUIRE(ctx != 0);
+
+  fnBufClear(0x00000000u, 0u, 0xFFFFu);
+  fnConstColor(0xFF00FF00u);
+  fnColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  CompactVert32 verts[3] = {
+      {100.0f, 100.0f, 0.0f, 1.0f, 0xFF00FF00u, 0.0f, 0.0f, 0u},
+      {300.0f, 100.0f, 0.0f, 1.0f, 0xFF00FF00u, 1.0f, 0.0f, 0u},
+      {200.0f, 300.0f, 0.0f, 1.0f, 0xFF00FF00u, 0.5f, 1.0f, 0u},
+  };
+  fnDrawContig(GR_TRIANGLES, 3, verts, sizeof(CompactVert32));
+
+  uint16_t px = 0;
+  REQUIRE(fnLfbReadRegion(GR_BUFFER_BACKBUFFER, 200, 160, 1, 1, 2, &px) ==
+          FXTRUE);
+  const uint8_t g = static_cast<uint8_t>(((px >> 5) & 0x3Fu) << 2);
+  CHECK(g >= 240u);
+
+  fnWinClose(ctx);
+  fnShutdown();
+  ::dlclose(handle);
+}
+

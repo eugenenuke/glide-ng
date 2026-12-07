@@ -601,6 +601,10 @@ void ResetFrontendState() {
   s_lfbWriteColorSwizzle = false;
   s_lfbWriteColorSwizzleSwap = false;
   s_alphaControlsITRGBLighting = false;
+  // Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c): initialize vertex layout
+  // on grGlideInit() and preserve it across grSstWinClose() -> grSstWinOpen()
+  // resolution switches (e.g. Total Annihilation: Kingdoms 640x480 -> 1024x768).
+  GlideWrapper::VertexLayout::GetInstance().ResetToGlide3Canonical();
   s_activePixelFormat = GR_PIXFMT_RGB_565;
   s_numPendingBuffers = 2;
   s_pointsDrawn = 0;
@@ -799,7 +803,6 @@ static GrContext_t OpenWindowGlide3(AnyPtr hWnd,
   s_activePixelFormat = pixelFormat;
   s_texBuf.Reset();
 
-  GlideWrapper::VertexLayout::GetInstance().ResetToGlide3Canonical();
   auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
   if (!backend) return 0;
 
