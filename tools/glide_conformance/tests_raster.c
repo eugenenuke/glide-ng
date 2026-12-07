@@ -499,14 +499,33 @@ static ConfStatus test_depth_bias(ConfContext* ctx) {
   conf_finish();
   if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_pos)) return CONF_FAIL;
 
-  grDepthBiasLevel(0);
-  if (!conf_rgb565_near(px_neg, 0, 255, 0, 8) ||
-      !conf_rgb565_near(px_pos, 0, 255, 0, 8)) {
-    conf_set_detail(ctx, "bias(-200)=0x%04x(green) bias(+200)=0x%04x(still green)",
-                    (unsigned)px_neg, (unsigned)px_pos);
-    return CONF_FAIL;
+  /* Large negative bias (-1024) in 4.12 log W-buffer space scales W by
+   * 2^(-1024/4096) (~0.841x) rather than subtracting 1024 linear W units;
+   * near W=350 (Red) must still occlude far W=450 (Blue) under LEQUAL. */
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grDepthBufferFunction(GR_CMP_LEQUAL);
+  grDepthBiasLevel(-1024);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f / 350.0f, 255, 0, 0, 255);
+  grConstantColorValue(0xFF0000FFu);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f / 450.0f, 0, 0, 255, 255);
+  conf_finish();
+  {
+    uint16_t px_log = 0;
+    if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_log)) {
+      grDepthBiasLevel(0);
+      return CONF_FAIL;
+    }
+    grDepthBiasLevel(0);
+    if (!conf_rgb565_near(px_neg, 0, 255, 0, 8) ||
+        !conf_rgb565_near(px_pos, 0, 255, 0, 8) ||
+        !conf_rgb565_near(px_log, 255, 0, 0, 8)) {
+      conf_set_detail(ctx, "bias(-200)=0x%04x(green) bias(+200)=0x%04x(green) bias(-1024,W350v450)=0x%04x(red)",
+                      (unsigned)px_neg, (unsigned)px_pos, (unsigned)px_log);
+      return CONF_FAIL;
+    }
   }
-  conf_set_detail(ctx, "negative bias pulls closer, positive pushes farther");
+  conf_set_detail(ctx, "negative bias pulls closer, positive pushes farther, -1024 log-W preserves order");
   return CONF_PASS;
 }
 
