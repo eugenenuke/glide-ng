@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "rayman-2/kernel32-scan-fix",
+  "title": "Rayman 2: The Great Escape FindKernel32Base SEH Hang Fix",
+  "category": "wine-compatibility",
+  "summary": "Replaces the broken SEH memory-scanning loop in FindKernel32Base() (VA 0x00447D44, file offset 0x47144) of Rayman2.exe with a direct GetModuleHandleA(\"KERNEL32.dll\") call so the game boots cleanly on Wine (both win64 WoW64 and win32) and modern Windows without spinning indefinitely in SEH page faults.",
+  "notes": "FindKernel32Base() scans downwards from 0x80000000 using an SEH handler at 0x00447C8A that expects faults on the outer probe (0x00447CCD, register eax). On Wine win64 WoW64 it reads 64-bit PE32+ wow64cpu.dll at 0x7BF10000 using the 32-bit PE32 export directory offset (+0x60), and on win32 it faults inside the inner checker (0x00447C0C, register edx=0x80000000) where the SEH handler never modifies edx, looping for 4 billion iterations. Calling Rayman2.exe's own imported GetModuleHandleA (IAT 0x0049C064) with its embedded \"KERNEL32.dll\" string (VA 0x0049DC1A) populates the cached base at 0x004B72E0 immediately with zero SEH overhead.",
+  "variants": [
+    {
+      "name": "Retail / Decrypted Win32 Executable (Rayman2.exe, 676,352 bytes)",
+      "target": "Rayman2.exe",
+      "expected_size": 676352,
+      "orig_sha256": "7927a106ac4f2244e304e57c196170f6cfb311af87ddf59eb6e6c48b9bb0d5e3",
+      "patched_sha256": "d0e66a658846a40530396c5c2c50512b52a126825ee79a45d27ccdd51072432d",
+      "hunks": [
+        {
+          "offset": "0x47144",
+          "orig": "8945fc64a1300000002500000080d1e80500",
+          "patch": "681adc4900ff1564c04900a3e0724b00eb7d",
+          "comment": "VA 0x447D44: push 0x0049DC1A (\"KERNEL32.dll\"); call dword ptr [0x0049C064] (GetModuleHandleA); mov [0x004B72E0], eax; jmp 0x447DD3"
+        }
+      ]
+    }
+  ]
+}
