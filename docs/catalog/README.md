@@ -98,6 +98,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Screamer 2](./games/screamer-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Screamer Rally](./games/screamer-rally/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Shadow Warrior](./games/shadow-warrior/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Tachyon: The Fringe](./games/tachyon-the-fringe/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
 | **[Tie Break Tennis](./games/tie-break-tennis/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Time Warriors](./games/time-warriors/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Tomb Raider](./games/tomb-raider/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
