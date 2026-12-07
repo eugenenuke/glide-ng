@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "severance-blade-of-darkness/tick-underflow-fix",
+  "title": "Severance: Blade of Darkness Fixed-Timestep Tick Underflow Hang Fix",
+  "category": "engine-bugfix",
+  "summary": "Clamps negative/NaN target_tick values to 0 and fast-forwards large (>127 tick) deltas in Blade.exe's fixed-timestep simulation loop (VA 0x0043B64D, file offset 0x3B64D) so level transitions never stall on the loading bar.",
+  "notes": "Blade.exe @ 0x0043AC07 computes target_tick = (uint32_t)(int32_t)floor(time / tick_step) via _ftol and passes it to 0x0043B644, which compares target_tick against this->last_tick (+0x1878) using unsigned jae/ja branches and loops for (tick = last_tick + 1; tick <= target_tick; tick++). When clock jitter or a level-transition reset yields a negative time or NaN, _ftol produces 0xFFFFFFFF (-1) or 0x80000000, causing the unsigned loop to attempt 2.1–4.29 billion simulation and Python AutoSelect ticks and freezing on the loading bar. Rewriting the redundant MSVC6 stack reloads at 0x0043B64D..0x0043B678 in place (43 bytes, zero code cave) clamps negative/NaN target_tick to 0 and resets last_tick = target_tick whenever (uint32_t)(target_tick - last_tick) > 127 (~2.1s).",
+  "variants": [
+    {
+      "name": "Classic GOG DRM-Free Win32 Executable (Bin/Blade.exe, 2,187,303 bytes)",
+      "target": "Blade.exe",
+      "expected_size": 2187303,
+      "orig_sha256": "9ac1da8c2e85bd3962fc8f6502de15fe5913a81ff2e841f1c501ff63e7994b67",
+      "patched_sha256": "8433240b98da27f93339db41157b6cbc4182d5dcbbe82e7548f2e547c6d5b091",
+      "hunks": [
+        {
+          "offset": "0x3b64d",
+          "orig": "8b45d88b4d083b8878180000730c8b55d88b45088982781800008b4dd88b917818000083c2018955fceb09",
+          "patch": "8b450885c0790531c089450889c22b917818000083fa7f76068981781800008b9178180000428955fceb09",
+          "comment": "VA 0x43B64D: clamp negative/NaN target_tick to 0; if (uint32)(target_tick - last_tick) > 127, set last_tick = target_tick; tick = last_tick + 1; jmp 0x43B681"
+        }
+      ]
+    }
+  ]
+}
