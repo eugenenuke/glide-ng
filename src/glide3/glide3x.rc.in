@@ -20,6 +20,18 @@ BEGIN
             VALUE "CompanyName", "glide-ng Contributors"
             VALUE "FileDescription", "glide-ng 3dfx Glide 3.x Modernization Wrapper"
             VALUE "FileVersion", "@GLIDE_VERSION_BASE@"
+            VALUE "Graphics Subsystem", "3dfx Voodoo (glide-ng)"
+            VALUE "InternalName", "glide3x"
+            VALUE "OriginalFilename", "glide3x.dll"
+            VALUE "ProductName", "glide-ng"
+            VALUE "ProductVersion", "@GLIDE_VERSION_BASE@"
+        END
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName", "glide-ng Contributors"
+            VALUE "FileDescription", "glide-ng 3dfx Glide 3.x Modernization Wrapper"
+            VALUE "FileVersion", "@GLIDE_VERSION_BASE@"
+            VALUE "Graphics Subsystem", "3dfx Voodoo (glide-ng)"
             VALUE "InternalName", "glide3x"
             VALUE "OriginalFilename", "glide3x.dll"
             VALUE "ProductName", "glide-ng"
@@ -28,6 +40,6 @@ BEGIN
     END
     BLOCK "VarFileInfo"
     BEGIN
-        VALUE "Translation", 0x0409, 1200
+        VALUE "Translation", 0x0409, 1200, 0x0409, 1252
     END
 END
