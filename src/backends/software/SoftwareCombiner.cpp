@@ -474,7 +474,12 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
       const float depthRange = state.depthFar - state.depthNear;
       const float depthRangeInv =
           (std::abs(depthRange) > 1e-6f) ? (1.0f / depthRange) : 0.0f;
-      const float w = (v.pos[3] > 0.0f) ? (1.0f / v.pos[3]) : state.depthFar;
+      const float wBiasScale =
+          (state.depthMode == 2 && state.depthBiasLevel != 0)
+              ? std::exp2(static_cast<float>(state.depthBiasLevel) / 4096.0f)
+              : 1.0f;
+      const float w =
+          (v.pos[3] > 0.0f) ? ((1.0f / v.pos[3]) * wBiasScale) : state.depthFar;
       targetDepth = std::clamp((w - state.depthNear) * depthRangeInv, 0.0f, 1.0f);
     } else {
       targetDepth = std::clamp(v.pos[2], 0.0f, 1.0f);
@@ -484,7 +489,7 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
       cmpDepth = DecodeAuxDepth16ToNorm(
           static_cast<uint16_t>(state.depthBiasLevel), state.depthMode,
           state.depthNear, state.depthFar);
-    } else if (state.depthBiasLevel != 0) {
+    } else if (!isWBuffer && state.depthBiasLevel != 0) {
       targetDepth = std::clamp(
           targetDepth + static_cast<float>(state.depthBiasLevel) / 65535.0f,
           0.0f, 1.0f);

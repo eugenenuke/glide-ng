@@ -522,6 +522,41 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
   }
 
   SECTION(
+      "W-buffer large negative grDepthBiasLevel(-1024) preserves depth "
+      "ordering") {
+    // Regression for Tachyon: The Fringe (calls grDepthBiasLevel(-1024) once at
+    // startup in W-buffer mode). Authentic 3dfx 4.12 float W-buffer has 4096
+    // LSBs per octave, so -1024 scales W by 2^(-0.25) (~0.841x) rather than
+    // subtracting 1024 linear W units (which collapsed W <= 1025 to 0.0).
+    grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+    grDepthBufferFunction(GR_CMP_LEQUAL);
+    grDepthMask(FXTRUE);
+    grDepthBiasLevel(-1024);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE,
+                         GR_BLEND_ZERO);
+    guColorCombineFunction(GR_COLORCOMBINE_ITRGB);
+    grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+    // Near opaque quad at W = 350.0 in Red
+    drawPolyQuad(100.0f, 100.0f, 400.0f, 350.0f, 1.0f / 350.0f, 255.0f, 0.0f,
+                 0.0f);
+    // Farther quad at W = 450.0 in Blue -> must FAIL GR_CMP_LEQUAL
+    drawPolyQuad(150.0f, 150.0f, 350.0f, 300.0f, 1.0f / 450.0f, 0.0f, 0.0f,
+                 255.0f);
+    grDepthBiasLevel(0);
+
+    grBufferSwap(0);
+
+    uint32_t px = 0;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 250, 225, 1, 1, 4, &px) ==
+            FXTRUE);
+    CHECK(((px >> 16) & 0xFFu) >= 240);
+    CHECK(((px >> 8) & 0xFFu) <= 10);
+    CHECK((px & 0xFFu) <= 10);
+  }
+
+  SECTION(
       "Chromakey with bound TMU texture does not punch holes in untextured "
       "GR_COLORCOMBINE_ITRGB polygons") {
     guTexMemReset();

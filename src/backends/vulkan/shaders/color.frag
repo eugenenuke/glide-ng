@@ -968,10 +968,16 @@ void main() {
   if (((pcs.flags >> 13u) & 1u) != 0u) {
     gl_FragDepth = clamp(pcs.depthBias, 0.0, 1.0);
   } else if (pcs.depthBufferMode == 2u) {
-    float eyeW = 1.0 / fragOOW;
+    // Authentic 3dfx 4.12 floating-point W-buffer has 4096 LSBs per octave,
+    // so signed grDepthBiasLevel(bias) scales eyeW by 2^(bias / 4096) rather
+    // than subtracting linear W (which collapses W <= |bias| to 0.0).
+    float wBiasScale = (pcs.depthBias != 0.0)
+                           ? exp2(pcs.depthBias * (65535.0 / 4096.0))
+                           : 1.0;
+    float eyeW = (1.0 / fragOOW) * wBiasScale;
     float normalizedW =
         clamp((eyeW - pcs.depthNear) / (pcs.depthFar - pcs.depthNear), 0.0, 1.0);
-    gl_FragDepth = clamp(normalizedW + pcs.depthBias, 0.0, 1.0);
+    gl_FragDepth = normalizedW;
   } else if (pcs.depthBufferMode == 4u) {
     float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : pcs.depthFar;
     float normalizedW =

@@ -1050,9 +1050,12 @@ void main() {
     if (uDepthBufferMode == 5) { // Internal COMPARE_TO_BIAS Pass 1: constant bias depth
         gl_FragDepth = clamp(uDepthBias, 0.0, 1.0);
     } else if (uDepthBufferMode == 2) { // 2 = W-buffer
-        float eyeW = 1.0 / fragOOW;
+        float wBiasScale = (uDepthBias != 0.0)
+                               ? exp2(uDepthBias * (65535.0 / 4096.0))
+                               : 1.0;
+        float eyeW = (1.0 / fragOOW) * wBiasScale;
         float normalizedW = clamp((eyeW - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);
-        gl_FragDepth = clamp(normalizedW + uDepthBias, 0.0, 1.0);
+        gl_FragDepth = normalizedW;
     } else if (uDepthBufferMode == 4) { // 4 = W-buffer COMPARE_TO_BIAS Pass 2 (unbiased W)
         float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : uDepthFar;
         float normalizedW = clamp((eyeW - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);

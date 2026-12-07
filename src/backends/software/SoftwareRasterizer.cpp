@@ -375,15 +375,19 @@ void SoftwareBackend::RasterizeTriangleLoops(
                                    depthMode, depthNear, depthFar)
           : 0.0f;
   const float depthBiasDelta =
-      (!depthCompareToBias && depthBiasLevel != 0)
+      (!depthCompareToBias && !depthIsWBuffer && depthBiasLevel != 0)
           ? (static_cast<float>(depthBiasLevel) / 65535.0f)
           : 0.0f;
+  const float wBiasScale =
+      (depthMode == 2 && depthBiasLevel != 0)
+          ? std::exp2(static_cast<float>(depthBiasLevel) / 4096.0f)
+          : 1.0f;
 
   const auto evalAndApplyDepthScalar = [&](int idx, float w1v, float w2v,
                                            float wv) -> bool {
     float targetDepth = 0.0f;
     if (depthIsWBuffer) {
-      const float w = (wv > 0.0f) ? (1.0f / wv) : depthFar;
+      const float w = (wv > 0.0f) ? ((1.0f / wv) * wBiasScale) : depthFar;
       targetDepth = std::clamp((w - depthNear) * depthRangeInv, 0.0f, 1.0f);
     } else {
       targetDepth = std::clamp(
@@ -393,7 +397,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
     float cmpDepth = targetDepth;
     if (depthCompareToBias) {
       cmpDepth = depthBiasConstCmp;
-    } else if (depthBiasLevel != 0) {
+    } else if (!depthIsWBuffer && depthBiasLevel != 0) {
       targetDepth = std::clamp(targetDepth + depthBiasDelta, 0.0f, 1.0f);
       cmpDepth = targetDepth;
     }
