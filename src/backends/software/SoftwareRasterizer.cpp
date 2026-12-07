@@ -475,6 +475,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
   uint32_t clampS = 0;
   uint32_t clampT = 0;
   uint32_t minFilter = 0;
+  uint32_t magFilter = 0;
   float scaleU = 0.0f;
   float scaleV = 0.0f;
 
@@ -498,6 +499,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
       clampS = state.texClampS[0];
       clampT = state.texClampT[0];
       minFilter = state.texMinFilter[0];
+      magFilter = state.texMagFilter[0];
       float maxDim = static_cast<float>(std::max(texW, texH));
       scaleU = maxDim / 256.0f;
       scaleV = maxDim / 256.0f;
@@ -515,6 +517,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
   uint32_t clampS1 = 0;
   uint32_t clampT1 = 0;
   uint32_t minFilter1 = 0;
+  uint32_t magFilter1 = 0;
   float scaleU1 = 0.0f;
   float scaleV1 = 0.0f;
 
@@ -535,6 +538,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
       clampS1 = state.texClampS[1];
       clampT1 = state.texClampT[1];
       minFilter1 = state.texMinFilter[1];
+      magFilter1 = state.texMagFilter[1];
       float maxDim1 = static_cast<float>(std::max(texW1, texH1));
       scaleU1 = maxDim1 / 256.0f;
       scaleV1 = maxDim1 / 256.0f;
@@ -552,13 +556,15 @@ void SoftwareBackend::RasterizeTriangleLoops(
   };
   const bool needLod0 =
       HasTexture && tex != nullptr &&
-      (mipmappingEnabled || usesLodFactor(state.texCombinerRgbFactor[0]) ||
+      (mipmappingEnabled || (minFilter != magFilter) ||
+       usesLodFactor(state.texCombinerRgbFactor[0]) ||
        usesLodFactor(state.texCombinerAlphaFactor[0]) ||
        ExtCombineUsesLod(extTexColorCombine0) ||
        ExtCombineUsesLod(extTexAlphaCombine0));
   const bool needLod1 =
       hasTexture1 && tex1 != nullptr &&
-      (mipmappingEnabled1 || usesLodFactor(state.texCombinerRgbFactor[1]) ||
+      (mipmappingEnabled1 || (minFilter1 != magFilter1) ||
+       usesLodFactor(state.texCombinerRgbFactor[1]) ||
        usesLodFactor(state.texCombinerAlphaFactor[1]) ||
        ExtCombineUsesLod(extTexColorCombine1) ||
        ExtCombineUsesLod(extTexAlphaCombine1));
@@ -752,6 +758,8 @@ void SoftwareBackend::RasterizeTriangleLoops(
                     detailScaleMul1,
                 0.0f, state.texDetailMax[1]);
             float lod1 = rawLod1 + state.texLodBias[1];
+            const uint32_t activeFilter1 =
+                (lod1 <= 0.0f) ? magFilter1 : minFilter1;
 
             const int maxMipIdx1 =
                 static_cast<int>(tex1->swizzledMipLevels.size()) - 1;
@@ -761,7 +769,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
 
             if (!mipmappingEnabled1) {
               tWord1 = SampleTextureLevel(tex1, 0, trueS1, trueT1, clampS1,
-                                          clampT1, minFilter1, 1u, state);
+                                          clampT1, activeFilter1, 1u, state);
             } else if (lodBlend1) {  // Trilinear
               int level0 = static_cast<int>(std::floor(clampedLod1));
               int level1 = level0 + 1;
@@ -771,10 +779,10 @@ void SoftwareBackend::RasterizeTriangleLoops(
 
               uint32_t c0 =
                   SampleTextureLevel(tex1, lodIdx0, trueS1, trueT1, clampS1,
-                                     clampT1, minFilter1, 1u, state);
+                                     clampT1, activeFilter1, 1u, state);
               uint32_t c1 =
                   SampleTextureLevel(tex1, lodIdx1, trueS1, trueT1, clampS1,
-                                     clampT1, minFilter1, 1u, state);
+                                     clampT1, activeFilter1, 1u, state);
 
               int w1_frac = static_cast<int>(lodFraction * 256.0f);
               int w0_frac = 256 - w1_frac;
@@ -800,7 +808,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
                               : static_cast<int>(std::round(clampedLod1));
               int lodIdx = std::clamp(level, 0, maxMipIdx1);
               tWord1 = SampleTextureLevel(tex1, lodIdx, trueS1, trueT1, clampS1,
-                                          clampT1, minFilter1, 1u, state);
+                                          clampT1, activeFilter1, 1u, state);
             }
           } else {
             tWord1 = SampleTextureLevel(tex1, 0, trueS1, trueT1, clampS1,
@@ -879,6 +887,8 @@ void SoftwareBackend::RasterizeTriangleLoops(
                       detailScaleMul0,
                   0.0f, state.texDetailMax[0]);
               float lod = rawLod + state.texLodBias[0];
+              const uint32_t activeFilter =
+                  (lod <= 0.0f) ? magFilter : minFilter;
 
               const int maxMipIdx =
                   static_cast<int>(tex->swizzledMipLevels.size()) - 1;
@@ -888,7 +898,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
 
               if (!mipmappingEnabled) {
                 tWord = SampleTextureLevel(tex, 0, trueS, trueT, clampS, clampT,
-                                           minFilter, 0u, state);
+                                           activeFilter, 0u, state);
               } else if (lodBlend) {  // Trilinear
                 int level0 = static_cast<int>(std::floor(clampedLod));
                 int level1 = level0 + 1;
@@ -898,10 +908,10 @@ void SoftwareBackend::RasterizeTriangleLoops(
 
                 uint32_t c0 =
                     SampleTextureLevel(tex, lodIdx0, trueS, trueT, clampS,
-                                       clampT, minFilter, 0u, state);
+                                       clampT, activeFilter, 0u, state);
                 uint32_t c1 =
                     SampleTextureLevel(tex, lodIdx1, trueS, trueT, clampS,
-                                       clampT, minFilter, 0u, state);
+                                       clampT, activeFilter, 0u, state);
 
                 int w1_frac = static_cast<int>(lodFraction * 256.0f);
                 int w0_frac = 256 - w1_frac;
@@ -925,7 +935,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
                                 : static_cast<int>(std::round(clampedLod));
                 int lodIdx = std::clamp(level, 0, maxMipIdx);
                 tWord = SampleTextureLevel(tex, lodIdx, trueS, trueT, clampS,
-                                           clampT, minFilter, 0u, state);
+                                           clampT, activeFilter, 0u, state);
               }
             } else {
               tWord = SampleTextureLevel(tex, 0, trueS, trueT, clampS, clampT,

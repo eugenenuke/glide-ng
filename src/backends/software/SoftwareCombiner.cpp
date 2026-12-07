@@ -83,7 +83,7 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
     const float invW1 = (divW1 > 0.0f) ? (1.0f / divW1) : 1.0f;
     const uint32_t tWord1 = SampleTextureLevelSlow(
         tex1, 0, v.tex[2] * invW1, v.tex[3] * invW1, state.texClampS[1],
-        state.texClampT[1], state.texMinFilter[1], 1u, state);
+        state.texClampT[1], state.texMagFilter[1], 1u, state);
     tmu1Color.r = ((tWord1 >> 16) & 0xFFu) / 255.0f;
     tmu1Color.g = ((tWord1 >> 8) & 0xFFu) / 255.0f;
     tmu1Color.b = (tWord1 & 0xFFu) / 255.0f;
@@ -119,7 +119,7 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
     const float invW0 = (divW0 > 0.0f) ? (1.0f / divW0) : 1.0f;
     const uint32_t tWord0 = SampleTextureLevelSlow(
         tex0, 0, v.tex[0] * invW0, v.tex[1] * invW0, state.texClampS[0],
-        state.texClampT[0], state.texMinFilter[0], 0u, state);
+        state.texClampT[0], state.texMagFilter[0], 0u, state);
     tmu0Color = {
         ((tWord0 >> 16) & 0xFFu) / 255.0f,
         ((tWord0 >> 8) & 0xFFu) / 255.0f,

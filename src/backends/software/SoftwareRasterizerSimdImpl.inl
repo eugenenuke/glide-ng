@@ -402,6 +402,7 @@ void RasterizeTriangleLoopsTraits(
   uint32_t clampS = 0;
   uint32_t clampT = 0;
   uint32_t minFilter = 0;
+  uint32_t magFilter = 0;
   float scaleU = 0.0f;
   float scaleV = 0.0f;
   bool mipmappingEnabled = false;
@@ -427,6 +428,7 @@ void RasterizeTriangleLoopsTraits(
       clampS = state.texClampS[0];
       clampT = state.texClampT[0];
       minFilter = state.texMinFilter[0];
+      magFilter = state.texMagFilter[0];
       float maxDim = static_cast<float>(std::max(texW, texH));
       scaleU = maxDim / 256.0f;
       scaleV = maxDim / 256.0f;
@@ -442,6 +444,7 @@ void RasterizeTriangleLoopsTraits(
   uint32_t clampS1 = 0;
   uint32_t clampT1 = 0;
   uint32_t minFilter1 = 0;
+  uint32_t magFilter1 = 0;
   float scaleU1 = 0.0f;
   float scaleV1 = 0.0f;
   bool mipmappingEnabled1 = false;
@@ -467,6 +470,7 @@ void RasterizeTriangleLoopsTraits(
       clampS1 = state.texClampS[1];
       clampT1 = state.texClampT[1];
       minFilter1 = state.texMinFilter[1];
+      magFilter1 = state.texMagFilter[1];
       float maxDim1 = static_cast<float>(std::max(texW1, texH1));
       scaleU1 = maxDim1 / 256.0f;
       scaleV1 = maxDim1 / 256.0f;
@@ -492,13 +496,15 @@ void RasterizeTriangleLoopsTraits(
   };
   const bool needLod0 =
       HasTexture && tex != nullptr &&
-      (mipmappingEnabled || usesLodFactor(state.texCombinerRgbFactor[0]) ||
+      (mipmappingEnabled || (minFilter != magFilter) ||
+       usesLodFactor(state.texCombinerRgbFactor[0]) ||
        usesLodFactor(state.texCombinerAlphaFactor[0]) ||
        ExtCombineUsesLod(extTexColorCombine0) ||
        ExtCombineUsesLod(extTexAlphaCombine0));
   const bool needLod1 =
       hasTexture1 && tex1 != nullptr &&
-      (mipmappingEnabled1 || usesLodFactor(state.texCombinerRgbFactor[1]) ||
+      (mipmappingEnabled1 || (minFilter1 != magFilter1) ||
+       usesLodFactor(state.texCombinerRgbFactor[1]) ||
        usesLodFactor(state.texCombinerAlphaFactor[1]) ||
        ExtCombineUsesLod(extTexColorCombine1) ||
        ExtCombineUsesLod(extTexAlphaCombine1));
@@ -983,6 +989,8 @@ void RasterizeTriangleLoopsTraits(
                 0.0f, state.texDetailMax[1]);
             float lod1 = rawLod1 + state.texLodBias[1];
 
+            const uint32_t activeFilter1 =
+                (lod1 <= 0.0f) ? magFilter1 : minFilter1;
             const int maxMipIdx1 =
                 static_cast<int>(tex1->swizzledMipLevels.size()) - 1;
             float clampedLod1 =
@@ -993,7 +1001,7 @@ void RasterizeTriangleLoopsTraits(
               tmu1Color = SampleTextureLevelSIMD<SimdF, SimdI, SimdM>(
                   tex1Mip0Pixels, texW1, texH1, texW1 - 1u, texH1 - 1u,
                   tex1IsPow2W, tex1WShift, trueS1 * SimdF(scaleU1),
-                  trueT1 * SimdF(scaleV1), clampS1, clampT1, minFilter1,
+                  trueT1 * SimdF(scaleV1), clampS1, clampT1, activeFilter1,
                   tex1ChromaEnabled, 1u, state);
             } else if (lodBlend1) {
               int level0 = static_cast<int>(std::floor(clampedLod1));
@@ -1003,10 +1011,10 @@ void RasterizeTriangleLoopsTraits(
 
               TmuColorSIMD c0_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex1, lodIdx0, trueS1, trueT1, scaleU1, scaleV1, clampS1,
-                  clampT1, minFilter1, tex1ChromaEnabled, 1u, state);
+                  clampT1, activeFilter1, tex1ChromaEnabled, 1u, state);
               TmuColorSIMD c1_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex1, lodIdx1, trueS1, trueT1, scaleU1, scaleV1, clampS1,
-                  clampT1, minFilter1, tex1ChromaEnabled, 1u, state);
+                  clampT1, activeFilter1, tex1ChromaEnabled, 1u, state);
 
               SimdF frac(lodFraction);
               tmu1Color.r = Fma(c1_m.r - c0_m.r, frac, c0_m.r);
@@ -1022,7 +1030,7 @@ void RasterizeTriangleLoopsTraits(
               int lodIdx = std::clamp(rawIdx, 0, maxMipIdx1);
               tmu1Color = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex1, lodIdx, trueS1, trueT1, scaleU1, scaleV1, clampS1,
-                  clampT1, minFilter1, tex1ChromaEnabled, 1u, state);
+                  clampT1, activeFilter1, tex1ChromaEnabled, 1u, state);
             }
           }
         }
@@ -1131,6 +1139,8 @@ void RasterizeTriangleLoopsTraits(
                 0.0f, state.texDetailMax[0]);
             float lod = rawLod + state.texLodBias[0];
 
+            const uint32_t activeFilter =
+                (lod <= 0.0f) ? magFilter : minFilter;
             const int maxMipIdx =
                 static_cast<int>(tex->swizzledMipLevels.size()) - 1;
             float clampedLod =
@@ -1141,7 +1151,7 @@ void RasterizeTriangleLoopsTraits(
               tmu0Color = SampleTextureLevelSIMD<SimdF, SimdI, SimdM>(
                   tex0Mip0Pixels, texW, texH, texW - 1u, texH - 1u, tex0IsPow2W,
                   tex0WShift, trueS * scaleU0_vec, trueT * scaleV0_vec, clampS,
-                  clampT, minFilter, tex0ChromaEnabled, 0u, state);
+                  clampT, activeFilter, tex0ChromaEnabled, 0u, state);
             } else if (lodBlend) {
               int level0 = static_cast<int>(std::floor(clampedLod));
               int lodIdx0 = std::clamp(level0, 0, maxMipIdx);
@@ -1150,10 +1160,10 @@ void RasterizeTriangleLoopsTraits(
 
               TmuColorSIMD c0_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex, lodIdx0, trueS, trueT, scaleU, scaleV, clampS, clampT,
-                  minFilter, tex0ChromaEnabled, 0u, state);
+                  activeFilter, tex0ChromaEnabled, 0u, state);
               TmuColorSIMD c1_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex, lodIdx1, trueS, trueT, scaleU, scaleV, clampS, clampT,
-                  minFilter, tex0ChromaEnabled, 0u, state);
+                  activeFilter, tex0ChromaEnabled, 0u, state);
 
               SimdF frac(lodFraction);
               tmu0Color.r = Fma(c1_m.r - c0_m.r, frac, c0_m.r);
@@ -1169,7 +1179,7 @@ void RasterizeTriangleLoopsTraits(
               int lodIdx = std::clamp(rawIdx, 0, maxMipIdx);
               tmu0Color = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex, lodIdx, trueS, trueT, scaleU, scaleV, clampS, clampT,
-                  minFilter, tex0ChromaEnabled, 0u, state);
+                  activeFilter, tex0ChromaEnabled, 0u, state);
             }
           }
         }
