@@ -60,6 +60,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[CyberGladiators](./games/cybergladiators/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Descent](./games/descent/README.md)** | 1995 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Descent II](./games/descent-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Deus Ex](./games/deus-ex/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
 | **[Diablo II](./games/diablo-2/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
 | **[Extreme Assault](./games/extreme-assault/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Formula 1](./games/formula-1/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
@@ -104,6 +105,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Time Warriors](./games/time-warriors/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Tomb Raider](./games/tomb-raider/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
 | **[Total Annihilation: Kingdoms](./games/total-annihilation-kingdoms/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** / Voodoo2 (`3.03`) |
+| **[TrickStyle](./games/trickstyle/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Turok 2: Seeds of Evil](./games/turok-2/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** / Voodoo2 (`3.03`) |
 | **[Unreal](./games/unreal/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 
