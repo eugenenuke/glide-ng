@@ -2092,6 +2092,9 @@ bool TextureManager::DownloadTablePartial(uint32_t tmu, uint32_t type,
 
     if (m_tmus[tmu].activeNccTable == type) {
       m_tmuTableDirty[tmu].store(true, std::memory_order_release);
+      if (m_tmus[tmu].multibaseEnabled && m_tmus[tmu].lastTexSource.valid) {
+        m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+      }
       EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
       if (!wasLoaded) {
         // First-ever NCC table load: decode any pre-downloaded NCC textures
@@ -2170,6 +2173,9 @@ bool TextureManager::DownloadTablePartial(uint32_t tmu, uint32_t type,
     m_tmus[tmu].paletteTableLoaded = true;
     m_tmus[tmu].paletteHash = HashTableBytes(newPalette, sizeof(newPalette));
     m_tmuTableDirty[tmu].store(true, std::memory_order_release);
+    if (m_tmus[tmu].multibaseEnabled && m_tmus[tmu].lastTexSource.valid) {
+      m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+    }
     EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
 
     if (!wasLoaded) {
@@ -2211,6 +2217,9 @@ void TextureManager::SetActiveNccTable(uint32_t tmu, uint32_t table) {
 
   m_tmus[tmu].activeNccTable = table;
   m_tmuTableDirty[tmu].store(true, std::memory_order_release);
+  if (m_tmus[tmu].multibaseEnabled && m_tmus[tmu].lastTexSource.valid) {
+    m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+  }
   EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
   GLIDE_LOG(DEBUG, "TextureManager",
             "TMU" << tmu << " active NCC table switched to: NCC" << table
@@ -2239,7 +2248,13 @@ void TextureManager::SetUmaMode(bool enabled) {
 void TextureManager::SetMultibase(uint32_t tmu, bool enabled) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (tmu >= 2) return;
-  m_tmus[tmu].multibaseEnabled = enabled;
+  if (m_tmus[tmu].multibaseEnabled != enabled) {
+    m_tmus[tmu].multibaseEnabled = enabled;
+    if (m_tmus[tmu].lastTexSource.valid) {
+      m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+      EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
+    }
+  }
   GLIDE_LOG(DEBUG, "TextureManager",
             "SetMultibase TMU" << tmu << ": " << (enabled ? "ON" : "OFF"));
 }
@@ -2249,6 +2264,10 @@ void TextureManager::SetMultibaseAddress(uint32_t tmu, uint32_t canonicalRange,
   std::lock_guard<std::mutex> lock(m_mutex);
   if (tmu >= 2 || canonicalRange >= 8) return;
   m_tmus[tmu].multibaseAddr[canonicalRange] = startAddress;
+  if (m_tmus[tmu].multibaseEnabled && m_tmus[tmu].lastTexSource.valid) {
+    m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+    EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
+  }
   GLIDE_LOG(DEBUG, "TextureManager",
             "SetMultibaseAddress TMU" << tmu << " range=" << canonicalRange
                                       << " addr=0x" << std::hex << startAddress
@@ -2260,22 +2279,95 @@ bool TextureManager::IsMultibaseEnabled(uint32_t tmu) const {
   return (tmu < 2) ? m_tmus[tmu].multibaseEnabled : false;
 }
 
+bool TextureManager::RecordTexSource(uint32_t tmu, uint32_t startAddress,
+                                     int32_t glide2LargeLod,
+                                     int32_t glide2SmallLod, uint32_t aspect,
+                                     uint32_t format, uint32_t evenOdd) {
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (tmu >= 2) return false;
+  const uint32_t normalizedMask =
+      (evenOdd == 1u || evenOdd == 2u) ? evenOdd : 3u;
+  const int32_t clampedLarge =
+      std::clamp(std::min(glide2LargeLod, glide2SmallLod), -3, 8);
+  const int32_t clampedSmall =
+      std::clamp(std::max(glide2LargeLod, glide2SmallLod), -3, 8);
+  m_tmuLodRange[tmu].store(
+      0x100u | (static_cast<uint32_t>(clampedLarge + 3) & 0xFu) |
+          ((static_cast<uint32_t>(clampedSmall + 3) & 0xFu) << 4u),
+      std::memory_order_release);
+  m_tmus[tmu].lastTexSource = {true,          startAddress, glide2LargeLod,
+                               glide2SmallLod, aspect,       format,
+                               normalizedMask};
+  if (m_tmus[tmu].multibaseEnabled) {
+    m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
+    EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
+    return true;
+  }
+  m_tmuMultibaseDirty[tmu].store(false, std::memory_order_release);
+  return false;
+}
+
+bool TextureManager::ResolvePendingMultibase(uint32_t tmu,
+                                             uint32_t& outBoundAddress) {
+  if (tmu >= 2u ||
+      !m_tmuMultibaseDirty[tmu].load(std::memory_order_acquire)) {
+    return false;
+  }
+  GLIDE_CPU_SCOPE(CpuBucket::Tex);
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_tmuMultibaseDirty[tmu].exchange(false, std::memory_order_acq_rel)) {
+    return false;
+  }
+  const auto& src = m_tmus[tmu].lastTexSource;
+  if (!src.valid) return false;
+  if (m_tmus[tmu].multibaseEnabled) {
+    outBoundAddress = ResolveMultibaseSource_Locked(
+        tmu, src.startAddress, src.largeLod, src.smallLod, src.aspect,
+        src.format, src.evenOdd);
+  } else {
+    outBoundAddress = src.startAddress;
+  }
+  return true;
+}
+
 uint32_t TextureManager::ResolveMultibaseSource(uint32_t tmu,
                                                 uint32_t startAddress,
                                                 int32_t glide2LargeLod,
                                                 int32_t glide2SmallLod,
                                                 uint32_t aspect,
-                                                uint32_t format) {
+                                                uint32_t format,
+                                                uint32_t evenOdd) {
   std::lock_guard<std::mutex> lock(m_mutex);
+  return ResolveMultibaseSource_Locked(tmu, startAddress, glide2LargeLod,
+                                       glide2SmallLod, aspect, format, evenOdd);
+}
+
+uint32_t TextureManager::ResolveMultibaseSource_Locked(uint32_t tmu,
+                                                       uint32_t startAddress,
+                                                       int32_t glide2LargeLod,
+                                                       int32_t glide2SmallLod,
+                                                       uint32_t aspect,
+                                                       uint32_t format,
+                                                       uint32_t evenOdd) {
   if (tmu >= 2 || !m_tmus[tmu].multibaseEnabled) return startAddress;
 
   const int32_t start = std::min(glide2LargeLod, glide2SmallLod);
   const int32_t end = std::max(glide2LargeLod, glide2SmallLod);
+  const uint32_t numLevels = static_cast<uint32_t>(end - start + 1);
+  if (numLevels == 0u || numLevels > kMaxMultibaseLods) return startAddress;
+
+  const uint32_t evenOddMask = (evenOdd == 1u || evenOdd == 2u) ? evenOdd : 3u;
   const uint32_t storeTmu = StorageTmu_Locked(tmu);
   auto& texMap = m_tmus[storeTmu].textures;
+  const auto& tableState = TableState_Locked(tmu);
 
-  auto pickCandidate = [&](uint32_t maxDim, int32_t lod)
-      -> std::shared_ptr<VirtualTexture> {
+  struct MatchedLevel {
+    std::shared_ptr<VirtualTexture> src;
+    uint32_t addr = kUnboundTexAddress;
+  };
+  MatchedLevel matched[kMaxMultibaseLods];
+
+  auto pickCandidate = [&](uint32_t maxDim, int32_t lod) -> MatchedLevel {
     uint32_t cands[3] = {kUnboundTexAddress, kUnboundTexAddress, startAddress};
     if (maxDim >= 2048u) {
       cands[0] = m_tmus[tmu].multibaseAddr[7];  // GR_TEXBASE_2048
@@ -2305,14 +2397,94 @@ uint32_t TextureManager::ResolveMultibaseSource(uint32_t tmu,
       if (it == texMap.end()) continue;
       auto& src = it->second;
       if (lod >= src->largeLod && lod <= src->smallLod) {
-        EnsureTextureReady_Locked(tmu, src, false);
-        return src;
+        return {src, addr};
       }
     }
-    return nullptr;
+    return {};
   };
 
-  const uint32_t compositeAddr = kMultibaseCompositeBase + tmu;
+  MultibaseCacheKey cacheKey;
+  cacheKey.largeLod = start;
+  cacheKey.smallLod = end;
+  cacheKey.aspect = aspect;
+  cacheKey.format = format;
+  cacheKey.evenOdd = evenOddMask;
+  for (size_t i = 0; i < kMaxMultibaseLods; ++i) {
+    cacheKey.levelAddr[i] = kUnboundTexAddress;
+    cacheKey.levelHash[i] = 0u;
+  }
+
+  bool anyMatched = false;
+  for (int32_t L = start; L <= end; ++L) {
+    const uint32_t dstIdx = static_cast<uint32_t>(L - start);
+    // Authentic Glide 2.x LOD parity: 256(0), 64(2), 16(4), 4(6), 1(8) are
+    // EVEN (bit 0); 128(1), 32(3), 8(5), 2(7) are ODD (bit 1). When a TMU is
+    // configured with GR_MIPMAPLEVELMASK_EVEN or _ODD (dual-TMU trilinear),
+    // skip opposite-parity ranges so stale multibase addresses from earlier
+    // draws are never blended into this composite chain.
+    const uint32_t levelMask = (L & 1) ? 2u : 1u;
+    if ((evenOddMask & levelMask) == 0u) {
+      continue;
+    }
+    uint32_t lw = 1, lh = 1;
+    ComputeLodDimensions(L, aspect, lw, lh);
+    const uint32_t maxDim = std::max(lw, lh);
+    matched[dstIdx] = pickCandidate(maxDim, L);
+    if (matched[dstIdx].src) {
+      anyMatched = true;
+      cacheKey.levelAddr[dstIdx] = matched[dstIdx].addr;
+      uint64_t h = matched[dstIdx].src->rawDataHash;
+      if (matched[dstIdx].src->isPaletted || matched[dstIdx].src->isNcc) {
+        h ^= GetActiveTableHash_Locked(tableState, *matched[dstIdx].src) *
+             Hash::kGoldenRatio64;
+      }
+      cacheKey.levelHash[dstIdx] = h;
+    }
+  }
+
+  if (!anyMatched) return startAddress;
+
+  // O(1) composite cache lookup: avoids per-draw pixel copies, hashing, and
+  // redundant GPU texture uploads when the same multibase combination is reused
+  // across frames (e.g. Powerslide's ~73 split-mip textures per frame).
+  auto& mbCache = m_tmus[tmu].multibaseCache;
+  auto cacheIt = mbCache.find(cacheKey);
+  if (cacheIt != mbCache.end()) {
+    const uint32_t cachedAddr = cacheIt->second;
+    auto existingIt = texMap.find(cachedAddr);
+    if (existingIt != texMap.end() && existingIt->second) {
+      if (!existingIt->second->uploadedToBackendPerTmu[tmu]) {
+        if (auto* b = BackendManager::GetInstance().GetBackend()) {
+          TelemetryManager::GetInstance().RecordTexUpload(
+              CalcSwizzledUploadBytes(*existingIt->second));
+          b->UploadTexture(tmu, cachedAddr, *existingIt->second);
+          existingIt->second->uploadedToBackend = true;
+          existingIt->second->uploadedToBackendPerTmu[tmu] = true;
+        }
+      }
+      return cachedAddr;
+    }
+    mbCache.erase(cacheIt);
+  }
+
+  // Evict oldest composite slot when cache reaches capacity.
+  while (mbCache.size() >= kMaxMultibaseCacheEntries &&
+         !m_tmus[tmu].multibaseCacheOrder.empty()) {
+    const MultibaseCacheKey oldestKey = m_tmus[tmu].multibaseCacheOrder.front();
+    m_tmus[tmu].multibaseCacheOrder.pop_front();
+    auto evIt = mbCache.find(oldestKey);
+    if (evIt != mbCache.end()) {
+      texMap.erase(evIt->second);
+      mbCache.erase(evIt);
+    }
+  }
+
+  // Allocate a unique synthetic composite address in [kMultibaseCompositeBase,
+  // kUnboundTexAddress) partitioned per TMU.
+  uint32_t compositeAddr =
+      kMultibaseCompositeBase + (tmu << 16u) + m_tmus[tmu].nextMultibaseSlot;
+  m_tmus[tmu].nextMultibaseSlot = (m_tmus[tmu].nextMultibaseSlot + 1u) & 0xFFFFu;
+
   auto comp = std::make_shared<VirtualTexture>();
   comp->startAddress = compositeAddr;
   comp->format = format;
@@ -2321,57 +2493,116 @@ uint32_t TextureManager::ResolveMultibaseSource(uint32_t tmu,
   comp->smallLod = end;
   comp->declaredLargeLod = start;
   ComputeLodDimensions(start, aspect, comp->baseWidth, comp->baseHeight);
-
-  const uint32_t numLevels = static_cast<uint32_t>(end - start + 1);
   comp->swizzledMipLevels.resize(numLevels);
 
-  uint64_t compHash = Hash::kFnv1aOffsetBasis64;
-  bool anyMatched = false;
+  bool levelPresent[kMaxMultibaseLods]{};
+  uint32_t levelW[kMaxMultibaseLods]{};
+  uint32_t levelH[kMaxMultibaseLods]{};
+
   for (int32_t L = start; L <= end; ++L) {
-    uint32_t lw = 1, lh = 1;
-    ComputeLodDimensions(L, aspect, lw, lh);
-    const uint32_t maxDim = std::max(lw, lh);
     const uint32_t dstIdx = static_cast<uint32_t>(L - start);
-    auto src = pickCandidate(maxDim, L);
-    if (src) {
-      if (src->swizzledMipLevels.empty() &&
-          (src->sharedRawPayload != nullptr ||
-           !src->rawCompressedMipLevels.empty())) {
-        if (src.use_count() > 1) {
-          src = std::make_shared<VirtualTexture>(*src);
-        }
-        EnsureCompressedSwizzled_Locked(*src);
+    ComputeLodDimensions(L, aspect, levelW[dstIdx], levelH[dstIdx]);
+    auto& src = matched[dstIdx].src;
+    if (!src) continue;
+    EnsureTextureReady_Locked(tmu, src, false);
+    if (src->swizzledMipLevels.empty() &&
+        (src->sharedRawPayload != nullptr ||
+         !src->rawCompressedMipLevels.empty())) {
+      if (src.use_count() > 1) {
+        src = std::make_shared<VirtualTexture>(*src);
       }
-      const uint32_t srcIdx = static_cast<uint32_t>(L - src->largeLod);
-      if (srcIdx < src->swizzledMipLevels.size() &&
-          src->swizzledMipLevels[srcIdx].size() == static_cast<size_t>(lw) * lh) {
-        comp->swizzledMipLevels[dstIdx] = src->swizzledMipLevels[srcIdx];
-        anyMatched = true;
+      EnsureCompressedSwizzled_Locked(*src);
+    }
+    const uint32_t srcIdx = static_cast<uint32_t>(L - src->largeLod);
+    const size_t expectedPx =
+        static_cast<size_t>(levelW[dstIdx]) * levelH[dstIdx];
+    if (srcIdx < src->swizzledMipLevels.size() &&
+        src->swizzledMipLevels[srcIdx].size() == expectedPx) {
+      comp->swizzledMipLevels[dstIdx] = src->swizzledMipLevels[srcIdx];
+      levelPresent[dstIdx] = true;
+    }
+  }
+
+  // Fill any unselected (even/odd split) or missing mip levels cleanly from the
+  // nearest present level in the same composite chain so GPU mip samplers never
+  // read zeroed or stale textures.
+  for (uint32_t dstIdx = 1u; dstIdx < numLevels; ++dstIdx) {
+    if (levelPresent[dstIdx] || !levelPresent[dstIdx - 1u]) continue;
+    const uint32_t srcW = levelW[dstIdx - 1u];
+    const uint32_t srcH = levelH[dstIdx - 1u];
+    const uint32_t dstW = levelW[dstIdx];
+    const uint32_t dstH = levelH[dstIdx];
+    const auto& srcPx = comp->swizzledMipLevels[dstIdx - 1u];
+    auto& dstPx = comp->swizzledMipLevels[dstIdx];
+    dstPx.resize(static_cast<size_t>(dstW) * dstH);
+    for (uint32_t y = 0; y < dstH; ++y) {
+      const uint32_t sy0 = std::min(y * 2u, srcH - 1u);
+      const uint32_t sy1 = std::min(sy0 + 1u, srcH - 1u);
+      for (uint32_t x = 0; x < dstW; ++x) {
+        const uint32_t sx0 = std::min(x * 2u, srcW - 1u);
+        const uint32_t sx1 = std::min(sx0 + 1u, srcW - 1u);
+        const uint32_t p00 = srcPx[sy0 * srcW + sx0];
+        const uint32_t p10 = srcPx[sy0 * srcW + sx1];
+        const uint32_t p01 = srcPx[sy1 * srcW + sx0];
+        const uint32_t p11 = srcPx[sy1 * srcW + sx1];
+        const uint32_t a = (((p00 >> 24) & 0xFFu) + ((p10 >> 24) & 0xFFu) +
+                            ((p01 >> 24) & 0xFFu) + ((p11 >> 24) & 0xFFu) +
+                            2u) >>
+                           2;
+        const uint32_t r = (((p00 >> 16) & 0xFFu) + ((p10 >> 16) & 0xFFu) +
+                            ((p01 >> 16) & 0xFFu) + ((p11 >> 16) & 0xFFu) +
+                            2u) >>
+                           2;
+        const uint32_t g = (((p00 >> 8) & 0xFFu) + ((p10 >> 8) & 0xFFu) +
+                            ((p01 >> 8) & 0xFFu) + ((p11 >> 8) & 0xFFu) + 2u) >>
+                           2;
+        const uint32_t b =
+            ((p00 & 0xFFu) + (p10 & 0xFFu) + (p01 & 0xFFu) + (p11 & 0xFFu) +
+             2u) >>
+            2;
+        dstPx[y * dstW + x] = (a << 24) | (r << 16) | (g << 8) | b;
       }
     }
-    if (comp->swizzledMipLevels[dstIdx].size() != static_cast<size_t>(lw) * lh) {
-      comp->swizzledMipLevels[dstIdx].resize(static_cast<size_t>(lw) * lh, 0);
+    levelPresent[dstIdx] = true;
+  }
+  for (uint32_t i = numLevels; i >= 2u; --i) {
+    const uint32_t dstIdx = i - 2u;
+    if (levelPresent[dstIdx] || !levelPresent[dstIdx + 1u]) continue;
+    const uint32_t srcW = levelW[dstIdx + 1u];
+    const uint32_t srcH = levelH[dstIdx + 1u];
+    const uint32_t dstW = levelW[dstIdx];
+    const uint32_t dstH = levelH[dstIdx];
+    const auto& srcPx = comp->swizzledMipLevels[dstIdx + 1u];
+    auto& dstPx = comp->swizzledMipLevels[dstIdx];
+    dstPx.resize(static_cast<size_t>(dstW) * dstH);
+    for (uint32_t y = 0; y < dstH; ++y) {
+      const uint32_t sy = std::min((y * srcH) / dstH, srcH - 1u);
+      for (uint32_t x = 0; x < dstW; ++x) {
+        const uint32_t sx = std::min((x * srcW) / dstW, srcW - 1u);
+        dstPx[y * dstW + x] = srcPx[sy * srcW + sx];
+      }
+    }
+    levelPresent[dstIdx] = true;
+  }
+
+  uint64_t compHash = Hash::kFnv1aOffsetBasis64;
+  for (uint32_t dstIdx = 0u; dstIdx < numLevels; ++dstIdx) {
+    const size_t expectedPx =
+        static_cast<size_t>(levelW[dstIdx]) * levelH[dstIdx];
+    if (comp->swizzledMipLevels[dstIdx].size() != expectedPx) {
+      comp->swizzledMipLevels[dstIdx].resize(expectedPx, 0u);
     }
     compHash = FastHashBytes64(
         compHash,
-        reinterpret_cast<const uint8_t*>(comp->swizzledMipLevels[dstIdx].data()),
+        reinterpret_cast<const uint8_t*>(
+            comp->swizzledMipLevels[dstIdx].data()),
         comp->swizzledMipLevels[dstIdx].size() * sizeof(uint32_t));
   }
-
-  if (!anyMatched) return startAddress;
-
   comp->rawDataHash = compHash;
-  auto existingIt = texMap.find(compositeAddr);
-  if (existingIt != texMap.end() &&
-      existingIt->second->rawDataHash == compHash &&
-      existingIt->second->baseWidth == comp->baseWidth &&
-      existingIt->second->baseHeight == comp->baseHeight &&
-      existingIt->second->swizzledMipLevels.size() == numLevels &&
-      existingIt->second->uploadedToBackendPerTmu[tmu]) {
-    return compositeAddr;
-  }
 
   texMap[compositeAddr] = comp;
+  mbCache.emplace(cacheKey, compositeAddr);
+  m_tmus[tmu].multibaseCacheOrder.push_back(cacheKey);
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
     TelemetryManager::GetInstance().RecordTexUpload(
         CalcSwizzledUploadBytes(*comp));
@@ -2483,7 +2714,13 @@ void TextureManager::ClearTextures() {
     for (int r = 0; r < 8; ++r) {
       m_tmus[i].multibaseAddr[r] = kUnboundTexAddress;
     }
+    m_tmus[i].lastTexSource = {};
+    m_tmus[i].multibaseCache.clear();
+    m_tmus[i].multibaseCacheOrder.clear();
+    m_tmus[i].nextMultibaseSlot = 0;
     m_tmuTableDirty[i].store(false, std::memory_order_release);
+    m_tmuMultibaseDirty[i].store(false, std::memory_order_release);
+    m_tmuLodRange[i].store(0u, std::memory_order_release);
   }
   GLIDE_LOG(INFO, "TextureManager",
             "Cleared Virtual TMU texture pools (palette & NCC tables "
@@ -2526,7 +2763,13 @@ void TextureManager::Reset() {
     for (int r = 0; r < 8; ++r) {
       m_tmus[i].multibaseAddr[r] = 0xFFFFFFFFu;
     }
+    m_tmus[i].lastTexSource = {};
+    m_tmus[i].multibaseCache.clear();
+    m_tmus[i].multibaseCacheOrder.clear();
+    m_tmus[i].nextMultibaseSlot = 0;
     m_tmuTableDirty[i].store(false, std::memory_order_release);
+    m_tmuMultibaseDirty[i].store(false, std::memory_order_release);
+    m_tmuLodRange[i].store(0u, std::memory_order_release);
   }
   GLIDE_LOG(INFO, "TextureManager",
             "Purged and reset all Virtual TMU state pools.");

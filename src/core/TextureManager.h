@@ -202,10 +202,34 @@ class TextureManager {
   void SetMultibaseAddress(uint32_t tmu, uint32_t canonicalRange,
                            uint32_t startAddress);
   bool IsMultibaseEnabled(uint32_t tmu) const;
+  // Record the most recent grTexSource metadata for a TMU. Returns true when
+  // multibase is active on this TMU so callers defer resolution + binding until
+  // ResolvePendingMultibase() runs right before the next draw (handling games
+  // that call grTexSource before grTexMultibaseAddress).
+  bool RecordTexSource(uint32_t tmu, uint32_t startAddress,
+                       int32_t glide2LargeLod, int32_t glide2SmallLod,
+                       uint32_t aspect, uint32_t format, uint32_t evenOdd);
+  // Lock-free query of the most recent grTexSource LOD range (Glide 2.x
+  // canonical indices: -3=2048 .. 0=256, 1=128, .. 8=1) for authentic 3dfx
+  // absolute-LOD and trilinear LOD_FRACTION parity evaluation.
+  void GetTexLodRange(uint32_t tmu, int32_t& outLargeLod,
+                      int32_t& outSmallLod) const noexcept {
+    if (tmu < 2u) {
+      const uint32_t packed = m_tmuLodRange[tmu].load(std::memory_order_acquire);
+      if ((packed & 0x100u) != 0u) {
+        outLargeLod = static_cast<int32_t>(packed & 0xFu) - 3;
+        outSmallLod = static_cast<int32_t>((packed >> 4u) & 0xFu) - 3;
+        return;
+      }
+    }
+    outLargeLod = 0;
+    outSmallLod = 8;
+  }
+  bool ResolvePendingMultibase(uint32_t tmu, uint32_t& outBoundAddress);
   uint32_t ResolveMultibaseSource(uint32_t tmu, uint32_t startAddress,
                                   int32_t glide2LargeLod,
                                   int32_t glide2SmallLod, uint32_t aspect,
-                                  uint32_t format);
+                                  uint32_t format, uint32_t evenOdd = 3u);
 
   // 4. Retrieve bound virtual textures for rendering or software sampler
   // verification (lazily re-swizzles on CPU if the active palette/NCC table
@@ -259,6 +283,45 @@ class TextureManager {
   TextureManager(const TextureManager&) = delete;
   TextureManager& operator=(const TextureManager&) = delete;
 
+  struct LastTexSource {
+    bool valid = false;
+    uint32_t startAddress = kUnboundTexAddress;
+    int32_t largeLod = 0;
+    int32_t smallLod = 0;
+    uint32_t aspect = 3;
+    uint32_t format = 0;
+    uint32_t evenOdd = 3;  // GR_MIPMAPLEVELMASK_BOTH
+  };
+
+  static constexpr size_t kMaxMultibaseLods = 12u;  // LOD -3 (2048) .. LOD 8 (1)
+  static constexpr size_t kMaxMultibaseCacheEntries = 512u;
+
+  struct MultibaseCacheKey {
+    uint32_t levelAddr[kMaxMultibaseLods]{};
+    uint64_t levelHash[kMaxMultibaseLods]{};
+    int32_t largeLod = 0;
+    int32_t smallLod = 0;
+    uint32_t aspect = 0;
+    uint32_t format = 0;
+    uint32_t evenOdd = 3;
+    bool operator==(const MultibaseCacheKey&) const = default;
+  };
+
+  struct MultibaseCacheKeyHash {
+    size_t operator()(const MultibaseCacheKey& k) const noexcept {
+      size_t seed = std::hash<int32_t>{}(k.largeLod);
+      Hash::HashCombine(seed, std::hash<int32_t>{}(k.smallLod));
+      Hash::HashCombine(seed, std::hash<uint32_t>{}(k.aspect));
+      Hash::HashCombine(seed, std::hash<uint32_t>{}(k.format));
+      Hash::HashCombine(seed, std::hash<uint32_t>{}(k.evenOdd));
+      for (size_t i = 0; i < kMaxMultibaseLods; ++i) {
+        Hash::HashCombine(seed, std::hash<uint32_t>{}(k.levelAddr[i]));
+        Hash::HashCombine(seed, std::hash<uint64_t>{}(k.levelHash[i]));
+      }
+      return seed;
+    }
+  };
+
   struct TmuState {
     uint32_t allocatedBytes = 0;
     // Ordered map keeps live non-overlapping TMU address intervals sorted so
@@ -278,6 +341,11 @@ class TextureManager {
     uint32_t multibaseAddr[8]{0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
                               0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
                               0xFFFFFFFFu, 0xFFFFFFFFu};
+    LastTexSource lastTexSource;
+    std::unordered_map<MultibaseCacheKey, uint32_t, MultibaseCacheKeyHash>
+        multibaseCache;
+    std::list<MultibaseCacheKey> multibaseCacheOrder;
+    uint32_t nextMultibaseSlot = 0;
   };
 
   uint32_t StorageTmu_Locked(uint32_t tmu) const {
@@ -367,6 +435,12 @@ class TextureManager {
                                  std::shared_ptr<VirtualTexture>& texPtr,
                                  bool uploadToBackend);
 
+  uint32_t ResolveMultibaseSource_Locked(uint32_t tmu, uint32_t startAddress,
+                                         int32_t glide2LargeLod,
+                                         int32_t glide2SmallLod,
+                                         uint32_t aspect, uint32_t format,
+                                         uint32_t evenOdd);
+
   std::mutex m_mutex;
   TmuState m_tmus[2];
   uint32_t m_tmuMemoryLimits[2];
@@ -376,6 +450,8 @@ class TextureManager {
   size_t m_rawMipCacheBytes{0};
   std::atomic<bool> m_umaEnabled{false};
   std::atomic<bool> m_tmuTableDirty[2]{false, false};
+  std::atomic<bool> m_tmuMultibaseDirty[2]{false, false};
+  std::atomic<uint32_t> m_tmuLodRange[2]{0u, 0u};
   std::atomic<uint64_t> m_skippedCpuDecodeCount{0};
 };
 

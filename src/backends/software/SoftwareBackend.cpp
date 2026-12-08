@@ -2236,6 +2236,10 @@ void SoftwareBackend::ResolveActiveState() {
   state.texMipMapMode[1] = m_texMipMapMode[1];
   state.texLodBlend[0] = m_texLodBlend[0];
   state.texLodBlend[1] = m_texLodBlend[1];
+  state.texLargeLod[0] = m_texLodMin[0];
+  state.texSmallLod[0] = m_texLodMax[0];
+  state.texLargeLod[1] = m_texLodMin[1];
+  state.texSmallLod[1] = m_texLodMax[1];
   state.texLodBias[0] = m_texLodBias[0];
   state.texLodBias[1] = m_texLodBias[1];
   state.texDetailBias[0] = m_texDetailBias[0];

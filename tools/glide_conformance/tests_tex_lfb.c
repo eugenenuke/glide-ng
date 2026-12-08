@@ -1615,20 +1615,68 @@ static ConfStatus test_tex_multibase(ConfContext* ctx) {
   conf_draw_tex_quad(20,  20, 276, 276, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
   conf_draw_tex_quad(300, 20, 396, 116, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
 
+  /* Also verify post-grTexSource multibase updates (Powerslide call order):
+   * call grTexSource first, then set GR_TEXBASE_128 via grTexMultibaseAddress
+   * with evenOdd=ODD on a 1:1 (256x256) quad so stale GR_TEXBASE_256 (Red)
+   * does not leak into LOD256 (must sample Green from LOD128). */
+  grTexSource(GR_TMU0, addrA, GR_MIPMAPLEVELMASK_ODD, &ti_full);
+  grTexMultibaseAddress(GR_TMU0, GR_TEXBASE_128, addrB, GR_MIPMAPLEVELMASK_ODD, &ti128);
+  conf_draw_tex_quad(300, 140, 556, 396, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+
+  /* Also verify authentic 3dfx dual-TMU trilinear odd-LOD LOD_FRACTION parity
+   * flip (vid_voodoo_render.c:699): with TMU0 = BLEND_OTHER(LOD_FRACTION),
+   * TMU1 = LOCAL, lodBlend = FXTRUE, and a single-level 128x128 (LOD 1, ODD)
+   * texture on TMU1 (Green), lodFrac flips to 1.0 -> 100% TMU1 (Green). */
+  if (ctx->caps.num_tmu >= 2) {
+    FxU32 addr1 = grTexMinAddress(GR_TMU1);
+    grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti128);
+    grTexMultibase(GR_TMU1, FXTRUE);
+    grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXTRUE);
+    grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXTRUE);
+    grTexCombine(GR_TMU1,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_ONE,
+                 FXFALSE, FXFALSE);
+    grTexCombine(GR_TMU0,
+                 GR_COMBINE_FUNCTION_BLEND_OTHER, GR_COMBINE_FACTOR_LOD_FRACTION,
+                 GR_COMBINE_FUNCTION_BLEND_OTHER, GR_COMBINE_FACTOR_LOD_FRACTION,
+                 FXFALSE, FXFALSE);
+    grTexSource(GR_TMU0, addrA, GR_MIPMAPLEVELMASK_EVEN, &ti128);
+    grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD, &ti128);
+    grTexMultibaseAddress(GR_TMU1, GR_TEXBASE_128, addr1, GR_MIPMAPLEVELMASK_ODD, &ti128);
+    conf_draw_tex2_quad(20, 300, 148, 428, 0.0f, 1.0f, 255, 255, 255, 255,
+                        0, 0, 256.0f, 256.0f, 0, 0, 256.0f, 256.0f);
+    grTexMultibase(GR_TMU1, FXFALSE);
+  }
+
   grTexMultibase(GR_TMU0, FXFALSE);
   conf_finish();
 
-  if (!conf_read_backbuffer_pixel(ctx, 148, 148, &px_a) ||
-      !conf_read_backbuffer_pixel(ctx, 348,  68, &px_b)) {
-    return CONF_FAIL;
+  {
+    uint16_t px_c = 0;
+    uint16_t px_d = 0;
+    if (!conf_read_backbuffer_pixel(ctx, 148, 148, &px_a) ||
+        !conf_read_backbuffer_pixel(ctx, 348,  68, &px_b) ||
+        !conf_read_backbuffer_pixel(ctx, 428, 268, &px_c)) {
+      return CONF_FAIL;
+    }
+    if (!conf_rgb565_near(px_a, 255, 0, 0, 12) ||
+        !conf_rgb565_near(px_b, 0, 255, 0, 12) ||
+        !conf_rgb565_near(px_c, 0, 255, 0, 12)) {
+      conf_set_detail(ctx, "multibase LOD256=0x%04x(red) LOD128=0x%04x(green) postSrcOdd=0x%04x(green)",
+                      (unsigned)px_a, (unsigned)px_b, (unsigned)px_c);
+      return CONF_FAIL;
+    }
+    if (ctx->caps.num_tmu >= 2) {
+      if (!conf_read_backbuffer_pixel(ctx, 84, 364, &px_d) ||
+          !conf_rgb565_near(px_d, 0, 255, 0, 12)) {
+        conf_set_detail(ctx, "trilinear odd-LOD128 TMU1 parity flip failed: got=0x%04x (expected green)",
+                        (unsigned)px_d);
+        return CONF_FAIL;
+      }
+    }
   }
-  if (!conf_rgb565_near(px_a, 255, 0, 0, 12) ||
-      !conf_rgb565_near(px_b, 0, 255, 0, 12)) {
-    conf_set_detail(ctx, "multibase LOD256=0x%04x(red) LOD128=0x%04x(green)",
-                    (unsigned)px_a, (unsigned)px_b);
-    return CONF_FAIL;
-  }
-  conf_set_detail(ctx, "grTexMultibase split LOD256(addrA)/LOD128(addrB) verified");
+  conf_set_detail(ctx, "grTexMultibase split + post-grTexSource ODD + odd-LOD trilinear parity verified");
   return CONF_PASS;
 }
 

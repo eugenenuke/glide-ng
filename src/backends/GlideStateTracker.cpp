@@ -494,6 +494,8 @@ void GlideStateTracker::BindTexture_Locked(uint32_t tmu, uint32_t startAddress,
     m_texClampT[tmu] = clampT;
     m_texMinFilter[tmu] = minFilter;
     m_texMagFilter[tmu] = magFilter;
+    TextureManager::GetInstance().GetTexLodRange(tmu, m_texLodMin[tmu],
+                                                 m_texLodMax[tmu]);
     GLIDE_LOG(DEBUG, "Rasterizer",
               "BindTexture TMU" << tmu << ": Address=0x" << std::hex
                                 << startAddress << std::dec << ", Clamp("

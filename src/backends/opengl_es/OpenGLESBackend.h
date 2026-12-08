@@ -595,6 +595,8 @@ class OpenGLESBackend : public GlideStateTracker {
     int uTexChromaMin{-1};
     int uTexChromaMax{-1};
     int uTexLodBias{-1};
+    int uTexLodRange{-1};
+    int uTexLodBlend{-1};
     int uTexSampleLodBias{-1};
     int uTexDetailBias{-1};
     int uTexDetailScale{-1};

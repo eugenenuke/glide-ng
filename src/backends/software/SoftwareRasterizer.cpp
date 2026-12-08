@@ -733,7 +733,9 @@ void SoftwareBackend::RasterizeTriangleLoops(
         // 2. Sample TMU 1 (Upstream)
         TmuColor tmu1Color = {1.0f, 1.0f, 1.0f, 1.0f};
         float detailFactor1 = 0.0f;
-        float lodFrac1 = 0.0f;
+        float lodFrac1 =
+            (state.texLodBlend[1] && ((state.texLargeLod[1] & 1) != 0)) ? 1.0f
+                                                                        : 0.0f;
         if (keepPixel && hasTexture1) {
           float texS1 = w0 * a.tex[2] + w1 * b.tex[2] + w2 * c.tex[2];
           float texT1 = w0 * a.tex[3] + w1 * b.tex[3] + w2 * c.tex[3];
@@ -769,7 +771,16 @@ void SoftwareBackend::RasterizeTriangleLoops(
                 static_cast<int>(tex1->swizzledMipLevels.size()) - 1;
             float clampedLod1 =
                 std::clamp(lod1, 0.0f, static_cast<float>(maxMipIdx1));
-            lodFrac1 = clampedLod1 - std::floor(clampedLod1);
+            const float mipFrac1 = clampedLod1 - std::floor(clampedLod1);
+            const float absLod1 = std::clamp(
+                static_cast<float>(state.texLargeLod[1]) + lod1,
+                static_cast<float>(state.texLargeLod[1]),
+                static_cast<float>(state.texSmallLod[1]));
+            const float baseFrac1 = absLod1 - std::floor(absLod1);
+            lodFrac1 = (state.texLodBlend[1] &&
+                        ((static_cast<int>(std::floor(absLod1)) & 1) != 0))
+                           ? (1.0f - baseFrac1)
+                           : baseFrac1;
 
             if (!mipmappingEnabled1) {
               tWord1 = SampleTextureLevel(tex1, 0, trueS1, trueT1, clampS1,
@@ -779,7 +790,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
               int level1 = level0 + 1;
               int lodIdx0 = std::clamp(level0, 0, maxMipIdx1);
               int lodIdx1 = std::clamp(level1, 0, maxMipIdx1);
-              float lodFraction = lodFrac1;
+              float lodFraction = mipFrac1;
 
               uint32_t c0 =
                   SampleTextureLevel(tex1, lodIdx0, trueS1, trueT1, clampS1,
@@ -861,7 +872,9 @@ void SoftwareBackend::RasterizeTriangleLoops(
         // 3. Sample TMU 0 (Downstream)
         TmuColor tmu0Color = {1.0f, 1.0f, 1.0f, 1.0f};
         float detailFactor0 = 0.0f;
-        float lodFrac0 = 0.0f;
+        float lodFrac0 =
+            (state.texLodBlend[0] && ((state.texLargeLod[0] & 1) != 0)) ? 1.0f
+                                                                        : 0.0f;
         if constexpr (HasTexture) {
           if (keepPixel && tex) {
             float texS = w0 * a.tex[0] + w1 * b.tex[0] + w2 * c.tex[0];
@@ -898,7 +911,16 @@ void SoftwareBackend::RasterizeTriangleLoops(
                   static_cast<int>(tex->swizzledMipLevels.size()) - 1;
               float clampedLod =
                   std::clamp(lod, 0.0f, static_cast<float>(maxMipIdx));
-              lodFrac0 = clampedLod - std::floor(clampedLod);
+              const float mipFrac0 = clampedLod - std::floor(clampedLod);
+              const float absLod0 = std::clamp(
+                  static_cast<float>(state.texLargeLod[0]) + lod,
+                  static_cast<float>(state.texLargeLod[0]),
+                  static_cast<float>(state.texSmallLod[0]));
+              const float baseFrac0 = absLod0 - std::floor(absLod0);
+              lodFrac0 = (state.texLodBlend[0] &&
+                          ((static_cast<int>(std::floor(absLod0)) & 1) != 0))
+                             ? (1.0f - baseFrac0)
+                             : baseFrac0;
 
               if (!mipmappingEnabled) {
                 tWord = SampleTextureLevel(tex, 0, trueS, trueT, clampS, clampT,
@@ -908,7 +930,7 @@ void SoftwareBackend::RasterizeTriangleLoops(
                 int level1 = level0 + 1;
                 int lodIdx0 = std::clamp(level0, 0, maxMipIdx);
                 int lodIdx1 = std::clamp(level1, 0, maxMipIdx);
-                float lodFraction = lodFrac0;
+                float lodFraction = mipFrac0;
 
                 uint32_t c0 =
                     SampleTextureLevel(tex, lodIdx0, trueS, trueT, clampS,

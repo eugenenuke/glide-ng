@@ -355,6 +355,40 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
     REQUIRE(mv.tmu_oow[1] == 1.0f);  // Default when separate W disabled
   }
 
+  SECTION("Glide 2 STW hint: ST_DIFF_TMU0 without ST_DIFF_TMU1 shares TMU0 S/T with TMU1") {
+    layout.ResetToGlide2Canonical();
+
+    struct MockGlide2DualVertex {
+      float x, y, z, r, g, b, ooz, a, oow;
+      float s0, t0, w0;
+      float s1, t1, w1;
+    };
+    MockGlide2DualVertex v{};
+    v.x = 100.0f;
+    v.y = 200.0f;
+    v.oow = 1.0f;
+    v.s0 = 32.0f;
+    v.t0 = 64.0f;
+    v.s1 = 0.0f;
+    v.t1 = 0.0f;
+
+    // Mask = 0x04 (GR_STWHINT_ST_DIFF_TMU0 only): TMU1 shares TMU0's (sow, tow).
+    layout.SetSTWHintMask(0x04u);
+    GlideWrapper::ModernVertex shared = layout.DecodeVertex(&v);
+    CHECK(shared.tex[0] == 32.0f);
+    CHECK(shared.tex[1] == 64.0f);
+    CHECK(shared.tex[2] == 32.0f);
+    CHECK(shared.tex[3] == 64.0f);
+
+    // Mask = 0x10 (GR_STWHINT_ST_DIFF_TMU1): TMU1 reads its own tmuvtx[1].
+    v.s1 = 128.0f;
+    v.t1 = 192.0f;
+    layout.SetSTWHintMask(0x10u);
+    GlideWrapper::ModernVertex separate = layout.DecodeVertex(&v);
+    CHECK(separate.tex[2] == 128.0f);
+    CHECK(separate.tex[3] == 192.0f);
+  }
+
   SECTION("Glide 2 TMU 1 Decoding (Canonical with separate W)") {
     layout.ResetToGlide2Canonical();
     layout.SetSTWHintMask(0x8);  // GR_STWHINT_W_DIFF_TMU1
@@ -1317,6 +1351,119 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     REQUIRE(!texB->swizzledMipLevels.empty());
     CHECK(texB->swizzledMipLevels[0][0] == 0xFF00FF00u);  // palB[2]
     CHECK(texB->swizzledMipLevels[0][1] == 0xFF0000FFu);  // palB[1]
+  }
+
+  SECTION("Multibase deferred resolution, even/odd parity isolation, and composite cache") {
+    using namespace GlideWrapper;
+    auto& tm = TextureManager::GetInstance();
+    auto& bm = BackendManager::GetInstance();
+    auto& tel = TelemetryManager::GetInstance();
+    struct Guard {
+      BackendManager& bmRef;
+      TextureManager& tmRef;
+      ~Guard() {
+        tmRef.Reset();
+        bmRef.ShutdownBackend();
+      }
+    } guard{bm, tm};
+
+    tm.Reset();
+    tel.Reset();
+    WrapperConfig cfg{};
+    cfg.backend = "software";
+    cfg.forceNoWindow = true;
+    cfg.maxFps = 0.0;
+    REQUIRE(bm.EstablishBackend(cfg));
+    REQUIRE(bm.AttachWindowWithFallback(cfg, nullptr, 64u, 64u, true));
+
+    // RGB565 solid mip levels at distinct non-contiguous addresses:
+    //   0x10000: 256x256 RED   (0xF800 -> ARGB 0xFFFF0000)
+    //   0x40000: 128x128 GREEN (0x07E0 -> ARGB 0xFF00FF00)
+    //   0x60000: 256x256 BLUE  (0x001F -> ARGB 0xFF0000FF)
+    //   0x90000: 128x128 WHITE (0xFFFF -> ARGB 0xFFFFFFFF)
+    std::vector<uint16_t> red256(256u * 256u, 0xF800u);
+    std::vector<uint16_t> green128(128u * 128u, 0x07E0u);
+    std::vector<uint16_t> blue256(256u * 256u, 0x001Fu);
+    std::vector<uint16_t> white128(128u * 128u, 0xFFFFu);
+
+    constexpr uint32_t kRed256 = 0x10000u;
+    constexpr uint32_t kGreen128 = 0x40000u;
+    constexpr uint32_t kBlue256 = 0x60000u;
+    constexpr uint32_t kWhite128 = 0x90000u;
+    constexpr uint32_t kFmtRgb565 = 0xAu;
+    constexpr uint32_t kAspect1x1 = 3u;
+
+    REQUIRE(tm.DownloadMipMap(0u, kRed256, 0, 0, kAspect1x1, kFmtRgb565,
+                              red256.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kGreen128, 1, 1, kAspect1x1, kFmtRgb565,
+                              green128.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kBlue256, 0, 0, kAspect1x1, kFmtRgb565,
+                              blue256.data()));
+    REQUIRE(tm.DownloadMipMap(0u, kWhite128, 1, 1, kAspect1x1, kFmtRgb565,
+                              white128.data()));
+
+    tm.SetMultibase(0u, true);
+
+    // 1. Powerslide call order: grTexSource BEFORE grTexMultibaseAddress.
+    REQUIRE(tm.RecordTexSource(0u, kRed256, 0, 1, kAspect1x1, kFmtRgb565, 3u));
+    tm.SetMultibaseAddress(0u, 3u, kRed256);    // canonical 3 = GR_TEXBASE_256
+    tm.SetMultibaseAddress(0u, 2u, kGreen128);  // canonical 2 = GR_TEXBASE_128
+
+    uint32_t compA = 0xFFFFFFFFu;
+    REQUIRE(tm.ResolvePendingMultibase(0u, compA));
+    CHECK(compA >= TextureManager::kMultibaseCompositeBase);
+    auto* texA = tm.GetTexture(0u, compA);
+    REQUIRE(texA != nullptr);
+    REQUIRE(texA->swizzledMipLevels.size() == 2u);
+    CHECK(texA->swizzledMipLevels[0][0] == 0xFFFF0000u);  // LOD 256 = RED
+    CHECK(texA->swizzledMipLevels[1][0] == 0xFF00FF00u);  // LOD 128 = GREEN
+
+    // 2. Switch to a second multibase combination via post-grTexSource updates.
+    REQUIRE(tm.RecordTexSource(0u, kBlue256, 0, 1, kAspect1x1, kFmtRgb565, 3u));
+    tm.SetMultibaseAddress(0u, 3u, kBlue256);
+    tm.SetMultibaseAddress(0u, 2u, kWhite128);
+
+    uint32_t compB = 0xFFFFFFFFu;
+    REQUIRE(tm.ResolvePendingMultibase(0u, compB));
+    CHECK(compB != compA);
+    auto* texB = tm.GetTexture(0u, compB);
+    REQUIRE(texB != nullptr);
+    REQUIRE(texB->swizzledMipLevels.size() == 2u);
+    CHECK(texB->swizzledMipLevels[0][0] == 0xFF0000FFu);  // LOD 256 = BLUE
+    CHECK(texB->swizzledMipLevels[1][0] == 0xFFFFFFFFu);  // LOD 128 = WHITE
+
+    // 3. Composite cache hit: alternating between A and B uploads 0 textures.
+    tel.OnFrameComplete(1000, 1000, 0, 60.0f);
+    for (int i = 0; i < 4; ++i) {
+      REQUIRE(tm.RecordTexSource(0u, kRed256, 0, 1, kAspect1x1, kFmtRgb565, 3u));
+      tm.SetMultibaseAddress(0u, 3u, kRed256);
+      tm.SetMultibaseAddress(0u, 2u, kGreen128);
+      uint32_t hitA = 0xFFFFFFFFu;
+      REQUIRE(tm.ResolvePendingMultibase(0u, hitA));
+      CHECK(hitA == compA);
+
+      REQUIRE(tm.RecordTexSource(0u, kBlue256, 0, 1, kAspect1x1, kFmtRgb565, 3u));
+      tm.SetMultibaseAddress(0u, 3u, kBlue256);
+      tm.SetMultibaseAddress(0u, 2u, kWhite128);
+      uint32_t hitB = 0xFFFFFFFFu;
+      REQUIRE(tm.ResolvePendingMultibase(0u, hitB));
+      CHECK(hitB == compB);
+    }
+    tel.OnFrameComplete(1000, 1000, 0, 60.0f);
+    CHECK(tel.GetLastFrameMetrics().texUploads == 0u);
+
+    // 4. Even/odd parity isolation: with multibaseAddr[3] still holding stale
+    // kBlue256, binding evenOdd=ODD (2) and updating ONLY GR_TEXBASE_128 to
+    // kGreen128 must NOT leak kBlue256 into LOD 256 (it upsamples LOD 128).
+    REQUIRE(tm.RecordTexSource(0u, kRed256, 0, 1, kAspect1x1, kFmtRgb565, 2u));
+    tm.SetMultibaseAddress(0u, 2u, kGreen128);
+    uint32_t compOdd = 0xFFFFFFFFu;
+    REQUIRE(tm.ResolvePendingMultibase(0u, compOdd));
+    auto* texOdd = tm.GetTexture(0u, compOdd);
+    REQUIRE(texOdd != nullptr);
+    REQUIRE(texOdd->swizzledMipLevels.size() == 2u);
+    CHECK(texOdd->swizzledMipLevels[0][0] == 0xFF00FF00u);  // upsampled GREEN, not stale BLUE
+    CHECK(texOdd->swizzledMipLevels[1][0] == 0xFF00FF00u);  // LOD 128 = GREEN
   }
 
 }

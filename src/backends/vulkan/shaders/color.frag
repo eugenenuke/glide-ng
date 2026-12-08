@@ -664,7 +664,14 @@ void main() {
     float scale1 = float((pcs.texDetail1 >> 8u) & 7u);
     float dmax1 = float((pcs.texDetail1 >> 16u) & 0xFFu) / 255.0;
     detailFactor1 = clamp((bias1 - rawLod1) * exp2(scale1) / 255.0, 0.0, dmax1);
-    lodFrac1 = fract(max(0.0, rawLod1 + pcs.texLodBias1));
+    float lodMin1 = float(int((pcs.texDetail1 >> 24u) & 0xFu) - 3);
+    float lodMax1 = float(int((pcs.texDetail1 >> 28u) & 0xFu) - 3);
+    bool lodBlend1 = ((pcs.texDetail1 >> 6u) & 1u) != 0u;
+    float absLod1 = clamp(lodMin1 + rawLod1 + pcs.texLodBias1, lodMin1, lodMax1);
+    float baseFrac1 = absLod1 - floor(absLod1);
+    lodFrac1 = (lodBlend1 && ((int(floor(absLod1)) & 1) != 0))
+                   ? (1.0 - baseFrac1)
+                   : baseFrac1;
     tmu1Color = sampleTexture(texSampler1, uv1, dUv1dx, dUv1dy, 1u, tw, th);
   }
 
@@ -708,7 +715,14 @@ void main() {
     float scale0 = float((pcs.texDetail0 >> 8u) & 7u);
     float dmax0 = float((pcs.texDetail0 >> 16u) & 0xFFu) / 255.0;
     detailFactor0 = clamp((bias0 - rawLod0) * exp2(scale0) / 255.0, 0.0, dmax0);
-    lodFrac0 = fract(max(0.0, rawLod0 + pcs.texLodBias0));
+    float lodMin0 = float(int((pcs.texDetail0 >> 24u) & 0xFu) - 3);
+    float lodMax0 = float(int((pcs.texDetail0 >> 28u) & 0xFu) - 3);
+    bool lodBlend0 = ((pcs.texDetail0 >> 6u) & 1u) != 0u;
+    float absLod0 = clamp(lodMin0 + rawLod0 + pcs.texLodBias0, lodMin0, lodMax0);
+    float baseFrac0 = absLod0 - floor(absLod0);
+    lodFrac0 = (lodBlend0 && ((int(floor(absLod0)) & 1) != 0))
+                   ? (1.0 - baseFrac0)
+                   : baseFrac0;
     tmu0Color = sampleTexture(texSampler0, uv0, dUv0dx, dUv0dy, 0u, tw, th);
   }
 

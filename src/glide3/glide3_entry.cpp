@@ -526,7 +526,7 @@ void DrawClipVertexList(uint32_t mode, uint32_t count,
   auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
   if (!backend || !verts || count == 0) return;
 
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
 
   if (mode == GR_POINTS) {
     for (uint32_t i = 0; i < count; ++i) {
@@ -1050,7 +1050,7 @@ FX_ENTRY void FX_CALL grDrawTriangle(const void* a, const void* b,
   GLIDE_INCREMENT_TRIANGLES_PROCESSED(1);
 
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   if (s_coordSpace == 1) {
     const auto ca = layout.DecodeClipVertex(a);
     const auto cb = layout.DecodeClipVertex(b);
@@ -1123,7 +1123,7 @@ FX_ENTRY void FX_CALL grDrawVertexArray(FxU32 mode, FxU32 count,
     TransformVertexIfNecessary(verts[i]);
   }
 
-  EntryCommon::DrawVertexList(mode, count, verts,
+  EntryCommon::DrawVertexList(s_state, mode, count, verts,
                               /*allowPointsAndLines=*/false);
 }
 
@@ -1181,7 +1181,7 @@ FX_ENTRY void FX_CALL grDrawVertexArrayContiguous(FxU32 mode, FxU32 count,
     TransformVertexIfNecessary(verts[i]);
   }
 
-  EntryCommon::DrawVertexList(mode, count, verts,
+  EntryCommon::DrawVertexList(s_state, mode, count, verts,
                               /*allowPointsAndLines=*/false);
 }
 
@@ -1217,7 +1217,7 @@ FX_ENTRY void FX_CALL grDrawLine(const void* a, const void* b) {
   auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
   if (!backend || !a || !b) return;
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   if (s_coordSpace == 1) {
     DrawClipLine(backend, layout.DecodeClipVertex(a),
                  layout.DecodeClipVertex(b), layout);
@@ -1240,7 +1240,7 @@ FX_ENTRY void FX_CALL grDrawPoint(const void* pt) {
   auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
   if (!backend || !pt) return;
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   if (s_coordSpace == 1) {
     DrawClipPoint(backend, layout.DecodeClipVertex(pt), layout);
     return;
@@ -2701,35 +2701,43 @@ FX_ENTRY FxBool FX_CALL grTexDownloadMipMapLevelPartial(
 FX_ENTRY void FX_CALL grTexSource(GrChipID_t tmu, FxU32 startAddress,
                                   FxU32 evenOdd, GrTexInfo* info) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Tex);
-  (void)evenOdd;
   GLIDE_LOG(DEBUG, "Frontend",
-            "grTexSource (Glide 3.x) invoked for TMU=" << tmu);
+            "grTexSource (Glide 3.x) invoked for TMU=" << tmu << ", addr=0x"
+                                                       << std::hex
+                                                       << startAddress
+                                                       << std::dec
+                                                       << ", evenOdd="
+                                                       << evenOdd);
   auto& tm = GlideWrapper::TextureManager::GetInstance();
   if (s_texBuf.active && s_texBuf.configured &&
       (static_cast<uint32_t>(tmu) == s_texBuf.tmu || tm.IsUmaMode()) &&
       static_cast<uint32_t>(startAddress) == s_texBuf.startAddress) {
     CommitActiveTextureBuffer();
   }
-  uint32_t bindAddr = startAddress;
   uint32_t g2Aspect = 3u;
+  bool deferredMultibase = false;
   if (info) {
     g2Aspect = g_inSplash ? static_cast<uint32_t>(info->aspectRatioLog2)
                           : static_cast<uint32_t>(3 - info->aspectRatioLog2);
-    if (tm.IsMultibaseEnabled(static_cast<uint32_t>(tmu))) {
-      const int32_t g2Large =
-          g_inSplash ? info->largeLodLog2 : (8 - info->largeLodLog2);
-      const int32_t g2Small =
-          g_inSplash ? info->smallLodLog2 : (8 - info->smallLodLog2);
-      bindAddr = tm.ResolveMultibaseSource(static_cast<uint32_t>(tmu),
-                                           startAddress, g2Large, g2Small,
-                                           g2Aspect, info->format);
-    }
+    const int32_t g2Large =
+        g_inSplash ? info->largeLodLog2 : (8 - info->largeLodLog2);
+    const int32_t g2Small =
+        g_inSplash ? info->smallLodLog2 : (8 - info->smallLodLog2);
+    deferredMultibase =
+        tm.RecordTexSource(static_cast<uint32_t>(tmu), startAddress, g2Large,
+                           g2Small, g2Aspect, info->format, evenOdd);
   } else if (const auto* vt = tm.GetTexture(static_cast<uint32_t>(tmu),
-                                            bindAddr)) {
+                                            startAddress)) {
     g2Aspect = vt->aspectRatio;
   }
   UpdateTexCoordScale(static_cast<uint32_t>(tmu), g2Aspect);
-  EntryCommon::BindTexSource(s_state, tmu, bindAddr);
+  if (deferredMultibase) {
+    if (static_cast<uint32_t>(tmu) < 2u) {
+      s_state.boundTex[tmu] = startAddress;
+    }
+    return;
+  }
+  EntryCommon::BindTexSource(s_state, tmu, startAddress);
 }
 
 FX_ENTRY void FX_CALL grConstantColorValue(GrColor_t value) {

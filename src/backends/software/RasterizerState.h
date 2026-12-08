@@ -65,6 +65,8 @@ struct RasterizerState {
   uint32_t texMagFilter[2]{0, 0};
   uint32_t texMipMapMode[2]{0, 0};
   bool texLodBlend[2]{false, false};
+  int32_t texLargeLod[2]{0, 0};
+  int32_t texSmallLod[2]{8, 8};
   float texLodBias[2]{0.0f, 0.0f};
   int32_t texDetailBias[2]{0, 0};
   uint8_t texDetailScale[2]{0, 0};
@@ -153,6 +155,10 @@ struct RasterizerState {
            texMipMapMode[1] == o.texMipMapMode[1] &&
            texLodBlend[0] == o.texLodBlend[0] &&
            texLodBlend[1] == o.texLodBlend[1] &&
+           texLargeLod[0] == o.texLargeLod[0] &&
+           texLargeLod[1] == o.texLargeLod[1] &&
+           texSmallLod[0] == o.texSmallLod[0] &&
+           texSmallLod[1] == o.texSmallLod[1] &&
            texLodBias[0] == o.texLodBias[0] &&
            texLodBias[1] == o.texLodBias[1] &&
            texDetailBias[0] == o.texDetailBias[0] &&

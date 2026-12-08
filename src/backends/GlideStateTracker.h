@@ -7,6 +7,7 @@
 
 #include "core/GlideConstants.h"
 #include "core/IGraphicsBackend.h"
+#include "core/TextureManager.h"
 #include "core/WrapperConfig.h"
 
 namespace GlideWrapper {
@@ -637,11 +638,19 @@ class GlideStateTracker : public IGraphicsBackend {
     const uint32_t s = static_cast<uint32_t>(std::min<uint8_t>(m_texDetailScale[tmu], 7u));
     const uint32_t m = static_cast<uint32_t>(
         std::clamp(m_texDetailMax[tmu], 0.0f, 1.0f) * 255.0f + 0.5f);
-    return (static_cast<uint32_t>(b + 32) & 0x3Fu) | ((s & 0x7u) << 8) |
-           ((m & 0xFFu) << 16);
+    const uint32_t packedLodMin =
+        static_cast<uint32_t>(std::clamp(m_texLodMin[tmu], -3, 8) + 3) & 0xFu;
+    const uint32_t packedLodMax =
+        static_cast<uint32_t>(std::clamp(m_texLodMax[tmu], -3, 8) + 3) & 0xFu;
+    const uint32_t lodBlendBit = m_texLodBlend[tmu] ? (1u << 6u) : 0u;
+    return (static_cast<uint32_t>(b + 32) & 0x3Fu) | lodBlendBit |
+           ((s & 0x7u) << 8) | ((m & 0xFFu) << 16) | (packedLodMin << 24) |
+           (packedLodMax << 28);
   }
   uint32_t m_texMipMapMode[2] = {0, 0};
   bool m_texLodBlend[2] = {false, false};
+  int32_t m_texLodMin[2] = {0, 0};
+  int32_t m_texLodMax[2] = {8, 8};
   uint32_t m_boundTexAddress[2] = {kUnboundTexAddress, kUnboundTexAddress};
   uint32_t m_texClampS[2] = {0, 0};
   uint32_t m_texClampT[2] = {0, 0};

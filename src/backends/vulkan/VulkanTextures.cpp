@@ -679,9 +679,15 @@ void VulkanBackend::BindTexture(uint32_t tmu, uint32_t startAddress,
                                 uint32_t clampS, uint32_t clampT,
                                 uint32_t minFilter, uint32_t magFilter) {
   std::lock_guard<std::mutex> lock(m_mutex);
+  int32_t newLodMin = 0;
+  int32_t newLodMax = 8;
+  if (tmu < 2) {
+    TextureManager::GetInstance().GetTexLodRange(tmu, newLodMin, newLodMax);
+  }
   if (tmu < 2 && m_boundTexAddress[tmu] == startAddress &&
       m_texClampS[tmu] == clampS && m_texClampT[tmu] == clampT &&
-      m_texMinFilter[tmu] == minFilter && m_texMagFilter[tmu] == magFilter) {
+      m_texMinFilter[tmu] == minFilter && m_texMagFilter[tmu] == magFilter &&
+      m_texLodMin[tmu] == newLodMin && m_texLodMax[tmu] == newLodMax) {
     return;
   }
   FlushBatch(true);

@@ -324,6 +324,8 @@ uniform int uTextureEnabled[2]; // Array of size 2
 uniform sampler2D uTexture0;
 uniform sampler2D uTexture1;
 uniform float uTexLodBias[2];
+uniform int uTexLodRange[4];
+uniform int uTexLodBlend[2];
 uniform float uTexSampleLodBias[2];
 uniform int uTexDetailBias[2];
 uniform int uTexDetailScale[2];
@@ -763,7 +765,11 @@ void main() {
         float rho2_1 = max(dot(dx1, dx1), dot(dy1, dy1));
         float rawLod1 = (rho2_1 > 1e-8) ? 0.5 * log2(rho2_1) : -10.0;
         detailFactor1 = clamp((float(uTexDetailBias[1]) - rawLod1) * exp2(float(uTexDetailScale[1])) / 255.0, 0.0, uTexDetailMax[1]);
-        lodFrac1 = fract(max(0.0, rawLod1 + uTexLodBias[1]));
+        float lodMin1 = float(uTexLodRange[2]);
+        float lodMax1 = float(uTexLodRange[3]);
+        float absLod1 = clamp(lodMin1 + rawLod1 + uTexLodBias[1], lodMin1, lodMax1);
+        float baseFrac1 = absLod1 - floor(absLod1);
+        lodFrac1 = (uTexLodBlend[1] != 0 && ((int(floor(absLod1)) & 1) != 0)) ? (1.0 - baseFrac1) : baseFrac1;
         tmu1Color = sampleTextureGLES(uTexture1, uv1, dUv1dx, dUv1dy, 1, tw, th);
     }
 
@@ -797,7 +803,11 @@ void main() {
         float rho2_0 = max(dot(dx0, dx0), dot(dy0, dy0));
         float rawLod0 = (rho2_0 > 1e-8) ? 0.5 * log2(rho2_0) : -10.0;
         detailFactor0 = clamp((float(uTexDetailBias[0]) - rawLod0) * exp2(float(uTexDetailScale[0])) / 255.0, 0.0, uTexDetailMax[0]);
-        lodFrac0 = fract(max(0.0, rawLod0 + uTexLodBias[0]));
+        float lodMin0 = float(uTexLodRange[0]);
+        float lodMax0 = float(uTexLodRange[1]);
+        float absLod0 = clamp(lodMin0 + rawLod0 + uTexLodBias[0], lodMin0, lodMax0);
+        float baseFrac0 = absLod0 - floor(absLod0);
+        lodFrac0 = (uTexLodBlend[0] != 0 && ((int(floor(absLod0)) & 1) != 0)) ? (1.0 - baseFrac0) : baseFrac0;
         tmu0Color = sampleTextureGLES(uTexture0, uv0, dUv0dx, dUv0dy, 0, tw, th);
     }
 
@@ -1160,6 +1170,8 @@ bool OpenGLESBackend::CreateGeomShaders() {
     u.uTexChromaMin = glGetUniformLocation(prog, "uTexChromaMin");
     u.uTexChromaMax = glGetUniformLocation(prog, "uTexChromaMax");
     u.uTexLodBias = glGetUniformLocation(prog, "uTexLodBias");
+    u.uTexLodRange = glGetUniformLocation(prog, "uTexLodRange");
+    u.uTexLodBlend = glGetUniformLocation(prog, "uTexLodBlend");
     u.uTexSampleLodBias = glGetUniformLocation(prog, "uTexSampleLodBias");
     u.uTexDetailBias = glGetUniformLocation(prog, "uTexDetailBias");
     u.uTexDetailScale = glGetUniformLocation(prog, "uTexDetailScale");
@@ -1358,6 +1370,18 @@ void OpenGLESBackend::PopulateUniforms(uint32_t progIdx, uint32_t dirtyMask) {
   if (dirtyMask & kGlesDirtyTexLodBias) {
     float lodBias[2] = {m_texLodBias[0], m_texLodBias[1]};
     glUniform1fv(u.uTexLodBias, 2, lodBias);
+  }
+
+  if (dirtyMask & (kGlesDirtyTexBinding | kGlesDirtyTexMipMap)) {
+    if (u.uTexLodRange != -1) {
+      int lodRange[4] = {m_texLodMin[0], m_texLodMax[0], m_texLodMin[1],
+                         m_texLodMax[1]};
+      glUniform1iv(u.uTexLodRange, 4, lodRange);
+    }
+    if (u.uTexLodBlend != -1) {
+      int lodBlend[2] = {m_texLodBlend[0] ? 1 : 0, m_texLodBlend[1] ? 1 : 0};
+      glUniform1iv(u.uTexLodBlend, 2, lodBlend);
+    }
   }
 
   if (dirtyMask & (kGlesDirtyTexLodBias | kGlesDirtyTexMipMap)) {

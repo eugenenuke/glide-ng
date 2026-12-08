@@ -407,7 +407,7 @@ FX_ENTRY void FX_CALL grDrawTriangle(const GrVertex* a, const GrVertex* b,
 
   EntryCommon::SanitizeTriangle(s_state, va, vb, vc);
 
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   backend->DrawTriangle(va, vb, vc);
 }
 
@@ -453,7 +453,7 @@ FX_ENTRY void FX_CALL grDrawLine(const GrVertex* a, const GrVertex* b) {
                                           << vb.pos[0] << "," << vb.pos[1]
                                           << ",z=" << vb.pos[2]
                                           << ",oow=" << vb.pos[3] << ")");
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   backend->DrawLine(va, vb);
 }
 
@@ -466,7 +466,7 @@ FX_ENTRY void FX_CALL grDrawPoint(const GrVertex* pt) {
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
   GlideWrapper::ModernVertex vpt = layout.DecodeVertex(pt);
   SanitizeVertex(vpt);
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
   backend->DrawPoint(vpt);
 }
 
@@ -479,7 +479,7 @@ static void DrawPolygonHelper(const int nverts, const GrVertex vlist[]) {
   if (!backend) return;
 
   GLIDE_INCREMENT_TRIANGLES_PROCESSED(static_cast<uint64_t>(nverts - 2));
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
 
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
   constexpr int kStackCap = 32;
@@ -510,7 +510,7 @@ static void DrawPolygonIndexedHelper(const int nverts, const int ilist[],
   if (!backend) return;
 
   GLIDE_INCREMENT_TRIANGLES_PROCESSED(static_cast<uint64_t>(nverts - 2));
-  EntryCommon::SyncTexturesBeforeDraw();
+  EntryCommon::SyncTexturesBeforeDraw(s_state);
 
   auto& layout = GlideWrapper::VertexLayout::GetInstance();
   constexpr int kStackCap = 32;
@@ -635,7 +635,7 @@ FX_ENTRY void FX_CALL grDrawVertexArray(FxU32 mode, FxU32 count,
     SanitizeVertex(vertices[i]);
   }
 
-  EntryCommon::DrawVertexList(mode, count, vertices.data(),
+  EntryCommon::DrawVertexList(s_state, mode, count, vertices.data(),
                               /*allowPointsAndLines=*/true);
 }
 
@@ -668,7 +668,7 @@ FX_ENTRY void FX_CALL grDrawVertexArrayLinear(FxU32 mode, FxU32 count,
     SanitizeVertex(vertices[i]);
   }
 
-  EntryCommon::DrawVertexList(mode, count, vertices.data(),
+  EntryCommon::DrawVertexList(s_state, mode, count, vertices.data(),
                               /*allowPointsAndLines=*/true);
 }
 
@@ -1338,18 +1338,21 @@ FX_ENTRY void FX_CALL grTexNCCTable(GrChipID_t tmu, GrNCCTable_t table) {
 FX_ENTRY void FX_CALL grTexSource(GrChipID_t tmu, FxU32 startAddress,
                                   FxU32 evenOdd, GrTexInfo* info) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Tex);
-  (void)evenOdd;
   GLIDE_LOG(DEBUG, "Frontend",
             "grTexSource invoked for TMU=" << tmu << ", addr=0x" << std::hex
-                                           << startAddress << std::dec);
-  uint32_t bindAddr = startAddress;
+                                           << startAddress << std::dec
+                                           << ", evenOdd=" << evenOdd);
   auto& tm = GlideWrapper::TextureManager::GetInstance();
-  if (info && tm.IsMultibaseEnabled(static_cast<uint32_t>(tmu))) {
-    bindAddr = tm.ResolveMultibaseSource(
-        static_cast<uint32_t>(tmu), startAddress, info->largeLod,
-        info->smallLod, static_cast<uint32_t>(info->aspectRatio), info->format);
+  if (info && tm.RecordTexSource(static_cast<uint32_t>(tmu), startAddress,
+                                 info->largeLod, info->smallLod,
+                                 static_cast<uint32_t>(info->aspectRatio),
+                                 info->format, evenOdd)) {
+    if (static_cast<uint32_t>(tmu) < 2u) {
+      s_state.boundTex[tmu] = startAddress;
+    }
+    return;
   }
-  EntryCommon::BindTexSource(s_state, tmu, bindAddr);
+  EntryCommon::BindTexSource(s_state, tmu, startAddress);
 }
 
 FX_ENTRY FxU32 FX_CALL grTexTextureMemRequired(FxU32 evenOdd, GrTexInfo* info) {

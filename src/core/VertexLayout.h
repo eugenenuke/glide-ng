@@ -203,8 +203,15 @@ private:
 
         v.tex[0] = SanitizeFiniteZero(loadF(36));
         v.tex[1] = SanitizeFiniteZero(loadF(40));
-        v.tex[2] = SanitizeFiniteZero(loadF(48));
-        v.tex[3] = SanitizeFiniteZero(loadF(52));
+        if ((m_stwHintMask & 0x10u) != 0u || (m_stwHintMask & 0x04u) == 0u) {
+            v.tex[2] = SanitizeFiniteZero(loadF(48));
+            v.tex[3] = SanitizeFiniteZero(loadF(52));
+        } else {
+            // Authentic 3dfx CVG rule (gglide.c:2051): when GR_STWHINT_ST_DIFF_TMU0
+            // is set without GR_STWHINT_ST_DIFF_TMU1, TMU1 shares TMU0's (sow, tow).
+            v.tex[2] = v.tex[0];
+            v.tex[3] = v.tex[1];
+        }
 
         if (__builtin_expect(m_stwHintMask == 0, 1)) {
             v.tmu_oow[0] = 1.0f;

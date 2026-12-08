@@ -1259,19 +1259,26 @@ int EncodeRLE16(void* dst, const void* src, uint32_t width, uint32_t height) {
   return byteCount;
 }
 
-void SyncTexturesBeforeDrawSlow() {
+void SyncTexturesBeforeDrawSlow(SharedFrontendState& st) {
   LfbManager::GetInstance().FlushDeferredWriteLocks();
   auto& tm = TextureManager::GetInstance();
+  g_anyTmuTableDirty.store(false, std::memory_order_release);
+  for (uint32_t tmu = 0; tmu < 2u; ++tmu) {
+    uint32_t resolvedAddr = kUnboundTexAddress;
+    if (tm.ResolvePendingMultibase(tmu, resolvedAddr)) {
+      BindTexSource(st, tmu, resolvedAddr);
+    }
+  }
   if (tm.HasPendingTableSync()) {
     tm.SyncBoundTextures();
   }
 }
 
-void DrawVertexList(uint32_t mode, uint32_t count, const ModernVertex* vertices,
-                    bool allowPointsAndLines) {
+void DrawVertexList(SharedFrontendState& st, uint32_t mode, uint32_t count,
+                    const ModernVertex* vertices, bool allowPointsAndLines) {
   auto* backend = BackendManager::GetInstance().GetBackend();
   if (!backend || !vertices || count == 0) return;
-  SyncTexturesBeforeDraw();
+  SyncTexturesBeforeDraw(st);
 
   if (allowPointsAndLines) {
     if (mode == kGrPoints) {

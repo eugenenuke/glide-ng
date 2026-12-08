@@ -910,7 +910,9 @@ void RasterizeTriangleLoopsTraits(
       // --- TMU 1 (Upstream) ---
       TmuColorSIMD tmu1Color = {one_vec, one_vec, one_vec, one_vec};
       float detailFactor1 = 0.0f;
-      float lodFrac1 = 0.0f;
+      float lodFrac1 =
+          (state.texLodBlend[1] && ((state.texLargeLod[1] & 1) != 0)) ? 1.0f
+                                                                      : 0.0f;
       if (hasTexture1) {
         SimdF texS1 =
             Fma(w0_vec, SimdF(a.tex[2]),
@@ -999,7 +1001,16 @@ void RasterizeTriangleLoopsTraits(
                 static_cast<int>(tex1->swizzledMipLevels.size()) - 1;
             float clampedLod1 =
                 std::clamp(lod1, 0.0f, static_cast<float>(maxMipIdx1));
-            lodFrac1 = clampedLod1 - std::floor(clampedLod1);
+            const float mipFrac1 = clampedLod1 - std::floor(clampedLod1);
+            const float absLod1 = std::clamp(
+                static_cast<float>(state.texLargeLod[1]) + lod1,
+                static_cast<float>(state.texLargeLod[1]),
+                static_cast<float>(state.texSmallLod[1]));
+            const float baseFrac1 = absLod1 - std::floor(absLod1);
+            lodFrac1 = (state.texLodBlend[1] &&
+                        ((static_cast<int>(std::floor(absLod1)) & 1) != 0))
+                           ? (1.0f - baseFrac1)
+                           : baseFrac1;
 
             if (!mipmappingEnabled1) {
               tmu1Color = SampleTextureLevelSIMD<SimdF, SimdI, SimdM>(
@@ -1011,7 +1022,7 @@ void RasterizeTriangleLoopsTraits(
               int level0 = static_cast<int>(std::floor(clampedLod1));
               int lodIdx0 = std::clamp(level0, 0, maxMipIdx1);
               int lodIdx1 = std::clamp(level0 + 1, 0, maxMipIdx1);
-              float lodFraction = lodFrac1;
+              float lodFraction = mipFrac1;
 
               TmuColorSIMD c0_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex1, lodIdx0, trueS1, trueT1, scaleU1, scaleV1, clampS1,
@@ -1065,7 +1076,9 @@ void RasterizeTriangleLoopsTraits(
       // --- TMU 0 (Downstream) ---
       TmuColorSIMD tmu0Color = {one_vec, one_vec, one_vec, one_vec};
       float detailFactor0 = 0.0f;
-      float lodFrac0 = 0.0f;
+      float lodFrac0 =
+          (state.texLodBlend[0] && ((state.texLargeLod[0] & 1) != 0)) ? 1.0f
+                                                                      : 0.0f;
       if constexpr (HasTexture) {
         if (tex) {
           SimdF texS = Fma(w0_vec, a_s0, Fma(w1_vec, b_s0, w2_vec * c_s0));
@@ -1149,7 +1162,16 @@ void RasterizeTriangleLoopsTraits(
                 static_cast<int>(tex->swizzledMipLevels.size()) - 1;
             float clampedLod =
                 std::clamp(lod, 0.0f, static_cast<float>(maxMipIdx));
-            lodFrac0 = clampedLod - std::floor(clampedLod);
+            const float mipFrac0 = clampedLod - std::floor(clampedLod);
+            const float absLod0 = std::clamp(
+                static_cast<float>(state.texLargeLod[0]) + lod,
+                static_cast<float>(state.texLargeLod[0]),
+                static_cast<float>(state.texSmallLod[0]));
+            const float baseFrac0 = absLod0 - std::floor(absLod0);
+            lodFrac0 = (state.texLodBlend[0] &&
+                        ((static_cast<int>(std::floor(absLod0)) & 1) != 0))
+                           ? (1.0f - baseFrac0)
+                           : baseFrac0;
 
             if (!mipmappingEnabled) {
               tmu0Color = SampleTextureLevelSIMD<SimdF, SimdI, SimdM>(
@@ -1160,7 +1182,7 @@ void RasterizeTriangleLoopsTraits(
               int level0 = static_cast<int>(std::floor(clampedLod));
               int lodIdx0 = std::clamp(level0, 0, maxMipIdx);
               int lodIdx1 = std::clamp(level0 + 1, 0, maxMipIdx);
-              float lodFraction = lodFrac0;
+              float lodFraction = mipFrac0;
 
               TmuColorSIMD c0_m = SampleMipLevelSIMD<SimdF, SimdI, SimdM>(
                   tex, lodIdx0, trueS, trueT, scaleU, scaleV, clampS, clampT,

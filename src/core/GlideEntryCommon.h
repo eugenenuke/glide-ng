@@ -256,13 +256,13 @@ inline std::atomic<bool> g_anyTmuTableDirty{false};
 inline std::atomic<bool> g_boundsCheckEnabled{false};
 void CheckVertexBoundsSlow(const SharedFrontendState& st,
                            const ModernVertex& mv);
-void SyncTexturesBeforeDrawSlow();
-inline void SyncTexturesBeforeDraw() {
+void SyncTexturesBeforeDrawSlow(SharedFrontendState& st);
+inline void SyncTexturesBeforeDraw(SharedFrontendState& st) {
   if (__builtin_expect(
           g_anyTmuTableDirty.load(std::memory_order_acquire) ||
               LfbManager::HasDeferredWrites(),
           0)) {
-    SyncTexturesBeforeDrawSlow();
+    SyncTexturesBeforeDrawSlow(st);
   }
 }
 
@@ -327,8 +327,8 @@ inline void SanitizeTriangle(const SharedFrontendState& st, ModernVertex& va,
   }
 }
 
-void DrawVertexList(uint32_t mode, uint32_t count, const ModernVertex* vertices,
-                    bool allowPointsAndLines);
+void DrawVertexList(SharedFrontendState& st, uint32_t mode, uint32_t count,
+                    const ModernVertex* vertices, bool allowPointsAndLines);
 void GetTriStats(uint32_t* processed, uint32_t* drawn);
 void ResetTriStats();
 void GetPerfStats(uint32_t& outPixelsIn, uint32_t& outChromaFail);
