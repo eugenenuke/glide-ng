@@ -88,6 +88,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Outlaws](./games/outlaws/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
 | **[Pandemonium!](./games/pandemonium/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Planet of Death / POD Gold](./games/planet-of-death/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
+| **[Powerslide](./games/powerslide/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Prost Grand Prix](./games/prost-grand-prix/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
 | **[Pył](./games/pyl/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Quake / GLQuake](./games/quake/README.md)** | 1996 | Win32 / Wine (`3dfx MiniGL` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo1 (`2.48`) |
