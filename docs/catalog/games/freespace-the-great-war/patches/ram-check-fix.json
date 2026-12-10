@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "freespace-the-great-war/ram-check-fix",
+  "title": "Descent: FreeSpace v1.06 UK >2 GB RAM Signed GlobalMemoryStatus Check Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Changes both the out-of-line (VA 0x413c51) and WinMain-inlined (VA 0x413f07) signed jge instructions (0f 8d) in FS.exe v1.06 UK to unsigned jae (0f 83) so hosts with >2 GB physical RAM (where GlobalMemoryStatus().dwTotalPhys >= 0x80000000, or 0xffffffff under Wine) pass the 30 MB minimum memory check instead of aborting with 'FreeSpace has detected that you only have 0MB of free memory'.",
+  "notes": "MSVC inlined check_ram() directly into WinMain after GlobalMemoryStatus() at VA 0x413f07 in addition to emitting the out-of-line copy at VA 0x413c51, so both sites must be switched to unsigned jae.",
+  "variants": [
+    {
+      "name": "Retail UK v1.06 Win32 (FS.exe)",
+      "target": "FS.exe",
+      "expected_size": 2279424,
+      "orig_sha256": "b3f804421319a5d243a1c5dce9ea2cae71a9b65de1faf5e4fedcb6a152d95d16",
+      "patched_sha256": "b8fbed3c44ffd3652eb21fea56f20382411b943cae44a9d3c3f94646aa3371b1",
+      "hunks": [
+        {
+          "offset": "0x13052",
+          "orig": "8d",
+          "patch": "83",
+          "comment": "VA 0x413c51: out-of-line check_ram jge +0xb7 (0f 8d) -> jae +0xb7 (0f 83)"
+        },
+        {
+          "offset": "0x13308",
+          "orig": "8d",
+          "patch": "83",
+          "comment": "VA 0x413f07: WinMain-inlined check_ram jge +0xba (0f 8d) -> jae +0xba (0f 83)"
+        }
+      ]
+    }
+  ]
+}
