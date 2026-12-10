@@ -61,10 +61,14 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[CyberGladiators](./games/cybergladiators/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Descent](./games/descent/README.md)** | 1995 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Descent II](./games/descent-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Descent 3](./games/descent-iii/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
+| **[Descent: FreeSpace — The Great War](./games/freespace-the-great-war/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Deus Ex](./games/deus-ex/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
 | **[Diablo II](./games/diablo-2/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
+| **[Die by the Sword](./games/die-by-the-sword/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Extreme Assault](./games/extreme-assault/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Formula 1](./games/formula-1/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[FreeSpace 2](./games/freespace-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
 | **[Grand Theft Auto](./games/gta/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Half-Life](./games/half-life/README.md)** | 1998 | Win32 / Wine (`gldrv/3dfxgl.dll` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Hitman: Codename 47](./games/hitman-codename-47/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo5 (`3.10`) / Voodoo3 (`3.10`) |
