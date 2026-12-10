@@ -91,6 +91,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Need for Speed III: Hot Pursuit](./games/nfs3-hot-pursuit/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Need for Speed: High Stakes](./games/nfs4-high-stakes/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
 | **[Need for Speed: Porsche Unleashed](./games/nfs-porsche-unleashed/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
+| **[Nightmare Creatures](./games/nightmare-creatures/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Outlaws](./games/outlaws/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
 | **[Pandemonium!](./games/pandemonium/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Planet of Death / POD Gold](./games/planet-of-death/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
