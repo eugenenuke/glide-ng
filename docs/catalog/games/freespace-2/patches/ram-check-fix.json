@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "freespace-2/ram-check-fix",
+  "title": "FreeSpace 2 v1.20 >2 GB RAM Signed GlobalMemoryStatus Check Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Changes the signed jge instruction (0f 8d) at VA 0x4072df in FS2.exe v1.20 to unsigned jae (0f 83) so hosts with >2 GB physical RAM (where GlobalMemoryStatus().dwTotalPhys >= 0x80000000, or 0xffffffff under Wine) pass the 30 MB minimum memory check instead of aborting with 'FreeSpace has detected that you only have 0MB of free memory'.",
+  "notes": "Every other memory comparison in FS2.exe (the 48 MB low-memory threshold at VA 0x4028b7 using jb and the pagefile check at VA 0x407adf using jae) is already unsigned; only the startup check at VA 0x4072df used a signed jge.",
+  "variants": [
+    {
+      "name": "Retail v1.20 Win32 (FS2.exe)",
+      "target": "FS2.exe",
+      "expected_size": 2318336,
+      "orig_sha256": "b68a4cef05185f942cbe3a01676450c5e05a2e36fe3c01b10de734317f7dc8e4",
+      "patched_sha256": "53ca5b4615b642f5b3637f511c0a45283462bf0dfae4e395b55c4efbb6e07b86",
+      "hunks": [
+        {
+          "offset": "0x72e0",
+          "orig": "8d",
+          "patch": "83",
+          "comment": "VA 0x4072df: jge +0xbd (0f 8d) -> jae +0xbd (0f 83) (unsigned >= 30 MB physical RAM check)"
+        }
+      ]
+    }
+  ]
+}
