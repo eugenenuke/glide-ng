@@ -118,6 +118,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[TrickStyle](./games/trickstyle/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Turok 2: Seeds of Evil](./games/turok-2/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** / Voodoo2 (`3.03`) |
 | **[Unreal](./games/unreal/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Unreal Tournament](./games/unreal-tournament/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
 
 ---
 
