@@ -97,14 +97,10 @@ Optional overrides:
 
 ## Visual Quality & Performance Tuning
 
-Measured on *Unreal Tournament* GOTY v436 (`1280×1024`, `Voodoo3`, `max_fps = 60`, `CPU_AFFINITY="0"`):
-
-| Backend | Preset / Mode | p50 FPS | p50 / p99 Frame | Avg Wrapper CPU | LFB R/W | Notes |
-| :--- | :--- | ---: | :---: | ---: | :---: | :--- |
-| **Vulkan (`1×`)** | `glide-ng.ini` | **60.0** | `16.68 / 16.78 ms` | `1.67 ms` | `0 / 0` | Locked 60 FPS, `0 CRIT`, crisp detail textures & dynamic lighting |
-| **Vulkan HQ (`4× MSAA`)** | `glide-ng.hq.ini` | **60.0** | `16.68 / 16.75 ms` | `1.57 ms` | `0 / 0` | Smooth anti-aliased silhouettes and translucent HUD |
-| **OpenGL 3.3 Core (WGL)** | `--gl` | **59.9** | `16.68 / 16.80 ms` | `1.17 ms` | `0 / 0` | Full visual parity; `0 WARN` |
-| **Software (`AVX-512`)** | `--sw` | `7.3` *(pinned)* | `134.6 / 255.6 ms` | `121.4 ms` | `0 / 0` | `CPU_AFFINITY="0"` pins `ThreadPool` workers to 1 core; use `--variant=640` or `800` on Software |
+- **Default (`glide-ng.ini`, Voodoo3 `1280×1024`):** Recommended starting point for Vulkan and OpenGL 3.3 Core (WGL) with authentic nearest scaling and `max_fps = 60` pacing. *Unreal Tournament* is pure geometry + texture streaming with zero LFB reads or writes.
+- **High Quality (`glide-ng.hq.ini`):** Enables `4× MSAA`, linear presentation filtering, and `no_dither_sub = true` for crisp weapon silhouettes and clean translucent HUD edges.
+- **Voodoo2 (`glide-ng.voodoo2.ini`):** Authentic 1998 dual-TMU profile (caps resolution at `1024×768`).
+- **CPU Software (`glide-ng.software.ini`):** Because `CPU_AFFINITY="0"` is needed for UE1 v436's `RDTSC` timer stability, Software `ThreadPool` workers are constrained to a single core — use `--variant=640` or `--variant=800` for playable Software frame rates.
 
 ---
 
