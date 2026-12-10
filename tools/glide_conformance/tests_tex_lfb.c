@@ -1440,6 +1440,57 @@ static ConfStatus test_tex_table_partial_update(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+#if GLIDE_VERSION == 2
+/* 21b. Glide 2.x grTexDownloadTable(GR_TMU1) broadcasts palette to GR_TMU0 */
+static ConfStatus test_tex_table_broadcast_tmu(ConfContext* ctx) {
+  static uint8_t tex[16 * 16];
+  static GuTexPalette pal_red, pal_green;
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_before = 0, px_after = 0;
+  int i;
+
+  if (ctx->caps.num_tmu < 2) {
+    conf_set_detail(ctx, "Skipped: single-TMU hardware");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  for (i = 0; i < 16 * 16; ++i) tex[i] = 7u;
+  for (i = 0; i < 256; ++i) {
+    pal_red.data[i] = 0x00FF0000u;
+    pal_green.data[i] = 0x0000FF00u;
+  }
+
+  init_tex16(&ti, GR_TEXFMT_P_8, tex);
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexDownloadTable(GR_TMU0, GR_TEXTABLE_PALETTE, &pal_red);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 80, 80, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+  if (!conf_read_backbuffer_pixel(ctx, 50, 50, &px_before)) return CONF_FAIL;
+
+  /* Download green palette via GR_TMU1 only — authentic 3dfx cvg/h3 broadcasts
+     to all TMUs (SST_CHIP(hw, 0xE)) so GR_TMU0 must immediately see green. */
+  grTexDownloadTable(GR_TMU1, GR_TEXTABLE_PALETTE, &pal_green);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(100, 20, 160, 80, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+  if (!conf_read_backbuffer_pixel(ctx, 130, 50, &px_after)) return CONF_FAIL;
+
+  if (!conf_rgb565_near(px_before, 255, 0, 0, 10) ||
+      !conf_rgb565_near(px_after,  0, 255, 0, 10)) {
+    conf_set_detail(ctx, "broadcast: before=0x%04x(red) after=0x%04x(green)",
+                    (unsigned)px_before, (unsigned)px_after);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grTexDownloadTable(GR_TMU1) broadcast to GR_TMU0 verified");
+  return CONF_PASS;
+}
+#endif
+
 /* 22. grTexNCCTable(NCC0 vs NCC1) selector */
 static ConfStatus test_tex_ncc_table_select(ConfContext* ctx) {
   static uint8_t yiq_buf[16 * 16];
@@ -1874,6 +1925,9 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.remaining_formats",      "tex", "ALPHA_8/AI_44/AI_88/AP_88/AYIQ_8422",      1, test_tex_remaining_formats,      0 },
   { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap,      0 },
   { "tex.table_partial_update",   "tex", "grTexDownloadTablePartial range isolation",1, test_tex_table_partial_update,   0 },
+#if GLIDE_VERSION == 2
+  { "tex.table_broadcast_tmu",    "tex", "grTexDownloadTable(TMU1) -> TMU0 broadcast",1, test_tex_table_broadcast_tmu,   0 },
+#endif
   { "tex.ncc_yiq",                "tex", "YIQ_422 NCC0 table decoding",              1, test_tex_ncc_yiq,                0 },
   { "tex.ncc_table_select",       "tex", "grTexNCCTable(NCC0 vs NCC1) switch",       1, test_tex_ncc_table_select,       0 },
   { "tex.ncc_packed_data",        "tex", "GuNccTable packed_data[12] & 9-bit I/Q",   1, test_tex_ncc_packed_data,        0 },

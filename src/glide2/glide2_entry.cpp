@@ -1308,7 +1308,14 @@ FX_ENTRY void FX_CALL grTexDownloadTable(GrChipID_t tmu, GrTexTable_t type,
   GLIDE_LOG(DEBUG, "Frontend",
             "grTexDownloadTable invoked for TMU=" << tmu << ", Type=" << type);
   if (data) {
-    GlideWrapper::TextureManager::GetInstance().DownloadTable(tmu, type, data);
+    // Authentic 3dfx Glide 2.x (cvg/h3 gtexdl.c: SST_CHIP(hw, 0xE)) broadcasts
+    // palette and NCC table downloads to all TMUs regardless of `tmu`. Engines
+    // such as Unreal Engine 1 (GlideDrv.dll) rely on a single shared palette
+    // across TMU0 and TMU1 and skip re-downloading to TMU0 after uploading via
+    // GR_TMU1.
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    tm.DownloadTable(GR_TMU0, type, data);
+    tm.DownloadTable(GR_TMU1, type, data);
   }
 }
 
@@ -1322,8 +1329,9 @@ FX_ENTRY void FX_CALL grTexDownloadTablePartial(GrChipID_t tmu,
                 << tmu << ", Type=" << type << ", range " << start << ".."
                 << end);
   if (data) {
-    GlideWrapper::TextureManager::GetInstance().DownloadTablePartial(
-        tmu, type, data, start, end);
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    tm.DownloadTablePartial(GR_TMU0, type, data, start, end);
+    tm.DownloadTablePartial(GR_TMU1, type, data, start, end);
   }
 }
 

@@ -2328,3 +2328,88 @@ TEST_CASE(
 #endif
 }
 
+TEST_CASE("Glide 2.x: grTexDownloadTable broadcasts palette across TMU0 and TMU1",
+          "[Glide2x][Textures][PaletteBroadcast]") {
+  // Authentic 3dfx Glide 2.x (cvg/h3 gtexdl.c: SST_CHIP(hw, 0xE)) broadcasts
+  // grTexDownloadTable / grTexDownloadTablePartial to all TMUs regardless of
+  // the `tmu` argument. Unreal Engine 1 (GlideDrv.dll) relies on this when
+  // uploading a palette via GR_TMU1 and subsequently drawing a P_8 texture on
+  // GR_TMU0 without re-downloading the same palette.
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grCullMode(GR_CULL_DISABLE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE,
+               FXFALSE);
+
+  GuTexPalette palRed{};
+  GuTexPalette palGreen{};
+  GuTexPalette palBluePatch{};
+  for (int i = 0; i < 256; ++i) {
+    palRed.data[i] = 0x00FF0000u;
+    palGreen.data[i] = 0x0000FF00u;
+    palBluePatch.data[i] = 0x000000FFu;
+  }
+
+  std::vector<uint8_t> texels(16u * 16u, 7u);
+  GrTexInfo info{};
+  info.smallLod = GR_LOD_16;
+  info.largeLod = GR_LOD_16;
+  info.aspectRatio = GR_ASPECT_1x1;
+  info.format = GR_TEXFMT_P_8;
+  info.data = texels.data();
+
+  const FxU32 addr0 = grTexMinAddress(GR_TMU0);
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &info);
+  grTexDownloadTable(GR_TMU0, GR_TEXTABLE_PALETTE, &palRed);
+
+  auto drawAndSample = [&]() -> uint16_t {
+    grBufferClear(0xFF000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+    grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &info);
+    GrVertex v[4]{};
+    v[0].x = 0.0f;   v[0].y = 0.0f;   v[0].oow = 1.0f; v[0].tmuvtx[0].sow = 0.0f;   v[0].tmuvtx[0].tow = 0.0f;
+    v[1].x = 640.0f; v[1].y = 0.0f;   v[1].oow = 1.0f; v[1].tmuvtx[0].sow = 256.0f; v[1].tmuvtx[0].tow = 0.0f;
+    v[2].x = 640.0f; v[2].y = 480.0f; v[2].oow = 1.0f; v[2].tmuvtx[0].sow = 256.0f; v[2].tmuvtx[0].tow = 256.0f;
+    v[3].x = 0.0f;   v[3].y = 480.0f; v[3].oow = 1.0f; v[3].tmuvtx[0].sow = 0.0f;   v[3].tmuvtx[0].tow = 256.0f;
+    grDrawTriangle(&v[0], &v[1], &v[2]);
+    grDrawTriangle(&v[0], &v[2], &v[3]);
+    uint16_t px = 0u;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 2, &px) ==
+            FXTRUE);
+    return px;
+  };
+
+  // Baseline: TMU0 red palette
+  {
+    const uint16_t px = drawAndSample();
+    CHECK(((px >> 11) & 0x1Fu) >= 28u);
+    CHECK(((px >> 5) & 0x3Fu) <= 4u);
+  }
+
+  // Full download targeting GR_TMU1 must broadcast to GR_TMU0 -> green
+  grTexDownloadTable(GR_TMU1, GR_TEXTABLE_PALETTE, &palGreen);
+  {
+    const uint16_t px = drawAndSample();
+    CHECK(((px >> 5) & 0x3Fu) >= 56u);
+    CHECK(((px >> 11) & 0x1Fu) <= 4u);
+  }
+
+  // Partial download targeting GR_TMU1 must also broadcast to GR_TMU0 -> blue
+  grTexDownloadTablePartial(GR_TMU1, GR_TEXTABLE_PALETTE, &palBluePatch, 7, 7);
+  {
+    const uint16_t px = drawAndSample();
+    CHECK((px & 0x1Fu) >= 28u);
+    CHECK(((px >> 5) & 0x3Fu) <= 4u);
+  }
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
