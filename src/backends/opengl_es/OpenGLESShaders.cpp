@@ -288,6 +288,7 @@ void main() {
 static const char* geomFsSource = R"(#version 300 es
 #extension GL_EXT_blend_func_extended : enable
 precision highp float;
+precision highp int;
 
 centroid in vec4 fragColor;
 centroid in float fragOOW;
