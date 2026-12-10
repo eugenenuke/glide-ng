@@ -10,6 +10,10 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-10
+
+Conformance, hardware-accuracy, and catalog-expansion release introducing the standalone pure-C99 **3dfx Glide Conformance Suite** (`glide211_conformance`, `glide2_conformance`, and `glide3_conformance` across Linux, Win32/Win98, and DOS/32 CauseWay — **28** Glide 2.11, **78** Glide 2.x, and **87** Glide 3.x / VSA-100 tests with **100.0%** pass parity across Vulkan, OpenGL ES/WGL, and Software, validated against authentic 3dfx SST-1/Voodoo2/Voodoo3 drivers on 86Box 7.0 alongside DOSBox-X, DOSBox-Staging, dgVoodoo2, nGlide, gxvk, and OpenGLide), **20 newly verified Win32 catalog titles** bringing total catalog coverage to **65 commercial games** (`19` DOS + `46` Win32, `65/65` with portable `game.sh` recipes) and **16** SHA-256 declarative binary patches, multi-version wrapper selection (`<wrapper>@<version>`) and `gxvk` support in `glide-wine`, classic `MSVCRT.DLL` Win98–XP compatibility for Win32 C99 tools, and hardware-accurate fixes for 4:12 logarithmic W-buffer `grDepthBiasLevel` & `WBUFFER_COMPARE_TO_BIAS`, `GuNccTable::packed_data[12]` unpacking, same-bpp `grTexSource()` format reinterpretation, deferred `grTexMultibaseAddress` & dual-TMU trilinear `LOD_FRACTION`, `grVertexLayout` preservation across window reopens, Software `texMagFilter` & `LOCAL_ALPHA`, and Win32 ANSI `040904E4` version-info metadata.
+
 ### Added
 - **Standalone 3dfx Glide Conformance Suite (`tools/glide_conformance/`, `scripts/run_conformance_matrix.py`, `scripts/diff_conformance_sigs.py`, `docs/developer-guide/conformance.md`):** Added self-contained pure-C99 conformance tools (`glide211_conformance`, `glide2_conformance`, and `glide3_conformance` on Linux, Win32, and DOS/32 CauseWay, packaged into `tools.zip` and registered in CTest as `Glide211Conformance`, `Glide2Conformance`, and `Glide3ConformanceVoodoo5`) covering **28** Glide 2.11 tests, **78** Glide 2.x tests (**82.6%** public ABI coverage), and **87** Glide 3.x / VSA-100 tests (**89.8%** public ABI coverage), CIS-like (`Expected` / `Observed` / `Source of Truth`) JSON & Markdown reporting, `--blocklist` / `--fail-tests` crash-guarding, deferred-clear preflight fallback, bit-exact `probe_sig` diffing, and reference baselines validated against authentic 3dfx SST-1, Voodoo2, and Voodoo3 drivers on 86Box 7.0 alongside DOSBox-X, DOSBox-Staging, dgVoodoo2, nGlide, gxvk, and OpenGLide.
 - **Multi-Version Wrapper Selection & `gxvk` Support in `glide-wine` (`tools/glide-wine/`, `GlideWineLauncherSmoke`):** Added `<wrapper>@<version>` syntax (e.g., `dgvoodoo@2.63`, `dgvoodoo@2.8.2`, `dgvoodoo-napalm@2.8.2`, `nglide@2.10`, `gxvk@git-release`), `gxvk` wrapper integration (`GXVK_DIR`, `GXVK_DEFAULT_VERSION`), `*_VERSIONS_DIR` / `*_DEFAULT_VERSION` config keys, automatic Lutris `dgvoodoo2` discovery (`x32/` layout and `v`-prefix matching), `doctor` version listing, and Bash completion.
@@ -30,6 +34,8 @@ For the pre-beta engineering narrative covering early architecture decisions and
 - **NCC / YIQ `GuNccTable::packed_data[12]` Unpacking & 9-Bit Sign-Extension (`TextureManager`, `glide_conformance`):** Unpacked `GuNccTable::packed_data[12]` whenever non-zero (matching authentic 3dfx hardware `_grTexDownloadNccTable` register writes for titles that populate only `packed_data[12]`) and masked `sign_extend_9bit()` to 9 bits before sign extension so already-negative `FxI16` entries are not double-subtracted.
 - **`grTexSource()` Same-BPP Texture Format Reinterpretation (`TextureManager`, `glide_conformance`):** Preserved raw uncompressed mip bytes across `DownloadMipMap` / `DownloadMipMapPartial` and losslessly reinterpreted same-bpp formats when `grTexSource(..., info->format)` differs from the download format (matching 3dfx hardware 8-bit/16-bit raw download semantics and fixing magenta/green `RGB_565`-downloaded / `ARGB_1555`-bound lightmaps in *Requiem: Avenging Angel*).
 - **Deferred `grTexMultibaseAddress`, Dual-TMU Trilinear `LOD_FRACTION` Parity & `GR_STWHINT_ST_DIFF_TMU0` UV Sharing (`TextureManager`, `VertexLayout`, `GlideStateTracker`, `Vulkan`, `OpenGL ES/WGL`, `Software`, `glide_conformance`):** Deferred `grTexMultibase` composite resolution to pre-draw sync with `GR_MIPMAPLEVELMASK_EVEN`/`_ODD` parity isolation and a bounded O(1) composite cache (fixing post-`grTexSource` `grTexMultibaseAddress` call order and eliminating per-frame composite re-upload storms), evaluated `GR_COMBINE_FACTOR_LOD_FRACTION` from batch-safe absolute Glide LOD with Voodoo/Voodoo2 odd-LOD trilinear parity flip (`vid_voodoo_render.c:699`), and shared `tmuvtx[0]` `(sow, tow)` with TMU1 when `GR_STWHINT_ST_DIFF_TMU0` is set without `GR_STWHINT_ST_DIFF_TMU1` (`gglide.c:2051`) — fixing scrambled textures, starting-gantry overlays, and HUD sprites in *Powerslide* across all backends.
+
+---
 
 ## [0.9.4] - 2026-12-04
 
@@ -366,7 +372,8 @@ First structured beta release of `glide-ng`, establishing a self-contained repos
 
 ---
 
-[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/eugenenuke/glide-ng/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/eugenenuke/glide-ng/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/eugenenuke/glide-ng/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/eugenenuke/glide-ng/compare/v0.9.1...v0.9.2
