@@ -63,7 +63,9 @@ inline void UnpackGrColorNorm(uint32_t color, uint32_t colorFormat, float& r,
 //   - depthMode 2/4 (W-buffer): SST-1 4:12 exponent:mantissa floating-point W
 //     normalized against [depthNear, depthFar].
 // Preserves exact endpoints (0x0000 -> 0.0, 0xFFFF -> 1.0) and guarantees any
-// non-zero value stays >= 1/65535 so D24_UNORM never quantizes it down to 0.
+// non-zero value stays >= 4/16777215 (4 ULP on D24_UNORM) so D24_UNORM never
+// quantizes raw16=1 down to 0 while keeping raw16=1 strictly below W=2.0
+// (1/65534 ~= 256 ULP on D24_UNORM).
 inline float DecodeAuxDepth16ToNorm(uint16_t raw16, uint32_t depthMode,
                                     float depthNear, float depthFar) noexcept {
   if (raw16 == 0u) return 0.0f;
@@ -80,7 +82,33 @@ inline float DecodeAuxDepth16ToNorm(uint16_t raw16, uint32_t depthMode,
   if (denom <= 1e-6f) return static_cast<float>(raw16) / 65535.0f;
   const float norm = (w - depthNear) / denom;
   const float clamped = std::max(0.0f, std::min(1.0f, norm));
-  return std::max(clamped, 1.0f / 65535.0f);
+  return std::max(clamped, 4.0f / 16777215.0f);
+}
+
+// Authentic 3dfx 4:12 floating-point W-buffer integer bias (SST-1 / CVG / H3):
+// Encodes eyeW to 16-bit 4:12 float, adds signed integer grDepthBiasLevel
+// (clamped to [0, 0xFFFF]), and decodes back to normalized [0, 1] depth via
+// DecodeAuxDepth16ToNorm so WBUFFER writes match WBUFFER_COMPARE_TO_BIAS
+// probes bit-for-bit (e.g. Requiem: Avenging Angel HUD masking with oow=1,
+// bias=1 + NOTEQUAL compare-to-bias=1).
+inline uint16_t EncodeEyeWToAux16(float eyeW) noexcept {
+  if (eyeW <= 1.0f) return 0u;
+  if (eyeW >= 65528.0f) return 0xFFFFu;
+  uint32_t bits = 0u;
+  std::memcpy(&bits, &eyeW, sizeof(bits));
+  const uint32_t exp = ((bits >> 23u) & 0xFFu) - 127u;
+  uint32_t mant = ((bits & 0x7FFFFFu) + 0x400u) >> 11u;
+  if (mant > 0xFFFu) mant = 0xFFFu;
+  return static_cast<uint16_t>((exp << 12u) | mant);
+}
+
+inline float ApplyWBufferBiasToNorm(float eyeW, int32_t bias, float depthNear,
+                                    float depthFar) noexcept {
+  const uint32_t raw16 = EncodeEyeWToAux16(eyeW);
+  const int32_t biased =
+      std::max(0, std::min(0xFFFF, static_cast<int32_t>(raw16) + bias));
+  return DecodeAuxDepth16ToNorm(static_cast<uint16_t>(biased), 2u, depthNear,
+                                depthFar);
 }
 
 namespace detail {

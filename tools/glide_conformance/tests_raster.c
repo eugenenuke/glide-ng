@@ -529,6 +529,78 @@ static ConfStatus test_depth_bias(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 10b. W-buffer 4:12 integer bias parity with GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS */
+static ConfStatus test_depth_wbuffer_compare_to_bias(ConfContext* ctx) {
+  uint16_t px_protected = 0, px_outside = 0, px_unlocked = 0;
+
+#if GLIDE_VERSION == 2
+  if (!G2_HAS_OPTIONAL_FUNC(grDepthBiasLevel)) {
+    conf_set_detail(ctx, "grDepthBiasLevel not exported");
+    return CONF_SKIP;
+  }
+#endif
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* 1. Stamp Red HUD quad with WBUFFER, ALWAYS, oow=1.0 (W=1.0 -> raw16=0),
+   * bias=+1 -> stored 16-bit W-buffer value == 1. */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthMask(FXTRUE);
+  grDepthBiasLevel(1);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f, 255, 0, 0, 255);
+
+  /* 2. Draw Green 3D scene quad using WBUFFER_COMPARE_TO_BIAS + NOTEQUAL +
+   * bias=1 spanning both the protected HUD box [100..200] and cleared [200..260]. */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+  grDepthBufferFunction(GR_CMP_NOTEQUAL);
+  grDepthMask(FXTRUE);
+  grDepthBiasLevel(1);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(100.0f, 100.0f, 260.0f, 200.0f, 0.0f, 0.01f, 0, 255, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_protected) ||
+      !conf_read_backbuffer_pixel(ctx, 230, 150, &px_outside)) {
+    grDepthBiasLevel(0);
+    return CONF_FAIL;
+  }
+
+  /* 3. Unlock HUD pixels with WBUFFER + ALWAYS + oow=0.5 (W=2.0 -> raw16=4096),
+   * then overwrite with Blue under WBUFFER_COMPARE_TO_BIAS + NOTEQUAL + bias=1. */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthMask(FXTRUE);
+  grDepthBiasLevel(0);
+  grConstantColorValue(0xFF000000u);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 0.5f, 0, 0, 0, 255);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+  grDepthBufferFunction(GR_CMP_NOTEQUAL);
+  grDepthBiasLevel(1);
+  grConstantColorValue(0xFF0000FFu);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 0.01f, 0, 0, 255, 255);
+  conf_finish();
+  grDepthBiasLevel(0);
+
+  if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_unlocked)) {
+    return CONF_FAIL;
+  }
+
+  if (!conf_rgb565_near(px_protected, 255, 0, 0, 8) ||
+      !conf_rgb565_near(px_outside, 0, 255, 0, 8) ||
+      !conf_rgb565_near(px_unlocked, 0, 0, 255, 8)) {
+    conf_set_detail(ctx, "protected=0x%04x(red) outside=0x%04x(green) unlocked=0x%04x(blue)",
+                    (unsigned)px_protected, (unsigned)px_outside,
+                    (unsigned)px_unlocked);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "WBUFFER oow=1.0+bias=1 matched COMPARE_TO_BIAS NOTEQUAL bias=1 and unlocked via oow=0.5");
+  return CONF_PASS;
+}
+
 /* 11. grAlphaTestFunction & grAlphaTestReferenceValue */
 static ConfStatus test_alpha_test(ConfContext* ctx) {
   uint16_t px_pass = 0, px_fail = 0, px_eq = 0;
@@ -1152,6 +1224,7 @@ static const ConfTestCase kRasterTests[] = {
   { "depth.wbuffer",                   "depth",  "W-buffer LESS/GREATER & grDepthMask",    1, test_depth_wbuffer,                     0 },
   { "depth.zbuffer",                   "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer,                     0 },
   { "depth.bias_level",                "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                        0 },
+  { "depth.wbuffer_compare_to_bias",   "depth",  "WBUFFER bias=1 vs COMPARE_TO_BIAS",      1, test_depth_wbuffer_compare_to_bias,     0 },
   { "alpha.test",                      "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                        0 },
   { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },
   { "alpha.chromakey",                 "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,                   0 }

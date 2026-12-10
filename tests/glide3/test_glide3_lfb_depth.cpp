@@ -565,6 +565,56 @@ TEST_CASE("LFB: AUXBUFFER ZA16 Depth Mask, Nested Lock & Read Cache", "[Glide3][
     CHECK(rgb565G(got[1]) > 220u);
     CHECK(rgb565B(got[2]) > 220u);
 
+    // 7. Authentic 3dfx 4:12 W-buffer integer bias parity with COMPARE_TO_BIAS
+    //    (mirrors Requiem: Avenging Angel HUD masking: HUD draws with WBUFFER +
+    //    ALWAYS + oow=1.0 + bias=1 -> writes raw16=1; subsequent 3D world draws
+    //    with WBUFFER_COMPARE_TO_BIAS + NOTEQUAL + bias=1 and must skip HUD
+    //    pixels while overwriting oow=0.5 (W=2.0) erased pixels).
+    depthMode(GR_DEPTHBUFFER_WBUFFER);
+    depthFunc(GR_CMP_ALWAYS);
+    depthMask(FXTRUE);
+    depthBias(1);
+    colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    constColor(0xFF00FF00u);  // GREEN HUD tile on left [0..320]
+    Vtx h0{0.0f, 0.0f, 0.0f, 1.0f};
+    Vtx h1{320.0f, 0.0f, 0.0f, 1.0f};
+    Vtx h2{320.0f, 480.0f, 0.0f, 1.0f};
+    Vtx h3{0.0f, 480.0f, 0.0f, 1.0f};
+    drawTri(&h0, &h1, &h2);
+    drawTri(&h0, &h2, &h3);
+
+    // Unlock right half [320..640] with oow=0.5 (W=2.0, raw16=0x1000 != 1)
+    depthBias(0);
+    constColor(0xFF000000u);
+    Vtx u0{320.0f, 0.0f, 0.0f, 0.5f};
+    Vtx u1{640.0f, 0.0f, 0.0f, 0.5f};
+    Vtx u2{640.0f, 480.0f, 0.0f, 0.5f};
+    Vtx u3{320.0f, 480.0f, 0.0f, 0.5f};
+    drawTri(&u0, &u1, &u2);
+    drawTri(&u0, &u2, &u3);
+
+    // Fullscreen BLUE 3D pass with WBUFFER_COMPARE_TO_BIAS + NOTEQUAL + bias=1
+    depthMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+    depthFunc(GR_CMP_NOTEQUAL);
+    depthBias(1);
+    constColor(0xFF0000FFu);
+    Vtx b0{0.0f, 0.0f, 0.0f, 0.01f};
+    Vtx b1{640.0f, 0.0f, 0.0f, 0.01f};
+    Vtx b2{640.0f, 480.0f, 0.0f, 0.01f};
+    Vtx b3{0.0f, 480.0f, 0.0f, 0.01f};
+    drawTri(&b0, &b1, &b2);
+    drawTri(&b0, &b2, &b3);
+
+    uint16_t hudPx = 0, worldPx = 0;
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 100, 240, 1, 1, 2, &hudPx) == FXTRUE);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 500, 240, 1, 1, 2, &worldPx) == FXTRUE);
+    INFO("backend=" << be << " WBUFFER bias=1 vs WBUFFER_COMPARE_TO_BIAS NOTEQUAL 1");
+    CHECK(rgb565G(hudPx) > 220u);    // Protected HUD stays GREEN!
+    CHECK(rgb565B(hudPx) < 20u);
+    CHECK(rgb565B(worldPx) > 220u);  // Unlocked right half becomes BLUE!
+    CHECK(rgb565G(worldPx) < 20u);
+
     winClose(ctx);
     glideShutdown();
   }

@@ -982,16 +982,38 @@ void main() {
   if (((pcs.flags >> 13u) & 1u) != 0u) {
     gl_FragDepth = clamp(pcs.depthBias, 0.0, 1.0);
   } else if (pcs.depthBufferMode == 2u) {
-    // Authentic 3dfx 4.12 floating-point W-buffer has 4096 LSBs per octave,
-    // so signed grDepthBiasLevel(bias) scales eyeW by 2^(bias / 4096) rather
-    // than subtracting linear W (which collapses W <= |bias| to 0.0).
-    float wBiasScale = (pcs.depthBias != 0.0)
-                           ? exp2(pcs.depthBias * (65535.0 / 4096.0))
-                           : 1.0;
-    float eyeW = (1.0 / fragOOW) * wBiasScale;
-    float normalizedW =
-        clamp((eyeW - pcs.depthNear) / (pcs.depthFar - pcs.depthNear), 0.0, 1.0);
-    gl_FragDepth = normalizedW;
+    // Authentic 3dfx 4:12 floating-point W-buffer integer bias: encode eyeW to
+    // 16-bit 4:12 float, add signed integer grDepthBiasLevel (clamped to
+    // [0, 65535]), and decode back via the exact DecodeAuxDepth16ToNorm curve
+    // so WBUFFER writes match WBUFFER_COMPARE_TO_BIAS probes bit-for-bit.
+    float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : pcs.depthFar;
+    if (pcs.depthBias != 0.0) {
+      int biasInt = int(round(pcs.depthBias * 65535.0));
+      uint raw16 = 0u;
+      if (eyeW >= 65528.0) {
+        raw16 = 65535u;
+      } else if (eyeW > 1.0) {
+        uint bits = floatBitsToUint(eyeW);
+        uint e = ((bits >> 23u) & 0xFFu) - 127u;
+        uint m = min(((bits & 0x7FFFFFu) + 0x400u) >> 11u, 0xFFFu);
+        raw16 = (e << 12u) | m;
+      }
+      uint biased16 = uint(clamp(int(raw16) + biasInt, 0, 65535));
+      if (biased16 == 0u) {
+        gl_FragDepth = 0.0;
+      } else if (biased16 == 65535u) {
+        gl_FragDepth = 1.0;
+      } else {
+        uint e = (biased16 >> 12u) & 0xFu;
+        uint m = biased16 & 0xFFFu;
+        float bw = float(1u << e) * (1.0 + float(m) / 4096.0);
+        float norm = clamp((bw - pcs.depthNear) / (pcs.depthFar - pcs.depthNear), 0.0, 1.0);
+        gl_FragDepth = max(norm, 4.0 / 16777215.0);
+      }
+    } else {
+      gl_FragDepth =
+          clamp((eyeW - pcs.depthNear) / (pcs.depthFar - pcs.depthNear), 0.0, 1.0);
+    }
   } else if (pcs.depthBufferMode == 4u) {
     float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : pcs.depthFar;
     float normalizedW =

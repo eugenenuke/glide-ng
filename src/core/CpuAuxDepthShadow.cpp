@@ -376,7 +376,6 @@ void CpuAuxDepthShadow::RasterizeTriangle_Locked(const DepthTri& tri) {
   if (yStart >= yEnd) return;
 
   const auto& kernels = GetSimdKernels();
-  const float depthRangeInv = tri.useW ? (1.0f / tri.depthSpan) : 0.0f;
 
   for (int32_t y = yStart; y < yEnd; ++y) {
     const float py = static_cast<float>(y) + 0.5f;
@@ -443,18 +442,19 @@ void CpuAuxDepthShadow::RasterizeTriangle_Locked(const DepthTri& tri) {
           fStart, tri.dfDx, tri.compareOp);
     } else {
       const uint32_t count = static_cast<uint32_t>(xRight - xLeft);
-      const float wBiasScale =
+      const int32_t biasInt =
           (tri.biasNorm != 0.0f)
-              ? std::exp2(tri.biasNorm * (65535.0f / 4096.0f))
-              : 1.0f;
+              ? static_cast<int32_t>(std::lround(tri.biasNorm * 65535.0f))
+              : 0;
       for (uint32_t k = 0u; k < count; ++k) {
         const float oow = fStart + static_cast<float>(k) * tri.dfDx;
         if (oow <= 0.0f) continue;
-        const float w = (1.0f / oow) * wBiasScale;
-        const float norm =
-            std::clamp((w - tri.depthNear) * depthRangeInv, 0.0f, 1.0f);
-        const uint16_t d16 = detail::EncodeNormDepthToAux16Fast<true>(
-            norm, tri.depthNear, tri.depthSpan);
+        const float w = 1.0f / oow;
+        uint16_t d16 = EncodeEyeWToAux16(w);
+        if (biasInt != 0) {
+          d16 = static_cast<uint16_t>(
+              std::clamp(static_cast<int32_t>(d16) + biasInt, 0, 0xFFFF));
+        }
         const uint32_t x = static_cast<uint32_t>(xLeft) + k;
         if (CompareDepth16(d16, rowPtr[x], tri.compareOp)) {
           rowPtr[x] = d16;

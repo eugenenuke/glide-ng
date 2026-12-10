@@ -1059,13 +1059,34 @@ void main() {
     // True W-Buffering Depth Write
     if (uDepthBufferMode == 5) { // Internal COMPARE_TO_BIAS Pass 1: constant bias depth
         gl_FragDepth = clamp(uDepthBias, 0.0, 1.0);
-    } else if (uDepthBufferMode == 2) { // 2 = W-buffer
-        float wBiasScale = (uDepthBias != 0.0)
-                               ? exp2(uDepthBias * (65535.0 / 4096.0))
-                               : 1.0;
-        float eyeW = (1.0 / fragOOW) * wBiasScale;
-        float normalizedW = clamp((eyeW - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);
-        gl_FragDepth = normalizedW;
+    } else if (uDepthBufferMode == 2) { // 2 = W-buffer (authentic 4:12 integer bias)
+        float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : uDepthFar;
+        if (uDepthBias != 0.0) {
+            int biasInt = int(floor(uDepthBias * 65535.0 + (uDepthBias >= 0.0 ? 0.5 : -0.5)));
+            uint raw16 = 0u;
+            if (eyeW >= 65528.0) {
+                raw16 = 65535u;
+            } else if (eyeW > 1.0) {
+                uint bits = floatBitsToUint(eyeW);
+                uint e = ((bits >> 23u) & 0xFFu) - 127u;
+                uint m = min(((bits & 0x7FFFFFu) + 0x400u) >> 11u, 0xFFFu);
+                raw16 = (e << 12u) | m;
+            }
+            uint biased16 = uint(clamp(int(raw16) + biasInt, 0, 65535));
+            if (biased16 == 0u) {
+                gl_FragDepth = 0.0;
+            } else if (biased16 == 65535u) {
+                gl_FragDepth = 1.0;
+            } else {
+                uint e = (biased16 >> 12u) & 0xFu;
+                uint m = biased16 & 0xFFFu;
+                float bw = float(1u << e) * (1.0 + float(m) / 4096.0);
+                float norm = clamp((bw - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);
+                gl_FragDepth = max(norm, 4.0 / 16777215.0);
+            }
+        } else {
+            gl_FragDepth = clamp((eyeW - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);
+        }
     } else if (uDepthBufferMode == 4) { // 4 = W-buffer COMPARE_TO_BIAS Pass 2 (unbiased W)
         float eyeW = (fragOOW > 0.0) ? (1.0 / fragOOW) : uDepthFar;
         float normalizedW = clamp((eyeW - uDepthNear) / (uDepthFar - uDepthNear), 0.0, 1.0);

@@ -615,10 +615,7 @@ void RasterizeTriangleLoopsTraits(
       (!depthCompareToBias && !depthIsWBuffer && depthBiasLevel != 0)
           ? (static_cast<float>(depthBiasLevel) / 65535.0f)
           : 0.0f);
-  const SimdF wBiasScale_vec(
-      (depthMode == 2 && depthBiasLevel != 0)
-          ? std::exp2(static_cast<float>(depthBiasLevel) / 4096.0f)
-          : 1.0f);
+  const bool applyWBufferBias = (depthMode == 2 && depthBiasLevel != 0);
 
   // Fast-path classification for BlendEnabled
   uint8_t blendFastPath = 0;
@@ -729,9 +726,20 @@ void RasterizeTriangleLoopsTraits(
     SimdF targetDepth;
     if (depthIsWBuffer) {
       SimdF safeOow = Max(wv, SimdF(1e-7f));
-      SimdF w = (one_vec / safeOow) * wBiasScale_vec;
-      targetDepth = Max(
-          zero_vec, Min(one_vec, (w - SimdF(depthNear)) * SimdF(depthRangeInv)));
+      SimdF w = one_vec / safeOow;
+      if (applyWBufferBias) {
+        constexpr int kTotalLanes = 4 * SimdTraits::kBlockH;
+        alignas(64) float wArr[kTotalLanes];
+        SimdTraits::StoreFloatBlock(wArr, 4, w);
+        for (int lane = 0; lane < kTotalLanes; ++lane) {
+          wArr[lane] = ApplyWBufferBiasToNorm(wArr[lane], depthBiasLevel,
+                                              depthNear, depthFar);
+        }
+        targetDepth = SimdTraits::LoadFloatBlock(wArr, 4);
+      } else {
+        targetDepth = Max(
+            zero_vec, Min(one_vec, (w - SimdF(depthNear)) * SimdF(depthRangeInv)));
+      }
     } else {
       targetDepth =
           Max(zero_vec, Min(one_vec, Fma(w2v, dc_z, Fma(w1v, db_z, a_z))));
