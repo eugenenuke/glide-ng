@@ -27,7 +27,7 @@ It runs classic 1990s and early-2000s DOS (via DOSBox pass-through), Win32 (via 
 Running 1996–2001 3dfx titles on modern multi-core CPUs, multi-GB RAM, Wayland/Gamescope displays, and Wine WoW64 or DOSBox routinely requires game-specific tuning beyond dropping in a Glide DLL — such as selecting a specific retail or official patch build, pairing an orthogonal DirectDraw wrapper (`cnc-ddraw`, `dgVoodoo2`) for 2D menus/FMVs, pinning CPU affinity, capping frame rates, or applying targeted executable fixes.
 
 To avoid trial-and-error:
-- Browse the **[Compatibility Catalog](docs/catalog/README.md)** for **45** validated commercial titles with drop-in `glide-ng.ini` presets, declarative `glide-dosbox` / `glide-wine` launcher recipes (`game.sh`), reference test-environment details, and **12** SHA-256-verified opt-in binary patches (`patches/*.json`).
+- Browse the **[Compatibility Catalog](docs/catalog/README.md)** for **65** validated commercial titles with drop-in `glide-ng.ini` presets, declarative `glide-dosbox` / `glide-wine` launcher recipes (`game.sh`), reference test-environment details, and **16** SHA-256-verified opt-in binary patches (`patches/*.json`).
 - Consult the **[Troubleshooting Guide](docs/user-guide/troubleshooting.md)** for a cross-referenced symptom-to-solution playbook covering fullscreen/windowing, mouse grab, frame pacing, 16-bit installers, multi-GPU laptops, and audio CDs.
 
 ---
