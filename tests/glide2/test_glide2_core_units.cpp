@@ -651,6 +651,45 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     // 3. Verify texture deferred-swizzles correctly using active NCC table
     // Expected: A=0xE1, R=115 (0x73), G=135 (0x87), B=155 (0x9B) -> 0xE173879B
     REQUIRE(tex->swizzledMipLevels[0][0] == 0xE173879B);
+
+    // 4. Verify negative signed FxI16 AND unsigned 9-bit negative NCC chroma
+    //    entries decode identically (regression for double-512 subtraction that
+    //    slammed negative channels to 0 and tinted stone magenta/green in
+    //    Requiem: Avenging Angel).
+    ncc.yRGB[9] = 140;
+    ncc.iRGB[1][0] = -20;                  // signed FxI16 (-20)
+    ncc.iRGB[1][1] = static_cast<int16_t>(512 - 15);  // unsigned 9-bit (-15)
+    ncc.iRGB[1][2] = 10;                   // positive (+10)
+    ncc.qRGB[2][0] = 5;                    // R: 140 - 20 + 5 = 125 (0x7D)
+    ncc.qRGB[2][1] = -5;                   // G: 140 - 15 - 5 = 120 (0x78)
+    ncc.qRGB[2][2] = -30;                  // B: 140 + 10 - 30 = 120 (0x78)
+    REQUIRE(tm.DownloadTable(0, 0, &ncc) == true);
+    tex = tm.GetTexture(0, 0x5000);
+    REQUIRE(tex != nullptr);
+    REQUIRE(tex->swizzledMipLevels[0][0] == 0xE17D7878);
+
+    // 5. Verify packed_data[12]-only GuNccTable (Requiem: Avenging Angel copies
+    //    only packed_data[12] at +0x40, leaving unpacked yRGB/iRGB/qRGB zeroed).
+    GuNccTable packedOnly;
+    std::memset(&packedOnly, 0, sizeof(packedOnly));
+    // yRGB[9] = 160 -> packed_data[2] byte 1 (bits 15:8)
+    packedOnly.packed_data[2] = (160u << 8u);
+    // iRGB[1] = (-10, +20, -30) -> packed_data[5]
+    packedOnly.packed_data[5] =
+        ((static_cast<uint32_t>(-10) & 0x1FFu) << 18u) |
+        ((static_cast<uint32_t>(20) & 0x1FFu) << 9u) |
+        (static_cast<uint32_t>(-30) & 0x1FFu);
+    // qRGB[2] = (+5, -15, +10) -> packed_data[10]
+    packedOnly.packed_data[10] =
+        ((static_cast<uint32_t>(5) & 0x1FFu) << 18u) |
+        ((static_cast<uint32_t>(-15) & 0x1FFu) << 9u) |
+        (static_cast<uint32_t>(10) & 0x1FFu);
+    // Expected: R = 160-10+5 = 155 (0x9B), G = 160+20-15 = 165 (0xA5),
+    //           B = 160-30+10 = 140 (0x8C) -> 0xE19BA58C
+    REQUIRE(tm.DownloadTable(0, 0, &packedOnly) == true);
+    tex = tm.GetTexture(0, 0x5000);
+    REQUIRE(tex != nullptr);
+    REQUIRE(tex->swizzledMipLevels[0][0] == 0xE19BA58C);
   }
 
   SECTION("LFB Blending and Chroma Keying Simulation") {
@@ -1464,6 +1503,61 @@ TEST_CASE("Core: Texture Decoders, PALETTE6666 & Partial Mipmap Packing", "[Core
     REQUIRE(texOdd->swizzledMipLevels.size() == 2u);
     CHECK(texOdd->swizzledMipLevels[0][0] == 0xFF00FF00u);  // upsampled GREEN, not stale BLUE
     CHECK(texOdd->swizzledMipLevels[1][0] == 0xFF00FF00u);  // LOD 128 = GREEN
+  }
+
+  SECTION("TextureManager grTexSource same-bpp format reinterpretation (RGB_565 -> ARGB_1555)") {
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    tm.Reset();
+
+    constexpr uint32_t kAspect1x1 = 3u;
+    constexpr uint32_t kFmtRgb565 = 0xau;
+    constexpr uint32_t kFmtArgb1555 = 0xbu;
+    constexpr uint32_t kFmtArgb4444 = 0xcu;
+    constexpr int32_t kLod16 = 4;  // 16x16
+
+    // 1. Download ARGB_1555 neutral grey (A=1, R=6, G=6, B=6 -> 0x98C6) via
+    // DownloadMipMapPartial with format=RGB_565 (as Requiem: Avenging Angel
+    // does for TMU1 lightmaps), then bind as ARGB_1555 via RecordTexSource.
+    std::vector<uint16_t> lmPixels(16u * 16u, 0x98C6u);
+    REQUIRE(tm.DownloadMipMapPartial(1u, 0x10000u, kLod16, kLod16, kAspect1x1,
+                                     kFmtRgb565, lmPixels.data(), 0, 16));
+    auto* beforeTex = tm.GetTexture(1u, 0x10000u);
+    REQUIRE(beforeTex != nullptr);
+    CHECK(beforeTex->format == kFmtRgb565);
+
+    // RecordTexSource reinterprets the 16-bit raw texels to ARGB_1555.
+    CHECK_FALSE(tm.RecordTexSource(1u, 0x10000u, kLod16, kLod16, kAspect1x1,
+                                   kFmtArgb1555, 3u));
+    auto* afterTex = tm.GetTexture(1u, 0x10000u);
+    REQUIRE(afterTex != nullptr);
+    CHECK(afterTex->format == kFmtArgb1555);
+    REQUIRE(afterTex->swizzledMipLevels.size() == 1u);
+    // 6/31 expanded = (6 << 3) | (6 >> 2) = 48 + 1 = 49 (0x31), neutral grey.
+    CHECK(afterTex->swizzledMipLevels[0][0] == 0xFF313131u);
+
+    // 2. Subsequent partial update with format=RGB_565 on rows 4..8 reuses the
+    // existing texture, keeps rows 0..3 intact, and decodes rows 4..8 as
+    // ARGB_1555 (0xC60F -> A=1, R=17, G=16, B=15 -> 0xFF8C847Bu).
+    std::vector<uint16_t> patchRows(16u * 4u, 0xC60Fu);
+    REQUIRE(tm.DownloadMipMapPartial(1u, 0x10000u, kLod16, kLod16, kAspect1x1,
+                                     kFmtRgb565, patchRows.data(), 4, 8));
+    auto* patchedTex = tm.GetTexture(1u, 0x10000u);
+    REQUIRE(patchedTex != nullptr);
+    CHECK(patchedTex->format == kFmtArgb1555);
+    CHECK(patchedTex->swizzledMipLevels[0][0] == 0xFF313131u);
+    CHECK(patchedTex->swizzledMipLevels[0][4u * 16u] == 0xFF8C847Bu);
+
+    // 3. Full DownloadMipMap (RGB_565) reinterpreted to ARGB_4444 (0xF842 ->
+    // A=0xFF, R=0x88, G=0x44, B=0x22).
+    std::vector<uint16_t> fullPixels(16u * 16u, 0xF842u);
+    REQUIRE(tm.DownloadMipMap(0u, 0x20000u, kLod16, kLod16, kAspect1x1,
+                              kFmtRgb565, fullPixels.data()));
+    CHECK_FALSE(tm.RecordTexSource(0u, 0x20000u, kLod16, kLod16, kAspect1x1,
+                                   kFmtArgb4444, 3u));
+    auto* tex4444 = tm.GetTexture(0u, 0x20000u);
+    REQUIRE(tex4444 != nullptr);
+    CHECK(tex4444->format == kFmtArgb4444);
+    CHECK(tex4444->swizzledMipLevels[0][0] == 0xFF884422u);
   }
 
 }

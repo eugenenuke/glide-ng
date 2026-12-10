@@ -35,6 +35,8 @@ struct VirtualTexture {
 
   uint32_t startAddress{0};
   uint32_t format{0};
+  uint32_t downloadedFormat{0};
+  bool formatReinterpreted{false};
   uint32_t aspectRatio{0};
   uint32_t baseWidth{0};
   uint32_t baseHeight{0};
@@ -434,6 +436,9 @@ class TextureManager {
   void EnsureTextureReady_Locked(uint32_t tmu,
                                  std::shared_ptr<VirtualTexture>& texPtr,
                                  bool uploadToBackend);
+  void ReinterpretTextureFormat_Locked(uint32_t tmu,
+                                       std::shared_ptr<VirtualTexture>& texPtr,
+                                       uint32_t newFormat);
 
   uint32_t ResolveMultibaseSource_Locked(uint32_t tmu, uint32_t startAddress,
                                          int32_t glide2LargeLod,

@@ -46,11 +46,11 @@ GuNccTable GetActiveNccTableOrDefault(const GuNccTable* nccTables,
 }
 
 inline int16_t sign_extend_9bit(int16_t val) {
-  // If bit 8 is set, it represents a negative 9-bit two's complement number
-  if (val & 0x0100) {
-    return val - 512;
-  }
-  return val;
+  // Sign-extend from 9-bit two's complement: handles both already-signed
+  // FxI16 (-256..255) and unsigned 9-bit (0..511) representations without
+  // double-subtracting 512 on negative FxI16 inputs.
+  const int32_t v = static_cast<int32_t>(val) & 0x01FF;
+  return static_cast<int16_t>((v & 0x0100) ? (v - 512) : v);
 }
 
 uint32_t swizzleYiq(uint8_t val, const GuNccTable& ncc) {
@@ -99,6 +99,18 @@ uint32_t swizzleAp88(uint16_t val, const uint32_t* palette) {
   uint8_t idx = val & 0xFF;
   uint32_t color = palette[idx];
   return (static_cast<uint32_t>(a) << 24) | (color & 0x00FFFFFF);
+}
+
+// Returns bytes-per-texel (1 or 2) for uncompressed Glide texture formats whose
+// TMU linear RAM layout depends only on texel bit-width (8-bit vs 16-bit), or 0
+// for block-compressed/reserved formats. Authentic 3dfx hardware downloads raw
+// 8-bit/16-bit texels in grTexDownloadMipMap* and interprets the pixel format
+// at grTexSource() time via info->format (e.g., Requiem downloads ARGB_1555
+// lightmaps with GR_TEXFMT_RGB_565 and binds them as GR_TEXFMT_ARGB_1555).
+uint32_t GetUncompressedBytesPerTexel(uint32_t format) {
+  if (format <= 0x6u) return 1u;
+  if (format >= 0x8u && format <= 0xeu) return 2u;
+  return 0u;
 }
 
 inline uint64_t FastHashBytes64(uint64_t h, const uint8_t* data, size_t len) {
@@ -1444,11 +1456,17 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
   std::vector<std::vector<uint8_t>> newRawYiq;
   std::vector<std::vector<uint16_t>> newRawAyiq;
   std::vector<std::vector<uint16_t>> newRawAp88;
+  std::vector<std::vector<uint8_t>> newRawUncompressed;
+
+  const uint32_t uncompressedBpp = GetUncompressedBytesPerTexel(format);
+  const bool keepRawUncompressed =
+      (!isHwBcn && uncompressedBpp > 0u && !isPalettedFmt && !isNccFmt);
 
   if (format == 0x5 || format == 0x6) newRaw8Bit.resize(numLevels);
   if (format == 0x1) newRawYiq.resize(numLevels);
   if (format == 0x9) newRawAyiq.resize(numLevels);
   if (format == 0xe) newRawAp88.resize(numLevels);
+  if (keepRawUncompressed) newRawUncompressed.resize(numLevels);
 
   if (existingToMerge) {
     tex->isPaletted = existingToMerge->isPaletted;
@@ -1496,6 +1514,10 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
         if (oldIdx < existingToMerge->rawAp88MipLevels.size()) {
           newRawAp88[newIdx] = existingToMerge->rawAp88MipLevels[oldIdx];
         }
+      } else if (keepRawUncompressed &&
+                 oldIdx < existingToMerge->rawUncompressedMipLevels.size()) {
+        newRawUncompressed[newIdx] =
+            existingToMerge->rawUncompressedMipLevels[oldIdx];
       }
     }
   }
@@ -1591,6 +1613,9 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
         newRawAyiq[destIdx] = std::move(levelAyiq);
       } else if (format == 0xe) {
         newRawAp88[destIdx] = std::move(levelAp88);
+      } else if (keepRawUncompressed) {
+        newRawUncompressed[destIdx].assign(
+            rawData + byteOffset, rawData + byteOffset + levelBytes);
       }
     }
     byteOffset += levelBytes;  // Advancing packed unaligned input bytes offset!
@@ -1622,6 +1647,11 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
         newRawAyiq[idx].resize(expectedTexels, 0);
       } else if (format == 0xe && newRawAp88[idx].size() != expectedTexels) {
         newRawAp88[idx].resize(expectedTexels, 0);
+      } else if (keepRawUncompressed) {
+        const size_t expectedRawBytes = expectedTexels * uncompressedBpp;
+        if (newRawUncompressed[idx].size() != expectedRawBytes) {
+          newRawUncompressed[idx].resize(expectedRawBytes, 0);
+        }
       }
     }
   }
@@ -1636,6 +1666,8 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
     tex->rawAyiqMipLevels = std::move(newRawAyiq);
   else if (format == 0xe)
     tex->rawAp88MipLevels = std::move(newRawAp88);
+  else if (keepRawUncompressed)
+    tex->rawUncompressedMipLevels = std::move(newRawUncompressed);
 
   tex->largeLod = newLarge;
   tex->smallLod = newSmall;
@@ -1753,9 +1785,13 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
   const auto& tableState = TableState_Locked(tmu);
   auto it = m_tmus[storeTmu].textures.find(startAddress);
 
+  const uint32_t incomingBpp = GetUncompressedBytesPerTexel(format);
   const bool canReuseExisting =
       (it != m_tmus[storeTmu].textures.end() &&
-       it->second->format == format &&
+       (it->second->format == format ||
+        (it->second->formatReinterpreted &&
+         it->second->downloadedFormat == format && incomingBpp > 0u &&
+         GetUncompressedBytesPerTexel(it->second->format) == incomingBpp)) &&
        it->second->aspectRatio == aspectRatio &&
        (it->second->largeLod == largeLod ||
         it->second->declaredLargeLod == largeLod));
@@ -1792,6 +1828,8 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
     tex = std::make_shared<VirtualTexture>();
     tex->startAddress = startAddress;
     tex->format = format;
+    tex->downloadedFormat = format;
+    tex->formatReinterpreted = false;
     tex->aspectRatio = aspectRatio;
     tex->largeLod = largeLod;
     tex->smallLod = thisLod;
@@ -1803,11 +1841,14 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
     tex->isNcc = (format == 0x1 || format == 0x9);
 
     const uint32_t numLevels = static_cast<uint32_t>(thisLod - largeLod + 1);
+    const bool keepRawUncompressed =
+        (incomingBpp > 0u && !tex->isPaletted && !tex->isNcc);
     tex->swizzledMipLevels.resize(numLevels);
     if (format == 0x5 || format == 0x6) tex->raw8BitMipLevels.resize(numLevels);
     if (format == 0x1) tex->rawYiqMipLevels.resize(numLevels);
     if (format == 0x9) tex->rawAyiqMipLevels.resize(numLevels);
     if (format == 0xe) tex->rawAp88MipLevels.resize(numLevels);
+    if (keepRawUncompressed) tex->rawUncompressedMipLevels.resize(numLevels);
     for (int32_t L = largeLod; L <= thisLod; ++L) {
       const uint32_t idx = static_cast<uint32_t>(L - largeLod);
       uint32_t lw = 1, lh = 1;
@@ -1822,6 +1863,8 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
         tex->rawAyiqMipLevels[idx].assign(texels, 0u);
       else if (format == 0xe)
         tex->rawAp88MipLevels[idx].assign(texels, 0u);
+      else if (keepRawUncompressed)
+        tex->rawUncompressedMipLevels[idx].assign(texels * incomingBpp, 0u);
     }
     tex->swizzledTableHash = GetActiveTableHash_Locked(tableState, *tex);
     tex->swizzledWithTable =
@@ -1853,7 +1896,6 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
         ReswizzleTexture_Locked(tableState, *tex);
       } else if (!tex->rawUncompressedMipLevels.empty()) {
         EnsureUncompressedSwizzled_Locked(*tex);
-        tex->rawUncompressedMipLevels.clear();
       }
     }
     // Expand mip chain cleanly if a new finer or coarser LOD streams in.
@@ -1899,10 +1941,13 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
       expandRaw8(tex->rawYiqMipLevels);
       expandRaw16(tex->rawAyiqMipLevels);
       expandRaw16(tex->rawAp88MipLevels);
+      expandRaw8(tex->rawUncompressedMipLevels);
       tex->largeLod = newLarge;
       tex->smallLod = newSmall;
       ComputeLodDimensions(newLarge, aspectRatio, tex->baseWidth,
                            tex->baseHeight);
+      const uint32_t activeFormat = tex->format;
+      const uint32_t activeBpp = GetUncompressedBytesPerTexel(activeFormat);
       for (int32_t L = newLarge; L <= newSmall; ++L) {
         const uint32_t idx = static_cast<uint32_t>(L - newLarge);
         uint32_t lw = 1, lh = 1;
@@ -1911,21 +1956,27 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
         if (tex->swizzledMipLevels[idx].size() != texels) {
           tex->swizzledMipLevels[idx].assign(texels, 0u);
         }
-        if ((format == 0x5 || format == 0x6) &&
+        if ((activeFormat == 0x5 || activeFormat == 0x6) &&
             tex->raw8BitMipLevels.size() == newLevels &&
             tex->raw8BitMipLevels[idx].size() != texels) {
           tex->raw8BitMipLevels[idx].assign(texels, 0u);
-        } else if (format == 0x1 && tex->rawYiqMipLevels.size() == newLevels &&
+        } else if (activeFormat == 0x1 &&
+                   tex->rawYiqMipLevels.size() == newLevels &&
                    tex->rawYiqMipLevels[idx].size() != texels) {
           tex->rawYiqMipLevels[idx].assign(texels, 0u);
-        } else if (format == 0x9 &&
+        } else if (activeFormat == 0x9 &&
                    tex->rawAyiqMipLevels.size() == newLevels &&
                    tex->rawAyiqMipLevels[idx].size() != texels) {
           tex->rawAyiqMipLevels[idx].assign(texels, 0u);
-        } else if (format == 0xe &&
+        } else if (activeFormat == 0xe &&
                    tex->rawAp88MipLevels.size() == newLevels &&
                    tex->rawAp88MipLevels[idx].size() != texels) {
           tex->rawAp88MipLevels[idx].assign(texels, 0u);
+        } else if (activeBpp > 0u &&
+                   tex->rawUncompressedMipLevels.size() == newLevels &&
+                   tex->rawUncompressedMipLevels[idx].size() !=
+                       texels * activeBpp) {
+          tex->rawUncompressedMipLevels[idx].assign(texels * activeBpp, 0u);
         }
       }
       tex->uploadedToBackend = false;
@@ -1976,7 +2027,8 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
   size_t partialTexels = static_cast<size_t>(numRows) * w;
 
   const auto* rawData = reinterpret_cast<const uint8_t*>(data);
-  const bool needsNcc = (format == 0x1 || format == 0x9);
+  const uint32_t decodeFmt = tex->format;
+  const bool needsNcc = (decodeFmt == 0x1 || decodeFmt == 0x9);
   GuNccTable activeNcc{};
   if (needsNcc) {
     activeNcc = GetActiveNccTableOrDefault(tableState.nccTables,
@@ -1996,24 +2048,34 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
   auto& levelPixels = tex->swizzledMipLevels[lodIdx];
   const size_t baseOffset = static_cast<size_t>(startRow) * w;
 
+  if (incomingBpp > 0u && lodIdx < tex->rawUncompressedMipLevels.size()) {
+    const size_t byteBase = baseOffset * incomingBpp;
+    const size_t byteLen = partialTexels * incomingBpp;
+    if (byteBase + byteLen <= tex->rawUncompressedMipLevels[lodIdx].size()) {
+      std::memcpy(tex->rawUncompressedMipLevels[lodIdx].data() + byteBase,
+                  rawData, byteLen);
+    }
+  }
+
   uint8_t* dstRaw8 =
-      ((format == 0x5 || format == 0x6) && lodIdx < tex->raw8BitMipLevels.size())
+      ((decodeFmt == 0x5 || decodeFmt == 0x6) &&
+       lodIdx < tex->raw8BitMipLevels.size())
           ? (tex->raw8BitMipLevels[lodIdx].data() + baseOffset)
           : nullptr;
   uint8_t* dstRawYiq =
-      (format == 0x1 && lodIdx < tex->rawYiqMipLevels.size())
+      (decodeFmt == 0x1 && lodIdx < tex->rawYiqMipLevels.size())
           ? (tex->rawYiqMipLevels[lodIdx].data() + baseOffset)
           : nullptr;
   uint16_t* dstRawAyiq =
-      (format == 0x9 && lodIdx < tex->rawAyiqMipLevels.size())
+      (decodeFmt == 0x9 && lodIdx < tex->rawAyiqMipLevels.size())
           ? (tex->rawAyiqMipLevels[lodIdx].data() + baseOffset)
           : nullptr;
   uint16_t* dstRawAp88 =
-      (format == 0xe && lodIdx < tex->rawAp88MipLevels.size())
+      (decodeFmt == 0xe && lodIdx < tex->rawAp88MipLevels.size())
           ? (tex->rawAp88MipLevels[lodIdx].data() + baseOffset)
           : nullptr;
 
-  DecodeTexelsToBgra(format, rawData, w, static_cast<uint32_t>(numRows),
+  DecodeTexelsToBgra(decodeFmt, rawData, w, static_cast<uint32_t>(numRows),
                      levelPixels.data() + baseOffset,
                      tableState.paletteTableLoaded, tableState.paletteTable,
                      needsNcc ? &activeNcc : nullptr, dstRaw8, dstRawYiq,
@@ -2028,7 +2090,7 @@ bool TextureManager::DownloadMipMapPartial(uint32_t tmu, uint32_t startAddress,
   GLIDE_LOG(TRACE, "TextureManager",
             "DownloadMipMapPartial: tmu=" << tmu << " addr=0x" << std::hex
                 << startAddress << std::dec << " lod=" << thisLod << "/"
-                << largeLod << " dim=" << w << "x" << h << " fmt=" << format
+                << largeLod << " dim=" << w << "x" << h << " fmt=" << decodeFmt
                 << " rows=" << startRow << ".." << endRow
                 << " reuse=" << (canReuseExisting ? 1 : 0)
                 << " path=" << (needFullUpload ? "full" : "partial")
@@ -2079,16 +2141,59 @@ bool TextureManager::DownloadTablePartial(uint32_t tmu, uint32_t type,
   if (type == 0 || type == 1) {
     if (start > end) return true;
     const auto* incomingNcc = reinterpret_cast<const GuNccTable*>(data);
+    GuNccTable resolvedNcc = *incomingNcc;
+    // Authentic 3dfx Glide hardware uploads GuNccTable::packed_data[12]
+    // directly to the TMU nccTable registers (ignoring unpacked yRGB/iRGB/qRGB).
+    // Titles such as Requiem: Avenging Angel copy ONLY packed_data[12] before
+    // calling grTexDownloadTable(), leaving yRGB/iRGB/qRGB stale or zero.
+    // Unpack packed_data whenever any packed word is non-zero; fall back to
+    // unpacked fields only when packed_data is all-zero.
+    bool hasPackedData = false;
+    for (int k = 0; k < 12; ++k) {
+      if (incomingNcc->packed_data[k] != 0u) {
+        hasPackedData = true;
+        break;
+      }
+    }
+    if (hasPackedData) {
+      for (int k = 0; k < 4; ++k) {
+        const uint32_t yWord = incomingNcc->packed_data[k];
+        resolvedNcc.yRGB[k * 4 + 0] = static_cast<uint8_t>(yWord & 0xFFu);
+        resolvedNcc.yRGB[k * 4 + 1] =
+            static_cast<uint8_t>((yWord >> 8u) & 0xFFu);
+        resolvedNcc.yRGB[k * 4 + 2] =
+            static_cast<uint8_t>((yWord >> 16u) & 0xFFu);
+        resolvedNcc.yRGB[k * 4 + 3] =
+            static_cast<uint8_t>((yWord >> 24u) & 0xFFu);
+
+        const uint32_t iWord = incomingNcc->packed_data[4 + k];
+        resolvedNcc.iRGB[k][0] =
+            sign_extend_9bit(static_cast<int16_t>((iWord >> 18u) & 0x1FFu));
+        resolvedNcc.iRGB[k][1] =
+            sign_extend_9bit(static_cast<int16_t>((iWord >> 9u) & 0x1FFu));
+        resolvedNcc.iRGB[k][2] =
+            sign_extend_9bit(static_cast<int16_t>(iWord & 0x1FFu));
+
+        const uint32_t qWord = incomingNcc->packed_data[8 + k];
+        resolvedNcc.qRGB[k][0] =
+            sign_extend_9bit(static_cast<int16_t>((qWord >> 18u) & 0x1FFu));
+        resolvedNcc.qRGB[k][1] =
+            sign_extend_9bit(static_cast<int16_t>((qWord >> 9u) & 0x1FFu));
+        resolvedNcc.qRGB[k][2] =
+            sign_extend_9bit(static_cast<int16_t>(qWord & 0x1FFu));
+      }
+    }
     if (m_tmus[tmu].nccTablesLoaded[type] &&
-        std::memcmp(&m_tmus[tmu].nccTables[type], incomingNcc,
+        std::memcmp(&m_tmus[tmu].nccTables[type], &resolvedNcc,
                     sizeof(GuNccTable)) == 0) {
       return true;  // Identical NCC table — zero work!
     }
 
     const bool wasLoaded = m_tmus[tmu].nccTablesLoaded[type];
-    m_tmus[tmu].nccTables[type] = *incomingNcc;
+    m_tmus[tmu].nccTables[type] = resolvedNcc;
     m_tmus[tmu].nccTablesLoaded[type] = true;
-    m_tmus[tmu].nccHashes[type] = HashTableBytes(incomingNcc, sizeof(GuNccTable));
+    m_tmus[tmu].nccHashes[type] =
+        HashTableBytes(&resolvedNcc, sizeof(GuNccTable));
 
     if (m_tmus[tmu].activeNccTable == type) {
       m_tmuTableDirty[tmu].store(true, std::memory_order_release);
@@ -2279,6 +2384,141 @@ bool TextureManager::IsMultibaseEnabled(uint32_t tmu) const {
   return (tmu < 2) ? m_tmus[tmu].multibaseEnabled : false;
 }
 
+void TextureManager::ReinterpretTextureFormat_Locked(
+    uint32_t tmu, std::shared_ptr<VirtualTexture>& texPtr, uint32_t newFormat) {
+  if (!texPtr || tmu >= 2u || texPtr->format == newFormat) return;
+  const uint32_t oldBpp = GetUncompressedBytesPerTexel(texPtr->format);
+  const uint32_t newBpp = GetUncompressedBytesPerTexel(newFormat);
+  if (oldBpp == 0u || oldBpp != newBpp) return;
+
+  // Copy-on-write so any in-flight SoftwareBackend tile snapshot stays intact.
+  if (texPtr.use_count() > 1) {
+    texPtr = std::make_shared<VirtualTexture>(*texPtr);
+  }
+  VirtualTexture& tex = *texPtr;
+  MaterializeRawMipLevels_Locked(tex);
+
+  const uint32_t numLevels =
+      (tex.smallLod >= tex.largeLod)
+          ? static_cast<uint32_t>(tex.smallLod - tex.largeLod + 1)
+          : 0u;
+  if (numLevels == 0u) return;
+
+  // Extract raw per-level byte views from whichever raw storage holds them.
+  std::vector<std::vector<uint8_t>> rawLevels(numLevels);
+  for (uint32_t lvl = 0; lvl < numLevels; ++lvl) {
+    uint32_t lw = 1, lh = 1;
+    ComputeLodDimensions(tex.largeLod + static_cast<int32_t>(lvl),
+                         tex.aspectRatio, lw, lh);
+    const size_t expectedBytes = static_cast<size_t>(lw) * lh * oldBpp;
+    if (lvl < tex.rawUncompressedMipLevels.size() &&
+        tex.rawUncompressedMipLevels[lvl].size() == expectedBytes) {
+      rawLevels[lvl] = tex.rawUncompressedMipLevels[lvl];
+    } else if (oldBpp == 1u && lvl < tex.raw8BitMipLevels.size() &&
+               tex.raw8BitMipLevels[lvl].size() == expectedBytes) {
+      rawLevels[lvl] = tex.raw8BitMipLevels[lvl];
+    } else if (oldBpp == 1u && lvl < tex.rawYiqMipLevels.size() &&
+               tex.rawYiqMipLevels[lvl].size() == expectedBytes) {
+      rawLevels[lvl] = tex.rawYiqMipLevels[lvl];
+    } else if (oldBpp == 2u && lvl < tex.rawAyiqMipLevels.size() &&
+               tex.rawAyiqMipLevels[lvl].size() * 2u == expectedBytes) {
+      rawLevels[lvl].resize(expectedBytes);
+      std::memcpy(rawLevels[lvl].data(), tex.rawAyiqMipLevels[lvl].data(),
+                  expectedBytes);
+    } else if (oldBpp == 2u && lvl < tex.rawAp88MipLevels.size() &&
+               tex.rawAp88MipLevels[lvl].size() * 2u == expectedBytes) {
+      rawLevels[lvl].resize(expectedBytes);
+      std::memcpy(rawLevels[lvl].data(), tex.rawAp88MipLevels[lvl].data(),
+                  expectedBytes);
+    } else {
+      return;  // Missing raw bytes — cannot losslessly reinterpret.
+    }
+  }
+
+  const uint32_t oldFormat = tex.format;
+  const TmuState& tableState = TableState_Locked(tmu);
+  const bool newIsPaletted =
+      (newFormat == 0x5 || newFormat == 0x6 || newFormat == 0xe);
+  const bool newIsNcc = (newFormat == 0x1 || newFormat == 0x9);
+  GuNccTable activeNcc{};
+  if (newIsNcc) {
+    activeNcc = GetActiveNccTableOrDefault(tableState.nccTables,
+                                           tableState.nccTablesLoaded,
+                                           tableState.activeNccTable);
+  }
+
+  if (!tex.formatReinterpreted) {
+    tex.downloadedFormat = oldFormat;
+  }
+  tex.format = newFormat;
+  tex.formatReinterpreted = (newFormat != tex.downloadedFormat);
+  tex.isPaletted = newIsPaletted;
+  tex.isNcc = newIsNcc;
+  tex.raw8BitMipLevels.clear();
+  tex.rawYiqMipLevels.clear();
+  tex.rawAyiqMipLevels.clear();
+  tex.rawAp88MipLevels.clear();
+  tex.rawUncompressedMipLevels.clear();
+  tex.swizzledMipLevels.resize(numLevels);
+  if (newFormat == 0x5 || newFormat == 0x6) tex.raw8BitMipLevels.resize(numLevels);
+  else if (newFormat == 0x1) tex.rawYiqMipLevels.resize(numLevels);
+  else if (newFormat == 0x9) tex.rawAyiqMipLevels.resize(numLevels);
+  else if (newFormat == 0xe) tex.rawAp88MipLevels.resize(numLevels);
+  else tex.rawUncompressedMipLevels = rawLevels;
+
+  for (uint32_t lvl = 0; lvl < numLevels; ++lvl) {
+    uint32_t lw = 1, lh = 1;
+    ComputeLodDimensions(tex.largeLod + static_cast<int32_t>(lvl),
+                         tex.aspectRatio, lw, lh);
+    const size_t texels = static_cast<size_t>(lw) * lh;
+    tex.swizzledMipLevels[lvl].resize(texels);
+
+    uint8_t* dstRaw8 = nullptr;
+    uint8_t* dstRawYiq = nullptr;
+    uint16_t* dstRawAyiq = nullptr;
+    uint16_t* dstRawAp88 = nullptr;
+    if (newFormat == 0x5 || newFormat == 0x6) {
+      tex.raw8BitMipLevels[lvl].resize(texels);
+      dstRaw8 = tex.raw8BitMipLevels[lvl].data();
+    } else if (newFormat == 0x1) {
+      tex.rawYiqMipLevels[lvl].resize(texels);
+      dstRawYiq = tex.rawYiqMipLevels[lvl].data();
+    } else if (newFormat == 0x9) {
+      tex.rawAyiqMipLevels[lvl].resize(texels);
+      dstRawAyiq = tex.rawAyiqMipLevels[lvl].data();
+    } else if (newFormat == 0xe) {
+      tex.rawAp88MipLevels[lvl].resize(texels);
+      dstRawAp88 = tex.rawAp88MipLevels[lvl].data();
+    }
+
+    DecodeTexelsToBgra(newFormat, rawLevels[lvl].data(), lw, lh,
+                       tex.swizzledMipLevels[lvl].data(),
+                       tableState.paletteTableLoaded, tableState.paletteTable,
+                       newIsNcc ? &activeNcc : nullptr, dstRaw8, dstRawYiq,
+                       dstRawAyiq, dstRawAp88);
+  }
+
+  tex.rawDataHash = 0;
+  tex.swizzledTableHash = GetActiveTableHash_Locked(tableState, tex);
+  tex.swizzledWithTable =
+      newIsPaletted
+          ? tableState.paletteTableLoaded
+          : (newIsNcc ? tableState.nccTablesLoaded[tableState.activeNccTable]
+                      : true);
+  tex.uploadedToBackend = false;
+  tex.uploadedToBackendPerTmu[0] = false;
+  tex.uploadedToBackendPerTmu[1] = false;
+  tex.uploadedTableHashPerTmu[0] = 0;
+  tex.uploadedTableHashPerTmu[1] = 0;
+
+  GLIDE_LOG(DEBUG, "TextureManager",
+            "Reinterpreted TMU" << tmu << " texture at 0x" << std::hex
+                                << tex.startAddress << std::dec
+                                << " from format " << oldFormat << " to "
+                                << newFormat << " (" << numLevels
+                                << " mip level(s)).");
+}
+
 bool TextureManager::RecordTexSource(uint32_t tmu, uint32_t startAddress,
                                      int32_t glide2LargeLod,
                                      int32_t glide2SmallLod, uint32_t aspect,
@@ -2302,6 +2542,12 @@ bool TextureManager::RecordTexSource(uint32_t tmu, uint32_t startAddress,
     m_tmuMultibaseDirty[tmu].store(true, std::memory_order_release);
     EntryCommon::g_anyTmuTableDirty.store(true, std::memory_order_release);
     return true;
+  }
+  const uint32_t storeTmu = StorageTmu_Locked(tmu);
+  auto it = m_tmus[storeTmu].textures.find(startAddress);
+  if (it != m_tmus[storeTmu].textures.end() && it->second &&
+      it->second->format != format) {
+    ReinterpretTextureFormat_Locked(tmu, it->second, format);
   }
   m_tmuMultibaseDirty[tmu].store(false, std::memory_order_release);
   return false;

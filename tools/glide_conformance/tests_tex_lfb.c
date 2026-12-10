@@ -604,6 +604,92 @@ static ConfStatus test_tex_partial_mipmap(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 11b. GuNccTable::packed_data[12] hardware upload (zeroed unpacked fields + signed 9-bit I/Q) */
+static ConfStatus test_tex_ncc_packed_data(ConfContext* ctx) {
+  static uint8_t yiq[16 * 16];
+  GuNccTable ncc;
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px = 0;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Populate ONLY packed_data[12] (leaving yRGB/iRGB/qRGB all-zero, matching
+   * authentic 3dfx hardware _grTexDownloadNccTable register writes):
+   * yRGB[0] = 200, iRGB[0] = (+40, -100, -100), qRGB[0] = (0, 0, 0)
+   * -> expected RGB = (240, 100, 100). */
+  memset(&ncc, 0, sizeof(ncc));
+  ncc.packed_data[0] = 200u;
+  ncc.packed_data[4] = (((FxU32)40 & 0x1FFu) << 18) |
+                       (((FxU32)(-100) & 0x1FFu) << 9) |
+                       ((FxU32)(-100) & 0x1FFu);
+  ncc.packed_data[8] = 0u;
+
+  memset(yiq, 0x00, sizeof(yiq)); /* y=0, i=0, q=0 */
+  conf_download_tex_table(GR_TMU0, GR_TEXTABLE_NCC0, &ncc);
+  conf_select_ncc_table(GR_TMU0, GR_NCCTABLE_NCC0);
+  init_tex16(&ti, GR_TEXFMT_YIQ_422, yiq);
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 100, 100, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 60, 60, &px)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px, 240, 100, 100, 14)) {
+    conf_set_detail(ctx, "packed_data-only NCC0 px=0x%04x (expected ~240,100,100)",
+                    (unsigned)px);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GuNccTable packed_data[12] with negative 9-bit I/Q decoded cleanly");
+  return CONF_PASS;
+}
+
+/* 11c. grTexSource() same-bpp format reinterpretation (RGB_565 download -> ARGB_1555 bind) */
+static ConfStatus test_tex_source_format_reinterpret(ConfContext* ctx) {
+  static uint16_t tex[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px = 0;
+  int i;
+
+#if GLIDE_VERSION == 2
+  if (!G2_HAS_OPTIONAL_FUNC(grTexDownloadMipMapLevelPartial)) {
+    conf_set_detail(ctx, "grTexDownloadMipMapLevelPartial not exported");
+    return CONF_SKIP;
+  }
+#endif
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* 0x98C6 as ARGB_1555 = (A=1, R=6, G=6, B=6) -> neutral dark grey ~(49,49,49).
+   * Mis-decoded as RGB_565 it would be (R=156, G=24, B=49) -> reddish-magenta. */
+  for (i = 0; i < 256; ++i) tex[i] = 0x98C6u;
+  grTexDownloadMipMapLevelPartial(GR_TMU0, addr, CONF_LOD_16, CONF_LOD_16,
+                                  CONF_ASPECT_1x1, GR_TEXFMT_RGB_565,
+                                  GR_MIPMAPLEVELMASK_BOTH, tex, 0, 15);
+  init_tex16(&ti, GR_TEXFMT_ARGB_1555, tex);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 100, 100, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 60, 60, &px)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px, 49, 49, 49, 12)) {
+    conf_set_detail(ctx, "reinterpreted ARGB_1555 px=0x%04x (expected neutral grey ~49,49,49)",
+                    (unsigned)px);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "RGB_565 download reinterpreted as ARGB_1555 at grTexSource cleanly");
+  return CONF_PASS;
+}
+
 /* 12. Multi-TMU combine (TMU0 + TMU1) & stale TMU1 isolation */
 static ConfStatus test_tex_multi_tmu(ConfContext* ctx) {
   uint16_t tex0[16 * 16];
@@ -1790,6 +1876,7 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.table_partial_update",   "tex", "grTexDownloadTablePartial range isolation",1, test_tex_table_partial_update,   0 },
   { "tex.ncc_yiq",                "tex", "YIQ_422 NCC0 table decoding",              1, test_tex_ncc_yiq,                0 },
   { "tex.ncc_table_select",       "tex", "grTexNCCTable(NCC0 vs NCC1) switch",       1, test_tex_ncc_table_select,       0 },
+  { "tex.ncc_packed_data",        "tex", "GuNccTable packed_data[12] & 9-bit I/Q",   1, test_tex_ncc_packed_data,        0 },
   { "tex.chromakey_textured",     "tex", "Textured RGB565 chromakey punch-through",  1, test_tex_chromakey_textured,     0 },
   { "tex.clamp_wrap",             "tex", "CLAMP vs WRAP texture addressing",         1, test_tex_clamp_wrap,             0 },
   { "tex.filter_point_bilinear",  "tex", "POINT_SAMPLED vs BILINEAR seam blend",     1, test_tex_filter_point_bilinear,  0 },
@@ -1798,6 +1885,7 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.trilinear_lodblend",     "tex", "grTexMipMapMode(NEAREST, lodBlend=TRUE)",  1, test_tex_trilinear_lodblend,     0 },
   { "tex.aspect_ratios",          "tex", "Non-square 2x1 aspect ratio S/T scaling",  1, test_tex_aspect_ratios,          0 },
   { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap,         0 },
+  { "tex.source_format_reinterpret","tex","grTexSource RGB_565->ARGB_1555 reinterpret",1, test_tex_source_format_reinterpret, 0 },
   { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu,              0 },
   { "tex.multibase",              "tex", "grTexMultibase split-address mipmaps",     1, test_tex_multibase,              0 },
   { "tex.3df_loader",             "tex", "gu3dfGetInfo & gu3dfLoad .3df v1.1 RGB565",1, test_tex_3df_loader,             0 }
