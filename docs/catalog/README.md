@@ -102,6 +102,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Quake III Arena](./games/quake-3/README.md)** | 1999 | Win32 / Wine (`3dfxVGL.dll` → `glide3x.dll`) | **Glide 3.x** *(OpenGL ICD)* | Voodoo3 (`3.10`) / Voodoo5 (`3.10`) / Voodoo2 (`3.03`) |
 | **[Rayman 2: The Great Escape](./games/rayman-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo1 (`2.48`) |
 | **[Redguard (The Elder Scrolls Adventures)](./games/redguard/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Requiem: Avenging Angel](./games/requiem-avenging-angel/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
 | **[Scorched Planet](./games/scorched-planet/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[Screamer 2](./games/screamer-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Screamer 4x4](./games/screamer-4x4/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
