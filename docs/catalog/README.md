@@ -71,6 +71,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[FreeSpace 2](./games/freespace-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
 | **[Grand Theft Auto](./games/gta/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Half-Life](./games/half-life/README.md)** | 1998 | Win32 / Wine (`gldrv/3dfxgl.dll` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Hardwar: The Future Is Greedy](./games/hardwar/README.md)** | 1998 | Win32 / Wine (`glide3x.dll` / `glide2x.dll`) | **Glide 3.x & 2.x** | **Voodoo3 (`3.10` / `2.61`, default)** |
 | **[Hitman: Codename 47](./games/hitman-codename-47/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo5 (`3.10`) / Voodoo3 (`3.10`) |
 | **[Incubation: Time Is Running Out](./games/incubation/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Interstate '76 Gold Edition](./games/interstate-76/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
