@@ -84,6 +84,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[MechWarrior 2: 31st Century Combat (3Dfx Edition)](./games/mechwarrior-2-3dfx/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
 | **[MechWarrior 2: 31st Century Combat (Titanium Edition)](./games/mechwarrior-2/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Messiah](./games/messiah/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo5 (`3.10`, `PIXEXT`)** / Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
+| **[Metal Fatigue](./games/metal-fatigue/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
 | **[Mortal Kombat 4](./games/mortal-kombat-4/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Motorhead](./games/motorhead/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Myth: The Fallen Lords](./games/myth-the-fallen-lords/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |

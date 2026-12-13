@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "metal-fatigue/ram-check-fix",
+  "title": "Metal Fatigue v1.04 >2 GB RAM Signed GlobalMemoryStatus Check Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Changes the signed jge instruction (7d 0d) at file offset 0xb512 in MFatigue.exe to unsigned jae (73 0d) so hosts with >2 GB physical RAM (where GlobalMemoryStatus().dwTotalPhys >= 0x80000000) pass the 32 MB minimum memory check instead of aborting with 'Not enough memory to run Metal Fatigue!'.",
+  "notes": "Startup compares GlobalMemoryStatus() physical memory against 0x01e84800 (32,000,000 bytes) using signed jge, which fails on any 64-bit host or Wine prefix reporting >= 2 GB RAM.",
+  "variants": [
+    {
+      "name": "GOG v1.04 Hotfix Win32 (MFatigue.exe)",
+      "target": "MFatigue.exe",
+      "expected_size": 1191989,
+      "orig_sha256": "26d428f1ee8da3c2c499d85f2c3f002fa19e4cd63f4ae9cdc82c08d9b8547cde",
+      "patched_sha256": "214b4aca451307e4018a26c5f355c3700102a70da5946a804dd7eec5137dc4b9",
+      "hunks": [
+        {
+          "offset": "0xb512",
+          "orig": "7d",
+          "patch": "73",
+          "comment": "VA 0x40b512: jge +0x0d (7d 0d) -> jae +0x0d (73 0d) (unsigned >= 32 MB physical RAM check)"
+        }
+      ]
+    }
+  ]
+}

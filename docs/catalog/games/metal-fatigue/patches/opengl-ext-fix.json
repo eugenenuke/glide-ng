@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "metal-fatigue/opengl-ext-fix",
+  "title": "Metal Fatigue OpenGLRendEng.dll GL_EXTENSIONS Log Buffer Overflow Fix",
+  "category": "modern-os-compatibility",
+  "summary": "Redirects the GL_EXTENSIONS string pointer passed to the startup logger at VA 0x10001387 in OpenGLRendEng.dll from [0x10037520] to [0x10035190] so modern multi-kilobyte OpenGL extension strings do not overflow the fixed internal log buffer and crash MFatigue.exe.",
+  "notes": "Preserves GOG's _INMM.dll import (unlike retail-era OpenGLRendEng.dll replacements) while fixing only the 2-byte address operand of the GL_EXTENSIONS sprintf log call.",
+  "variants": [
+    {
+      "name": "GOG v1.04 Hotfix Win32 (OpenGLRendEng.dll)",
+      "target": "OpenGLRendEng.dll",
+      "expected_size": 249926,
+      "orig_sha256": "f5156f8b5f191b8d7f3736fa21c243d6c5de116671f8a1bf8453f91c80117997",
+      "patched_sha256": "1b20f00174636a395c72ec7ac072eb473483f37740ac44ff1d355b0280676251",
+      "hunks": [
+        {
+          "offset": "0x1389",
+          "orig": "20 75",
+          "patch": "90 51",
+          "comment": "VA 0x10001387: mov ecx, [0x10037520] (GL_EXTENSIONS) -> mov ecx, [0x10035190] (avoids fixed-buffer sprintf overflow)"
+        }
+      ]
+    }
+  ]
+}
