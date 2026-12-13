@@ -40,11 +40,13 @@ Copy `win32/glide2x.dll` from the `glide-ng-<version>-win32.zip` release archive
 
 ### Prefix & Media Setup (Wine)
 
-1. **Native CD copy (bypassing 16-bit InstallShield):** Stock `SETUP.EXE` is a 16-bit NE binary (`krnl386.exe16` fails under `win64` WoW64 Wine). Copy the uncompressed `carma/` and `data/` folders directly from the CD into `drive_c/Program Files (x86)/SCi/Carmageddon II` (`chmod -R u+w`).
-2. **Official v1.2/2.0 unpacked executable:** Retail CD `CARMA2_HW.EXE` (`159 KB`) is a SafeDisc v1 stub wrapping `CARMA2_HW.icd`; replace it with the unpacked official v1.2/2.0 `CARMA2_HW.EXE` (`2.68 MB`).
-3. **Mixed-mode CD audio:** Mount `CARMAGEDDON 2.cue` via CDEmu for full Redbook Audio tracks (Iron Maiden / Sentience soundtrack).
+[`game.sh`](./game.sh) auto-detects the **GOG DRM-free edition** first and falls back to the **Retail CD** automatically (`glide-wine init --catalog=carmageddon-ii` → `./run.sh install` → `./run.sh`):
 
-*(Or use the bundled [`game.sh`](./game.sh) with `glide-wine`: `./run.sh install` copies the CD payload and extracts the v1.2/2.0 patch archive automatically.)*
+- **GOG Edition (Preferred):** `post_install()` unpacks `setup_carmageddon2*.exe` unattended via `innoextract`, strips GOG's bundled nGlide DLLs (`glide*.dll`, `3DfxSpl*.dll`) so `glide-ng`'s `glide2x.dll` loads via `WINEPATH`, and enables `DLL_OVERRIDES=("winmm=n,b")` so GOG's bundled OGG soundtrack (`music/Track02–08.ogg`) plays without mounting a CD.
+- **Retail CD Fallback:**
+  1. **Native CD copy (bypassing 16-bit InstallShield):** Stock `SETUP.EXE` is a 16-bit NE binary (`krnl386.exe16` fails under `win64` WoW64 Wine). Copy the uncompressed `carma/` and `data/` folders directly from the CD into `drive_c/Program Files (x86)/SCi/Carmageddon II` (`chmod -R u+w`).
+  2. **Official v1.2/2.0 unpacked executable:** Retail CD `CARMA2_HW.EXE` (`159 KB`) is a SafeDisc v1 stub wrapping `CARMA2_HW.icd`; replace it with the unpacked official v1.2/2.0 `CARMA2_HW.EXE` (`2.68 MB`).
+  3. **Mixed-mode CD audio:** Mount `CARMAGEDDON 2.cue` via CDEmu for full Redbook Audio tracks (Iron Maiden / Sentience soundtrack).
 
 ### Launch Presets (Vulkan / OpenGL WGL / Software)
 

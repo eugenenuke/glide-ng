@@ -44,7 +44,9 @@ Full releases (especially *Carmageddon Max Pack* and CD installs with community 
 
 ## Setup & Launch
 
-For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=carmageddon --cdimg=/path/to/CARMA.cue`), then run `./run.sh install`, `./run.sh patch`, `./run.sh setup`, and `./run.sh`.
+For scripted installs, patching, and backend switching with `tools/glide-dosbox`, initialize the bundled [`game.sh`](./game.sh) preset (`glide-dosbox init --catalog=carmageddon`) and run `./run.sh install` followed by `./run.sh`:
+- **GOG Max Pack (Preferred, auto-detected):** Unpacks both *Carmageddon* (`GAMES/CARMA`) and *Splat Pack* (`GAMES/CARSPLAT`) unattended via `innoextract` (merging `__support/app` keymaps/options), strips bundled `glide2x.ovl`, and converts GOG's OGG tracks to raw PCM `.bin` (`BINARY` in `GAME.CUE` / `SPLAT.CUE`) so DOSBox-SVN plays full CD audio natively. Launch *Splat Pack* via `./run.sh --variant=splat` (Voodoo2) or `./run.sh --variant=splat_v1` (Voodoo1).
+- **Retail CD Fallback:** If no GOG installer is found, [`game.sh`](./game.sh) falls back to the retail `.cue`, `DOSINST.BAT`, and optional 3dfx/Voodoo2 patch archives (`./run.sh install`, `./run.sh patch`, `./run.sh setup`, `./run.sh`).
 
 If configuring DOSBox manually, keep overrides minimal — only non-default settings are shown below.
 
