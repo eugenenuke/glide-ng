@@ -11,7 +11,7 @@ For the pre-beta engineering narrative covering early architecture decisions and
 ## [Unreleased]
 
 ### Added
-- **Game Catalog (`docs/catalog/games/`):** Added verified Win32 catalog entries (with `glide-ng*.ini` presets, portable `glide-wine` `game.sh` recipes, and cross-backend galleries) for [*Unreal Tournament*](docs/catalog/games/unreal-tournament/README.md) (Glide 2.x, Voodoo3 `1280×1024`) and [*Hardwar: The Future Is Greedy*](docs/catalog/games/hardwar/README.md) (Glide 3.x / 2.x, Voodoo3 `1024×768`).
+- **Game Catalog (`docs/catalog/games/`):** Added verified Win32 catalog entries (with `glide-ng*.ini` presets, portable `glide-wine` `game.sh` recipes, and cross-backend galleries) for [*Unreal Tournament*](docs/catalog/games/unreal-tournament/README.md) (Glide 2.x, Voodoo3 `1280×1024`), [*Hardwar: The Future Is Greedy*](docs/catalog/games/hardwar/README.md) (Glide 3.x / 2.x, Voodoo3 `1024×768`), and [*Earth 2150: Escape from the Blue Planet*](docs/catalog/games/earth-2150/README.md) (Glide 3.x, Voodoo3 `1280×1024` / `1600×1200`).
 
 ### Fixed
 - **Glide 2.x / 2.11 `grTexDownloadTable` & `grTexDownloadTablePartial` Multi-TMU Broadcast (`src/glide2/glide2_entry.cpp`, `Glide2xWrapperTests`, `glide2_conformance`):** Broadcast palette and NCC table downloads to both `GR_TMU0` and `GR_TMU1` regardless of the passed `tmu` parameter (matching authentic 3dfx `cvg`/`h3` `gtexdl.c` `SST_CHIP(hw, 0xE)` hardware behavior and `src/glide3/glide3_entry.cpp`), fixing stale-palette skybox, HUD, and skyscraper corruption in multi-TMU Unreal Engine 1 titles such as *Unreal Tournament*.
