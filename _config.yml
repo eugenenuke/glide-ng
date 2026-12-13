@@ -1,0 +1,46 @@
+title: glide-ng
+description: Clean-room 3dfx Glide 2.11 / 2.x / 3.x modernization wrapper with Vulkan, OpenGL ES / WGL, and CPU Software backends for Linux, Windows, Wine, and DOSBox.
+url: "https://eugenenuke.github.io"
+baseurl: "/glide-ng"
+
+theme: jekyll-theme-primer
+
+plugins:
+  - jekyll-sitemap
+  - jekyll-relative-links
+  - jekyll-seo-tag
+
+relative_links:
+  enabled: true
+  collections: true
+
+include:
+  - README.md
+  - CHANGELOG.md
+  - docs
+  - google2cc57dedfae971fa.html
+
+exclude:
+  - src/
+  - include/
+  - tests/
+  - tools/
+  - demos/
+  - cmake/
+  - scripts/
+  - vendor/
+  - ext_tests/
+  - build/
+  - build_release/
+  - dist/
+  - .agents/
+  - .github/
+  - AGENTS.md
+  - CMakeLists.txt
+  - CMakePresets.json
+  - VERSION
+  - LICENSE
+  - THIRD_PARTY_NOTICES.md
+  - "*.sh"
+  - "*.ini"
+  - "*.json"
