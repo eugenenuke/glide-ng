@@ -162,14 +162,14 @@ extract_installshield() {
   tmp_dir="$(mktemp -d)"
 
   if (( ${#groups[@]} == 0 )); then
-    if ! unshield -d "$tmp_dir" x "$cab" >/dev/null; then
+    if ! unshield -R -d "$tmp_dir" x "$cab" >/dev/null; then
       rm -rf -- "$tmp_dir"
       return 1
     fi
   else
     local grp
     for grp in "${groups[@]}"; do
-      if ! unshield -d "$tmp_dir" -g "$grp" x "$cab" >/dev/null; then
+      if ! unshield -R -d "$tmp_dir" -g "$grp" x "$cab" >/dev/null; then
         rm -rf -- "$tmp_dir"
         return 1
       fi
