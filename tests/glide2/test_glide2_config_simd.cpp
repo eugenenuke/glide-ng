@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -435,9 +436,9 @@ TEST_CASE("Software: SIMD Tier Parsing, CPUID Fallback & Non-Destructive Gamma",
   }
   uint32_t frontPx = 0;
   uint32_t backPx = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
                           &frontPx) == FXTRUE);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 4,
                           &backPx) == FXTRUE);
   CHECK(((frontPx >> 16) & 0xFFu) == 0x80u);
   CHECK(((frontPx >> 8) & 0xFFu) == 0x80u);
@@ -454,9 +455,9 @@ TEST_CASE("Software: SIMD Tier Parsing, CPUID Fallback & Non-Destructive Gamma",
   }
   frontPx = 0;
   backPx = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
                           &frontPx) == FXTRUE);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 320, 240, 1, 1, 4,
                           &backPx) == FXTRUE);
   CHECK(((frontPx >> 16) & 0xFFu) == 0x80u);
   CHECK(((frontPx >> 8) & 0xFFu) == 0x80u);
@@ -593,7 +594,7 @@ TEST_CASE("Software: Multi-Threaded Tile Scaling", "[Software][Scaling]") {
     // Force rendering to finish by reading the framebuffer
     std::vector<uint32_t> fb(640 * 480);
     FxBool ok =
-        readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
+        GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
     REQUIRE(ok == FXTRUE);
 
     auto end = std::chrono::high_resolution_clock::now();
@@ -825,7 +826,7 @@ TEST_CASE("Core: GPU Preference Selection & Safe Software Fallback",
 
       grBufferClear(0xFF123456u, 0xFF, 0xFFFF);
       std::vector<uint32_t> px(640u * 480u, 0u);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                               px.data()) == FXTRUE);
       CHECK((px[0] & 0x00FFFFFFu) == 0x00123456u);
 

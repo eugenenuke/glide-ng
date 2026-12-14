@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -856,7 +857,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     // 4. Read back center pixel via standard grLfbReadRegion API and verify it
     // was drawn green!
     uint32_t pixel = 0;
-    REQUIRE(lfbRead(1, 400, 300, 1, 1, 4, &pixel) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 1, 1, 4, &pixel) ==
             FXTRUE);  // 1 = GR_BUFFER_BACKBUFFER
 
     // Assert green component is active
@@ -967,7 +968,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
 
     // 4. Read back center pixel of the quad (300, 300) and assert it is green
     uint32_t pixel = 0;
-    REQUIRE(lfbRead(1, 300, 300, 1, 1, 4, &pixel) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 300, 300, 1, 1, 4, &pixel) ==
             FXTRUE);  // 1 = GR_BUFFER_BACKBUFFER
 
     uint8_t g = (pixel >> 8) & 0xFF;
@@ -1075,7 +1076,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     // Read back center pixel (400, 300) - must remain 100% black (0x00000000 or
     // at least alpha=0 and green=0)
     uint32_t pixel = 0xffffffff;
-    REQUIRE(lfbRead(1, 400, 300, 1, 1, 4, &pixel) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 1, 1, 4, &pixel) == FXTRUE);
     REQUIRE((pixel & 0xffffffff) == 0x00000000);
 
     // Test 2: Write masking enabled for color and alpha
@@ -1083,7 +1084,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     REQUIRE_NOTHROW(drawTri(&a, &b, &c));
 
     // Read back center pixel - now it MUST be green!
-    REQUIRE(lfbRead(1, 400, 300, 1, 1, 4, &pixel) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 1, 1, 4, &pixel) == FXTRUE);
     uint8_t g = (pixel >> 8) & 0xFF;
     REQUIRE(g == 255);
 
@@ -1544,7 +1545,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
                     1.0f, 255.0f,  1.0f, 0.0f,   0.0f,   1.0f};
     drawTri(&q0, &q1, &q2);
 
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[150 * 800 + 150] ==
             0xFFFFFF00);  // Inside Scissor -> Yellow
     REQUIRE(lfbData[50 * 800 + 50] ==
@@ -1568,7 +1569,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     StandardVert b2{0.0f, 2000.0f, 0.5f, 0.0f, 0.0f, 255.0f,
                     1.0f, 127.5f,  1.0f, 0.0f, 0.0f, 1.0f};
     drawTri(&b0, &b1, &b2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     uint32_t blendPixel = lfbData[200 * 800 + 300];
     REQUIRE((blendPixel & 0xFF00FF00) ==
             0xBF000000);  // 75% Alpha (0xBF), 0 Green
@@ -1596,7 +1597,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
                      1.0f,   255.0f, 1.0f, 0.0f, 0.0f,   1.0f};
     drawTri(&cw0, &cw1, &cw2);
 
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[150 * 800 + 150] ==
             0xFF000000);  // Mapped target remains perfectly black!
 
@@ -1618,7 +1619,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
                      1.0f, 100.0f,  1.0f, 0.0f, 0.0f,   1.0f};
     drawTri(&at0, &at1, &at2);
 
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[300 * 800 + 300] == 0xFF000000);  // Remains black!
 
     // Draw quad with Alpha = 200 (above threshold -> should pass)
@@ -1626,7 +1627,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     at1.a = 200.0f;
     at2.a = 200.0f;
     drawTri(&at0, &at1, &at2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[300 * 800 + 300] ==
             0xC800FFFF);  // Alpha=200(0xC8), Cyan(0x00FFFF)
 
@@ -1650,7 +1651,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     StandardVert d2{0.0f, 2000.0f, 0.8f, 255.0f, 0.0f, 0.0f,
                     0.8f, 255.0f,  1.0f, 0.0f,   0.0f, 1.0f};
     drawTri(&d0, &d1, &d2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[250 * 800 + 250] ==
             0xFFFF0000);  // Mapped red (opaque 0xFF)!
 
@@ -1669,7 +1670,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     d1.g = 255.0f;
     d2.g = 255.0f;  // Yellow
     drawTri(&d0, &d1, &d2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[250 * 800 + 250] == 0xFFFF0000);  // Remains untouched red!
 
     // 6. Validate Depth Mask (Read-Only Depth Buffer)
@@ -1688,7 +1689,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     d1.b = 255.0f;
     d2.b = 255.0f;  // Blue
     drawTri(&d0, &d1, &d2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[250 * 800 + 250] ==
             0xFF0000FF);  // Passes depth (0.4 < 0.8) -> Blue (opaque 0xFF)!
 
@@ -1708,7 +1709,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     d1.g = 255.0f;
     d2.g = 255.0f;  // Green
     drawTri(&d0, &d1, &d2);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfbData.data()) == FXTRUE);
     REQUIRE(lfbData[250 * 800 + 250] ==
             0xFF00FF00);  // Successfully writes Green (opaque 0xFF)!
 
@@ -1863,7 +1864,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
     drawTri(&t0, &t1, &t2);
 
     std::vector<uint32_t> lfb(800 * 600);
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfb.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfb.data()) == FXTRUE);
 
     // Cyan pixel verification (R == 0, G >= 254, B >= 254)
     REQUIRE((lfb[310 * 800 + 310] & 0x00FF0000) == 0x00000000);
@@ -1880,7 +1881,7 @@ TEST_CASE("Core: Registry, Backend Lifecycle & Shared Library ABI Exports", "[Gl
                     1.0f,   255.0f, 1.0f, 192.0f, 64.0f,  1.0f};
     drawTri(&m0, &m1, &m2);
 
-    REQUIRE(readLfb(1, 0, 0, 800, 600, 800 * 4, lfb.data()) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 800, 600, 800 * 4, lfb.data()) == FXTRUE);
 
     // Magenta pixel verification (R >= 254, G == 0, B >= 254)
     REQUIRE((lfb[310 * 800 + 410] & 0x00FF0000) >= 0x00FE0000);

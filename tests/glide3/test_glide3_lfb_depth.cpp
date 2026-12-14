@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -103,7 +104,7 @@ TEST_CASE("LFB: Clear, Readback & Write Modes (888/8888/DEPTH/ZA16)", "[Glide3][
     // 1. Verify basic color clearing works
     bufferClear(0xFF00FF00, 0xFF, 0xFFFF);
     std::vector<uint32_t> pixels(16, 0);
-    FxBool ok = lfbRead(1, 100, 100, 4, 4, 4 * 4, pixels.data());
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 100, 100, 4, 4, 4 * 4, pixels.data());
     REQUIRE(ok == FXTRUE);
     for (int i = 0; i < 16; ++i) {
         REQUIRE(pixels[i] != 0);
@@ -152,7 +153,7 @@ TEST_CASE("LFB: Clear, Readback & Write Modes (888/8888/DEPTH/ZA16)", "[Glide3][
 
     // 7. Read back a 4x4 region from the center of the triangle (400, 250) on the BACKBUFFER (1)
     std::vector<uint32_t> drawPixels(16, 0);
-    ok = lfbRead(1, 400, 250, 4, 4, 4 * 4, drawPixels.data());
+    ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 250, 4, 4, 4 * 4, drawPixels.data());
     REQUIRE(ok == FXTRUE);
 
     // 8. Verify that the pixels inside the triangle are RED (not black/zero!)

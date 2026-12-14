@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -313,11 +314,11 @@ TEST_CASE("Glide 2.x: LFB Access, 1024-px Stride & Aperture Safety", "[Glide2][L
 
     grBufferSwap(0);
     uint32_t pxLeft = 0, pxRight = 0, pxBottom = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 0, 479, 1, 1, 4, &pxLeft) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 0, 479, 1, 1, 4, &pxLeft) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 639, 479, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 639, 479, 1, 1, 4,
                             &pxRight) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 479, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 479, 1, 1, 4,
                             &pxBottom) == FXTRUE);
     CHECK(((pxLeft >> 16) & 0xFFu) >= 240);
     CHECK(((pxLeft >> 8) & 0xFFu) <= 15);
@@ -432,7 +433,7 @@ TEST_CASE("Glide 2.x: LFB Access, 1024-px Stride & Aperture Safety", "[Glide2][L
       int intermediateCount = 0;
       for (uint32_t x = 130; x < 190; ++x) {
         uint32_t px = 0;
-        REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, x, 80, 1, 1, 4, &px) ==
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, x, 80, 1, 1, 4, &px) ==
                 FXTRUE);
         const uint32_t r = (px >> 16) & 0xFFu;
         if (r >= 40 && r <= 215) {
@@ -444,7 +445,7 @@ TEST_CASE("Glide 2.x: LFB Access, 1024-px Stride & Aperture Safety", "[Glide2][L
       CHECK(intermediateCount >= 4);
 
       uint32_t pxClamp = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 40, 250, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 40, 250, 1, 1, 4,
                               &pxClamp) == FXTRUE);
       INFO("Backend=" << backendName << " pxClamp=0x" << std::hex << pxClamp
                       << std::dec);
@@ -517,7 +518,7 @@ TEST_CASE("Glide 2.x: LFB Access, 1024-px Stride & Aperture Safety", "[Glide2][L
   // Visible bottom scanline must survive swap intact.
   grBufferSwap(0);
   uint32_t pxVisible = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 479, 1, 1, 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 479, 1, 1, 4,
                           &pxVisible) == FXTRUE);
   CHECK(((pxVisible >> 8) & 0xFFu) >= 240);
   CHECK(((pxVisible >> 16) & 0xFFu) <= 15);
@@ -729,7 +730,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 125, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 125, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 16) & 0xFFu) >= 240);  // R
     REQUIRE(((px >> 8) & 0xFFu) <= 10);    // G
@@ -746,7 +747,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
     }
     grBufferSwap(0);
 
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 350, 225, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 350, 225, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 16) & 0xFFu) <= 10);   // R
     REQUIRE(((px >> 8) & 0xFFu) >= 240);   // G
@@ -754,7 +755,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
 
     // Frame 1's old pixels should NOT have leaked into Frame 2 (staging reset
     // to sentinel after swap).
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 125, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 125, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE((px & 0x00FFFFFFu) == 0x00000000u);
 
@@ -814,14 +815,14 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
       // 1. 3D triangle interior (both outside and inside the HUD scanline band)
       // must still be GREEN (NOT clobbered by sparse LFB overlay!).
       uint32_t px3d = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 200, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 200, 1, 1, 4,
                               &px3d) == FXTRUE);
       REQUIRE(((px3d >> 16) & 0xFFu) <= 10);
       REQUIRE(((px3d >> 8) & 0xFFu) >= 240);
       REQUIRE((px3d & 0xFFu) <= 10);
 
       uint32_t px3dInBand = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 425, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 425, 1, 1, 4,
                               &px3dInBand) == FXTRUE);
       REQUIRE(((px3dInBand >> 16) & 0xFFu) <= 10);
       REQUIRE(((px3dInBand >> 8) & 0xFFu) >= 240);
@@ -829,7 +830,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
 
       // 2. 2D HUD bar must be visible with the current frame's color
       uint32_t pxHud = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 140, 425, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 140, 425, 1, 1, 4,
                               &pxHud) == FXTRUE);
       if (frame == 0) {
         REQUIRE(((pxHud >> 16) & 0xFFu) >= 240);  // R
@@ -842,7 +843,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
       // 3. Shameless Plug (lower-right 180x90) must also be non-black AND must
       // not have broken the persistent write lock!
       std::vector<uint32_t> plugRegion(180 * 90, 0);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 640 - 180, 480 - 90, 180,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 640 - 180, 480 - 90, 180,
                               90, 180 * 4, plugRegion.data()) == FXTRUE);
       uint32_t nonBlackPlugPixels = 0;
       for (uint32_t p : plugRegion) {
@@ -879,7 +880,7 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
     REQUIRE(grLfbUnlock(writeNoIdle, GR_BUFFER_BACKBUFFER) == FXTRUE);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 65, 65, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 65, 65, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 16) & 0xFFu) <= 10);
     REQUIRE(((px >> 8) & 0xFFu) <= 10);
@@ -986,11 +987,11 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
       //  - (30, 30):   RED 3D miniscreen (NOT clobbered by Step 1 WHITE box!)
       //  - (80, 60):   BLUE post-3D LFB player arrow (on top of RED 3D scene!)
       uint32_t pxMap = 0, pxInset3d = 0, pxArrow = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 300, 300, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 300, 300, 1, 1, 4,
                               &pxMap) == FXTRUE);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 30, 30, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 30, 30, 1, 1, 4,
                               &pxInset3d) == FXTRUE);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 80, 60, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 80, 60, 1, 1, 4,
                               &pxArrow) == FXTRUE);
 
       INFO("Backend=" << backendName << " pxMap=0x" << std::hex << pxMap
@@ -1015,12 +1016,12 @@ TEST_CASE("Glide 2.x: Persistent LFB Write-Lock & HUD Overlay", "[Glide2][LFB][O
       // Also verify grLfbReadRegion reads pending writes from an active
       // persistent write lock on the backbuffer before swap!
       writeRect565(200, 200, 220, 220, 0xFFE0u);  // YELLOW
-      uint32_t pxLiveRead = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 210, 210, 1, 1, 4,
+      uint16_t pxLiveRead = 0;
+      REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 210, 210, 1, 1, 2,
                               &pxLiveRead) == FXTRUE);
-      CHECK(((pxLiveRead >> 16) & 0xFFu) >= 240);
-      CHECK(((pxLiveRead >> 8) & 0xFFu) >= 240);
-      CHECK((pxLiveRead & 0xFFu) <= 15);
+      CHECK(((pxLiveRead >> 11) & 0x1Fu) >= 28u);
+      CHECK(((pxLiveRead >> 5) & 0x3Fu) >= 56u);
+      CHECK((pxLiveRead & 0x1Fu) <= 2u);
 
       grSstWinClose();
       grGlideShutdown();
@@ -1242,7 +1243,7 @@ TEST_CASE("Glide 2.x: Blended LFB Overlay Quads Cross-Backend Parity",
 
   auto readPixelArgb = [](uint32_t x, uint32_t y) -> uint32_t {
     uint32_t px = 0u;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
             FXTRUE);
     return px;
   };
@@ -1433,7 +1434,7 @@ TEST_CASE("Glide 2.x: Tight-Span Sparse LFB Bounds & Padding Safety",
 
   auto readPixelArgb = [](uint32_t x, uint32_t y) -> uint32_t {
     uint32_t px = 0u;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, x, y, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, x, y, 1, 1, 4, &px) ==
             FXTRUE);
     return px;
   };
@@ -1507,7 +1508,7 @@ TEST_CASE("Glide 2.x: Deferred & Coalesced LFB Write-Lock Ordering",
 
   auto readPixelArgb = [](GrBuffer_t buf, uint32_t x, uint32_t y) -> uint32_t {
     uint32_t px = 0u;
-    REQUIRE(grLfbReadRegion(buf, x, y, 1, 1, 4, &px) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(buf, x, y, 1, 1, 4, &px) == FXTRUE);
     return px;
   };
 
@@ -2827,6 +2828,39 @@ TEST_CASE("Glide 2.x: Adaptive CpuAuxDepthShadow Lifecycle & Parity",
   }
 #endif
 }
+
+TEST_CASE("Glide 2.x: grLfbReadRegion always outputs 16-bit RGB565 even with padded dstStride >= srcWidth*4",
+          "[Glide2][LFB][ReadRegionStride]") {
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_BACKEND", "software", 1);
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  grBufferClear(0xFFFF0000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  // Read a 6x4 rect into a 16-u16-wide (32-byte) padded buffer:
+  // dstStride (32) >= srcWidth * 4 (24), which MUST still emit 16-bit RGB565
+  // (0xF800) and leave trailing padding bytes (0xBEEF) untouched.
+  std::vector<uint16_t> buf(6u * 16u, 0xBEEFu);
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 40, 40, 6, 4, 32, buf.data()) ==
+          FXTRUE);
+  for (uint32_t r = 0; r < 4; ++r) {
+    for (uint32_t c = 0; c < 6; ++c) {
+      CHECK(buf[r * 16u + c] == 0xF800u);
+    }
+    for (uint32_t c = 6; c < 16; ++c) {
+      CHECK(buf[r * 16u + c] == 0xBEEFu);
+    }
+  }
+  CHECK(buf[4u * 16u] == 0xBEEFu);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 
 
 

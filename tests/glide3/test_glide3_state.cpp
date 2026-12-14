@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -311,7 +312,7 @@ TEST_CASE("Glide 3.x: State Control, Hardware Identity & grGet Queries", "[Glide
 
         // Read pixel buffer region from Back Buffer (1) to verify rendering bounds!
         std::vector<uint32_t> pixels(640 * 480, 0);
-        FxBool read_ok = readLfb(1, 0, 0, 640, 480, 640 * 4, pixels.data());
+        FxBool read_ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 0, 0, 640, 480, 640 * 4, pixels.data());
         REQUIRE(read_ok == FXTRUE);
 
         // Verification (masking out alpha channel to focus on RGB color):

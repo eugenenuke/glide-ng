@@ -2594,14 +2594,15 @@ bool SoftwareBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
 
 bool SoftwareBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                               uint32_t srcWidth, uint32_t srcHeight,
-                              uint32_t dstStride, void* dstData) {
+                              uint32_t dstStride, void* dstData,
+                              LfbReadFormat readFmt) {
   bool ok = SoftwareBackendBase::ReadLFB(buffer, srcX, srcY, srcWidth,
-                                         srcHeight, dstStride, dstData);
+                                         srcHeight, dstStride, dstData,
+                                         readFmt);
   if (!ok) return false;
 
   if (buffer != 2u && m_pixelFormatOverride != 0) {
-    bool is32Bit = (dstStride >= srcWidth * 4);
-    if (is32Bit) {
+    if (ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride)) {
       auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
       for (uint32_t y = 0; y < srcHeight; ++y) {
         auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);

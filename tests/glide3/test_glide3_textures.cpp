@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -680,10 +681,10 @@ TEST_CASE("Glide 3.x: TEXMIRROR & TEXCHROMA Filtering Extensions", "[Glide3][Tex
     // Read back pixels at key horizontal locations along y=400:
     uint32_t px325 = 0, px375 = 0, px425 = 0, px475 = 0;
     
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 325, 400, 1, 1, 4, &px325) == FXTRUE);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 375, 400, 1, 1, 4, &px375) == FXTRUE);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 425, 400, 1, 1, 4, &px425) == FXTRUE);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 475, 400, 1, 1, 4, &px475) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 325, 400, 1, 1, 4, &px325) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 375, 400, 1, 1, 4, &px375) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 425, 400, 1, 1, 4, &px425) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 475, 400, 1, 1, 4, &px475) == FXTRUE);
 
     uint8_t r325 = (px325 >> 16) & 0xFF;
     uint8_t r375 = (px375 >> 16) & 0xFF;
@@ -830,7 +831,7 @@ TEST_CASE("Glide 3.x: TEXMIRROR & TEXCHROMA Filtering Extensions", "[Glide3][Tex
     // Transition zone spans x in (350, 450).
     for (int x = 330; x <= 470; ++x) {
         uint32_t px = 0;
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, x, 400, 1, 1, 4, &px) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, x, 400, 1, 1, 4, &px) == FXTRUE);
         
         uint8_t a = (px >> 24) & 0xFF;
         uint8_t r = (px >> 16) & 0xFF;
@@ -1274,7 +1275,7 @@ TEST_CASE("Glide 3.x: Mipmapping, LOD Truncation & Multi-Texturing", "[Glide3][M
 
     // Read back a pixel from the center (x=400, y=300)
     uint32_t centerPixel = 0;
-    FxBool ok = readLfb(1, 400, 300, 1, 1, 4, &centerPixel);
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 1, 1, 4, &centerPixel);
     REQUIRE(ok == FXTRUE);
 
     // Unpack colors (ABGR format)
@@ -1405,7 +1406,7 @@ TEST_CASE("Glide 3.x: Mipmapping, LOD Truncation & Multi-Texturing", "[Glide3][M
 
     // Read the 8x8 region of the triangle
     std::vector<uint32_t> pixels(64, 0);
-    FxBool readOk = lfbReadRegion(GR_BUFFER_BACKBUFFER, 100, 100, 8, 8, 8 * 4, pixels.data());
+    FxBool readOk = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 100, 100, 8, 8, 8 * 4, pixels.data());
     REQUIRE(readOk == FXTRUE);
     std::cout << "[DEBUG_GRID] Printing 8x8 rendered grid:" << std::endl;
     for (int y = 0; y < 8; ++y) {

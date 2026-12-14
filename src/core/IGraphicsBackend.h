@@ -158,11 +158,26 @@ class IGraphicsBackend {
   virtual void SetFogColor(uint32_t color) = 0;
   virtual void SetFogTable(const uint8_t* table) = 0;
 
+  // Output pixel format for IGraphicsBackend::ReadLFB():
+  // - Auto:   legacy heuristic (dstStride >= srcWidth * 4 ? Bgra32 : Rgb565)
+  //           for internal callers/unit tests.
+  // - Rgb565: strictly 16-bit RGB565 (mandatory for public grLfbReadRegion).
+  // - Bgra32: strictly 32-bit canonical BGRA8888 (snapshots, RTT, 32-bit lock).
+  enum class LfbReadFormat : uint8_t { Auto = 0, Rgb565 = 1, Bgra32 = 2 };
+  static constexpr bool ResolveLfbReadIs32Bit(LfbReadFormat fmt,
+                                              uint32_t srcWidth,
+                                              uint32_t dstStride) {
+    if (fmt == LfbReadFormat::Rgb565) return false;
+    if (fmt == LfbReadFormat::Bgra32) return true;
+    return dstStride >= srcWidth * 4u;
+  }
+
   // Linear Framebuffer (LFB) cpu CPU inspection and modification
   virtual void* GetLfbWritePtr() = 0;
   virtual bool ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                        uint32_t srcWidth, uint32_t srcHeight,
-                       uint32_t dstStride, void* dstData) = 0;
+                       uint32_t dstStride, void* dstData,
+                       LfbReadFormat readFmt = LfbReadFormat::Auto) = 0;
   virtual bool WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
                         uint32_t srcWidth, uint32_t srcHeight,
                         int32_t srcStride, uint32_t srcFmt, const void* srcData,

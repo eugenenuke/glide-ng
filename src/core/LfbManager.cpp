@@ -25,9 +25,11 @@ uint32_t LfbManager::GetBackendHeight() {
     return 480;
 }
 
-void LfbManager::ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest) {
+void LfbManager::ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest, bool dstIs32Bit) {
     if (auto* b = BackendManager::GetInstance().GetBackend()) {
-        b->ReadLFB(buffer, 0, 0, width, height, stride, dest);
+        b->ReadLFB(buffer, 0, 0, width, height, stride, dest,
+                   dstIs32Bit ? IGraphicsBackend::LfbReadFormat::Bgra32
+                              : IGraphicsBackend::LfbReadFormat::Rgb565);
     }
 }
 

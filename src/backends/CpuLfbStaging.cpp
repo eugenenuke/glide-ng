@@ -1243,11 +1243,13 @@ bool CpuLfbStaging::ReadPixelsRegion(const uint32_t* pixels, uint32_t width,
                                      uint32_t height, uint32_t srcX,
                                      uint32_t srcY, uint32_t srcWidth,
                                      uint32_t srcHeight, uint32_t dstStride,
-                                     void* dstData) {
+                                     void* dstData,
+                                     IGraphicsBackend::LfbReadFormat readFmt) {
   if (!pixels || !dstData) return false;
   auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
 
-  const bool is32Bit = (dstStride >= srcWidth * 4);
+  const bool is32Bit =
+      IGraphicsBackend::ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride);
   GLIDE_LOG(DEBUG, "ReadLFB",
             "ReadLFB invoked: srcX="
                 << srcX << ", srcY=" << srcY << ", srcWidth=" << srcWidth
@@ -1423,10 +1425,10 @@ bool CpuLfbStaging::WriteLFB(uint32_t logicalBuffer, uint32_t dstX,
   return true;
 }
 
-bool CpuLfbStaging::ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,
-                                          uint32_t srcY, uint32_t srcWidth,
-                                          uint32_t srcHeight,
-                                          uint32_t dstStride, void* dstData) {
+bool CpuLfbStaging::ReadRegionWithOverlay(
+    uint32_t logicalBuffer, uint32_t srcX, uint32_t srcY, uint32_t srcWidth,
+    uint32_t srcHeight, uint32_t dstStride, void* dstData,
+    IGraphicsBackend::LfbReadFormat readFmt) {
   if (!dstData || m_width == 0 || m_height == 0) return false;
   if (!EnsureAllocated()) return false;
   const uint32_t readSlot = SlotFor(logicalBuffer);
@@ -1435,13 +1437,13 @@ bool CpuLfbStaging::ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,
       reinterpret_cast<const uint32_t*>(m_buffers[readSlot].data());
   return ReadRegionFromExternalWithOverlay(logicalBuffer, pixels, srcX, srcY,
                                            srcWidth, srcHeight, dstStride,
-                                           dstData);
+                                           dstData, readFmt);
 }
 
 bool CpuLfbStaging::ReadRegionFromExternalWithOverlay(
     uint32_t logicalBuffer, const uint32_t* externalBasePixels, uint32_t srcX,
     uint32_t srcY, uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
-    void* dstData) const {
+    void* dstData, IGraphicsBackend::LfbReadFormat readFmt) const {
   if (!externalBasePixels || !dstData || m_width == 0 || m_height == 0) {
     return false;
   }
@@ -1449,7 +1451,7 @@ bool CpuLfbStaging::ReadRegionFromExternalWithOverlay(
   if (!m_overlayDirty[idx] || m_overlayBandCount[idx] == 0u ||
       m_overlayBuffers[idx].empty() || srcHeight == 0u || srcY >= m_height) {
     return ReadPixelsRegion(externalBasePixels, m_width, m_height, srcX, srcY,
-                            srcWidth, srcHeight, dstStride, dstData);
+                            srcWidth, srcHeight, dstStride, dstData, readFmt);
   }
 
   const uint32_t clampedRows = std::min(srcHeight, m_height - srcY);
@@ -1466,10 +1468,11 @@ bool CpuLfbStaging::ReadRegionFromExternalWithOverlay(
   }
   if (!overlapsBand) {
     return ReadPixelsRegion(externalBasePixels, m_width, m_height, srcX, srcY,
-                            srcWidth, srcHeight, dstStride, dstData);
+                            srcWidth, srcHeight, dstStride, dstData, readFmt);
   }
 
-  const bool is32Bit = (dstStride >= srcWidth * 4u);
+  const bool is32Bit =
+      IGraphicsBackend::ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride);
   const size_t requiredStride =
       is32Bit ? (static_cast<size_t>(srcWidth) * 4u)
               : (static_cast<size_t>(srcWidth) * 2u);

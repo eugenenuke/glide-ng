@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -531,12 +532,12 @@ TEST_CASE("Glide 3.x: Alpha-8 Font Rendering & W-Buffering", "[Glide3][Text][WBu
 
     // Read back a pixel from the top half (e.g. x=400, y=350) directly from the back buffer
     uint32_t topPixel = 0;
-    FxBool ok = readLfb(GR_BUFFER_BACKBUFFER, 400, 350, 1, 1, 4, &topPixel);
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 400, 350, 1, 1, 4, &topPixel);
     REQUIRE(ok == FXTRUE);
 
     // Read back a pixel from the bottom half (e.g. x=400, y=450) directly from the back buffer
     uint32_t bottomPixel = 0;
-    ok = readLfb(GR_BUFFER_BACKBUFFER, 400, 450, 1, 1, 4, &bottomPixel);
+    ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 400, 450, 1, 1, 4, &bottomPixel);
     REQUIRE(ok == FXTRUE);
 
     // Unpack colors
@@ -1189,7 +1190,7 @@ TEST_CASE("Glide 3.x: Multi-Pass Pre-Fog Blending & FOGCOORD Extension", "[Glide
 
     // Read back center pixel (400, 300)
     std::vector<uint32_t> pixels(16, 0);
-    FxBool ok = lfbRead(1, 400, 300, 4, 4, 4 * 4, pixels.data());
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 4, 4, 4 * 4, pixels.data());
     REQUIRE(ok == FXTRUE);
 
     // Expected blended color:
@@ -1334,7 +1335,7 @@ TEST_CASE("Glide 3.x: Multi-Pass Pre-Fog Blending & FOGCOORD Extension", "[Glide
 
     // Read back center pixel (400, 300)
     std::vector<uint32_t> pixels(16, 0);
-    FxBool ok = lfbRead(1, 400, 300, 4, 4, 4 * 4, pixels.data());
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1, 400, 300, 4, 4, 4 * 4, pixels.data());
     REQUIRE(ok == FXTRUE);
 
     // Expected blended color:
@@ -1556,7 +1557,7 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
         drawPoint(&v);
 
         uint32_t pixels[9];
-        FxBool ok = lfbRead(GR_BUFFER_BACKBUFFER, 319, 239, 3, 3, 12, pixels);
+        FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 319, 239, 3, 3, 12, pixels);
         REQUIRE(ok == FXTRUE);
 
         uint32_t centerPixel = pixels[4] & 0x00FFFFFF;
@@ -1716,7 +1717,7 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
 
         // Verify pixel at center (150, 130) is Green (not Red)
         uint32_t px = 0;
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
         uint8_t gChan = (px >> 8) & 0xFF;
         CHECK(gChan > 240);
         
@@ -1761,7 +1762,7 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
         drawTri(&v0, &v1, &v2);
 
         uint32_t px = 0;
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
         uint8_t b1 = px & 0xFF;
         uint8_t b3 = (px >> 16) & 0xFF;
         bool blendOk = (b1 > 110 && b1 < 140) || (b3 > 110 && b3 < 140);
@@ -1782,14 +1783,14 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
         drawTri(&v0, &v1, &v2);
 
         px = 0xFFFFFFFF;
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
         CHECK((px & 0x00FFFFFF) == 0); // Color is black
 
         // Draw flat red triangle with Alpha = 200 (should pass)
         v0.a = 200.0f; v1.a = 200.0f; v2.a = 200.0f;
         drawTri(&v0, &v1, &v2);
 
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px) == FXTRUE);
         b1 = px & 0xFF;
         b3 = (px >> 16) & 0xFF;
         bool redHigh = (b1 > 240) || (b3 > 240);
@@ -1810,7 +1811,7 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
         std::vector<uint32_t> block(16);
         for (int yOffset = 0; yOffset < 4; ++yOffset) {
             for (int xOffset = 0; xOffset < 4; ++xOffset) {
-                readLfb(GR_BUFFER_BACKBUFFER, 148 + xOffset, 128 + yOffset, 1, 1, 4, &block[yOffset * 4 + xOffset]);
+                GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 148 + xOffset, 128 + yOffset, 1, 1, 4, &block[yOffset * 4 + xOffset]);
             }
         }
 
@@ -1845,8 +1846,8 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
 
         uint32_t px150 = 0;
         uint32_t px151 = 0;
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px150) == FXTRUE);
-        REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 151, 130, 1, 1, 4, &px151) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 130, 1, 1, 4, &px150) == FXTRUE);
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 151, 130, 1, 1, 4, &px151) == FXTRUE);
 
         if ((px150 & 0x00FFFFFF) == 0 || (px151 & 0x00FFFFFF) != 0) {
             std::cout << "[STIPPLE_DEBUG] Stipple mismatch!" << std::endl;
@@ -1927,9 +1928,9 @@ TEST_CASE("Glide 3.x: Retro Rasterization, Depth Blend & AA Modes", "[Glide3][So
   grDrawTriangle(&q0, &q2, &q3);
 
   uint32_t clearPx = 0, fgPx = 0, blendPx = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 10, 10, 1, 1, 4, &clearPx) == FXTRUE);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 200, 140, 1, 1, 4, &fgPx) == FXTRUE);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 100, 300, 1, 1, 4, &blendPx) == FXTRUE);
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 10, 10, 1, 1, 4, &clearPx) == FXTRUE);
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 200, 140, 1, 1, 4, &fgPx) == FXTRUE);
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 100, 300, 1, 1, 4, &blendPx) == FXTRUE);
   CHECK((clearPx & 0x00FFFFFFu) != (fgPx & 0x00FFFFFFu));
   CHECK((blendPx & 0xFFu) > (clearPx & 0xFFu));
 
@@ -2313,7 +2314,7 @@ TEST_CASE("Glide 3.x: Packed GrColorFormat RGBA & BGRA Parity", "[Glide3][ColorF
       std::vector<uint16_t> fb16(640u * 480u, 0u);
       std::vector<uint32_t> fb32(640u * 480u, 0u);
       REQUIRE(readLfb(1u, 0u, 0u, 640u, 480u, 640u * 2u, fb16.data()) == FXTRUE);
-      REQUIRE(readLfb(1u, 0u, 0u, 640u, 480u, 640u * 4u, fb32.data()) == FXTRUE);
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, 1u, 0u, 0u, 640u, 480u, 640u * 4u, fb32.data()) == FXTRUE);
 
       INFO("backend=" << beName << " format=RGBA");
       // Clear pixel (x=80, y=200): pure red

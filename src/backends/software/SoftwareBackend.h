@@ -81,7 +81,8 @@ class SoftwareBackend : public SoftwareBackendBase {
                 const void* refData = nullptr,
                 const LfbPipelineConfig& config = {}) override;
   bool ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY, uint32_t srcWidth,
-               uint32_t srcHeight, uint32_t dstStride, void* dstData) override;
+               uint32_t srcHeight, uint32_t dstStride, void* dstData,
+               LfbReadFormat readFmt = LfbReadFormat::Auto) override;
 
  protected:
   ThreadPool* GetParallelPool_Locked() override { return m_threadPool.get(); }

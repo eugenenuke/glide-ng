@@ -54,7 +54,8 @@ class OpenGLESBackend : public GlideStateTracker {
                       uint32_t clearMask) override;
   void* GetLfbWritePtr() override;
   bool ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY, uint32_t srcWidth,
-               uint32_t srcHeight, uint32_t dstStride, void* dstData) override;
+               uint32_t srcHeight, uint32_t dstStride, void* dstData,
+               LfbReadFormat readFmt = LfbReadFormat::Auto) override;
   bool WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
                 uint32_t srcWidth, uint32_t srcHeight, int32_t srcStride,
                 uint32_t srcFmt, const void* srcData,

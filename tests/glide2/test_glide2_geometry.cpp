@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -111,7 +112,7 @@ TEST_CASE("Glide 2.x: Points, Lines & Gouraud Shading", "[Glide2][Geometry]") {
     // Read the entire backbuffer into RAM once (640x480)
     std::vector<uint32_t> fb(640 * 480);
     FxBool readOk =
-        readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
+        GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
     REQUIRE(readOk == FXTRUE);
 
     // DIAGNOSTIC: Count total non-black pixels and scan first point
@@ -209,7 +210,7 @@ TEST_CASE("Glide 2.x: Points, Lines & Gouraud Shading", "[Glide2][Geometry]") {
     // Read the entire backbuffer into RAM once (640x480)
     std::vector<uint32_t> fb(640 * 480);
     FxBool readOk =
-        readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
+        GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
     REQUIRE(readOk == FXTRUE);
 
     // DIAGNOSTIC: Count total non-black pixels in test02
@@ -325,7 +326,7 @@ TEST_CASE("Glide 2.x: Points, Lines & Gouraud Shading", "[Glide2][Geometry]") {
     // Read the entire backbuffer into RAM once (640x480)
     std::vector<uint32_t> fb(640 * 480);
     FxBool readOk =
-        readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
+        GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
     REQUIRE(readOk == FXTRUE);
 
     // DIAGNOSTIC: Count total non-black pixels in test03
@@ -415,7 +416,7 @@ TEST_CASE("Glide 2.x: Points, Lines & Gouraud Shading", "[Glide2][Geometry]") {
     // Read the entire backbuffer into RAM once (640x480)
     std::vector<uint32_t> fb(640 * 480);
     FxBool readOk =
-        readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
+        GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data());
     REQUIRE(readOk == FXTRUE);
 
     // 1. Verify center (340, 240) is neutral Gray
@@ -586,7 +587,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
 
     // Read back the framebuffer
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Verify mathematical Z-buffer parity
@@ -644,7 +645,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
 
     // Read back
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Verify W-buffer parity (should cross at exactly the same place x = 377.6)
@@ -691,7 +692,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
 
     // Read back
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Under Cull Positive (CW culled, only CCW/Red is drawn):
@@ -718,7 +719,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
     drawTriangle(&vtxA, &vtxC, &vtxB);
     sstOrigin(GR_ORIGIN_UPPER_LEFT);  // Restore
 
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Under Cull Negative (CCW culled, only CW/Blue is drawn):
@@ -781,7 +782,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Under +300 bias, Gray triangle's ooz (6553.5) becomes effectively 6853.5.
@@ -827,7 +828,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
     vtxC.oow = 1.0f;
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Under -300 bias, Gray's ooz (6553.5) becomes effectively 6253.5.
@@ -873,7 +874,7 @@ TEST_CASE("Glide 2.x: Framebuffer Controls (Depth, Clip, Scissor, Cull)", "[Glid
     }
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Verify clipping:
@@ -975,7 +976,7 @@ TEST_CASE("Glide 2.x: Coordinate Unsnapping & 12.4 Fixed-Point Wrapping", "[Glid
 
     // Read back a pixel on the line (e.g., at X=150, Y=100)
     uint32_t pixel = 0;
-    FxBool readOk = readLfb(GR_BUFFER_BACKBUFFER, 150, 100, 1, 1, 4, &pixel);
+    FxBool readOk = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 100, 1, 1, 4, &pixel);
     REQUIRE(readOk == FXTRUE);
 
     // Unpack color (little-endian ABGR: byte 0 is R, byte 1 is G, byte 2 is B)
@@ -1064,7 +1065,7 @@ TEST_CASE("Glide 2.x: Coordinate Unsnapping & 12.4 Fixed-Point Wrapping", "[Glid
     c.x = -20480.0f + 100.0f; c.y = 20480.0f + 200.0f; c.oow = 1.0f; c.r = 255.0f; c.a = 255.0f;
     drawTri(&a, &b, &c);
     uint32_t px = 0;
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 120, 120, 1, 1, 4, &px) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 120, 120, 1, 1, 4, &px) == FXTRUE);
     CHECK((px & 0xFFu) > 240u);
 
     // 2. Wide unclipped frustum triangle crossing X=-2500..+320 must NOT wrap or invert.
@@ -1075,8 +1076,8 @@ TEST_CASE("Glide 2.x: Coordinate Unsnapping & 12.4 Fixed-Point Wrapping", "[Glid
     w2.x = 320.0f;   w2.y = 300.0f; w2.oow = 1.0f; w2.g = 255.0f; w2.a = 255.0f;
     drawTri(&w0, &w1, &w2);
     uint32_t pxInside = 0, pxRight = 0;
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 280, 140, 1, 1, 4, &pxInside) == FXTRUE);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 400, 140, 1, 1, 4, &pxRight) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 280, 140, 1, 1, 4, &pxInside) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 400, 140, 1, 1, 4, &pxRight) == FXTRUE);
     CHECK(((pxInside >> 8) & 0xFFu) > 240u);
     CHECK(((pxRight >> 8) & 0xFFu) == 0u);
 
@@ -1091,7 +1092,7 @@ TEST_CASE("Glide 2.x: Coordinate Unsnapping & 12.4 Fixed-Point Wrapping", "[Glid
     d2.x = 10.0f; d2.y = 90.0f; d2.oow = 1.0f; d2.r = 255.0f; d2.g = 255.0f; d2.a = 255.0f;
     drawTri(&d0, &d1, &d2);
     uint32_t pxConst = 0;
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 30, 30, 1, 1, 4, &pxConst) == FXTRUE);
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 30, 30, 1, 1, 4, &pxConst) == FXTRUE);
     CHECK(((pxConst >> 8) & 0xFFu) == 0u);  // Green from vertex must be ignored
     const bool hasConstChannel =
         ((pxConst & 0xFFu) > 240u) || (((pxConst >> 16) & 0xFFu) > 240u);
@@ -1259,7 +1260,7 @@ TEST_CASE("Glide 2.x: Batched Polygon Fan & Indexed Polygon Parity",
     drawPoly(40, idx40.data(), gon40Cw.data());
 
     std::vector<uint32_t> fb(640u * 480u, 0u);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
     CHECK((fb[240u * 640u + 200u] & 0x00FFFFFFu) == 0x000000FFu);
     CHECK((fb[240u * 640u + 460u] & 0x00FFFFFFu) == 0x0000FF00u);
@@ -1278,7 +1279,7 @@ TEST_CASE("Glide 2.x: Batched Polygon Fan & Indexed Polygon Parity",
     constColor(0x00FF0000u);  // Blue (ABGR)
     cullMode(GR_CULL_NEGATIVE);
     drawPolyList(8, octCcw.data());  // CCW culled under GR_CULL_NEGATIVE
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
     CHECK((fb[240u * 640u + 200u] & 0x00FFFFFFu) == 0x00000000u);
 
@@ -1286,7 +1287,7 @@ TEST_CASE("Glide 2.x: Batched Polygon Fan & Indexed Polygon Parity",
     cullMode(GR_CULL_POSITIVE);
     drawPolyList(8, octCcw.data());  // CCW drawn under GR_CULL_POSITIVE
     drawPolyList(8, gon40Cw.data()); // 40-vert CW at (460,240) culled under GR_CULL_POSITIVE
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
     CHECK((fb[240u * 640u + 200u] & 0x00FFFFFFu) == 0x00FF0000u);
     CHECK((fb[240u * 640u + 460u] & 0x00FFFFFFu) == 0x00000000u);
@@ -1299,7 +1300,7 @@ TEST_CASE("Glide 2.x: Batched Polygon Fan & Indexed Polygon Parity",
         makeGon(320.0f, 100.0f, 50.0f, 8, false);
     constColor(0x0000FFFFu);  // Yellow (ABGR)
     drawPolyList(8, octLower.data());
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
     CHECK((fb[380u * 640u + 320u] & 0x00FFFFFFu) == 0x0000FFFFu);
     CHECK((fb[100u * 640u + 320u] & 0x00FFFFFFu) == 0x00000000u);

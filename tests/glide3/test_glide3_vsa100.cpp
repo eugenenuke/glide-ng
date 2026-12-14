@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 3.x Catch2 test suite unit.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -257,7 +258,7 @@ TEST_CASE("VSA-100: Voodoo4/Voodoo5 Profile & Spatial AA / T-Buffer", "[Glide3][
   }
 
   std::vector<uint32_t> frame(640u * 480u, 0u);
-  REQUIRE(lfbRead(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                   frame.data()) == FXTRUE);
 
   auto pxAt = [&](uint32_t x, uint32_t y) -> uint32_t {
@@ -307,7 +308,7 @@ TEST_CASE("VSA-100: Voodoo4/Voodoo5 Profile & Spatial AA / T-Buffer", "[Glide3][
   makeQuad(100.0f, 100.0f, 200.0f, 200.0f, 0.75f * 65535.0f, 0xFFFF0000u);
 
   tbufMaskExt(0xFu);
-  REQUIRE(lfbRead(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                   frame.data()) == FXTRUE);
 
   // Background (samples 0,1 = Red, samples 2,3 = Blue) -> Purple (~127, 0, ~127)
@@ -349,7 +350,7 @@ TEST_CASE("VSA-100: Voodoo4/Voodoo5 Profile & Spatial AA / T-Buffer", "[Glide3][
   REQUIRE(lfbWrite(GR_BUFFER_BACKBUFFER, 500, 400, GR_LFB_SRC_FMT_565, 16, 16,
                    FXFALSE, 16 * 2, cyanTile.data()) == FXTRUE);
 
-  REQUIRE(lfbRead(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                   frame.data()) == FXTRUE);
   {
     const uint32_t divPx = pxAt(320, 240);
@@ -383,7 +384,7 @@ TEST_CASE("VSA-100: Voodoo4/Voodoo5 Profile & Spatial AA / T-Buffer", "[Glide3][
   tbufMaskExt(0xFu);
 
   uint32_t statePx = 0u;
-  REQUIRE(lfbRead(GR_BUFFER_BACKBUFFER, 50, 50, 1, 1, 4, &statePx) == FXTRUE);
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 50, 50, 1, 1, 4, &statePx) == FXTRUE);
   {
     const uint32_t g = (statePx >> 8) & 0xFFu;
     CHECK(g >= 110u);
@@ -883,6 +884,7 @@ TEST_CASE("VSA-100: GETGAMMA, grColorMaskExt, TEXUMA & Multibase", "[Glide3][VSA
       reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
   auto readLfb =
       reinterpret_cast<ReadLfbFunc>(::dlsym(handle, "grLfbReadRegion"));
+  (void)readLfb;
   auto texMaxAddr =
       reinterpret_cast<TexMaxAddrFunc>(::dlsym(handle, "grTexMaxAddress"));
   auto texDownload = reinterpret_cast<TexDownloadFunc>(
@@ -1157,7 +1159,7 @@ TEST_CASE("VSA-100: GETGAMMA, grColorMaskExt, TEXUMA & Multibase", "[Glide3][VSA
 
   // Read full 640x480 backbuffer (ARGB8888: 0xAARRGGBB)
   std::vector<uint32_t> fb(640 * 480, 0u);
-  REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
           FXTRUE);
 
   if (const char* snapPath = std::getenv("GLIDE_NG_M10_SNAPSHOT_PATH")) {
@@ -1297,6 +1299,7 @@ TEST_CASE("VSA-100: Hardware Stencil (PIXEXT)", "[Glide3][VSA100][Stencil]") {
       reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
   auto readLfb =
       reinterpret_cast<ReadLfbFunc>(::dlsym(handle, "grLfbReadRegion"));
+  (void)readLfb;
   auto getState =
       reinterpret_cast<GetStateFunc>(::dlsym(handle, "grGlideGetState"));
   auto setState =
@@ -1605,7 +1608,7 @@ TEST_CASE("VSA-100: Hardware Stencil (PIXEXT)", "[Glide3][VSA100][Stencil]") {
   clipWindow(0, 0, 640, 480);
 
   std::vector<uint32_t> fb(640 * 480, 0u);
-  REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
           FXTRUE);
 
   if (const char* snapPath = std::getenv("GLIDE_NG_M10_SNAPSHOT_PATH")) {
@@ -1753,6 +1756,7 @@ TEST_CASE("VSA-100: Extended Texture Formats (TEXFMT / DXT / FXT1 / YUV)", "[Gli
       reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
   auto readLfb =
       reinterpret_cast<ReadLfbFunc>(::dlsym(handle, "grLfbReadRegion"));
+  (void)readLfb;
   auto texCalcMem = reinterpret_cast<TexCalcMemFunc>(
       ::dlsym(handle, "grTexCalcMemRequired"));
   auto texDownload = reinterpret_cast<TexDownloadFunc>(
@@ -2243,7 +2247,7 @@ TEST_CASE("VSA-100: Extended Texture Formats (TEXFMT / DXT / FXT1 / YUV)", "[Gli
   }
 
   std::vector<uint32_t> fb(640 * 480, 0u);
-  REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
           FXTRUE);
 
   if (const char* snapPath = std::getenv("GLIDE_NG_M10_SNAPSHOT_PATH")) {
@@ -2536,6 +2540,7 @@ TEST_CASE("VSA-100: Extended Combine & Render-to-Texture (TEXTUREBUFFER)", "[Gli
   auto readLfb = reinterpret_cast<FxBool (*)(
       GrBuffer_t, FxU32, FxU32, FxU32, FxU32, FxU32, void*)>(
       ::dlsym(handle, "grLfbReadRegion"));
+  (void)readLfb;
   auto writeLfb = reinterpret_cast<FxBool (*)(
       GrBuffer_t, FxU32, FxU32, GrLfbSrcFmt_t, FxU32, FxU32, FxBool, FxI32,
       void*)>(::dlsym(handle, "grLfbWriteRegion"));
@@ -2955,7 +2960,7 @@ TEST_CASE("VSA-100: Extended Combine & Render-to-Texture (TEXTUREBUFFER)", "[Gli
   }
 
   std::vector<uint32_t> fb(640 * 480, 0u);
-  REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
           FXTRUE);
 
   if (const char* snapPath = std::getenv("GLIDE_NG_M10_SNAPSHOT_PATH")) {
@@ -3371,6 +3376,7 @@ TEST_CASE("VSA-100: TEXUMA Pre-WinOpen Retention & FOGCOORD Cross-Backend Parity
     auto bufClear = reinterpret_cast<ClearFn>(::dlsym(handle, "grBufferClear"));
     auto lfbRead =
         reinterpret_cast<LfbReadFn>(::dlsym(handle, "grLfbReadRegion"));
+    (void)lfbRead;
     REQUIRE(glideInit != nullptr);
     REQUIRE(glideShutdown != nullptr);
     REQUIRE(grGetFn != nullptr);
@@ -3444,7 +3450,8 @@ TEST_CASE("VSA-100: TEXUMA Pre-WinOpen Retention & FOGCOORD Cross-Backend Parity
     drawTri(&v0, &v2, &v3);
 
     uint32_t fbRow[64]{};
-    REQUIRE(lfbRead(GR_BUFFER_BACKBUFFER, 0, 32, 64, 1, sizeof(fbRow), fbRow));
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(
+        handle, GR_BUFFER_BACKBUFFER, 0, 32, 64, 1, sizeof(fbRow), fbRow));
     const uint32_t sample = fbRow[32];
     // ARGB8888 returned by LFB read: expect magenta (~255, 0, 255), NOT white!
     const int sr = static_cast<int>((sample >> 16) & 0xFFu);

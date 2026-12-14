@@ -570,7 +570,8 @@ const void* SoftwareBackendBase::AcquireDirectLfbReadPtr(
 
 bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                                   uint32_t srcWidth, uint32_t srcHeight,
-                                  uint32_t dstStride, void* dstData) {
+                                  uint32_t dstStride, void* dstData,
+                                  LfbReadFormat readFmt) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (buffer != kLfbBufferAux || m_binnedHasDepthWrite) {
     FlushBins_Locked();
@@ -654,7 +655,7 @@ bool SoftwareBackendBase::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
 
   return CpuLfbStaging::ReadPixelsRegion(pixels, width, height, srcX, srcY,
                                          srcWidth, srcHeight, dstStride,
-                                         dstData);
+                                         dstData, readFmt);
 }
 
 bool SoftwareBackendBase::WriteLFB(uint32_t buffer, uint32_t dstX,

@@ -275,7 +275,7 @@ public:
                     m_readLock.packedScratch.resize(packedBytes, 0u);
                 }
                 ReadLFBData(buffer, width, height, packedStride,
-                            m_readLock.packedScratch.data());
+                            m_readLock.packedScratch.data(), pixelSize == 4u);
                 for (uint32_t y = 0; y < height; ++y) {
                     std::memcpy(
                         m_readLock.stagingBuffer.data() +
@@ -286,7 +286,7 @@ public:
                 }
             } else {
                 ReadLFBData(buffer, width, height, stride,
-                            m_readLock.stagingBuffer.data());
+                            m_readLock.stagingBuffer.data(), pixelSize == 4u);
             }
 
             if (origin == 1) { // GR_ORIGIN_LOWER_LEFT
@@ -427,7 +427,7 @@ private:
     void* GetActiveBackend();
     uint32_t GetBackendWidth();
     uint32_t GetBackendHeight();
-    void ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest);
+    void ReadLFBData(uint32_t buffer, uint32_t width, uint32_t height, uint32_t stride, uint8_t* dest, bool dstIs32Bit);
     uint64_t GetBackendLfbReadGeneration(uint32_t buffer);
     const void* AcquireBackendDirectLfbReadPtr(uint32_t buffer, uint32_t origin,
                                                uint32_t pixelSize,

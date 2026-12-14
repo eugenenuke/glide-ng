@@ -163,7 +163,8 @@ void CommitActiveTextureBuffer() {
       (s_sstOrigin == GR_ORIGIN_LOWER_LEFT) ? (screenH - readH) : 0u;
   std::vector<uint32_t> readPixels(static_cast<size_t>(readW) * readH, 0u);
   if (!backend->ReadLFB(GR_BUFFER_BACKBUFFER, 0u, srcY, readW, readH,
-                        readW * 4u, readPixels.data())) {
+                        readW * 4u, readPixels.data(),
+                        GlideWrapper::IGraphicsBackend::LfbReadFormat::Bgra32)) {
     return;
   }
   NormalizeLfbPixelsToCanonicalArgb(readPixels);
@@ -207,8 +208,10 @@ void EnterTextureBufferMode() {
         s_texBuf.savedBackbuffer.assign(static_cast<size_t>(w) * h, 0u);
         s_texBuf.savedW = w;
         s_texBuf.savedH = h;
-        if (backend->ReadLFB(GR_BUFFER_BACKBUFFER, 0u, 0u, w, h, w * 4u,
-                             s_texBuf.savedBackbuffer.data())) {
+        if (backend->ReadLFB(
+                GR_BUFFER_BACKBUFFER, 0u, 0u, w, h, w * 4u,
+                s_texBuf.savedBackbuffer.data(),
+                GlideWrapper::IGraphicsBackend::LfbReadFormat::Bgra32)) {
           NormalizeLfbPixelsToCanonicalArgb(s_texBuf.savedBackbuffer);
         } else {
           s_texBuf.savedBackbuffer.clear();

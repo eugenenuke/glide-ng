@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -173,7 +174,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
       drawTriangle(&vtxA, &vtxD, &vtxC);
       drawTriangle(&vtxA, &vtxB, &vtxD);
 
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
 
       uint32_t p_decal = fb[240 * 640 + 320];
@@ -194,7 +195,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
       drawTriangle(&vtxA, &vtxD, &vtxC);
       drawTriangle(&vtxA, &vtxB, &vtxD);
 
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
 
       uint32_t p_flat = fb[240 * 640 + 320];
@@ -220,7 +221,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
       drawTriangle(&vtxA, &vtxD, &vtxC);
       drawTriangle(&vtxA, &vtxB, &vtxD);
 
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
 
       uint32_t p_cornerA = fb[100 * 640 + 132];
@@ -327,7 +328,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
     drawTriangle(&vtxA, &vtxB, &vtxD);
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Outside quad: unchanged pure Blue background tile
@@ -422,7 +423,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
 
       drawTriangle(&vtxA, &vtxD, &vtxC);
       drawTriangle(&vtxA, &vtxB, &vtxD);
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
     };
 
@@ -626,7 +627,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
       drawTriangle(&vtxA, &vtxB, &vtxD);
       drawTriangle(&vtxA, &vtxD, &vtxC);
 
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
     };
 
@@ -789,7 +790,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
       drawTriangle(&v[0], &v[1], &v[2]);
       drawTriangle(&v[0], &v[2], &v[3]);
 
-      REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4,
                       fb.data()) == FXTRUE);
     };
 
@@ -884,7 +885,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
     colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
                  GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
     renderMode0Frame(14, true);
-    REQUIRE(readLfb(GR_BUFFER_FRONTBUFFER, 0, 0, 640, 480, 640 * 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 0, 0, 640, 480, 640 * 4,
                     fb.data()) == FXTRUE);
 
     assertColorClose(fb[50 * 640 + 50], 0x00FF0000);    // Red background
@@ -929,7 +930,7 @@ TEST_CASE("Glide 2.x: Texture & Combiner Pipeline", "[Glide2][Texture]") {
 
     // Mode 1: Clean-Room 3D Chrome & Amber Shield Splash Screen
     renderMode1Frame(35);
-    REQUIRE(readLfb(GR_BUFFER_FRONTBUFFER, 0, 0, 640, 480, 640 * 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 0, 0, 640, 480, 640 * 4,
                     fb.data()) == FXTRUE);
 
     assertColorClose(fb[50 * 640 + 50], 0xFF000000);   // Black top-left sky
@@ -1151,7 +1152,7 @@ TEST_CASE("Glide 2.x: Per-TMU Chromakey & Palette Deduplication", "[Glide2][Text
 
     // Verify rendered pixel reflects the final GREEN palette!
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 200, 180, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 200, 180, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 16) & 0xFFu) <= 10);
     REQUIRE(((px >> 8) & 0xFFu) >= 240);
@@ -1326,7 +1327,7 @@ TEST_CASE("Glide 2.x: Per-TMU Chromakey & Palette Deduplication", "[Glide2][Text
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 200, 200, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 200, 200, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 16) & 0xFFu) <= 10);
     REQUIRE(((px >> 8) & 0xFFu) >= 240);
@@ -1405,11 +1406,11 @@ TEST_CASE("Glide 2.x: Per-TMU Chromakey & Palette Deduplication", "[Glide2][Text
     grBufferSwap(0);
 
     uint32_t leftPx = 0, centerPx = 0, rightPx = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 90, 150, 1, 1, 4, &leftPx) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 90, 150, 1, 1, 4, &leftPx) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 290, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 290, 150, 1, 1, 4,
                             &centerPx) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 490, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 490, 150, 1, 1, 4,
                             &rightPx) == FXTRUE);
 
     // Left = Red
@@ -1465,11 +1466,11 @@ TEST_CASE("Glide 2.x: Per-TMU Chromakey & Palette Deduplication", "[Glide2][Text
     grBufferSwap(0);
 
     uint32_t pxKey = 0, pxNear1 = 0, pxNear2 = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4, &pxKey) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4, &pxKey) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 250, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 250, 150, 1, 1, 4,
                             &pxNear1) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 350, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 350, 150, 1, 1, 4,
                             &pxNear2) == FXTRUE);
 
     // Stripe 0: exact black discarded -> Magenta background visible

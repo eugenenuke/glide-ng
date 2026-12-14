@@ -164,16 +164,17 @@ class CpuLfbStaging {
                 uint32_t srcFmt, const void* srcData, const void* refData,
                 const LfbPipelineConfig& config, uint32_t pixelFormatOverride);
 
-  bool ReadRegionWithOverlay(uint32_t logicalBuffer, uint32_t srcX,
-                             uint32_t srcY, uint32_t srcWidth,
-                             uint32_t srcHeight, uint32_t dstStride,
-                             void* dstData);
-  bool ReadRegionFromExternalWithOverlay(uint32_t logicalBuffer,
-                                         const uint32_t* externalBasePixels,
-                                         uint32_t srcX, uint32_t srcY,
-                                         uint32_t srcWidth, uint32_t srcHeight,
-                                         uint32_t dstStride,
-                                         void* dstData) const;
+  bool ReadRegionWithOverlay(
+      uint32_t logicalBuffer, uint32_t srcX, uint32_t srcY, uint32_t srcWidth,
+      uint32_t srcHeight, uint32_t dstStride, void* dstData,
+      IGraphicsBackend::LfbReadFormat readFmt =
+          IGraphicsBackend::LfbReadFormat::Auto);
+  bool ReadRegionFromExternalWithOverlay(
+      uint32_t logicalBuffer, const uint32_t* externalBasePixels, uint32_t srcX,
+      uint32_t srcY, uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
+      void* dstData,
+      IGraphicsBackend::LfbReadFormat readFmt =
+          IGraphicsBackend::LfbReadFormat::Auto) const;
 
   // Shared static pixel-conversion helpers reused by SoftwareBackendBase
   static bool IsValidSrcFormat(uint32_t srcFmt);
@@ -183,10 +184,12 @@ class CpuLfbStaging {
                                             uint32_t fbWidth,
                                             uint32_t fbHeight,
                                             uint32_t subRectReadsSinceDraw);
-  static bool ReadPixelsRegion(const uint32_t* pixels, uint32_t width,
-                               uint32_t height, uint32_t srcX, uint32_t srcY,
-                               uint32_t srcWidth, uint32_t srcHeight,
-                               uint32_t dstStride, void* dstData);
+  static bool ReadPixelsRegion(
+      const uint32_t* pixels, uint32_t width, uint32_t height, uint32_t srcX,
+      uint32_t srcY, uint32_t srcWidth, uint32_t srcHeight, uint32_t dstStride,
+      void* dstData,
+      IGraphicsBackend::LfbReadFormat readFmt =
+          IGraphicsBackend::LfbReadFormat::Auto);
   static uint32_t WritePixelsRegion(uint32_t* pixels, uint32_t width,
                                     uint32_t height, uint32_t dstX,
                                     uint32_t dstY, uint32_t srcWidth,

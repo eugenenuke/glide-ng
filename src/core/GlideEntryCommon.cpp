@@ -150,7 +150,8 @@ void MaybeCaptureSnapshot(IGraphicsBackend* backend) {
 
   std::vector<uint32_t> pixels(static_cast<size_t>(w) * h, 0u);
   // GR_BUFFER_BACKBUFFER == 1
-  if (!backend->ReadLFB(1u, 0, 0, w, h, w * 4u, pixels.data())) {
+  if (!backend->ReadLFB(1u, 0, 0, w, h, w * 4u, pixels.data(),
+                        IGraphicsBackend::LfbReadFormat::Bgra32)) {
     GLIDE_LOG(WARN, "Snapshot",
               "FX_GLIDE_SNAPSHOT failed to read backbuffer on frame "
                   << frameIdx);
@@ -1366,7 +1367,7 @@ bool LfbReadRegion(uint32_t srcBuf, uint32_t srcX, uint32_t srcY,
       static_cast<uint64_t>(srcHeight) * dstStride);
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
     return b->ReadLFB(srcBuf, srcX, srcY, srcWidth, srcHeight, dstStride,
-                      dstData);
+                      dstData, IGraphicsBackend::LfbReadFormat::Rgb565);
   }
   if (dstData) {
     std::memset(dstData, 0, static_cast<size_t>(srcHeight) * dstStride);

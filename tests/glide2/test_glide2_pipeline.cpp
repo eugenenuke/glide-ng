@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -99,7 +100,9 @@ TEST_CASE("Glide 2.x: Clear, Gamma & ABGR Framebuffer Parity", "[Glide2][Clear][
   // format) Blue is in bits 16..23, Alpha is in bits 24..31, Red and Green are
   // 0. So the value should be exactly 0xFFFF0000.
   std::vector<uint32_t> buffer32(10, 0);
-  ok = readLfb(GR_BUFFER_BACKBUFFER, 300, 240, 10, 1, 40, buffer32.data());
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER,
+                                               300, 240, 10, 1, 40,
+                                               buffer32.data());
   REQUIRE(ok == FXTRUE);
 
   for (int i = 0; i < 10; ++i) {
@@ -219,7 +222,7 @@ TEST_CASE("Glide 2.x: Clear, Gamma & ABGR Framebuffer Parity", "[Glide2][Clear][
   // buffer itself remains perfectly linear at 128 (matching physical Voodoo
   // RAMDAC behavior!)
   uint32_t vramPixel = 0;
-  ok = lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &vramPixel);
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &vramPixel);
   REQUIRE(ok == FXTRUE);
 
   // Unpack Red channel from ARGB8888 VRAM pixel
@@ -369,7 +372,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
 
     // Read back
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // 1. Overlap pixel (320, 240) -> blended to Magenta (0x007F007F)
@@ -459,7 +462,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // 1. Close pixel: near (320, 10) -> W is close to 20
@@ -536,7 +539,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Near pixel: W is close to 20. f = 0.1813.
@@ -566,7 +569,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     bufferClear(0x00, 0, 0);
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Near pixel: W is close to 20. f = 0.1813.
@@ -604,7 +607,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
 
     drawTriangle(&vtxA, &vtxB, &vtxC);
 
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Check a pixel inside the triangle (e.g., center)
@@ -669,7 +672,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     sstOrigin(GR_ORIGIN_UPPER_LEFT);  // Restore
 
     std::vector<uint32_t> fb(640 * 480);
-    REQUIRE(readLfb(GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 0, 0, 640, 480, 640 * 4, fb.data()) ==
             FXTRUE);
 
     // Along x = 320:
@@ -783,7 +786,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     // Sample center of quad (x=200, y=200 in screen coords; y=200 is inside
     // [100, 300] under both lower-left and upper-left interpretations).
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 200, 200, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 200, 200, 1, 1, 4, &px) ==
             FXTRUE);
     const int r = static_cast<int>(px & 0xFFu);
     const int g = static_cast<int>((px >> 8) & 0xFFu);
@@ -803,7 +806,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     grConstantColorValue(0x00FFFFFFu);
     drawFullQuad(1e-6f);
     uint32_t farPx = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 200, 200, 1, 1, 4, &farPx) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 200, 200, 1, 1, 4, &farPx) ==
             FXTRUE);
     REQUIRE(std::abs(static_cast<int>(farPx & 0xFFu) - 64) <= 4);
     REQUIRE(std::abs(static_cast<int>((farPx >> 8) & 0xFFu) - 64) <= 4);
@@ -837,11 +840,11 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     grSstIdle();
 
     uint32_t px0 = 0, px1 = 0, px2 = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 110, 200, 1, 1, 4, &px0) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 110, 200, 1, 1, 4, &px0) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 230, 200, 1, 1, 4, &px1) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 230, 200, 1, 1, 4, &px1) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 350, 200, 1, 1, 4, &px2) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 350, 200, 1, 1, 4, &px2) ==
             FXTRUE);
 
     REQUIRE(static_cast<int>(px0 & 0xFFu) >= 245);
@@ -926,7 +929,7 @@ TEST_CASE("Glide 2.x: Alpha Blending, Fog & Multi-Pass Pre-Fog", "[Glide2][Alpha
     // Under GR_ORIGIN_LOWER_LEFT, y in [200, 216] maps to LFB upper-left y in
     // [480 - 216, 480 - 200] = [264, 280]; center is (108, 272).
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 108, 272, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 108, 272, 1, 1, 4, &px) ==
             FXTRUE);
     const uint32_t r = px & 0xFFu;
     const uint32_t g = (px >> 8) & 0xFFu;
@@ -1097,7 +1100,7 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
 
   // Read the center pixel (at 320, 240) from the front buffer
   uint32_t pixelVal1 = 0;
-  ok = lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal1);
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal1);
   REQUIRE(ok == FXTRUE);
 
   // Unpack channels
@@ -1126,7 +1129,7 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
   bufferSwap(1);
 
   uint32_t pixelVal2 = 0;
-  ok = lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal2);
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal2);
   REQUIRE(ok == FXTRUE);
 
   uint8_t r2 = (pixelVal2 >> 16) & 0xFF;
@@ -1158,7 +1161,7 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
   bufferSwap(1);
 
   uint32_t pixelVal3 = 0;
-  ok = lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal3);
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal3);
   REQUIRE(ok == FXTRUE);
 
   uint8_t r3 = (pixelVal3 >> 16) & 0xFF;
@@ -1197,7 +1200,7 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
 
   uint32_t pixelVal4_match = 0;
   ok =
-      lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal4_match);
+      GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &pixelVal4_match);
   REQUIRE(ok == FXTRUE);
 
   uint8_t r4_m = (pixelVal4_match >> 16) & 0xFF;
@@ -1220,7 +1223,7 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
   bufferSwap(1);
 
   uint32_t pixelVal4_nomatch = 0;
-  ok = lfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
                      &pixelVal4_nomatch);
   REQUIRE(ok == FXTRUE);
 
@@ -1392,14 +1395,14 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
   // Read back a pixel from the top half (e.g. x=400, y=350) directly from the
   // back buffer It should be solid white: 0xFFFFFFFF
   uint32_t topPixel = 0;
-  FxBool ok = readLfb(GR_BUFFER_BACKBUFFER, 400, 350, 1, 1, 4, &topPixel);
+  FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 400, 350, 1, 1, 4, &topPixel);
   REQUIRE(ok == FXTRUE);
 
   // Read back a pixel from the bottom half (e.g. x=400, y=450) directly from
   // the back buffer It should be black: 0xFF000000 or similar (since alpha is
   // 0)
   uint32_t bottomPixel = 0;
-  ok = readLfb(GR_BUFFER_BACKBUFFER, 400, 450, 1, 1, 4, &bottomPixel);
+  ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 400, 450, 1, 1, 4, &bottomPixel);
   REQUIRE(ok == FXTRUE);
 
   // Unpack colors
@@ -1536,14 +1539,14 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
 
     // Read pixel from Red-only region (150, 400) -> should be Red!
     uint32_t redPixel = 0;
-    FxBool ok = readLfb(GR_BUFFER_BACKBUFFER, 150, 400, 1, 1, 4, &redPixel);
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 400, 1, 1, 4, &redPixel);
     REQUIRE(ok == FXTRUE);
     REQUIRE(redPixel == 0x000000FF);  // Red under ABGR (Alpha = 0)
 
     // Read pixel from Blue-only region (150, 80) -> should be Black
     // (discarded)!
     uint32_t bluePixel = 0;
-    ok = readLfb(GR_BUFFER_BACKBUFFER, 150, 80, 1, 1, 4, &bluePixel);
+    ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 80, 1, 1, 4, &bluePixel);
     REQUIRE(ok == FXTRUE);
     REQUIRE(bluePixel ==
             0xFF000000);  // Opaque Black (discarded, remains at clear color)
@@ -1570,14 +1573,14 @@ TEST_CASE("Glide 2.x: Chromakey, Range Keying & Text Rendering", "[Glide2][Chrom
     // Read pixel from Red-only region (150, 400) -> should be Black
     // (discarded)!
     uint32_t redPixel = 0;
-    FxBool ok = readLfb(GR_BUFFER_BACKBUFFER, 150, 400, 1, 1, 4, &redPixel);
+    FxBool ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 400, 1, 1, 4, &redPixel);
     REQUIRE(ok == FXTRUE);
     REQUIRE(redPixel ==
             0xFF000000);  // Opaque Black (discarded, remains at clear color)
 
     // Read pixel from Blue-only region (150, 80) -> should be Blue!
     uint32_t bluePixel = 0;
-    ok = readLfb(GR_BUFFER_BACKBUFFER, 150, 80, 1, 1, 4, &bluePixel);
+    ok = GlideTestHelpers::TestReadLfbRegion32Dl(handle, GR_BUFFER_BACKBUFFER, 150, 80, 1, 1, 4, &bluePixel);
     REQUIRE(ok == FXTRUE);
     REQUIRE(bluePixel == 0x00FF0000);  // Blue under ABGR (Alpha = 0)
   }
@@ -1774,9 +1777,9 @@ TEST_CASE("Glide 2.x: State Serialization, Anti-Aliasing & Shameless Plug", "[Gl
   // in 16..23) and verify R/B channels were NOT swapped by LFB readback.
   uint32_t redPx = 0;
   uint32_t bluePx = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 100, 100, 1, 1, 4, &redPx) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 100, 100, 1, 1, 4, &redPx) ==
           FXTRUE);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 340, 100, 1, 1, 4, &bluePx) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 340, 100, 1, 1, 4, &bluePx) ==
           FXTRUE);
 
   const uint32_t redR = redPx & 0xFFu;
@@ -1796,7 +1799,7 @@ TEST_CASE("Glide 2.x: State Serialization, Anti-Aliasing & Shameless Plug", "[Gl
   // Also verify the 180x90 shameless plug banner actually drew into the
   // lower-right corner.
   std::vector<uint32_t> bannerPixels(180 * 90, 0);
-  REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 640 - 180, 480 - 90, 180, 90,
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 640 - 180, 480 - 90, 180, 90,
                           180 * 4, bannerPixels.data()) == FXTRUE);
   int nonBlackBannerPixels = 0;
   for (uint32_t px : bannerPixels) {
@@ -1882,7 +1885,7 @@ TEST_CASE("Glide 2.x: State Serialization, Anti-Aliasing & Shameless Plug", "[Gl
 
     grBufferSwap(1);
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4, &px) ==
             FXTRUE);
     REQUIRE(((px >> 8) & 0xFFu) >= 240);  // Green channel from AA triangle
 
@@ -1921,7 +1924,7 @@ TEST_CASE("Glide 2.x: State Serialization, Anti-Aliasing & Shameless Plug", "[Gl
 
       grBufferSwap(1);
       uint32_t px = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 200, 1, 1, 4, &px) ==
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 200, 1, 1, 4, &px) ==
               FXTRUE);
       REQUIRE((px & 0x00FFFFFFu) == (cycleColors[cycle] & 0x00FFFFFFu));
 

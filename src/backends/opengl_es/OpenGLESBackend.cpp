@@ -2119,7 +2119,8 @@ bool OpenGLESBackend::ReadbackAuxDepthToShadow_Locked() {
 
 bool OpenGLESBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                               uint32_t srcWidth, uint32_t srcHeight,
-                              uint32_t dstStride, void* dstData) {
+                              uint32_t dstStride, void* dstData,
+                              LfbReadFormat readFmt) {
   std::lock_guard<std::mutex> lock(m_mutex);
   ScopedFrontContextRelease releaseGuard{*this};
   if (!m_initialized || !m_windowAttached || !EnsureContextCurrent()) {
@@ -2227,15 +2228,16 @@ bool OpenGLESBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
   // --- STEP 2: Convert and copy to client ---
   {
     GLIDE_LFB_STAGE_SCOPE(LfbSubStage::ReadConvert);
+    const bool dstIs32Bit = ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride);
     if (!m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
-                                            srcHeight, dstStride, dstData)) {
+                                            srcHeight, dstStride, dstData,
+                                            readFmt)) {
       return false;
     }
 
     // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
     // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
-    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
-        dstStride >= srcWidth * 4) {
+    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 && dstIs32Bit) {
       auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
       for (uint32_t y = 0; y < srcHeight; ++y) {
         auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);

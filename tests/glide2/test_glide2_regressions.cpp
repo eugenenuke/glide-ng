@@ -1,3 +1,4 @@
+#include "../test_lfb_read32.h"
 // Auto-modularized Glide 2.x Catch2 test suite unit.
 #include <dlfcn.h>
 
@@ -122,9 +123,9 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
     grBufferSwap(0);
 
     uint32_t pxFlat = 0, pxTex = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 100, 100, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 100, 100, 1, 1, 4,
                             &pxFlat) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 300, 100, 1, 1, 4, &pxTex) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 300, 100, 1, 1, 4, &pxTex) ==
             FXTRUE);
 
     // Flat ITRGB_DELTA0 -> constantColor (0, 128, 255)
@@ -172,7 +173,7 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 120, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 120, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 16) & 0xFFu) <= 10);
     CHECK(((px >> 8) & 0xFFu) <= 10);
@@ -231,7 +232,7 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 180, 180, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 180, 180, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 16) & 0xFFu) <= 10);
     CHECK(((px >> 8) & 0xFFu) >= 240);
@@ -274,7 +275,7 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 180, 180, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 180, 180, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 16) & 0xFFu) >= 240);  // Red preserved!
     CHECK(((px >> 8) & 0xFFu) <= 10);
@@ -383,9 +384,9 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t pxLeft = 0, pxRight = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4,
                             &pxLeft) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 250, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 250, 150, 1, 1, 4,
                             &pxRight) == FXTRUE);
 
     // Left must be bright orange (NOT grayscale 1,1,1)
@@ -451,13 +452,13 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t pxBgLeft = 0, pxBgRight = 0, pxObj = 0, pxText = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 100, 240, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 100, 240, 1, 1, 4,
                             &pxBgLeft) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 540, 240, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 540, 240, 1, 1, 4,
                             &pxBgRight) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 210, 240, 1, 1, 4, &pxObj) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 210, 240, 1, 1, 4, &pxObj) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 320, 240, 1, 1, 4,
                             &pxText) == FXTRUE);
 
     // Background left half = Green, right half = Red (proves sow/oow exact!)
@@ -507,9 +508,9 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t pxNegBias = 0, pxPosBias = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 225, 225, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 225, 225, 1, 1, 4,
                             &pxNegBias) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 385, 225, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 385, 225, 1, 1, 4,
                             &pxPosBias) == FXTRUE);
 
     // Negative bias wins -> Red
@@ -551,7 +552,7 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 250, 225, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 250, 225, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 16) & 0xFFu) >= 240);
     CHECK(((px >> 8) & 0xFFu) <= 10);
@@ -593,7 +594,7 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 250, 225, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 250, 225, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 16) & 0xFFu) >= 225);
     CHECK(((px >> 8) & 0xFFu) >= 145);
@@ -650,9 +651,9 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     // by the later black lines since 0.0 < 0.0 fails GR_CMP_LESS).
     uint32_t pxFill = 0;
     uint32_t pxEmpty = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 30, 10, 1, 1, 4, &pxFill) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 30, 10, 1, 1, 4, &pxFill) ==
             FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 90, 10, 1, 1, 4, &pxEmpty) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 90, 10, 1, 1, 4, &pxEmpty) ==
             FXTRUE);
 
     // GR_COLORFORMAT_ARGB -> R=0xA4(164), G=0x78(120), B=0x48(72)
@@ -731,7 +732,7 @@ TEST_CASE("Glide 2.x: Palette Persistence, W-Buffer & Depth Bias Regressions", "
     grBufferSwap(0);
 
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 104, 100, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 104, 100, 1, 1, 4, &px) ==
             FXTRUE);
     CHECK(((px >> 8) & 0xFFu) >= 240);   // GREEN (low mip)
     CHECK(((px >> 16) & 0xFFu) <= 15);   // NOT RED (no 1x1 mip spike!)
@@ -850,7 +851,7 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
 
     auto readPx = [](uint32_t x, uint32_t y) {
       uint32_t px = 0;
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
               FXTRUE);
       return px;
     };
@@ -1099,7 +1100,7 @@ TEST_CASE("Glide 2.x: Combiner-Gated TMU Activation & Subnormal OOW", "[Glide2][
       grBufferSwap(0);
       auto readFront = [](uint32_t x, uint32_t y) {
         uint32_t px = 0u;
-        REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
+        REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, x, y, 1, 1, 4, &px) ==
                 FXTRUE);
         return px;
       };
@@ -1258,9 +1259,9 @@ TEST_CASE("Glide 2.x: RGB_565 Chromakey Uses 3dfx MSB-to-LSB Bit Replication",
       uint32_t pxOpaque = 0;
       const FxU32 keyX = static_cast<FxU32>(cases[idx].x0 + 15.0f);
       const FxU32 centerX = static_cast<FxU32>(cases[idx].x0 + 80.0f);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, keyX, 55, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, keyX, 55, 1, 1, 4,
                               &pxKey) == FXTRUE);
-      REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, centerX, 120, 1, 1, 4,
+      REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, centerX, 120, 1, 1, 4,
                               &pxOpaque) == FXTRUE);
 
       INFO("Backend=" << backendName << " case=" << idx << " pxKey=0x"
@@ -1542,9 +1543,9 @@ TEST_CASE(
     grBufferSwap(0);
 
     uint32_t pxRed = 0, pxGreen = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 4,
                             &pxRed) == FXTRUE);
-    REQUIRE(grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 400, 150, 1, 1, 4,
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_FRONTBUFFER, 400, 150, 1, 1, 4,
                             &pxGreen) == FXTRUE);
 
     INFO("SIMD tier: " << simdTier);
@@ -1615,7 +1616,7 @@ TEST_CASE("Glide 2.x: grTexCombineFunction supports DETAIL and TRILINEAR_ODD/EVE
     grDrawTriangle(&a, &b, &c);
     grDrawTriangle(&a, &c, &d);
     uint32_t px = 0;
-    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
+    REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
             FXTRUE);
     return px;
   };
@@ -1693,7 +1694,7 @@ TEST_CASE("Glide 2.x: GR_COMBINE_LOCAL_DEPTH routes iterated ooz to ACU a_local"
   grDrawTriangle(&a, &c, &d);
 
   uint32_t px = 0;
-  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
+  REQUIRE(GlideTestHelpers::TestReadLfbRegion32(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
           FXTRUE);
   const uint32_t r = (px >> 16) & 0xFFu;
   const uint32_t g = (px >> 8) & 0xFFu;

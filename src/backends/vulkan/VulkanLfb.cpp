@@ -989,7 +989,8 @@ bool VulkanBackend::ReadbackGpuSubRect_Locked(uint32_t buffer, uint32_t srcX,
                                               uint32_t srcY, uint32_t srcWidth,
                                               uint32_t srcHeight,
                                               uint32_t dstStride,
-                                              void* dstData) {
+                                              void* dstData,
+                                              LfbReadFormat readFmt) {
   if (!dstData || srcWidth == 0u || srcHeight == 0u ||
       !m_gpuStagingMaps[m_currentFrameSlot]) {
     return false;
@@ -1069,8 +1070,9 @@ bool VulkanBackend::ReadbackGpuSubRect_Locked(uint32_t buffer, uint32_t srcX,
         static_cast<const uint32_t*>(m_gpuStagingMaps[m_currentFrameSlot]);
     readOk = CpuLfbStaging::ReadPixelsRegion(subPixels, srcWidth, srcHeight, 0u,
                                              0u, srcWidth, srcHeight, dstStride,
-                                             dstData);
-    if (readOk && m_pixelFormatOverride != 0 && dstStride >= srcWidth * 4u) {
+                                             dstData, readFmt);
+    if (readOk && m_pixelFormatOverride != 0 &&
+        ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride)) {
       auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
       for (uint32_t y = 0; y < srcHeight; ++y) {
         auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
@@ -1709,9 +1711,11 @@ bool VulkanBackend::ReadbackAuxDepthToShadow_Locked() {
 
 bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
                             uint32_t srcWidth, uint32_t srcHeight,
-                            uint32_t dstStride, void* dstData) {
+                            uint32_t dstStride, void* dstData,
+                            LfbReadFormat readFmt) {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_initialized || !m_windowAttached) return false;
+  const bool dstIs32Bit = ResolveLfbReadIs32Bit(readFmt, srcWidth, dstStride);
 
   if (buffer == kLfbBufferAux) {
     if (!dstData || srcWidth == 0 || srcHeight == 0) return true;
@@ -1782,7 +1786,7 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
             m_subRectReadbackCountThisFrame[logicalSlot])) {
       ++m_subRectReadbackCountThisFrame[logicalSlot];
       return ReadbackGpuSubRect_Locked(buffer, srcX, srcY, srcWidth, srcHeight,
-                                       dstStride, dstData);
+                                       dstStride, dstData, readFmt);
     }
     ReadbackGpuToStaging_Locked(buffer, /*requireCpuBuffer=*/false);
     m_lfbReadCacheValid[logicalSlot] = true;
@@ -1796,17 +1800,17 @@ bool VulkanBackend::ReadLFB(uint32_t buffer, uint32_t srcX, uint32_t srcY,
             ? m_lfbStaging.ReadRegionFromExternalWithOverlay(
                   buffer,
                   static_cast<const uint32_t*>(m_gpuStagingMaps[gpuSlot]), srcX,
-                  srcY, srcWidth, srcHeight, dstStride, dstData)
+                  srcY, srcWidth, srcHeight, dstStride, dstData, readFmt)
             : m_lfbStaging.ReadRegionWithOverlay(buffer, srcX, srcY, srcWidth,
-                                                 srcHeight, dstStride, dstData);
+                                                 srcHeight, dstStride, dstData,
+                                                 readFmt);
     if (!readOk) {
       return false;
     }
 
     // Swizzle 32-bit client output from canonical ARGB -> active GrColorFormat_t
     // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
-    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 &&
-        dstStride >= srcWidth * 4) {
+    if (m_pixelFormatOverride != 0 && dstData && srcWidth > 0 && dstIs32Bit) {
       auto* outBytes = reinterpret_cast<uint8_t*>(dstData);
       for (uint32_t y = 0; y < srcHeight; ++y) {
         auto* row32 = reinterpret_cast<uint32_t*>(outBytes + y * dstStride);
