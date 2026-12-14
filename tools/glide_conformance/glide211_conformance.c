@@ -110,6 +110,7 @@ G211_DECL_FN(void,   grTexLodBiasValue, (GrChipID_t, float));
 G211_DECL_FN(float,  guFogTableIndexToW, (int));
 G211_DECL_FN(void,   guFogGenerateExp, (GrFog_t[], float));
 G211_DECL_FN(void,   guColorCombineFunction, (GrColorCombineFnc_t));
+G211_DECL_FN(void,   guTexCombineFunction, (GrChipID_t, GrTextureCombineFnc_t));
 G211_DECL_FN(void,   guTexMemReset, (void));
 G211_DECL_FN(FxU32,  guTexMemQueryAvail, (GrChipID_t));
 G211_DECL_FN(GrMipMapId_t, guTexAllocateMemory, (GrChipID_t, FxU8, int, int, GrTextureFormat_t, GrMipMapMode_t, GrLOD_t, GrLOD_t, GrAspectRatio_t, GrTextureClampMode_t, GrTextureClampMode_t, GrTextureFilterMode_t, GrTextureFilterMode_t, float, FxBool));
@@ -185,6 +186,7 @@ static int g211_load_dll(void) {
   BIND211(guFogTableIndexToW, 4);
   BIND211(guFogGenerateExp, 8);
   BIND211(guColorCombineFunction, 4);
+  BIND211(guTexCombineFunction, 8);
   BIND211(guTexMemReset, 0);
   BIND211(guTexMemQueryAvail, 4);
   BIND211(guTexAllocateMemory, 60);
@@ -259,6 +261,7 @@ static int g211_load_dll(void) {
 #  define guFogTableIndexToW         fn_guFogTableIndexToW
 #  define guFogGenerateExp           fn_guFogGenerateExp
 #  define guColorCombineFunction     fn_guColorCombineFunction
+#  define guTexCombineFunction       fn_guTexCombineFunction
 #  define guTexMemReset              fn_guTexMemReset
 #  define guTexMemQueryAvail         fn_guTexMemQueryAvail
 #  define guTexAllocateMemory        fn_guTexAllocateMemory
@@ -561,8 +564,14 @@ static C211Status t_abi_dims(C211Ctx* ctx) {
 
 static C211Status t_abi_tex_range(C211Ctx* ctx) {
   FxU32 lo = grTexMinAddress(GR_TMU0), hi = grTexMaxAddress(GR_TMU0);
-  if ((lo & 7u) != 0u || hi <= lo || (hi - lo) < (1024u * 1024u - 16u)) {
+  if ((lo & 7u) != 0u || (hi & 7u) != 0u || hi <= lo ||
+      (hi - lo) < (1024u * 1024u - 16u)) {
     set_detail(ctx, "invalid TMU0 range [0x%lx..0x%lx]", (unsigned long)lo, (unsigned long)hi);
+    return C211_FAIL;
+  }
+  if (((hi - lo) & 0x1FFFFFu) == 0u) {
+    set_detail(ctx, "TMU0 maxAddress=0x%lx is exact 2MB multiple (expected total_mem - 8)",
+               (unsigned long)hi);
     return C211_FAIL;
   }
   set_detail(ctx, "TMU0=[0x%lx..0x%lx]", (unsigned long)lo, (unsigned long)hi);
@@ -717,6 +726,196 @@ static C211Status t_gu_tex_alloc(C211Ctx* ctx) {
     return C211_FAIL;
   }
   set_detail(ctx, "guTex alloc/budget(%luB)/download/source/render verified", (unsigned long)(av0 - av1));
+  return C211_PASS;
+}
+
+static C211Status t_gu_tex_combine_functions(C211Ctx* ctx) {
+  static uint16_t tex0[16 * 16];
+  static uint16_t tex1[16 * 16];
+  GrTexInfo ti0, ti1;
+  FxU32 addr0, addr1;
+  int dual = (ctx->num_tmu >= 2) ? 1 : 0;
+  int i;
+  uint16_t px[11];
+  uint8_t r0, g0, b0, r1, g1, b1;
+  int oth_r = 255, oth_g = 192, oth_b = 64;
+  GrTextureCombineFnc_t blend_sentinel = GR_TEXTURECOMBINE_ZERO;
+  const GrTextureCombineFnc_t modes[11] = {
+    GR_TEXTURECOMBINE_ZERO,
+    GR_TEXTURECOMBINE_DECAL,
+    GR_TEXTURECOMBINE_OTHER,
+    GR_TEXTURECOMBINE_ADD,
+    GR_TEXTURECOMBINE_MULTIPLY,
+    GR_TEXTURECOMBINE_SUBTRACT,
+    GR_TEXTURECOMBINE_DETAIL,
+    GR_TEXTURECOMBINE_DETAIL_OTHER,
+    GR_TEXTURECOMBINE_TRILINEAR_ODD,
+    GR_TEXTURECOMBINE_TRILINEAR_EVEN,
+    GR_TEXTURECOMBINE_ONE
+  };
+
+#if defined(_WIN32)
+  if (!fn_guTexCombineFunction) {
+    set_detail(ctx, "guTexCombineFunction not exported");
+    return C211_SKIP;
+  }
+#endif
+
+  reset_state();
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+
+  for (i = 0; i < 256; ++i) {
+    tex0[i] = pack565(0, 128, 128);
+    tex1[i] = pack565(255, 192, 64);
+  }
+  addr0 = grTexMinAddress(GR_TMU0);
+  memset(&ti0, 0, sizeof(ti0));
+  ti0.smallLod = GR_LOD_16;
+  ti0.largeLod = GR_LOD_16;
+  ti0.aspectRatio = GR_ASPECT_1x1;
+  ti0.format = GR_TEXFMT_RGB_565;
+  ti0.data = tex0;
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+
+  if (dual) {
+    addr1 = grTexMinAddress(GR_TMU1);
+    memset(&ti1, 0, sizeof(ti1));
+    ti1.smallLod = GR_LOD_16;
+    ti1.largeLod = GR_LOD_16;
+    ti1.aspectRatio = GR_ASPECT_1x1;
+    ti1.format = GR_TEXFMT_RGB_565;
+    ti1.data = tex1;
+    grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXFALSE);
+    guTexCombineFunction(GR_TMU1, GR_TEXTURECOMBINE_DECAL);
+  }
+
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  if (!dual) {
+    uint16_t px_other_probe = 0;
+    guTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_DECAL);
+    guTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_OTHER);
+    draw_quad(400.0f, 20.0f, 448.0f, 68.0f, 0.0f, 1.0f,
+              255, 255, 255, 255, 0.0f, 0.0f, 255.0f, 255.0f);
+    if (!read_bb_px(ctx, 424, 44, &px_other_probe)) return C211_FAIL;
+    unpack565(px_other_probe, &r0, &g0, &b0);
+    oth_r = (int)r0;
+    oth_g = (int)g0;
+    oth_b = (int)b0;
+    blend_sentinel = (oth_r > 128) ? GR_TEXTURECOMBINE_ZERO : GR_TEXTURECOMBINE_ONE;
+  }
+
+  for (i = 0; i < 11; ++i) {
+    float x0 = 20.0f + (float)((i % 6) * 60);
+    float y0 = 20.0f + (float)((i / 6) * 70);
+    GrTextureCombineFnc_t sentinel = blend_sentinel;
+    GrVertex v[4];
+    if (modes[i] == GR_TEXTURECOMBINE_ZERO) sentinel = GR_TEXTURECOMBINE_ONE;
+    else if (modes[i] == GR_TEXTURECOMBINE_DECAL ||
+             modes[i] == GR_TEXTURECOMBINE_ADD ||
+             modes[i] == GR_TEXTURECOMBINE_ONE) sentinel = GR_TEXTURECOMBINE_ZERO;
+    else if (modes[i] == GR_TEXTURECOMBINE_OTHER) sentinel = GR_TEXTURECOMBINE_DECAL;
+    else if (modes[i] == GR_TEXTURECOMBINE_MULTIPLY ||
+             modes[i] == GR_TEXTURECOMBINE_SUBTRACT) sentinel = GR_TEXTURECOMBINE_ONE;
+
+    memset(v, 0, sizeof(v));
+    v[0].x = x0;         v[0].y = y0;         v[0].oow = 1.0f; v[0].r = v[0].g = v[0].b = v[0].a = 255.0f;
+    v[1].x = x0 + 48.0f; v[1].y = y0;         v[1].oow = 1.0f; v[1].r = v[1].g = v[1].b = v[1].a = 255.0f;
+    v[2].x = x0 + 48.0f; v[2].y = y0 + 48.0f; v[2].oow = 1.0f; v[2].r = v[2].g = v[2].b = v[2].a = 255.0f;
+    v[3].x = x0;         v[3].y = y0 + 48.0f; v[3].oow = 1.0f; v[3].r = v[3].g = v[3].b = v[3].a = 255.0f;
+    v[0].tmuvtx[0].sow = 0.0f;   v[0].tmuvtx[0].tow = 0.0f;   v[0].tmuvtx[1].sow = 0.0f;   v[0].tmuvtx[1].tow = 0.0f;
+    v[1].tmuvtx[0].sow = 255.0f; v[1].tmuvtx[0].tow = 0.0f;   v[1].tmuvtx[1].sow = 255.0f; v[1].tmuvtx[1].tow = 0.0f;
+    v[2].tmuvtx[0].sow = 255.0f; v[2].tmuvtx[0].tow = 255.0f; v[2].tmuvtx[1].sow = 255.0f; v[2].tmuvtx[1].tow = 255.0f;
+    v[3].tmuvtx[0].sow = 0.0f;   v[3].tmuvtx[0].tow = 255.0f; v[3].tmuvtx[1].sow = 0.0f;   v[3].tmuvtx[1].tow = 255.0f;
+
+    guTexCombineFunction(GR_TMU0, sentinel);
+    guTexCombineFunction(GR_TMU0, modes[i]);
+    grDrawTriangle(&v[0], &v[1], &v[2]);
+    grDrawTriangle(&v[0], &v[2], &v[3]);
+  }
+
+  for (i = 0; i < 11; ++i) {
+    int sx = 20 + (i % 6) * 60 + 24;
+    int sy = 20 + (i / 6) * 70 + 24;
+    if (!read_bb_px(ctx, sx, sy, &px[i])) return C211_FAIL;
+  }
+
+  if (!near565(px[0], 0, 0, 0, 12)) {
+    set_detail(ctx, "ZERO=0x%04x expected (0,0,0)", (unsigned)px[0]);
+    return C211_FAIL;
+  }
+  if (!near565(px[1], 0, 128, 128, 16)) {
+    set_detail(ctx, "DECAL=0x%04x expected (0,128,128)", (unsigned)px[1]);
+    return C211_FAIL;
+  }
+  if (!near565(px[2], oth_r, oth_g, oth_b, 16)) {
+    set_detail(ctx, "OTHER=0x%04x expected (%d,%d,%d)", (unsigned)px[2], oth_r, oth_g, oth_b);
+    return C211_FAIL;
+  }
+  {
+    int add_r = oth_r;
+    int add_g = (oth_g + 128 > 255) ? 255 : (oth_g + 128);
+    int add_b = (oth_b + 128 > 255) ? 255 : (oth_b + 128);
+    int mul_r = 0;
+    int mul_g = (oth_g * 128) / 255;
+    int mul_b = (oth_b * 128) / 255;
+    int sub_r = oth_r;
+    int sub_g = (oth_g > 128) ? (oth_g - 128) : 0;
+    int sub_b = (oth_b > 128) ? (oth_b - 128) : 0;
+    if (!near565(px[3], add_r, add_g, add_b, 16)) {
+      set_detail(ctx, "ADD=0x%04x expected (%d,%d,%d)", (unsigned)px[3], add_r, add_g, add_b);
+      return C211_FAIL;
+    }
+    if (!near565(px[4], mul_r, mul_g, mul_b, 16)) {
+      set_detail(ctx, "MULTIPLY=0x%04x expected (%d,%d,%d)", (unsigned)px[4], mul_r, mul_g, mul_b);
+      return C211_FAIL;
+    }
+    if (!near565(px[5], sub_r, sub_g, sub_b, 16)) {
+      set_detail(ctx, "SUBTRACT=0x%04x expected (%d,%d,%d)", (unsigned)px[5], sub_r, sub_g, sub_b);
+      return C211_FAIL;
+    }
+  }
+  if (!near565(px[10], 255, 255, 255, 12)) {
+    set_detail(ctx, "ONE=0x%04x expected (255,255,255)", (unsigned)px[10]);
+    return C211_FAIL;
+  }
+
+  {
+    int exp_sr = 0 + oth_r;
+    int exp_sg = 128 + oth_g;
+    int exp_sb = 128 + oth_b;
+    int sr, sg, sb;
+
+    unpack565(px[6], &r0, &g0, &b0);
+    unpack565(px[7], &r1, &g1, &b1);
+    sr = (int)r0 + (int)r1;
+    sg = (int)g0 + (int)g1;
+    sb = (int)b0 + (int)b1;
+    if (abs(sr - exp_sr) > 32 || abs(sg - exp_sg) > 36 || abs(sb - exp_sb) > 32) {
+      set_detail(ctx, "DETAIL=(%u,%u,%u) DETAIL_OTHER=(%u,%u,%u) sum=(%d,%d,%d) expected~(%d,%d,%d)",
+                 r0, g0, b0, r1, g1, b1, sr, sg, sb, exp_sr, exp_sg, exp_sb);
+      return C211_FAIL;
+    }
+
+    unpack565(px[8], &r0, &g0, &b0);
+    unpack565(px[9], &r1, &g1, &b1);
+    sr = (int)r0 + (int)r1;
+    sg = (int)g0 + (int)g1;
+    sb = (int)b0 + (int)b1;
+    if (abs(sr - exp_sr) > 32 || abs(sg - exp_sg) > 36 || abs(sb - exp_sb) > 32) {
+      set_detail(ctx, "TRILINEAR_ODD=(%u,%u,%u) TRILINEAR_EVEN=(%u,%u,%u) sum=(%d,%d,%d) expected~(%d,%d,%d)",
+                 r0, g0, b0, r1, g1, b1, sr, sg, sb, exp_sr, exp_sg, exp_sb);
+      return C211_FAIL;
+    }
+  }
+
+  set_detail(ctx, "all 11 guTexCombineFunction modes (0x0..0xa) verified (%s)",
+             dual ? "dual-TMU" : "single-TMU");
   return C211_PASS;
 }
 
@@ -1237,6 +1436,9 @@ static const C211TestCase kTests[] = {
   { "gu.tex_allocator",        "gu",      "guTex* heap allocator & VRAM budget",
     "guTexMemReset/QueryAvail/AllocateMemory/DownloadMipMap/Source manage TMU0 VRAM and render Cyan",
     "Glide 2.11 Ref Manual (guTex* memory manager)", 1, t_gu_tex_alloc },
+  { "gu.tex_combine_functions","gu",      "all 11 guTexCombineFunction modes (0x0..0xa)",
+    "All 11 guTexCombineFunction enums (ZERO..ONE) program authentic 3dfx TMU combine modes without stale state",
+    "Glide 2.11 Ref Manual (GrTextureCombineFnc_t); 3dfx sst1/glide/src/digutex.c", 1, t_gu_tex_combine_functions },
   { "gu.fb_region_rw",         "gu",      "guFbWriteRegion / guFbReadRegion",
     "guFbWriteRegion and guFbReadRegion transfer 4x4 RGB565 patches accurately",
     "Glide 2.11 Ref Manual (guFbWriteRegion, guFbReadRegion)", 1, t_gu_fb_rw },

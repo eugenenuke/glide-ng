@@ -525,7 +525,35 @@ static ConfStatus test_depth_bias(ConfContext* ctx) {
       return CONF_FAIL;
     }
   }
+#if GLIDE_VERSION == 3
+  /* Authentic 3dfx Glide 3.x (h3/h5 gglide.c) writes ((FxI16)level & 0xFFFF)
+   * into the 16-bit signed zaColor bias register. Titles such as Slave Zero
+   * zero-extend (FxI16)-1 to 65535 (0x0000FFFF); it must pull closer (-1),
+   * NOT push to the far plane as +65535. Use W=40 (oow=0.025) so a 1-LSB
+   * 4:12 shift is >= 2 LSBs even on 24-bit UNORM depth buffers. */
+  {
+    uint16_t px_u16 = 0;
+    grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+    grDepthBufferFunction(GR_CMP_LESS);
+    grDepthBiasLevel(0);
+    grConstantColorValue(0xFF0000FFu);
+    conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 0.025f, 0, 0, 255, 255);
+    grDepthBiasLevel(65535);
+    grConstantColorValue(0xFF00FF00u);
+    conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 0.025f, 0, 255, 0, 255);
+    conf_finish();
+    grDepthBiasLevel(0);
+    if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_u16)) return CONF_FAIL;
+    if (!conf_rgb565_near(px_u16, 0, 255, 0, 8)) {
+      conf_set_detail(ctx, "bias(65535 / 0xFFFF)=0x%04x (expected green via signed 16-bit -1)",
+                      (unsigned)px_u16);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "negative bias pulls closer, positive pushes farther, -1024 log-W & 0xFFFF->-1 ok");
+#else
   conf_set_detail(ctx, "negative bias pulls closer, positive pushes farther, -1024 log-W preserves order");
+#endif
   return CONF_PASS;
 }
 

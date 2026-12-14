@@ -457,6 +457,208 @@ static ConfStatus test_combine_const4_and_texcomb(ConfContext* ctx) {
   conf_set_detail(ctx, "grConstantColorValue4, grTexCombineFunction(DECAL) & ITRGBLighting verified");
   return CONF_PASS;
 }
+
+/* 5c. Exhaustive grTexCombineFunction coverage for all 11 GrTextureCombineFnc_t enums (0x0..0xa) */
+static ConfStatus test_combine_tex_functions(ConfContext* ctx) {
+  static uint16_t tex0[16 * 16];
+  static uint16_t tex1[16 * 16];
+  GrTexInfo ti0, ti1;
+  FxU32 addr0, addr1;
+  int dual = (ctx->caps.num_tmu >= 2) ? 1 : 0;
+  int i;
+  uint16_t px[11];
+  uint8_t r0, g0, b0, r1, g1, b1;
+  int oth_r = 255, oth_g = 192, oth_b = 64;
+  GrTextureCombineFnc_t blend_sentinel = GR_TEXTURECOMBINE_ZERO;
+  const GrTextureCombineFnc_t modes[11] = {
+    GR_TEXTURECOMBINE_ZERO,
+    GR_TEXTURECOMBINE_DECAL,
+    GR_TEXTURECOMBINE_OTHER,
+    GR_TEXTURECOMBINE_ADD,
+    GR_TEXTURECOMBINE_MULTIPLY,
+    GR_TEXTURECOMBINE_SUBTRACT,
+    GR_TEXTURECOMBINE_DETAIL,
+    GR_TEXTURECOMBINE_DETAIL_OTHER,
+    GR_TEXTURECOMBINE_TRILINEAR_ODD,
+    GR_TEXTURECOMBINE_TRILINEAR_EVEN,
+    GR_TEXTURECOMBINE_ONE
+  };
+
+  if (!G2_HAS_OPTIONAL_FUNC(grTexCombineFunction)) {
+    conf_set_detail(ctx, "grTexCombineFunction not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* TMU0 (local) = (0, 128, 128), TMU1 (other) = (255, 192, 64) */
+  for (i = 0; i < 256; ++i) {
+    tex0[i] = conf_pack_rgb565(0, 128, 128);
+    tex1[i] = conf_pack_rgb565(255, 192, 64);
+  }
+  addr0 = grTexMinAddress(GR_TMU0);
+  memset(&ti0, 0, sizeof(ti0));
+  ti0.largeLod = CONF_LOD_16;
+  ti0.smallLod = CONF_LOD_16;
+  ti0.aspectRatio = CONF_ASPECT_1x1;
+  ti0.format = GR_TEXFMT_RGB_565;
+  ti0.data = tex0;
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+
+  if (dual) {
+    addr1 = grTexMinAddress(GR_TMU1);
+    memset(&ti1, 0, sizeof(ti1));
+    ti1.largeLod = CONF_LOD_16;
+    ti1.smallLod = CONF_LOD_16;
+    ti1.aspectRatio = CONF_ASPECT_1x1;
+    ti1.format = GR_TEXFMT_RGB_565;
+    ti1.data = tex1;
+    grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXFALSE);
+    grTexCombineFunction(GR_TMU1, GR_TEXTURECOMBINE_DECAL);
+  }
+
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  /* On single-TMU hardware, upstream c_other is spec-undefined (typically black
+   * or white). Measure OTHER first (preceded by DECAL) so downstream assertions
+   * and sentinels adapt cleanly without false positives. */
+  if (!dual) {
+    uint16_t px_other_probe = 0;
+    grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_DECAL);
+    grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_OTHER);
+    conf_draw_tex_quad(400.0f, 20.0f, 448.0f, 68.0f, 0.0f, 1.0f,
+                       255, 255, 255, 255, 0.0f, 0.0f, 255.0f, 255.0f);
+    conf_finish();
+    if (!conf_read_backbuffer_pixel(ctx, 424, 44, &px_other_probe)) {
+      return CONF_FAIL;
+    }
+    conf_unpack_rgb565(px_other_probe, &r0, &g0, &b0);
+    oth_r = (int)r0;
+    oth_g = (int)g0;
+    oth_b = (int)b0;
+    blend_sentinel = (oth_r > 128) ? GR_TEXTURECOMBINE_ZERO : GR_TEXTURECOMBINE_ONE;
+  }
+
+  for (i = 0; i < 11; ++i) {
+    float x0 = 20.0f + (float)((i % 6) * 60);
+    float y0 = 20.0f + (float)((i / 6) * 70);
+    GrTextureCombineFnc_t sentinel = blend_sentinel;
+    if (modes[i] == GR_TEXTURECOMBINE_ZERO) sentinel = GR_TEXTURECOMBINE_ONE;
+    else if (modes[i] == GR_TEXTURECOMBINE_DECAL ||
+             modes[i] == GR_TEXTURECOMBINE_ADD ||
+             modes[i] == GR_TEXTURECOMBINE_ONE) sentinel = GR_TEXTURECOMBINE_ZERO;
+    else if (modes[i] == GR_TEXTURECOMBINE_OTHER) sentinel = GR_TEXTURECOMBINE_DECAL;
+    else if (modes[i] == GR_TEXTURECOMBINE_MULTIPLY ||
+             modes[i] == GR_TEXTURECOMBINE_SUBTRACT) sentinel = GR_TEXTURECOMBINE_ONE;
+
+    /* Reset to a distinct sentinel first so an unimplemented enum cannot pass on stale state */
+    grTexCombineFunction(GR_TMU0, sentinel);
+    grTexCombineFunction(GR_TMU0, modes[i]);
+    if (dual) {
+      conf_draw_tex2_quad(x0, y0, x0 + 48.0f, y0 + 48.0f, 0.0f, 1.0f,
+                          255, 255, 255, 255,
+                          0.0f, 0.0f, 255.0f, 255.0f,
+                          0.0f, 0.0f, 255.0f, 255.0f);
+    } else {
+      conf_draw_tex_quad(x0, y0, x0 + 48.0f, y0 + 48.0f, 0.0f, 1.0f,
+                         255, 255, 255, 255,
+                         0.0f, 0.0f, 255.0f, 255.0f);
+    }
+  }
+  conf_finish();
+
+  for (i = 0; i < 11; ++i) {
+    int sx = 20 + (i % 6) * 60 + 24;
+    int sy = 20 + (i / 6) * 70 + 24;
+    if (!conf_read_backbuffer_pixel(ctx, sx, sy, &px[i])) {
+      return CONF_FAIL;
+    }
+    conf_sig_mix_u32(ctx, (uint32_t)px[i]);
+  }
+
+  /* Exact modes: ZERO(0), DECAL(1), OTHER(2), ADD(3), MULTIPLY(4), SUBTRACT(5), ONE(10) */
+  if (!conf_rgb565_near(px[0], 0, 0, 0, 12)) {
+    conf_set_detail(ctx, "ZERO=0x%04x expected (0,0,0)", (unsigned)px[0]);
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px[1], 0, 128, 128, 16)) {
+    conf_set_detail(ctx, "DECAL=0x%04x expected (0,128,128)", (unsigned)px[1]);
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px[2], (uint8_t)oth_r, (uint8_t)oth_g, (uint8_t)oth_b, 16)) {
+    conf_set_detail(ctx, "OTHER=0x%04x expected (%d,%d,%d)", (unsigned)px[2], oth_r, oth_g, oth_b);
+    return CONF_FAIL;
+  }
+  {
+    int add_r = oth_r;
+    int add_g = (oth_g + 128 > 255) ? 255 : (oth_g + 128);
+    int add_b = (oth_b + 128 > 255) ? 255 : (oth_b + 128);
+    int mul_r = 0;
+    int mul_g = (oth_g * 128) / 255;
+    int mul_b = (oth_b * 128) / 255;
+    int sub_r = oth_r;
+    int sub_g = (oth_g > 128) ? (oth_g - 128) : 0;
+    int sub_b = (oth_b > 128) ? (oth_b - 128) : 0;
+    if (!conf_rgb565_near(px[3], (uint8_t)add_r, (uint8_t)add_g, (uint8_t)add_b, 16)) {
+      conf_set_detail(ctx, "ADD=0x%04x expected (%d,%d,%d)", (unsigned)px[3], add_r, add_g, add_b);
+      return CONF_FAIL;
+    }
+    if (!conf_rgb565_near(px[4], (uint8_t)mul_r, (uint8_t)mul_g, (uint8_t)mul_b, 16)) {
+      conf_set_detail(ctx, "MULTIPLY=0x%04x expected (%d,%d,%d)", (unsigned)px[4], mul_r, mul_g, mul_b);
+      return CONF_FAIL;
+    }
+    if (!conf_rgb565_near(px[5], (uint8_t)sub_r, (uint8_t)sub_g, (uint8_t)sub_b, 16)) {
+      conf_set_detail(ctx, "SUBTRACT=0x%04x expected (%d,%d,%d)", (unsigned)px[5], sub_r, sub_g, sub_b);
+      return CONF_FAIL;
+    }
+  }
+  if (!conf_rgb565_near(px[10], 255, 255, 255, 12)) {
+    conf_set_detail(ctx, "ONE=0x%04x expected (255,255,255)", (unsigned)px[10]);
+    return CONF_FAIL;
+  }
+
+  /* Complementary blend pairs:
+   *   DETAIL(6) + DETAIL_OTHER(7) == local + other
+   *   TRILINEAR_ODD(8) + TRILINEAR_EVEN(9) == local + other */
+  {
+    int exp_sr = 0 + oth_r;
+    int exp_sg = 128 + oth_g;
+    int exp_sb = 128 + oth_b;
+    int sr, sg, sb;
+
+    conf_unpack_rgb565(px[6], &r0, &g0, &b0);
+    conf_unpack_rgb565(px[7], &r1, &g1, &b1);
+    sr = (int)r0 + (int)r1;
+    sg = (int)g0 + (int)g1;
+    sb = (int)b0 + (int)b1;
+    if (abs(sr - exp_sr) > 32 || abs(sg - exp_sg) > 36 || abs(sb - exp_sb) > 32) {
+      conf_set_detail(ctx, "DETAIL=(%u,%u,%u) DETAIL_OTHER=(%u,%u,%u) sum=(%d,%d,%d) expected~(%d,%d,%d)",
+                      r0, g0, b0, r1, g1, b1, sr, sg, sb, exp_sr, exp_sg, exp_sb);
+      return CONF_FAIL;
+    }
+
+    conf_unpack_rgb565(px[8], &r0, &g0, &b0);
+    conf_unpack_rgb565(px[9], &r1, &g1, &b1);
+    sr = (int)r0 + (int)r1;
+    sg = (int)g0 + (int)g1;
+    sb = (int)b0 + (int)b1;
+    if (abs(sr - exp_sr) > 32 || abs(sg - exp_sg) > 36 || abs(sb - exp_sb) > 32) {
+      conf_set_detail(ctx, "TRILINEAR_ODD=(%u,%u,%u) TRILINEAR_EVEN=(%u,%u,%u) sum=(%d,%d,%d) expected~(%d,%d,%d)",
+                      r0, g0, b0, r1, g1, b1, sr, sg, sb, exp_sr, exp_sg, exp_sb);
+      return CONF_FAIL;
+    }
+  }
+
+  conf_set_detail(ctx, "all 11 grTexCombineFunction modes (0x0..0xa) verified (%s)",
+                  dual ? "dual-TMU" : "single-TMU");
+  return CONF_PASS;
+}
 #endif
 
 static const ConfTestCase kCombineFogTests[] = {
@@ -466,6 +668,7 @@ static const ConfTestCase kCombineFogTests[] = {
   { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
 #if GLIDE_VERSION == 2
   { "combine.const4_and_texcomb","combine","grConstantColorValue4 & grTexCombineFunc", 1, test_combine_const4_and_texcomb, 0 },
+  { "combine.tex_combine_functions","combine","all 11 grTexCombineFunction modes (0x0..0xa)", 1, test_combine_tex_functions, 0 },
 #endif
   { "fog.table",             "fog",     "GR_FOG_WITH_TABLE near/mid/far",           1, test_fog_table,             0 },
 #if GLIDE_VERSION == 2

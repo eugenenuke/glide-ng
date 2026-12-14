@@ -339,10 +339,24 @@ static ConfStatus test_abi_screen_dimensions(ConfContext* ctx) {
 #endif
 }
 
-/* 4. TMU texture address bounds & alignment */
+/* 4. TMU texture address bounds & alignment
+ * Authentic 3dfx ditex.c (sst1/cvg: total_mem - 8; h3/h5: total_mem - 16):
+ * grTexMaxAddress returns the last valid aligned texture start address,
+ * strictly less than total_mem and never an exact 2 MB multiple (Slave Zero's
+ * 3dfx.dll computes num_banks = (int)((max - min) / 2MB + 1) and spins
+ * forever on a 0-byte trailing bank if (max - min) % 2MB == 0).
+ */
 static ConfStatus test_abi_tex_address_range(ConfContext* ctx) {
   FxU32 min0 = grTexMinAddress(GR_TMU0);
   FxU32 max0 = grTexMaxAddress(GR_TMU0);
+  FxU32 align = 8u;
+#if GLIDE_VERSION == 3
+  FxI32 q_align = 0, q_mem = 0;
+  if (grGet(GR_TEXTURE_ALIGN, 4, &q_align) == 4 && q_align > 0) {
+    align = (FxU32)q_align;
+  }
+  grGet(GR_MEMORY_TMU, 4, &q_mem);
+#endif
   if (max0 <= min0) {
     conf_set_detail(ctx, "TMU0 invalid range: min=0x%lx max=0x%lx",
                     (unsigned long)min0, (unsigned long)max0);
@@ -352,6 +366,25 @@ static ConfStatus test_abi_tex_address_range(ConfContext* ctx) {
     conf_set_detail(ctx, "TMU0 minAddress=0x%lx not 8-byte aligned", (unsigned long)min0);
     return CONF_FAIL;
   }
+  if ((max0 % align) != 0u) {
+    conf_set_detail(ctx, "TMU0 maxAddress=0x%lx not %lu-byte aligned",
+                    (unsigned long)max0, (unsigned long)align);
+    return CONF_FAIL;
+  }
+  if (((max0 - min0) & 0x1FFFFFu) == 0u) {
+    conf_set_detail(ctx,
+                    "TMU0 maxAddress=0x%lx is exact 2MB multiple (expected total_mem - %lu)",
+                    (unsigned long)max0, (unsigned long)align);
+    return CONF_FAIL;
+  }
+#if GLIDE_VERSION == 3
+  if (q_mem > 0 && max0 >= (FxU32)q_mem) {
+    conf_set_detail(ctx,
+                    "TMU0 maxAddress=0x%lx >= GR_MEMORY_TMU=0x%lx (expected total_mem - %lu)",
+                    (unsigned long)max0, (unsigned long)q_mem, (unsigned long)align);
+    return CONF_FAIL;
+  }
+#endif
   if (ctx->caps.num_tmu >= 2) {
     FxU32 min1 = grTexMinAddress(GR_TMU1);
     FxU32 max1 = grTexMaxAddress(GR_TMU1);
@@ -360,12 +393,20 @@ static ConfStatus test_abi_tex_address_range(ConfContext* ctx) {
                       (unsigned long)min1, (unsigned long)max1);
       return CONF_FAIL;
     }
-    conf_set_detail(ctx, "TMU0=[0x%lx..0x%lx] TMU1=[0x%lx..0x%lx]",
+    if ((max1 % align) != 0u || ((max1 - min1) & 0x1FFFFFu) == 0u) {
+      conf_set_detail(ctx,
+                      "TMU1 maxAddress=0x%lx invalid (must be %lu-byte aligned and not exact 2MB multiple)",
+                      (unsigned long)max1, (unsigned long)align);
+      return CONF_FAIL;
+    }
+    conf_set_detail(ctx, "TMU0=[0x%lx..0x%lx] TMU1=[0x%lx..0x%lx] (align=%lu)",
                     (unsigned long)min0, (unsigned long)max0,
-                    (unsigned long)min1, (unsigned long)max1);
+                    (unsigned long)min1, (unsigned long)max1,
+                    (unsigned long)align);
   } else {
-    conf_set_detail(ctx, "TMU0=[0x%lx..0x%lx] (1 TMU)",
-                    (unsigned long)min0, (unsigned long)max0);
+    conf_set_detail(ctx, "TMU0=[0x%lx..0x%lx] (1 TMU, align=%lu)",
+                    (unsigned long)min0, (unsigned long)max0,
+                    (unsigned long)align);
   }
   return CONF_PASS;
 }
