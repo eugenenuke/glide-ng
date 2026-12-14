@@ -1723,6 +1723,105 @@ static ConfStatus test_raster_clip_coords_frustum(ConfContext* ctx) {
   conf_set_detail(ctx, "GR_CLIP_COORDS frustum-straddling triangle clipped cleanly");
   return CONF_PASS;
 }
+
+/* 20d. Glide 3.x GR_PARAM_PARGB packed color & per-TMU GR_PARAM_Q0/Q1 */
+static ConfStatus test_raster_vertex_layout_pargb_and_q01(ConfContext* ctx) {
+  typedef struct PargbVert {
+    float x, y;
+    uint32_t pargb;
+    float q0, s0, t0;
+    float q1, s1, t1;
+  } PargbVert;
+  static uint8_t saved_layout[1024];
+  static uint16_t tex0[16 * 16];
+  static uint16_t tex1[16 * 16];
+  GrTexInfo ti0, ti1;
+  PargbVert v[4];
+  uint16_t px_pargb = 0, px_q01 = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
+  memset(saved_layout, 0, sizeof(saved_layout));
+  grGlideGetVertexLayout(saved_layout);
+
+  grReset(GR_VERTEX_PARAMETER);
+  grVertexLayout(GR_PARAM_XY,    (FxI32)offsetof(PargbVert, x),     GR_PARAM_ENABLE);
+  grVertexLayout(GR_PARAM_PARGB, (FxI32)offsetof(PargbVert, pargb), GR_PARAM_ENABLE);
+  grVertexLayout(GR_PARAM_Q0,    (FxI32)offsetof(PargbVert, q0),    GR_PARAM_ENABLE);
+  grVertexLayout(GR_PARAM_ST0,   (FxI32)offsetof(PargbVert, s0),    GR_PARAM_ENABLE);
+  if (ctx->caps.num_tmu >= 2) {
+    grVertexLayout(GR_PARAM_Q1,  (FxI32)offsetof(PargbVert, q1),    GR_PARAM_ENABLE);
+    grVertexLayout(GR_PARAM_ST1, (FxI32)offsetof(PargbVert, s1),    GR_PARAM_ENABLE);
+  }
+
+  /* 1. GR_PARAM_PARGB = 0x80FF0000 (50% Red) over Blue bg -> (128, 0, 128) */
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  memset(v, 0, sizeof(v));
+  v[0].x = 20;  v[0].y = 20;  v[0].pargb = 0x80FF0000u; v[0].q0 = 1.0f; v[0].q1 = 0.5f;
+  v[1].x = 80;  v[1].y = 20;  v[1].pargb = 0x80FF0000u; v[1].q0 = 1.0f; v[1].q1 = 0.5f;
+  v[2].x = 80;  v[2].y = 80;  v[2].pargb = 0x80FF0000u; v[2].q0 = 1.0f; v[2].q1 = 0.5f;
+  v[3].x = 20;  v[3].y = 80;  v[3].pargb = 0x80FF0000u; v[3].q0 = 1.0f; v[3].q1 = 0.5f;
+  grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, v, (FxU32)sizeof(PargbVert));
+
+  /* 2. Per-TMU Q0=1.0 vs Q1=0.5 (if dual-TMU) */
+  if (ctx->caps.num_tmu >= 2) {
+    FxU32 a0 = grTexMinAddress(GR_TMU0), a1 = grTexMinAddress(GR_TMU1);
+    for (i = 0; i < 256; ++i) {
+      tex0[i] = ((i % 16) < 8) ? conf_pack_rgb565(255, 0, 0) : conf_pack_rgb565(0, 0, 0);
+      tex1[i] = ((i % 16) >= 8) ? conf_pack_rgb565(0, 255, 0) : conf_pack_rgb565(0, 0, 0);
+    }
+    memset(&ti0, 0, sizeof(ti0)); memset(&ti1, 0, sizeof(ti1));
+    ti0.largeLodLog2 = CONF_LOD_16; ti0.smallLodLog2 = CONF_LOD_16; ti0.aspectRatioLog2 = CONF_ASPECT_1x1;
+    ti1.largeLodLog2 = CONF_LOD_16; ti1.smallLodLog2 = CONF_LOD_16; ti1.aspectRatioLog2 = CONF_ASPECT_1x1;
+    ti0.format = GR_TEXFMT_RGB_565; ti0.data = tex0;
+    ti1.format = GR_TEXFMT_RGB_565; ti1.data = tex1;
+    grTexDownloadMipMap(GR_TMU0, a0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+    grTexDownloadMipMap(GR_TMU1, a1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexSource(GR_TMU0, a0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+    grTexSource(GR_TMU1, a1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+    grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+    grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER_ADD_LOCAL, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+    grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                   GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+    grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+
+    /* TMU0 samples u0=0.25 (Red: s0=64, q0=1.0); TMU1 samples u1=0.75 (Green: s1=96, q1=0.5 -> s1/q1=192) -> Yellow! */
+    v[0].x = 100; v[0].y = 20; v[0].q0 = 1.0f; v[0].s0 = 64.0f; v[0].t0 = 64.0f; v[0].q1 = 0.5f; v[0].s1 = 96.0f; v[0].t1 = 32.0f;
+    v[1].x = 160; v[1].y = 20; v[1].q0 = 1.0f; v[1].s0 = 64.0f; v[1].t0 = 64.0f; v[1].q1 = 0.5f; v[1].s1 = 96.0f; v[1].t1 = 32.0f;
+    v[2].x = 160; v[2].y = 80; v[2].q0 = 1.0f; v[2].s0 = 64.0f; v[2].t0 = 64.0f; v[2].q1 = 0.5f; v[2].s1 = 96.0f; v[2].t1 = 32.0f;
+    v[3].x = 100; v[3].y = 80; v[3].q0 = 1.0f; v[3].s0 = 64.0f; v[3].t0 = 64.0f; v[3].q1 = 0.5f; v[3].s1 = 96.0f; v[3].t1 = 32.0f;
+    grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, v, (FxU32)sizeof(PargbVert));
+  }
+
+  grGlideSetVertexLayout(saved_layout);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 50, 50, &px_pargb)) return CONF_FAIL;
+  if (!conf_rgb565_near(px_pargb, 128, 0, 128, 22)) {
+    uint8_t r, g, b;
+    conf_unpack_rgb565(px_pargb, &r, &g, &b);
+    conf_set_detail(ctx, "PARGB=(%u,%u,%u) exp (128,0,128)", r, g, b);
+    return CONF_FAIL;
+  }
+  if (ctx->caps.num_tmu >= 2) {
+    if (!conf_read_backbuffer_pixel(ctx, 130, 50, &px_q01)) return CONF_FAIL;
+    if (!conf_rgb565_near(px_q01, 255, 255, 0, 16)) {
+      conf_set_detail(ctx, "Q0/Q1 dual-TMU=0x%04x exp Yellow(0xffe0)", (unsigned)px_q01);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "GR_PARAM_PARGB & per-TMU GR_PARAM_Q0/Q1 verified");
+  return CONF_PASS;
+}
 #endif
 
 #if GLIDE_VERSION == 2
@@ -1833,6 +1932,7 @@ static const ConfTestCase kRasterTests[] = {
   { "raster.clip_coords_viewport",     "raster", "GR_CLIP_COORDS + grViewport transform",  1, test_raster_clip_coords_viewport,       0 },
   { "raster.vertex_array_indirect",    "raster", "grDrawVertexArray ptrs[] & grEnable",    1, test_raster_vertex_array_indirect,      0 },
   { "raster.clip_coords_frustum",      "raster", "GR_CLIP_COORDS 3D frustum clipping",     1, test_raster_clip_coords_frustum,        0 },
+  { "raster.vertex_layout_pargb_and_q01","raster","GR_PARAM_PARGB & per-TMU Q0/Q1",        1, test_raster_vertex_layout_pargb_and_q01,0 },
 #endif
   { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
   { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },

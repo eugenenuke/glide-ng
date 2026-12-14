@@ -150,6 +150,9 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "raster.clip_coords_frustum",
     "GR_CLIP_COORDS frustum-straddling triangle clips cleanly across X=+-W and fills interior without corruption",
     "Glide 3.0 Ref Manual (grCoordinateSpace, GR_CLIP_COORDS)" },
+  { "raster.vertex_layout_pargb_and_q01",
+    "GR_PARAM_PARGB unpacks packed 32-bit ARGB color+alpha and per-TMU GR_PARAM_Q0/Q1 project TMU0 and TMU1 UVs independently",
+    "Glide 3.0 Ref Manual (grVertexLayout, GR_PARAM_PARGB, GR_PARAM_Q0/Q1)" },
   { "raster.dither_modes",
     "GR_DITHER_DISABLE produces uniform RGB565 quantization while GR_DITHER_4x4 introduces spatial dithering on mid-tones",
     "Glide 2.4/3.x Ref Manual (grDitherMode); 3dfx SST-1 4x4 Bayer matrix" },
@@ -285,6 +288,9 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "lfb.write_region_pipeline",
     "grLfbWriteRegion converts 555/1555/888/8888 formats accurately and honors pixelPipeline=FXTRUE (clip, chromakey, blend) in Glide 3.x",
     "Glide 2.4/3.x Ref Manual (grLfbWriteRegion)" },
+  { "lfb.read_origin_lower_left",
+    "grLfbLock(GR_LFB_READ_ONLY, ..., GR_ORIGIN_LOWER_LEFT) flips row addressing vertically (upper-left y=70 -> row 409)",
+    "Glide 2.4/3.x Ref Manual (grLfbLock, GR_ORIGIN_LOWER_LEFT)" },
 
   /* --- Textures & TMU --- */
   { "tex.uncompressed_formats",
@@ -368,6 +374,18 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "tex.alpha_formats_blend",
     "Alpha-bearing texture formats (AP_88, ARGB_8332, ARGB_1555, ALPHA_8) accurately drive alpha blend and alpha test",
     "Glide 2.4/3.x Ref Manual (GrTextureFormat_t alpha channels)" },
+  { "tex.perspective_correction",
+    "Varying vertex oow (1.0 -> 0.25) with premultiplied sow=s*oow interpolates hyperbolically (midpoint u=0.20, not affine 0.50)",
+    "Glide 2.4/3.x Programming Guide (Perspective-correct texture mapping)" },
+  { "tex.tmu_combine_advanced",
+    "Dual-TMU grTexCombine rgbInvert on TMU0/TMU1 and alpha-driven TMU0 lerp (LOCAL/1-LOCAL/OTHER_ALPHA) match 3dfx equations",
+    "Glide 2.4/3.x Programming Guide (TMU Texture Combine Unit)" },
+  { "tex.aspect_ratios_all",
+    "All 7 GrAspectRatio_t modes (8x1..1x8) scale short-axis S/T coordinates by 256 >> k accurately",
+    "Glide 2.4/3.x Programming Guide (Non-square texture aspect ratios)" },
+  { "tex.chromakey_palette_and_premod",
+    "Paletted GR_TEXFMT_P_8 chromakey compares pre-modulation c_other palette RGB against grChromakeyValue",
+    "Glide 2.4/3.x Ref Manual (grChromakeyMode, GR_TEXFMT_P_8)" },
 
   /* --- VSA-100 / Glide 3.x Extensions --- */
   { "ext.vsa100_dxt1",
