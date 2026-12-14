@@ -69,6 +69,7 @@ G211_DECL_FN(void,   grClipWindow, (FxU32, FxU32, FxU32, FxU32));
 G211_DECL_FN(void,   grCullMode, (GrCullMode_t));
 G211_DECL_FN(void,   grDitherMode, (GrDitherMode_t));
 G211_DECL_FN(void,   grConstantColorValue, (GrColor_t));
+G211_DECL_FN(void,   grConstantColorValue4, (float, float, float, float));
 G211_DECL_FN(void,   grColorCombine, (GrCombineFunction_t, GrCombineFactor_t, GrCombineLocal_t, GrCombineOther_t, FxBool));
 G211_DECL_FN(void,   grAlphaCombine, (GrCombineFunction_t, GrCombineFactor_t, GrCombineLocal_t, GrCombineOther_t, FxBool));
 G211_DECL_FN(void,   grAlphaBlendFunction, (GrAlphaBlendFnc_t, GrAlphaBlendFnc_t, GrAlphaBlendFnc_t, GrAlphaBlendFnc_t));
@@ -110,6 +111,7 @@ G211_DECL_FN(void,   grTexLodBiasValue, (GrChipID_t, float));
 G211_DECL_FN(float,  guFogTableIndexToW, (int));
 G211_DECL_FN(void,   guFogGenerateExp, (GrFog_t[], float));
 G211_DECL_FN(void,   guColorCombineFunction, (GrColorCombineFnc_t));
+G211_DECL_FN(void,   guAlphaSource, (GrAlphaSource_t));
 G211_DECL_FN(void,   guTexCombineFunction, (GrChipID_t, GrTextureCombineFnc_t));
 G211_DECL_FN(void,   guTexMemReset, (void));
 G211_DECL_FN(FxU32,  guTexMemQueryAvail, (GrChipID_t));
@@ -145,6 +147,7 @@ static int g211_load_dll(void) {
   BIND211(grCullMode, 4);
   BIND211(grDitherMode, 4);
   BIND211(grConstantColorValue, 4);
+  BIND211(grConstantColorValue4, 16);
   BIND211(grColorCombine, 20);
   BIND211(grAlphaCombine, 20);
   BIND211(grAlphaBlendFunction, 16);
@@ -186,6 +189,7 @@ static int g211_load_dll(void) {
   BIND211(guFogTableIndexToW, 4);
   BIND211(guFogGenerateExp, 8);
   BIND211(guColorCombineFunction, 4);
+  BIND211(guAlphaSource, 4);
   BIND211(guTexCombineFunction, 8);
   BIND211(guTexMemReset, 0);
   BIND211(guTexMemQueryAvail, 4);
@@ -220,6 +224,7 @@ static int g211_load_dll(void) {
 #  define grCullMode                 fn_grCullMode
 #  define grDitherMode               fn_grDitherMode
 #  define grConstantColorValue       fn_grConstantColorValue
+#  define grConstantColorValue4      fn_grConstantColorValue4
 #  define grColorCombine             fn_grColorCombine
 #  define grAlphaCombine             fn_grAlphaCombine
 #  define grAlphaBlendFunction       fn_grAlphaBlendFunction
@@ -261,6 +266,7 @@ static int g211_load_dll(void) {
 #  define guFogTableIndexToW         fn_guFogTableIndexToW
 #  define guFogGenerateExp           fn_guFogGenerateExp
 #  define guColorCombineFunction     fn_guColorCombineFunction
+#  define guAlphaSource              fn_guAlphaSource
 #  define guTexCombineFunction       fn_guTexCombineFunction
 #  define guTexMemReset              fn_guTexMemReset
 #  define guTexMemQueryAvail         fn_guTexMemQueryAvail
@@ -1396,6 +1402,135 @@ static C211Status t_tex_filter_mip(C211Ctx* ctx) {
   return C211_PASS;
 }
 
+static C211Status t_gu_color_combine_all(C211Ctx* ctx) {
+  static uint16_t tex4444[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px[17];
+  int i;
+  const GrColorCombineFnc_t modes[17] = {
+    GR_COLORCOMBINE_ZERO,
+    GR_COLORCOMBINE_CCRGB,
+    GR_COLORCOMBINE_ITRGB,
+    GR_COLORCOMBINE_ITRGB_DELTA0,
+    GR_COLORCOMBINE_DECAL_TEXTURE,
+    GR_COLORCOMBINE_TEXTURE_TIMES_CCRGB,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB_DELTA0,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB_ADD_ALPHA,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ALPHA,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ALPHA_ADD_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_ADD_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_SUB_ITRGB,
+    GR_COLORCOMBINE_CCRGB_BLEND_ITRGB_ON_TEXALPHA,
+    GR_COLORCOMBINE_DIFF_SPEC_A,
+    GR_COLORCOMBINE_DIFF_SPEC_B,
+    GR_COLORCOMBINE_ONE
+  };
+  const uint8_t exp_rgb[17][3] = {
+    {   0,   0,   0 }, { 200,  64,  32 }, {  64, 128, 200 }, { 200,  64,  32 },
+    {  68, 204, 136 }, {  53,  51,  17 }, {  17, 102, 107 }, {  53,  51,  17 },
+    { 145, 230, 235 }, {  34, 102,  68 }, {  98, 230, 255 }, { 132, 255, 255 },
+    {   4,  76,   0 }, { 127,  98, 122 }, {  98, 230, 255 }, { 145, 230, 235 },
+    { 255, 255, 255 }
+  };
+
+  reset_state();
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  for (i = 0; i < 256; ++i) tex4444[i] = 0x84C8u;
+  memset(&ti, 0, sizeof(ti));
+  ti.smallLod = GR_LOD_16; ti.largeLod = GR_LOD_16; ti.aspectRatio = GR_ASPECT_1x1;
+  ti.format = GR_TEXFMT_ARGB_4444; ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grConstantColorValue(0x80C84020u);
+  grConstantColorValue4(128.0f, 200.0f, 64.0f, 32.0f);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  for (i = 0; i < 17; ++i) {
+    float x0 = 20.0f + (float)((i % 6) * 60);
+    float y0 = 20.0f + (float)((i / 6) * 60);
+    GrColorCombineFnc_t sent = (modes[i] == GR_COLORCOMBINE_ZERO)
+        ? GR_COLORCOMBINE_ONE : GR_COLORCOMBINE_ZERO;
+    guColorCombineFunction(sent);
+    guColorCombineFunction(modes[i]);
+    draw_quad(x0, y0, x0 + 44.0f, y0 + 44.0f, 0.0f, 1.0f,
+              64, 128, 200, 128, 0.0f, 0.0f, 255.0f, 255.0f);
+  }
+  for (i = 0; i < 17; ++i) {
+    if (!read_bb_px(ctx, 20 + (i % 6) * 60 + 22, 20 + (i / 6) * 60 + 22, &px[i])) return C211_FAIL;
+    sig_mix(ctx, (uint32_t)px[i]);
+    if (!near565(px[i], exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2], 22)) {
+      uint8_t r, g, b;
+      unpack565(px[i], &r, &g, &b);
+      set_detail(ctx, "mode 0x%x=(%u,%u,%u) exp (%u,%u,%u)",
+                 (unsigned)modes[i], r, g, b,
+                 exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2]);
+      return C211_FAIL;
+    }
+  }
+  set_detail(ctx, "all 17 guColorCombineFunction modes (0x0..0x10) verified");
+  return C211_PASS;
+}
+
+static C211Status t_gu_alpha_source_all(C211Ctx* ctx) {
+  static uint16_t tex4444[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px[4];
+  int i;
+  const GrAlphaSource_t modes[4] = {
+    GR_ALPHASOURCE_CC_ALPHA,
+    GR_ALPHASOURCE_ITERATED_ALPHA,
+    GR_ALPHASOURCE_TEXTURE_ALPHA,
+    GR_ALPHASOURCE_TEXTURE_ALPHA_TIMES_ITERATED_ALPHA
+  };
+  const uint8_t exp_rgb[4][3] = {
+    {  64, 0, 191 }, { 192, 0, 63 }, { 136, 0, 119 }, { 102, 0, 153 }
+  };
+
+  reset_state();
+  grBufferClear(0x000000FFu, 0, 0xFFFFu);
+  for (i = 0; i < 256; ++i) tex4444[i] = 0x8F00u;
+  memset(&ti, 0, sizeof(ti));
+  ti.smallLod = GR_LOD_16; ti.largeLod = GR_LOD_16; ti.aspectRatio = GR_ASPECT_1x1;
+  ti.format = GR_TEXFMT_ARGB_4444; ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grConstantColorValue(0x40FF0000u);
+  guColorCombineFunction(GR_COLORCOMBINE_DECAL_TEXTURE);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  for (i = 0; i < 4; ++i) {
+    float x0 = 20.0f + (float)(i * 80);
+    grAlphaCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+    guAlphaSource(modes[i]);
+    draw_quad(x0, 20.0f, x0 + 60.0f, 80.0f, 0.0f, 1.0f,
+              255, 0, 0, 192, 0.0f, 0.0f, 255.0f, 255.0f);
+  }
+  for (i = 0; i < 4; ++i) {
+    if (!read_bb_px(ctx, 20 + i * 80 + 30, 50, &px[i])) return C211_FAIL;
+    sig_mix(ctx, (uint32_t)px[i]);
+    if (!near565(px[i], exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2], 24)) {
+      uint8_t r, g, b;
+      unpack565(px[i], &r, &g, &b);
+      set_detail(ctx, "mode 0x%x=(%u,%u,%u) exp (%u,%u,%u)",
+                 (unsigned)modes[i], r, g, b,
+                 exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2]);
+      return C211_FAIL;
+    }
+  }
+  set_detail(ctx, "all 4 guAlphaSource modes (0x0..0x3) verified");
+  return C211_PASS;
+}
+
 static const C211TestCase kTests[] = {
   { "lfb.readback_preflight",  "lfb",     "Preflight 1024-stride LFB readback gate",
     "grBufferClear(0x00FF00FF) reads back magenta via grLfbGetReadPtr(BACKBUFFER) at 1024-pixel stride",
@@ -1433,6 +1568,12 @@ static const C211TestCase kTests[] = {
   { "gu.color_combine_presets","gu",      "guColorCombineFunction presets",
     "guColorCombineFunction CCRGB and ITRGB produce exact expected RGB outputs",
     "Glide 2.11 Ref Manual (guColorCombineFunction)", 1, t_gu_combine },
+  { "gu.color_combine_all",    "gu",      "all 17 guColorCombineFunction modes (0..16)",
+    "All 17 guColorCombineFunction enums (0x0..0x10) produce authentic 3dfx CCU outputs with sentinel resets",
+    "Glide 2.11 Ref Manual (GrColorCombineFnc_t); 3dfx sst1/glide/src/gu.c", 1, t_gu_color_combine_all },
+  { "gu.alpha_source_all",     "gu",      "all 4 guAlphaSource modes (0x0..0x3)",
+    "All 4 guAlphaSource enums (CC/ITER/TEX/TEX*ITER) drive alpha blending accurately with sentinel resets",
+    "Glide 2.11 Ref Manual (GrAlphaSource_t); 3dfx sst1/glide/src/gu.c", 1, t_gu_alpha_source_all },
   { "gu.tex_allocator",        "gu",      "guTex* heap allocator & VRAM budget",
     "guTexMemReset/QueryAvail/AllocateMemory/DownloadMipMap/Source manage TMU0 VRAM and render Cyan",
     "Glide 2.11 Ref Manual (guTex* memory manager)", 1, t_gu_tex_alloc },

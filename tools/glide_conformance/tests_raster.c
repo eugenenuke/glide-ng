@@ -716,6 +716,237 @@ static ConfStatus test_alpha_blend(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 12b. Exhaustive grDepthBufferFunction coverage for all 8 GrCmpFnc_t modes (0x0..0x7) */
+static ConfStatus test_depth_compare_all(ConfContext* ctx) {
+  static const GrCmpFnc_t cmps[8] = {
+    GR_CMP_NEVER, GR_CMP_LESS, GR_CMP_EQUAL, GR_CMP_LEQUAL,
+    GR_CMP_GREATER, GR_CMP_NOTEQUAL, GR_CMP_GEQUAL, GR_CMP_ALWAYS
+  };
+  static const int truth[8][3] = {
+    { 0, 0, 0 }, /* NEVER */
+    { 1, 0, 0 }, /* LESS */
+    { 0, 1, 0 }, /* EQUAL */
+    { 1, 1, 0 }, /* LEQUAL */
+    { 0, 0, 1 }, /* GREATER */
+    { 1, 0, 1 }, /* NOTEQUAL */
+    { 0, 1, 1 }, /* GEQUAL */
+    { 1, 1, 1 }  /* ALWAYS */
+  };
+  static const char* const names[8] = {
+    "NEVER", "LESS", "EQUAL", "LEQUAL", "GREATER", "NOTEQUAL", "GEQUAL", "ALWAYS"
+  };
+  static const float test_oow[3] = { 1.0f / 8.0f, 1.0f / 16.0f, 1.0f / 32.0f };
+  int i, j;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Stamp Red background at W=16.0 across the entire test grid */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthMask(FXTRUE);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(10.0f, 10.0f, 620.0f, 320.0f, 0.0f, 1.0f / 16.0f, 255, 0, 0, 255);
+
+  /* Keep stored W=16.0 intact while probing < (W=8), == (W=16), > (W=32) for all 8 ops */
+  grDepthMask(FXFALSE);
+  grConstantColorValue(0xFF00FF00u);
+  for (i = 0; i < 8; ++i) {
+    float xbase = 20.0f + (float)((i % 4) * 140);
+    float ybase = 20.0f + (float)((i / 4) * 120);
+    GrCmpFnc_t sentinel = (cmps[i] == GR_CMP_NEVER) ? GR_CMP_ALWAYS : GR_CMP_NEVER;
+    grDepthBufferFunction(sentinel);
+    grDepthBufferFunction(cmps[i]);
+    for (j = 0; j < 3; ++j) {
+      float x0 = xbase + (float)(j * 40);
+      conf_draw_quad(x0, ybase, x0 + 32.0f, ybase + 32.0f, 0.0f, test_oow[j],
+                     0, 255, 0, 255);
+    }
+  }
+  conf_finish();
+
+  for (i = 0; i < 8; ++i) {
+    int xbase = 20 + (i % 4) * 140;
+    int ybase = 20 + (i / 4) * 120;
+    for (j = 0; j < 3; ++j) {
+      uint16_t px = 0;
+      if (!conf_read_backbuffer_pixel(ctx, xbase + j * 40 + 16, ybase + 16, &px)) {
+        return CONF_FAIL;
+      }
+      conf_sig_mix_u32(ctx, (uint32_t)px);
+      if (truth[i][j]) {
+        if (!conf_rgb565_near(px, 0, 255, 0, 12)) {
+          conf_set_detail(ctx, "depth %s case %d(<,==,>) got 0x%04x expected Green(pass)",
+                          names[i], j, (unsigned)px);
+          return CONF_FAIL;
+        }
+      } else {
+        if (!conf_rgb565_near(px, 255, 0, 0, 12)) {
+          conf_set_detail(ctx, "depth %s case %d(<,==,>) got 0x%04x expected Red(reject)",
+                          names[i], j, (unsigned)px);
+          return CONF_FAIL;
+        }
+      }
+    }
+  }
+  conf_set_detail(ctx, "all 8 grDepthBufferFunction comparators (24 <,==,> cases) verified");
+  return CONF_PASS;
+}
+
+/* 12c. Exhaustive grAlphaTestFunction coverage for all 8 GrCmpFnc_t modes (0x0..0x7) */
+static ConfStatus test_alpha_test_compare_all(ConfContext* ctx) {
+  static const GrCmpFnc_t cmps[8] = {
+    GR_CMP_NEVER, GR_CMP_LESS, GR_CMP_EQUAL, GR_CMP_LEQUAL,
+    GR_CMP_GREATER, GR_CMP_NOTEQUAL, GR_CMP_GEQUAL, GR_CMP_ALWAYS
+  };
+  static const int truth[8][3] = {
+    { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 },
+    { 0, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 1, 1, 1 }
+  };
+  static const char* const names[8] = {
+    "NEVER", "LESS", "EQUAL", "LEQUAL", "GREATER", "NOTEQUAL", "GEQUAL", "ALWAYS"
+  };
+  static const uint32_t test_cc[3] = { 0x4000FF00u, 0x8000FF00u, 0xC000FF00u };
+  static const float test_a[3] = { 64.0f, 128.0f, 192.0f };
+  int i, j;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00FF0000u, 0, GR_WDEPTHVALUE_FARTHEST); /* Red background */
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grAlphaTestReferenceValue(128);
+
+  for (i = 0; i < 8; ++i) {
+    float xbase = 20.0f + (float)((i % 4) * 140);
+    float ybase = 20.0f + (float)((i / 4) * 120);
+    GrCmpFnc_t sentinel = (cmps[i] == GR_CMP_NEVER) ? GR_CMP_ALWAYS : GR_CMP_NEVER;
+    grAlphaTestFunction(sentinel);
+    grAlphaTestFunction(cmps[i]);
+    for (j = 0; j < 3; ++j) {
+      float x0 = xbase + (float)(j * 40);
+      grConstantColorValue(test_cc[j]);
+      conf_draw_quad(x0, ybase, x0 + 32.0f, ybase + 32.0f, 0.0f, 1.0f,
+                     0, 255, 0, test_a[j]);
+    }
+  }
+  conf_finish();
+
+  for (i = 0; i < 8; ++i) {
+    int xbase = 20 + (i % 4) * 140;
+    int ybase = 20 + (i / 4) * 120;
+    for (j = 0; j < 3; ++j) {
+      uint16_t px = 0;
+      if (!conf_read_backbuffer_pixel(ctx, xbase + j * 40 + 16, ybase + 16, &px)) {
+        return CONF_FAIL;
+      }
+      conf_sig_mix_u32(ctx, (uint32_t)px);
+      if (truth[i][j]) {
+        if (!conf_rgb565_near(px, 0, 255, 0, 12)) {
+          conf_set_detail(ctx, "alpha %s case %d(<,==,>) got 0x%04x expected Green(pass)",
+                          names[i], j, (unsigned)px);
+          return CONF_FAIL;
+        }
+      } else {
+        if (!conf_rgb565_near(px, 255, 0, 0, 12)) {
+          conf_set_detail(ctx, "alpha %s case %d(<,==,>) got 0x%04x expected Red(reject)",
+                          names[i], j, (unsigned)px);
+          return CONF_FAIL;
+        }
+      }
+    }
+  }
+  conf_set_detail(ctx, "all 8 grAlphaTestFunction comparators (24 <,==,> cases) verified");
+  return CONF_PASS;
+}
+
+/* 12d. Exhaustive grAlphaBlendFunction RGB source & dest factor matrix (12 factors) */
+static ConfStatus test_alpha_blend_matrix(ConfContext* ctx) {
+  static const GrAlphaBlendFnc_t sf_list[6] = {
+    GR_BLEND_ZERO, GR_BLEND_SRC_ALPHA, GR_BLEND_DST_COLOR,
+    GR_BLEND_ONE, GR_BLEND_ONE_MINUS_SRC_ALPHA, GR_BLEND_ONE_MINUS_DST_COLOR
+  };
+  static const GrAlphaBlendFnc_t df_list[6] = {
+    GR_BLEND_ZERO, GR_BLEND_SRC_ALPHA, GR_BLEND_SRC_COLOR,
+    GR_BLEND_ONE, GR_BLEND_ONE_MINUS_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_COLOR
+  };
+  static const char* const sf_names[6] = {
+    "SF_ZERO", "SF_SRC_A", "SF_DST_C", "SF_ONE", "SF_1-SRC_A", "SF_1-DST_C"
+  };
+  static const char* const df_names[6] = {
+    "DF_ZERO", "DF_SRC_A", "DF_SRC_C", "DF_ONE", "DF_1-SRC_A", "DF_1-SRC_C"
+  };
+  /* Background dst = (192, 128, 64), Foreground src = (200, 100, 200), src_a = 192 (0.753) */
+  static const uint8_t exp_sf[6][3] = {
+    {   0,   0,   0 }, /* ZERO */
+    { 151,  75, 151 }, /* SRC_ALPHA * src */
+    { 151,  50,  50 }, /* DST_COLOR * src */
+    { 200, 100, 200 }, /* ONE * src */
+    {  49,  25,  49 }, /* (1 - SRC_ALPHA) * src */
+    {  49,  50, 150 }  /* (1 - DST_COLOR) * src */
+  };
+  static const uint8_t exp_df[6][3] = {
+    {   0,   0,   0 }, /* ZERO */
+    { 145,  96,  48 }, /* SRC_ALPHA * dst */
+    { 151,  50,  50 }, /* SRC_COLOR * dst */
+    { 192, 128,  64 }, /* ONE * dst */
+    {  47,  32,  16 }, /* (1 - SRC_ALPHA) * dst */
+    {  41,  78,  14 }  /* (1 - SRC_COLOR) * dst */
+  };
+  int i;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00C08040u, 0, GR_WDEPTHVALUE_FARTHEST); /* dst = (192, 128, 64) */
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grConstantColorValue(0xC0C864C8u); /* A=192, src=(200, 100, 200) */
+
+  /* Row 0: 6 source factors with rgb_df = GR_BLEND_ZERO */
+  for (i = 0; i < 6; ++i) {
+    float x0 = 20.0f + (float)(i * 80);
+    GrAlphaBlendFnc_t sent = (sf_list[i] == GR_BLEND_ZERO) ? GR_BLEND_ONE : GR_BLEND_ZERO;
+    grAlphaBlendFunction(sent, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+    grAlphaBlendFunction(sf_list[i], GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+    conf_draw_quad(x0, 20.0f, x0 + 60.0f, 80.0f, 0.0f, 1.0f, 200, 100, 200, 192);
+  }
+
+  /* Row 1: 6 dest factors with rgb_sf = GR_BLEND_ZERO */
+  for (i = 0; i < 6; ++i) {
+    float x0 = 20.0f + (float)(i * 80);
+    GrAlphaBlendFnc_t sent = (df_list[i] == GR_BLEND_ZERO) ? GR_BLEND_ONE : GR_BLEND_ZERO;
+    grAlphaBlendFunction(GR_BLEND_ZERO, sent, GR_BLEND_ONE, GR_BLEND_ZERO);
+    grAlphaBlendFunction(GR_BLEND_ZERO, df_list[i], GR_BLEND_ONE, GR_BLEND_ZERO);
+    conf_draw_quad(x0, 120.0f, x0 + 60.0f, 180.0f, 0.0f, 1.0f, 200, 100, 200, 192);
+  }
+  conf_finish();
+
+  for (i = 0; i < 6; ++i) {
+    uint16_t px = 0;
+    if (!conf_read_backbuffer_pixel(ctx, 20 + i * 80 + 30, 50, &px)) return CONF_FAIL;
+    conf_sig_mix_u32(ctx, (uint32_t)px);
+    if (!conf_rgb565_near(px, exp_sf[i][0], exp_sf[i][1], exp_sf[i][2], 22)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px, &r, &g, &b);
+      conf_set_detail(ctx, "%s=(%u,%u,%u) expected (%u,%u,%u)",
+                      sf_names[i], r, g, b, exp_sf[i][0], exp_sf[i][1], exp_sf[i][2]);
+      return CONF_FAIL;
+    }
+  }
+  for (i = 0; i < 6; ++i) {
+    uint16_t px = 0;
+    if (!conf_read_backbuffer_pixel(ctx, 20 + i * 80 + 30, 150, &px)) return CONF_FAIL;
+    conf_sig_mix_u32(ctx, (uint32_t)px);
+    if (!conf_rgb565_near(px, exp_df[i][0], exp_df[i][1], exp_df[i][2], 22)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px, &r, &g, &b);
+      conf_set_detail(ctx, "%s=(%u,%u,%u) expected (%u,%u,%u)",
+                      df_names[i], r, g, b, exp_df[i][0], exp_df[i][1], exp_df[i][2]);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "all 6 RGB source & 6 RGB dest blend factors verified");
+  return CONF_PASS;
+}
+
 /* 13. grChromakeyMode exact match punch-through vs near-miss draw */
 static ConfStatus test_alpha_chromakey(ConfContext* ctx) {
   uint16_t px_key = 0, px_miss = 0;
@@ -1253,8 +1484,11 @@ static const ConfTestCase kRasterTests[] = {
   { "depth.zbuffer",                   "depth",  "Z-buffer GREATER/GEQUAL",                1, test_depth_zbuffer,                     0 },
   { "depth.bias_level",                "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                        0 },
   { "depth.wbuffer_compare_to_bias",   "depth",  "WBUFFER bias=1 vs COMPARE_TO_BIAS",      1, test_depth_wbuffer_compare_to_bias,     0 },
+  { "depth.compare_all",               "depth",  "all 8 grDepthBufferFunction ops (0..7)", 1, test_depth_compare_all,                 0 },
   { "alpha.test",                      "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                        0 },
+  { "alpha.test_compare_all",          "alpha",  "all 8 grAlphaTestFunction ops (0..7)",   1, test_alpha_test_compare_all,            0 },
   { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },
+  { "alpha.blend_matrix",              "alpha",  "grAlphaBlendFunction 6 src + 6 dst ops", 1, test_alpha_blend_matrix,                0 },
   { "alpha.chromakey",                 "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,                   0 }
 };
 

@@ -150,6 +150,201 @@ static ConfStatus test_gu_alpha_source_presets(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 2b. Exhaustive guColorCombineFunction coverage for all 17 GrColorCombineFnc_t enums (0x0..0x10) */
+static ConfStatus test_gu_color_combine_all(ConfContext* ctx) {
+  static uint16_t tex4444[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px[17];
+  int i;
+  const GrColorCombineFnc_t modes[17] = {
+    GR_COLORCOMBINE_ZERO,
+    GR_COLORCOMBINE_CCRGB,
+    GR_COLORCOMBINE_ITRGB,
+    GR_COLORCOMBINE_ITRGB_DELTA0,
+    GR_COLORCOMBINE_DECAL_TEXTURE,
+    GR_COLORCOMBINE_TEXTURE_TIMES_CCRGB,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB_DELTA0,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ITRGB_ADD_ALPHA,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ALPHA,
+    GR_COLORCOMBINE_TEXTURE_TIMES_ALPHA_ADD_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_ADD_ITRGB,
+    GR_COLORCOMBINE_TEXTURE_SUB_ITRGB,
+    GR_COLORCOMBINE_CCRGB_BLEND_ITRGB_ON_TEXALPHA,
+    GR_COLORCOMBINE_DIFF_SPEC_A,
+    GR_COLORCOMBINE_DIFF_SPEC_B,
+    GR_COLORCOMBINE_ONE
+  };
+  const uint8_t exp_rgb[17][3] = {
+    {   0,   0,   0 }, /* 0x0 ZERO */
+    { 200,  64,  32 }, /* 0x1 CCRGB */
+    {  64, 128, 200 }, /* 0x2 ITRGB */
+    { 200,  64,  32 }, /* 0x3 ITRGB_DELTA0 */
+    {  68, 204, 136 }, /* 0x4 DECAL_TEXTURE */
+    {  53,  51,  17 }, /* 0x5 TEXTURE_TIMES_CCRGB */
+    {  17, 102, 107 }, /* 0x6 TEXTURE_TIMES_ITRGB */
+    {  53,  51,  17 }, /* 0x7 TEXTURE_TIMES_ITRGB_DELTA0 */
+    { 145, 230, 235 }, /* 0x8 TEXTURE_TIMES_ITRGB_ADD_ALPHA */
+    {  34, 102,  68 }, /* 0x9 TEXTURE_TIMES_ALPHA */
+    {  98, 230, 255 }, /* 0xa TEXTURE_TIMES_ALPHA_ADD_ITRGB */
+    { 132, 255, 255 }, /* 0xb TEXTURE_ADD_ITRGB */
+    {   4,  76,   0 }, /* 0xc TEXTURE_SUB_ITRGB */
+    { 127,  98, 122 }, /* 0xd CCRGB_BLEND_ITRGB_ON_TEXALPHA */
+    {  98, 230, 255 }, /* 0xe DIFF_SPEC_A */
+    { 145, 230, 235 }, /* 0xf DIFF_SPEC_B */
+    { 255, 255, 255 }  /* 0x10 ONE */
+  };
+  const char* const names[17] = {
+    "ZERO", "CCRGB", "ITRGB", "ITRGB_DELTA0", "DECAL_TEXTURE",
+    "TEX*CC", "TEX*IT", "TEX*IT_DELTA0", "TEX*IT+A", "TEX*A",
+    "TEX*A+IT", "TEX+IT", "TEX-IT", "CC_BLEND_IT_ON_TA",
+    "DIFF_SPEC_A", "DIFF_SPEC_B", "ONE"
+  };
+
+  if (!G2_HAS_OPTIONAL_FUNC(guColorCombineFunction)) {
+    conf_set_detail(ctx, "guColorCombineFunction not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* ARGB_4444 texture: A=0x8 (136), R=0x4 (68), G=0xC (204), B=0x8 (136) */
+  for (i = 0; i < 256; ++i) tex4444[i] = 0x84C8u;
+  memset(&ti, 0, sizeof(ti));
+  ti.smallLod = CONF_LOD_16;
+  ti.largeLod = CONF_LOD_16;
+  ti.aspectRatio = CONF_ASPECT_1x1;
+  ti.format = GR_TEXFMT_ARGB_4444;
+  ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+
+  /* Constant = (A=128, R=200, G=64, B=32); Iterated = (A=128, R=64, G=128, B=200) */
+  grConstantColorValue(0x80C84020u);
+  if (G2_HAS_OPTIONAL_FUNC(grConstantColorValue4)) {
+    grConstantColorValue4(128.0f, 200.0f, 64.0f, 32.0f);
+  }
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  for (i = 0; i < 17; ++i) {
+    float x0 = 20.0f + (float)((i % 6) * 60);
+    float y0 = 20.0f + (float)((i / 6) * 60);
+    GrColorCombineFnc_t sentinel = (modes[i] == GR_COLORCOMBINE_ZERO)
+        ? GR_COLORCOMBINE_ONE : GR_COLORCOMBINE_ZERO;
+    guColorCombineFunction(sentinel);
+    guColorCombineFunction(modes[i]);
+    conf_draw_tex_quad(x0, y0, x0 + 44.0f, y0 + 44.0f, 0.0f, 1.0f,
+                       64, 128, 200, 128, 0.0f, 0.0f, 255.0f, 255.0f);
+  }
+  conf_finish();
+
+  for (i = 0; i < 17; ++i) {
+    int sx = 20 + (i % 6) * 60 + 22;
+    int sy = 20 + (i / 6) * 60 + 22;
+    if (!conf_read_backbuffer_pixel(ctx, sx, sy, &px[i])) return CONF_FAIL;
+    conf_sig_mix_u32(ctx, (uint32_t)px[i]);
+  }
+
+  for (i = 0; i < 17; ++i) {
+    if (!conf_rgb565_near(px[i], exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2], 22)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px[i], &r, &g, &b);
+      conf_set_detail(ctx, "mode 0x%x(%s)=(%u,%u,%u) expected (%u,%u,%u)",
+                      (unsigned)modes[i], names[i], r, g, b,
+                      exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2]);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "all 17 guColorCombineFunction modes (0x0..0x10) verified");
+  return CONF_PASS;
+}
+
+/* 2c. Exhaustive guAlphaSource coverage for all 4 GrAlphaSource_t enums (0x0..0x3) */
+static ConfStatus test_gu_alpha_source_all(ConfContext* ctx) {
+  static uint16_t tex4444[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px[4];
+  int i;
+  const GrAlphaSource_t modes[4] = {
+    GR_ALPHASOURCE_CC_ALPHA,
+    GR_ALPHASOURCE_ITERATED_ALPHA,
+    GR_ALPHASOURCE_TEXTURE_ALPHA,
+    GR_ALPHASOURCE_TEXTURE_ALPHA_TIMES_ITERATED_ALPHA
+  };
+  const uint8_t exp_rgb[4][3] = {
+    {  64, 0, 191 }, /* CC_ALPHA = 64/255 */
+    { 192, 0,  63 }, /* ITERATED_ALPHA = 192/255 */
+    { 136, 0, 119 }, /* TEXTURE_ALPHA = 136/255 */
+    { 102, 0, 153 }  /* TEX_ALPHA * ITER_ALPHA = (136*192)/(255*255) ~= 102/255 */
+  };
+  const char* const names[4] = {
+    "CC_ALPHA", "ITERATED_ALPHA", "TEXTURE_ALPHA", "TEX_ALPHA*ITER_ALPHA"
+  };
+
+  if (!G2_HAS_OPTIONAL_FUNC(guAlphaSource) ||
+      !G2_HAS_OPTIONAL_FUNC(guColorCombineFunction)) {
+    conf_set_detail(ctx, "guAlphaSource/guColorCombineFunction not exported");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue background */
+
+  /* ARGB_4444 Red with A=0x8 (136/255) */
+  for (i = 0; i < 256; ++i) tex4444[i] = 0x8F00u;
+  memset(&ti, 0, sizeof(ti));
+  ti.smallLod = CONF_LOD_16;
+  ti.largeLod = CONF_LOD_16;
+  ti.aspectRatio = CONF_ASPECT_1x1;
+  ti.format = GR_TEXFMT_ARGB_4444;
+  ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+
+  grConstantColorValue(0x40FF0000u); /* A=64, Red */
+  guColorCombineFunction(GR_COLORCOMBINE_DECAL_TEXTURE);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  for (i = 0; i < 4; ++i) {
+    float x0 = 20.0f + (float)(i * 80);
+    /* Reset alpha to 0 sentinel before each mode so unimplemented enums stay pure Blue */
+    grAlphaCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+    guAlphaSource(modes[i]);
+    conf_draw_tex_quad(x0, 20.0f, x0 + 60.0f, 80.0f, 0.0f, 1.0f,
+                       255, 0, 0, 192, 0.0f, 0.0f, 255.0f, 255.0f);
+  }
+  conf_finish();
+
+  for (i = 0; i < 4; ++i) {
+    int sx = 20 + i * 80 + 30;
+    if (!conf_read_backbuffer_pixel(ctx, sx, 50, &px[i])) return CONF_FAIL;
+    conf_sig_mix_u32(ctx, (uint32_t)px[i]);
+  }
+
+  for (i = 0; i < 4; ++i) {
+    if (!conf_rgb565_near(px[i], exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2], 24)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px[i], &r, &g, &b);
+      conf_set_detail(ctx, "mode 0x%x(%s)=(%u,%u,%u) expected (%u,%u,%u)",
+                      (unsigned)modes[i], names[i], r, g, b,
+                      exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2]);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "all 4 guAlphaSource modes (0x0..0x3) verified");
+  return CONF_PASS;
+}
+
 /* 3. guTex* high-level texture allocator lifecycle */
 static ConfStatus test_gu_tex_allocator(ConfContext* ctx) {
   static uint16_t tex[16 * 16];
@@ -414,7 +609,9 @@ static ConfStatus test_gu_tex_attr_endian_fb(ConfContext* ctx) {
 static const ConfTestCase kGuTests[] = {
 #if GLIDE_VERSION == 2
   { "gu.color_combine_presets", "gu", "guColorCombineFunction presets",          1, test_gu_color_combine_presets, 0 },
+  { "gu.color_combine_all",     "gu", "all 17 guColorCombineFunction modes (0..16)", 1, test_gu_color_combine_all, 0 },
   { "gu.alpha_source_presets",  "gu", "guAlphaSource CC/iterated/texture alpha", 1, test_gu_alpha_source_presets,  0 },
+  { "gu.alpha_source_all",      "gu", "all 4 guAlphaSource modes (0x0..0x3)",    1, test_gu_alpha_source_all,      0 },
   { "gu.tex_allocator",         "gu", "guTexAllocateMemory/Download/Source",     1, test_gu_tex_allocator,         0 },
   { "gu.tex_attr_endian_fb",    "gu", "guEndianSwap, guTexAttr/Level & guFbRW",  1, test_gu_tex_attr_endian_fb,    0 },
 #endif

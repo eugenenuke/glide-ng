@@ -312,6 +312,115 @@ static ConfStatus test_fog_multipass(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 6a. Exhaustive grFogMode coverage with contrasting sentinel resets */
+static ConfStatus test_fog_modes_all(ConfContext* ctx) {
+  GrFog_t ft[CONF_FOG_TABLE_SIZE];
+  uint16_t px_dis = 0, px_tbl = 0, px_tm2 = 0, px_ta2 = 0;
+#if GLIDE_VERSION == 2
+  uint16_t px_ia = 0, px_iam2 = 0, px_iaa2 = 0, px_iz = 0;
+#endif
+  int i;
+
+  conf_reset_render_state(ctx);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Uniform 50% fog table */
+  for (i = 0; i < CONF_FOG_TABLE_SIZE; ++i) ft[i] = 128;
+  grFogTable(ft);
+  grFogColorValue(0x000000C8u);    /* Fog = (0, 0, 200) */
+  grConstantColorValue(0xFFC80000u); /* Color = (200, 0, 0) */
+
+  /* 1. GR_FOG_DISABLE (sentinel: active table fog) -> (200, 0, 0) */
+  grFogMode(CONF_FOG_WITH_TABLE);
+  grFogMode(GR_FOG_DISABLE);
+  conf_draw_quad( 20, 20,  64, 64, 32768.0f, 1.0f / 32.0f, 200, 0, 0, 128);
+
+  /* 2. GR_FOG_WITH_TABLE (sentinel: DISABLE) -> (100, 0, 100) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_TABLE);
+  conf_draw_quad( 80, 20, 124, 64, 32768.0f, 1.0f / 32.0f, 200, 0, 0, 128);
+
+  /* 3. GR_FOG_WITH_TABLE | GR_FOG_MULT2 (sentinel: DISABLE) -> (0, 0, 100) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_TABLE | GR_FOG_MULT2);
+  conf_draw_quad(140, 20, 184, 64, 32768.0f, 1.0f / 32.0f, 200, 0, 0, 128);
+
+  /* 4. GR_FOG_WITH_TABLE | GR_FOG_ADD2 (sentinel: DISABLE) -> (100, 0, 0) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_TABLE | GR_FOG_ADD2);
+  conf_draw_quad(200, 20, 244, 64, 32768.0f, 1.0f / 32.0f, 200, 0, 0, 128);
+
+#if GLIDE_VERSION == 2
+  /* 5. GR_FOG_WITH_ITERATED_ALPHA -> (100, 0, 100) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_ITER_ALPHA);
+  conf_draw_quad( 20, 90,  64, 134, 32768.0f, 1.0f, 200, 0, 0, 128);
+
+  /* 6. GR_FOG_WITH_ITERATED_ALPHA | GR_FOG_MULT2 -> (0, 0, 100) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_ITER_ALPHA | GR_FOG_MULT2);
+  conf_draw_quad( 80, 90, 124, 134, 32768.0f, 1.0f, 200, 0, 0, 128);
+
+  /* 7. GR_FOG_WITH_ITERATED_ALPHA | GR_FOG_ADD2 -> (100, 0, 0) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(CONF_FOG_WITH_ITER_ALPHA | GR_FOG_ADD2);
+  conf_draw_quad(140, 90, 184, 134, 32768.0f, 1.0f, 200, 0, 0, 128);
+
+  /* 8. GR_FOG_WITH_ITERATED_Z -> (100, 0, 100) */
+  grFogMode(GR_FOG_DISABLE);
+  grFogMode(GR_FOG_WITH_ITERATED_Z);
+  conf_draw_quad(200, 90, 244, 134, 32768.0f, 1.0f, 200, 0, 0, 128);
+#endif
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  42, 42, &px_dis) ||
+      !conf_read_backbuffer_pixel(ctx, 102, 42, &px_tbl) ||
+      !conf_read_backbuffer_pixel(ctx, 162, 42, &px_tm2) ||
+      !conf_read_backbuffer_pixel(ctx, 222, 42, &px_ta2)) {
+    return CONF_FAIL;
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)px_dis);
+  conf_sig_mix_u32(ctx, (uint32_t)px_tbl);
+  conf_sig_mix_u32(ctx, (uint32_t)px_tm2);
+  conf_sig_mix_u32(ctx, (uint32_t)px_ta2);
+
+  if (!conf_rgb565_near(px_dis, 200, 0,   0, 18) ||
+      !conf_rgb565_near(px_tbl, 100, 0, 100, 20) ||
+      !conf_rgb565_near(px_tm2,   0, 0, 100, 20) ||
+      !conf_rgb565_near(px_ta2, 100, 0,   0, 20)) {
+    conf_set_detail(ctx, "DIS=0x%04x TBL=0x%04x TBL|M2=0x%04x TBL|A2=0x%04x",
+                    (unsigned)px_dis, (unsigned)px_tbl,
+                    (unsigned)px_tm2, (unsigned)px_ta2);
+    return CONF_FAIL;
+  }
+#if GLIDE_VERSION == 2
+  if (!conf_read_backbuffer_pixel(ctx,  42, 112, &px_ia)   ||
+      !conf_read_backbuffer_pixel(ctx, 102, 112, &px_iam2) ||
+      !conf_read_backbuffer_pixel(ctx, 162, 112, &px_iaa2) ||
+      !conf_read_backbuffer_pixel(ctx, 222, 112, &px_iz)) {
+    return CONF_FAIL;
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)px_ia);
+  conf_sig_mix_u32(ctx, (uint32_t)px_iam2);
+  conf_sig_mix_u32(ctx, (uint32_t)px_iaa2);
+  conf_sig_mix_u32(ctx, (uint32_t)px_iz);
+  if (!conf_rgb565_near(px_ia,   100, 0, 100, 20) ||
+      !conf_rgb565_near(px_iam2,   0, 0, 100, 20) ||
+      !conf_rgb565_near(px_iaa2, 100, 0,   0, 20) ||
+      !conf_rgb565_near(px_iz,   100, 0, 100, 20)) {
+    conf_set_detail(ctx, "IA=0x%04x IA|M2=0x%04x IA|A2=0x%04x IZ=0x%04x",
+                    (unsigned)px_ia, (unsigned)px_iam2,
+                    (unsigned)px_iaa2, (unsigned)px_iz);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "all 8 Glide 2.x grFogMode combinations verified");
+#else
+  conf_set_detail(ctx, "all 4 Glide 3.x grFogMode combinations verified");
+#endif
+  return CONF_PASS;
+}
+
 /* 6b. Subtract-local and add-local-alpha color combine functions */
 static ConfStatus test_combine_minus_local_modes(ConfContext* ctx) {
   uint16_t px_sub = 0, px_sml = 0, px_ala = 0;
@@ -675,7 +784,8 @@ static const ConfTestCase kCombineFogTests[] = {
   { "fog.iterated_alpha",    "fog",     "GR_FOG_WITH_ITERATED_ALPHA",               1, test_fog_iterated_alpha,    0 },
   { "fog.iterated_z",        "fog",     "GR_FOG_WITH_ITERATED_Z (ooz [0..65535])",  1, test_fog_iterated_z,        0 },
 #endif
-  { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 }
+  { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 },
+  { "fog.modes_all",         "fog",     "all grFogMode modes + MULT2/ADD2",         1, test_fog_modes_all,         0 }
 };
 
 const ConfTestCase* conf_get_combine_fog_tests(int* out_count) {
