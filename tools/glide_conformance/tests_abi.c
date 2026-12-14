@@ -830,6 +830,94 @@ static ConfStatus test_state_swap_and_stats(ConfContext* ctx) {
   return front_ok ? CONF_PASS : CONF_WARN;
 }
 
+/* 10c. Exhaustive grGlideGetState / grGlideSetState multi-stage round-trip */
+static ConfStatus test_state_get_set_full_roundtrip(ConfContext* ctx) {
+  static uint8_t saved_state[1024];
+  GrFog_t ft[CONF_FOG_TABLE_SIZE];
+  ConfVertex a, b, c;
+  uint16_t px_key = 0, px_arej = 0, px_cull = 0, px_blend = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  for (i = 0; i < CONF_FOG_TABLE_SIZE; ++i) ft[i] = 128; /* 50% fog */
+  grFogTable(ft);
+
+  /* Program rich multi-stage state */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grDepthMask(FXTRUE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grAlphaTestFunction(GR_CMP_GREATER);
+  grAlphaTestReferenceValue(128);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+  grFogColorValue(0x000000C8u); /* Blue fog (0,0,200) */
+  grFogMode(CONF_FOG_WITH_TABLE);
+  grChromakeyValue(0x00FF00FFu); /* Magenta key */
+  grChromakeyMode(GR_CHROMAKEY_ENABLE);
+  grCullMode(GR_CULL_NEGATIVE);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+
+  memset(saved_state, 0, sizeof(saved_state));
+#if GLIDE_VERSION == 2
+  grGlideGetState((GrState*)saved_state);
+#else
+  grGlideGetState(saved_state);
+#endif
+
+  /* Mutate every single stage */
+  grDisableAllEffects();
+  grCullMode(GR_CULL_POSITIVE);
+  grConstantColorValue(0xFF00FF00u);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* Clear Green background + depth (grBufferClear obeys grDepthMask), then restore */
+  grDepthMask(FXTRUE);
+  grBufferClear(0x0000C800u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grDepthMask(FXFALSE);
+#if GLIDE_VERSION == 2
+  grGlideSetState((GrState*)saved_state);
+#else
+  grGlideSetState(saved_state);
+#endif
+
+  /* 1. Chromakey Magenta (A=255) -> must punch through (stay Green 0,200,0) */
+  conf_draw_quad(20, 20, 60, 60, 0, 1.0f / 16.0f, 255, 0, 255, 255);
+  /* 2. Alpha=64 Red -> must fail alpha test >128 (stay Green) */
+  conf_draw_quad(80, 20, 120, 60, 0, 1.0f / 16.0f, 200, 0, 0, 64);
+  /* 3. CCW triangle (negative area in upper-left) -> must be culled (stay Green) */
+  conf_set_vert(&a, 160, 20, 0, 1.0f / 16.0f, 200, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 140, 60, 0, 1.0f / 16.0f, 200, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, 180, 60, 0, 1.0f / 16.0f, 200, 0, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+  /* 4. Valid CW quad Red (200,0,0,A=192): 50% Blue fog -> (100,0,100),
+   * blended 75% over Green (0,200,0) -> (75, 50, 75) */
+  conf_draw_quad(200, 20, 240, 60, 0, 1.0f / 16.0f, 200, 0, 0, 192);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  40, 40, &px_key)  ||
+      !conf_read_backbuffer_pixel(ctx, 100, 40, &px_arej) ||
+      !conf_read_backbuffer_pixel(ctx, 160, 48, &px_cull) ||
+      !conf_read_backbuffer_pixel(ctx, 220, 40, &px_blend)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_key,   0, 200,  0, 16) ||
+      !conf_rgb565_near(px_arej,  0, 200,  0, 16) ||
+      !conf_rgb565_near(px_cull,  0, 200,  0, 16) ||
+      !conf_rgb565_near(px_blend, 75,  50, 75, 24)) {
+    uint8_t rb, gb, bb;
+    conf_unpack_rgb565(px_blend, &rb, &gb, &bb);
+    conf_set_detail(ctx, "key=0x%04x(G) arej=0x%04x(G) cull=0x%04x(G) blend=(%u,%u,%u)[75,50,75]",
+                    (unsigned)px_key, (unsigned)px_arej, (unsigned)px_cull, rb, gb, bb);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grGlideGetState/SetState restored depth/alpha/blend/fog/chromakey/cull");
+  return CONF_PASS;
+}
+
 #if GLIDE_VERSION == 3
 /* 11. grQueryResolutions & grReset(GR_VERTEX_PARAMETER) */
 static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
@@ -1114,6 +1202,7 @@ static const ConfTestCase kAbiTests[] = {
   { "state.win_reopen",          "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
   { "colorfmt.abgr_rgba_bgra",   "state", "GR_COLORFORMAT_ABGR/RGBA/BGRA packing",    1, test_colorfmt_abgr_rgba_bgra,     1 },
   { "state.get_set_roundtrip",   "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
+  { "state.get_set_full_roundtrip","state","grGlideGetState/SetState full pipeline",  1, test_state_get_set_full_roundtrip,0 },
   { "state.disable_all_effects", "state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 },
   { "state.swap_and_stats",      "state", "grBufferSwap(0) frontbuffer & Tri/Perf",   1, test_state_swap_and_stats,        0 }
 };

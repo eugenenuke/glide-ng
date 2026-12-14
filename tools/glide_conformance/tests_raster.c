@@ -1076,6 +1076,108 @@ static ConfStatus test_alpha_blend_prefog(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 12g. Pipeline ordering: alpha-test & chromakey discards must NOT write depth */
+static ConfStatus test_pipeline_discard_before_depth(ConfContext* ctx) {
+  uint16_t px_a = 0, px_ck = 0;
+
+  conf_reset_render_state(ctx);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* Probe A: Alpha-rejected NEAR quad (W=2) followed by opaque FAR quad (W=16) */
+  grAlphaTestFunction(GR_CMP_GREATER);
+  grAlphaTestReferenceValue(128);
+  grConstantColorValue(0x40FF0000u); /* A=64 -> rejected */
+  conf_draw_quad(20, 20, 80, 80, 0.0f, 1.0f / 2.0f, 255, 0, 0, 64);
+
+  grAlphaTestFunction(GR_CMP_ALWAYS);
+  grConstantColorValue(0xFF00FF00u); /* Green at W=16 -> must pass */
+  conf_draw_quad(20, 20, 80, 80, 0.0f, 1.0f / 16.0f, 0, 255, 0, 255);
+
+  /* Probe B: Chromakey-rejected NEAR quad (W=2) followed by opaque FAR quad (W=16) */
+  grChromakeyValue(0x00FF00FFu);
+  grChromakeyMode(GR_CHROMAKEY_ENABLE);
+  grConstantColorValue(0xFFFF00FFu); /* Magenta -> rejected */
+  conf_draw_quad(100, 20, 160, 80, 0.0f, 1.0f / 2.0f, 255, 0, 255, 255);
+
+  grChromakeyMode(GR_CHROMAKEY_DISABLE);
+  grConstantColorValue(0xFF0000FFu); /* Blue at W=16 -> must pass */
+  conf_draw_quad(100, 20, 160, 80, 0.0f, 1.0f / 16.0f, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_a) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_ck)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_a,  0, 255,   0, 12) ||
+      !conf_rgb565_near(px_ck, 0,   0, 255, 12)) {
+    conf_set_detail(ctx, "alphaDiscard=0x%04x(G) chromaDiscard=0x%04x(B)",
+                    (unsigned)px_a, (unsigned)px_ck);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "alpha-test & chromakey discards do not pollute depth buffer");
+  return CONF_PASS;
+}
+
+/* 12h. GR_ORIGIN_LOWER_LEFT + grClipWindow scissored clear + grCullMode interaction */
+static ConfStatus test_raster_origin_cull_clip(ConfContext* ctx) {
+  ConfVertex a, b, c;
+  uint16_t px_in = 0, px_out = 0, px_cw = 0, px_ccw = 0;
+
+  conf_reset_render_state(ctx);
+  grSstOrigin(GR_ORIGIN_LOWER_LEFT);
+  grClipWindow(0, 0, 640, 480);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Lower-left clip [100,200) x [40,120) corresponds to upper-left y=[360,440) */
+  grClipWindow(100, 40, 200, 120);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST);
+  grClipWindow(0, 0, 640, 480);
+
+  /* Under GR_ORIGIN_LOWER_LEFT, test GR_CULL_NEGATIVE:
+   * Signed area = (x1-x0)*(y2-y0) - (y1-y0)*(x2-x0) in active origin coords.
+   * Tri1 (250,40)-(350,40)-(300,140): area = 100*100 = +10000 (passes)
+   * Tri2 (400,40)-(450,140)-(500,40): area = 50*0 - 100*100 = -10000 (culled) */
+  grCullMode(GR_CULL_NEGATIVE);
+  grConstantColorValue(0xFF00FF00u);
+  conf_set_vert(&a, 250,  40, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 350,  40, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, 300, 140, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+
+  grConstantColorValue(0xFFFF0000u);
+  conf_set_vert(&a, 400,  40, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 450, 140, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&c, 500,  40, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&a, &b, &c);
+  conf_finish();
+
+  /* Restore UPPER_LEFT before upper-left LFB readback */
+  grSstOrigin(GR_ORIGIN_UPPER_LEFT);
+
+  if (!conf_read_backbuffer_pixel(ctx, 150, 400, &px_in)  ||
+      !conf_read_backbuffer_pixel(ctx, 150,  80, &px_out) ||
+      !conf_read_backbuffer_pixel(ctx, 300, 400, &px_ccw) ||
+      !conf_read_backbuffer_pixel(ctx, 450, 400, &px_cw)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in,  0,   0, 255, 12) ||
+      !conf_rgb565_near(px_out, 0,   0,   0, 12) ||
+      !conf_rgb565_near(px_ccw, 0, 255,   0, 12) ||
+      !conf_rgb565_near(px_cw,  0,   0,   0, 12)) {
+    conf_set_detail(ctx, "clipIn=0x%04x(B) clipOut=0x%04x(K) posArea=0x%04x(G) negArea=0x%04x(K)",
+                    (unsigned)px_in, (unsigned)px_out,
+                    (unsigned)px_ccw, (unsigned)px_cw);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_ORIGIN_LOWER_LEFT clip-clear & GR_CULL_NEGATIVE verified");
+  return CONF_PASS;
+}
+
 /* 13. grChromakeyMode exact match punch-through vs near-miss draw */
 static ConfStatus test_alpha_chromakey(ConfContext* ctx) {
   uint16_t px_key = 0, px_miss = 0;
@@ -1665,6 +1767,8 @@ static const ConfTestCase kRasterTests[] = {
   { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },
   { "alpha.blend_matrix",              "alpha",  "grAlphaBlendFunction 6 src + 6 dst ops", 1, test_alpha_blend_matrix,                0 },
   { "alpha.blend_prefog",              "alpha",  "GR_BLEND_PREFOG_COLOR (0xf dest factor)",1, test_alpha_blend_prefog,                0 },
+  { "pipeline.discard_before_depth",   "alpha",  "Alpha/chromakey discard before Z write", 1, test_pipeline_discard_before_depth,     0 },
+  { "raster.origin_cull_clip",         "raster", "LOWER_LEFT origin + clip-clear + cull",  1, test_raster_origin_cull_clip,           0 },
   { "alpha.chromakey",                 "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,                   0 }
 };
 

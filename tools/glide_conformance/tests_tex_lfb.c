@@ -2262,6 +2262,224 @@ static ConfStatus test_tex_download_level_and_memreq(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 34. Combined 32-bit color+depth LFB write (GR_LFBWRITEMODE_565_DEPTH) */
+static ConfStatus test_lfb_write_depth_formats(ConfContext* ctx) {
+  GrLfbInfo_t info;
+  uint16_t px_rej = 0, px_pass = 0;
+  int x, y;
+
+  conf_reset_render_state(ctx);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  memset(&info, 0, sizeof(info));
+  info.size = sizeof(info);
+  if (!grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER, GR_LFBWRITEMODE_565_DEPTH,
+                 GR_ORIGIN_UPPER_LEFT, FXFALSE, &info) || !info.lfbPtr) {
+    conf_set_detail(ctx, "grLfbLock(565_DEPTH) failed");
+    return CONF_SKIP;
+  }
+  {
+    const uint32_t word = (0x4000u << 16) | (uint32_t)conf_pack_rgb565(255, 0, 0);
+    for (y = 40; y < 100; ++y) {
+      uint32_t* row = (uint32_t*)((uint8_t*)info.lfbPtr + (size_t)y * (size_t)info.strideInBytes);
+      for (x = 40; x < 100; ++x) row[x] = word;
+    }
+  }
+  grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
+
+  /* Depth-test subsequent ZBUFFER LESS triangles against the LFB-written 0x4000 */
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grDepthMask(FXTRUE);
+
+  /* ooz=32768 (0x8000) > 0x4000 -> must be rejected (stays Red) */
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(40, 40, 70, 100, 32768.0f, 1.0f, 0, 255, 0, 255);
+
+  /* ooz=8192 (0x2000) < 0x4000 -> must pass (turns Blue) */
+  grConstantColorValue(0xFF0000FFu);
+  conf_draw_quad(70, 40, 100, 100, 8192.0f, 1.0f, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 55, 70, &px_rej) ||
+      !conf_read_backbuffer_pixel(ctx, 85, 70, &px_pass)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_rej,  255, 0,   0, 12) ||
+      !conf_rgb565_near(px_pass,   0, 0, 255, 12)) {
+    conf_set_detail(ctx, "565_DEPTH rej(0x8000)=0x%04x(R) pass(0x2000)=0x%04x(B)",
+                    (unsigned)px_rej, (unsigned)px_pass);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_LFBWRITEMODE_565_DEPTH color+depth commit verified");
+  return CONF_PASS;
+}
+
+/* 35. Dual-TMU split-mip trilinear (EVEN on TMU0 + ODD on TMU1) */
+static ConfStatus test_tex_trilinear_split_tmu(ConfContext* ctx) {
+  static uint16_t even_buf[16 * 16 + 4 * 4];
+  static uint16_t odd_buf[8 * 8];
+  GrTexInfo ti_even, ti_odd;
+  FxU32 addr0, addr1;
+  uint16_t p16 = 0, pmid = 0, p4 = 0;
+  uint8_t rm, gm, bm;
+  int i;
+
+  if (ctx->caps.num_tmu < 2) {
+    conf_set_detail(ctx, "requires >= 2 TMUs");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* EVEN buffer: LOD16 Red (256 px) immediately followed by LOD4 Blue (16 px) */
+  for (i = 0; i < 256; ++i) even_buf[i] = conf_pack_rgb565(255, 0, 0);
+  for (i = 0; i <  16; ++i) even_buf[256 + i] = conf_pack_rgb565(0, 0, 255);
+  /* ODD buffer: LOD8 Green (64 px) */
+  for (i = 0; i <  64; ++i) odd_buf[i] = conf_pack_rgb565(0, 255, 0);
+
+  memset(&ti_even, 0, sizeof(ti_even));
+  memset(&ti_odd,  0, sizeof(ti_odd));
+#if GLIDE_VERSION == 3
+  ti_even.largeLodLog2 = CONF_LOD_16; ti_even.smallLodLog2 = CONF_LOD_4; ti_even.aspectRatioLog2 = CONF_ASPECT_1x1;
+  ti_odd.largeLodLog2  = CONF_LOD_16; ti_odd.smallLodLog2  = CONF_LOD_4; ti_odd.aspectRatioLog2  = CONF_ASPECT_1x1;
+#else
+  ti_even.largeLod = CONF_LOD_16; ti_even.smallLod = CONF_LOD_4; ti_even.aspectRatio = CONF_ASPECT_1x1;
+  ti_odd.largeLod  = CONF_LOD_16; ti_odd.smallLod  = CONF_LOD_4; ti_odd.aspectRatio  = CONF_ASPECT_1x1;
+#endif
+  ti_even.format = GR_TEXFMT_RGB_565; ti_even.data = even_buf;
+  ti_odd.format  = GR_TEXFMT_RGB_565; ti_odd.data  = odd_buf;
+
+  addr0 = grTexMinAddress(GR_TMU0);
+  addr1 = grTexMinAddress(GR_TMU1);
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_even);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_odd);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_even);
+  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_odd);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXTRUE);
+  grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXTRUE);
+
+  grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_BLEND, GR_COMBINE_FACTOR_LOD_FRACTION,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  /* 16x16 (lod=0 -> EVEN LOD16 Red), 11x11 (lod~0.54 -> Red+Green blend), 4x4 (lod=2 -> EVEN LOD4 Blue) */
+  conf_draw_tex2_quad(20, 20, 36, 36, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256, 256, 0, 0, 256, 256);
+  conf_draw_tex2_quad(50, 20, 61, 31, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256, 256, 0, 0, 256, 256);
+  conf_draw_tex2_quad(80, 20, 84, 24, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256, 256, 0, 0, 256, 256);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 28, 28, &p16) ||
+      !conf_read_backbuffer_pixel(ctx, 55, 25, &pmid) ||
+      !conf_read_backbuffer_pixel(ctx, 82, 22, &p4)) {
+    return CONF_FAIL;
+  }
+  conf_unpack_rgb565(pmid, &rm, &gm, &bm);
+  if (!conf_rgb565_near(p16, 255, 0, 0, 16) ||
+      rm < 40 || gm < 40 || bm > 32 ||
+      !conf_rgb565_near(p4, 0, 0, 255, 16)) {
+    conf_set_detail(ctx, "LOD16=0x%04x(R) mid=(%u,%u,%u)[R+G] LOD4=0x%04x(B)",
+                    (unsigned)p16, rm, gm, bm, (unsigned)p4);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "split-TMU EVEN/ODD trilinear (LOD16=R, mid=(%u,%u,%u), LOD4=B) verified", rm, gm, bm);
+  return CONF_PASS;
+}
+
+/* 36. Per-TMU independent state isolation (TMU0 vs TMU1 clamp, filter, LOD bias) */
+static ConfStatus test_tex_per_tmu_state_isolation(ConfContext* ctx) {
+  static uint16_t tex0[16 * 16];
+  static uint16_t tex1_mip[16 * 16 + 8 * 8 + 4 * 4];
+  GrTexInfo ti0, ti1;
+  FxU32 addr0, addr1;
+  uint16_t px0 = 0, px1 = 0;
+  int x, y, i, off = 0;
+
+  if (ctx->caps.num_tmu < 2) {
+    conf_set_detail(ctx, "requires >= 2 TMUs");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* TMU0: left half Red, right half Green */
+  for (y = 0; y < 16; ++y) {
+    for (x = 0; x < 16; ++x) {
+      tex0[y * 16 + x] = (x < 8) ? conf_pack_rgb565(255, 0, 0)
+                                 : conf_pack_rgb565(0, 255, 0);
+    }
+  }
+  /* TMU1: LOD16 Blue, LOD8 Cyan, LOD4 Yellow */
+  for (i = 0; i < 256; ++i) tex1_mip[off++] = conf_pack_rgb565(0, 0, 255);
+  for (i = 0; i <  64; ++i) tex1_mip[off++] = conf_pack_rgb565(0, 255, 255);
+  for (i = 0; i <  16; ++i) tex1_mip[off++] = conf_pack_rgb565(255, 255, 0);
+
+  addr0 = grTexMinAddress(GR_TMU0);
+  addr1 = grTexMinAddress(GR_TMU1);
+  memset(&ti0, 0, sizeof(ti0));
+  memset(&ti1, 0, sizeof(ti1));
+#if GLIDE_VERSION == 3
+  ti0.largeLodLog2 = CONF_LOD_16; ti0.smallLodLog2 = CONF_LOD_16; ti0.aspectRatioLog2 = CONF_ASPECT_1x1;
+  ti1.largeLodLog2 = CONF_LOD_16; ti1.smallLodLog2 = CONF_LOD_4;  ti1.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti0.largeLod = CONF_LOD_16; ti0.smallLod = CONF_LOD_16; ti0.aspectRatio = CONF_ASPECT_1x1;
+  ti1.largeLod = CONF_LOD_16; ti1.smallLod = CONF_LOD_4;  ti1.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti0.format = GR_TEXFMT_RGB_565; ti0.data = tex0;
+  ti1.format = GR_TEXFMT_RGB_565; ti1.data = tex1_mip;
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+
+  /* Configure distinct TMU0 vs TMU1 states */
+  grTexClampMode(GR_TMU0, GR_TEXTURECLAMP_WRAP, GR_TEXTURECLAMP_WRAP);
+  grTexFilterMode(GR_TMU0, GR_TEXTUREFILTER_POINT_SAMPLED, GR_TEXTUREFILTER_POINT_SAMPLED);
+  grTexLodBiasValue(GR_TMU0, 0.0f);
+
+  grTexClampMode(GR_TMU1, GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP);
+  grTexFilterMode(GR_TMU1, GR_TEXTUREFILTER_BILINEAR, GR_TEXTUREFILTER_BILINEAR);
+  grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXFALSE);
+  grTexLodBiasValue(GR_TMU1, 2.0f);
+
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  /* Draw 1: TMU0-only with S=[256..512] -> WRAP lands on left-half Red at x=30 (u~1.25) */
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(20, 20, 60, 60, 0, 1.0f, 255, 255, 255, 255,
+                      256.0f, 0.0f, 512.0f, 256.0f, 0, 0, 256, 256);
+
+  /* Draw 2: TMU1-only 16x16 quad -> lodBias=+2.0 shifts LOD16 Blue to LOD4 Yellow */
+  grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+               GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(80, 20, 96, 36, 0, 1.0f, 255, 255, 255, 255,
+                      0, 0, 256, 256, 0, 0, 256, 256);
+  grTexLodBiasValue(GR_TMU1, 0.0f);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 30, 40, &px0) ||
+      !conf_read_backbuffer_pixel(ctx, 88, 28, &px1)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px0, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px1, 255, 255, 0, 16)) {
+    conf_set_detail(ctx, "TMU0_WRAP=0x%04x(R) TMU1_BIAS+2=0x%04x(Y)",
+                    (unsigned)px0, (unsigned)px1);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "TMU0 WRAP & TMU1 CLAMP/LOD_BIAS(+2) state isolation verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kTexLfbTests[] = {
   { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region,      0 },
   { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct,      0 },
@@ -2274,6 +2492,7 @@ static const ConfTestCase kTexLfbTests[] = {
   { "lfb.auxbuffer_readback",     "lfb", "GR_BUFFER_AUXBUFFER depth readback",       1, test_lfb_auxbuffer_readback,     0 },
   { "lfb.front_buffer_rw",        "lfb", "GR_BUFFER_FRONTBUFFER Write/ReadRegion",   1, test_lfb_front_buffer_rw,        0 },
   { "lfb.swizzle_format_constdepth","lfb","grLfbWriteColorFormat/Swizzle & ConstDepth",1, test_lfb_swizzle_format_constdepth, 0 },
+  { "lfb.write_depth_formats",    "lfb", "GR_LFBWRITEMODE_565_DEPTH color+depth",    1, test_lfb_write_depth_formats,    0 },
   { "tex.uncompressed_formats",   "tex", "RGB565/332/1555/4444/I8/8332 formats",     1, test_tex_uncompressed_formats,   0 },
   { "tex.remaining_formats",      "tex", "ALPHA_8/AI_44/AI_88/AP_88/AYIQ_8422",      1, test_tex_remaining_formats,      0 },
   { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap,      0 },
@@ -2300,7 +2519,9 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.multibase",              "tex", "grTexMultibase split-address mipmaps",     1, test_tex_multibase,              0 },
   { "tex.3df_loader",             "tex", "gu3dfGetInfo & gu3dfLoad .3df v1.1 RGB565",1, test_tex_3df_loader,             0 },
   { "tex.detail_control",         "tex", "grTexDetailControl max=0/0.5/1.0 blend",   1, test_tex_detail_control,         0 },
-  { "tex.download_level_and_memreq","tex","grTexDownloadMipMapLevel & TextureMemReq", 1, test_tex_download_level_and_memreq, 0 }
+  { "tex.download_level_and_memreq","tex","grTexDownloadMipMapLevel & TextureMemReq", 1, test_tex_download_level_and_memreq, 0 },
+  { "tex.trilinear_split_tmu",    "tex", "Dual-TMU split EVEN/ODD trilinear blend",  1, test_tex_trilinear_split_tmu,    0 },
+  { "tex.per_tmu_state_isolation","tex", "TMU0 vs TMU1 clamp/filter/bias isolation", 1, test_tex_per_tmu_state_isolation,0 }
 #if GLIDE_VERSION == 3
   ,
   { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1,            0 },
