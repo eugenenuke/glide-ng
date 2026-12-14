@@ -1309,9 +1309,30 @@ FX_ENTRY void FX_CALL grTexDownloadMipMap(GrChipID_t tmu, FxU32 startAddress,
               "grTexDownloadMipMap invoked for TMU=" << tmu << " (info=NULL)");
   }
   if (info && info->data) {
-    GlideWrapper::TextureManager::GetInstance().DownloadMipMap(
-        tmu, startAddress, info->largeLod, info->smallLod, info->aspectRatio,
-        info->format, info->data, /*replaceExisting=*/true);
+    auto& tm = GlideWrapper::TextureManager::GetInstance();
+    const uint32_t mask = evenOdd & 0x3u;
+    if (mask == 0x1u || mask == 0x2u) {
+      // Split-TMU EVEN/ODD mipmap upload: info->data packs only the matching
+      // parity LODs back-to-back.
+      const int32_t start = std::min(info->largeLod, info->smallLod);
+      const int32_t end = std::max(info->largeLod, info->smallLod);
+      const uint8_t* ptr = static_cast<const uint8_t*>(info->data);
+      bool first = true;
+      for (int32_t lod = start; lod <= end; ++lod) {
+        const uint32_t levelBit = ((lod & 1) == 0) ? 0x1u : 0x2u;
+        if ((mask & levelBit) == 0u) continue;
+        tm.DownloadMipMap(tmu, startAddress, lod, lod, info->aspectRatio,
+                          info->format, ptr, /*replaceExisting=*/first,
+                          /*baseLargeLod=*/info->largeLod);
+        ptr += tm.CalculateMemoryRequired(lod, lod, info->aspectRatio,
+                                          info->format, /*packed=*/true);
+        first = false;
+      }
+    } else {
+      tm.DownloadMipMap(tmu, startAddress, info->largeLod, info->smallLod,
+                        info->aspectRatio, info->format, info->data,
+                        /*replaceExisting=*/true);
+    }
   }
 }
 

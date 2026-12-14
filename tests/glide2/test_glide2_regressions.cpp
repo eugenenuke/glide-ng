@@ -1774,4 +1774,56 @@ TEST_CASE("Glide 2.x: LFB write color format, byte swizzle, and constant depth",
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: GR_LFBWRITEMODE_565_DEPTH commits color and aux depth",
+          "[Glide2][LFB][Depth565]") {
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+
+  GrLfbInfo_t info{};
+  info.size = sizeof(info);
+  REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                    GR_LFBWRITEMODE_565_DEPTH, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                    &info) == FXTRUE);
+  const uint32_t word = (0x4000u << 16) | 0xF800u;  // Z=0x4000 + Red
+  for (uint32_t y = 40; y < 80; ++y) {
+    auto* row = reinterpret_cast<uint32_t*>(
+        reinterpret_cast<uint8_t*>(info.lfbPtr) + y * info.strideInBytes);
+    for (uint32_t x = 40; x < 80; ++x) row[x] = word;
+  }
+  grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  auto drawQ = [](float x0, float x1, float ooz) {
+    GrVertex v[4]{};
+    v[0].x = x0; v[0].y = 40.0f; v[0].ooz = ooz; v[0].oow = 1.0f;
+    v[1].x = x1; v[1].y = 40.0f; v[1].ooz = ooz; v[1].oow = 1.0f;
+    v[2].x = x1; v[2].y = 80.0f; v[2].ooz = ooz; v[2].oow = 1.0f;
+    v[3].x = x0; v[3].y = 80.0f; v[3].ooz = ooz; v[3].oow = 1.0f;
+    grDrawTriangle(&v[0], &v[1], &v[2]);
+    grDrawTriangle(&v[0], &v[2], &v[3]);
+  };
+  grConstantColorValue(0xFF00FF00u);
+  drawQ(40.0f, 60.0f, 32768.0f);  // 0x8000 > 0x4000 -> rejected (stays Red)
+  grConstantColorValue(0xFF0000FFu);
+  drawQ(60.0f, 80.0f, 8192.0f);   // 0x2000 < 0x4000 -> passes (turns Blue)
+
+  uint16_t pxRej = 0, pxPass = 0;
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 50, 60, 1, 1, 2, &pxRej) == FXTRUE);
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 70, 60, 1, 1, 2, &pxPass) == FXTRUE);
+  CHECK(pxRej == 0xF800u);
+  CHECK(pxPass == 0x001Fu);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 

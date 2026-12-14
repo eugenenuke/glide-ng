@@ -351,6 +351,28 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
                 filterBandByConstantDepth(subMinX, subMinY, subW, subH,
                                           stagingData + bandOffset);
                 transformBandSwizzleAndFormat(subW, subH, stagingData + bandOffset);
+                if ((srcFmt == 0xCu || srcFmt == 0xDu || srcFmt == 0xEu) &&
+                    slot.buffer != 2u && pixelSize == 4u) {
+                    // Combined 32-bit color+depth LFB writes (565_DEPTH / 555_DEPTH / 1555_DEPTH):
+                    // commit the upper 16-bit depth half to GR_BUFFER_AUXBUFFER (2u).
+                    std::vector<uint16_t> auxDepth(static_cast<size_t>(subW) * subH, kLfbSentinel16);
+                    std::vector<uint16_t> refDepth(static_cast<size_t>(subW) * subH, kLfbSentinel16);
+                    bool anyDepth = false;
+                    for (uint32_t ry = 0; ry < subH; ++ry) {
+                        const auto* row32 = reinterpret_cast<const uint32_t*>(
+                            stagingData + bandOffset + static_cast<size_t>(ry) * stride);
+                        uint16_t* dRow = auxDepth.data() + static_cast<size_t>(ry) * subW;
+                        for (uint32_t rx = 0; rx < subW; ++rx) {
+                            if (row32[rx] == kLfbSentinel32) continue;
+                            dRow[rx] = static_cast<uint16_t>((row32[rx] >> 16) & 0xFFFFu);
+                            anyDepth = true;
+                        }
+                    }
+                    if (anyDepth) {
+                        b->WriteLFB(2u, subMinX, subMinY, subW, subH, subW * 2u, 0xFu,
+                                    auxDepth.data(), refDepth.data(), LfbPipelineConfig{});
+                    }
+                }
                 b->WriteLFB(slot.buffer, subMinX, subMinY, subW,
                             subH, stride, srcFmt, stagingData + bandOffset,
                             origData + bandOffset, submitConfig);
