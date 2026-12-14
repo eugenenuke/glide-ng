@@ -1709,4 +1709,69 @@ TEST_CASE("Glide 2.x: GR_COMBINE_LOCAL_DEPTH routes iterated ooz to ACU a_local"
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: grTexTextureMemRequired honors GR_MIPMAPLEVELMASK ODD/EVEN/BOTH",
+          "[Glide2][Texture][MemRequired]") {
+  grGlideInit();
+  grSstSelect(0);
+  GrTexInfo ti{};
+  ti.largeLod = GR_LOD_16;
+  ti.smallLod = GR_LOD_4;
+  ti.aspectRatio = GR_ASPECT_1x1;
+  ti.format = GR_TEXFMT_RGB_565;
+
+  const FxU32 both = grTexTextureMemRequired(GR_MIPMAPLEVELMASK_BOTH, &ti);
+  const FxU32 odd = grTexTextureMemRequired(GR_MIPMAPLEVELMASK_ODD, &ti);
+  const FxU32 even = grTexTextureMemRequired(GR_MIPMAPLEVELMASK_EVEN, &ti);
+  CHECK(both == 672u);
+  CHECK(odd == 128u);   // LOD 8 (8x8x2)
+  CHECK(even == 544u);  // LOD 16 (16x16x2) + LOD 4 (4x4x2)
+  CHECK(odd + even == both);
+
+  grGlideShutdown();
+}
+
+TEST_CASE("Glide 2.x: LFB write color format, byte swizzle, and constant depth",
+          "[Glide2][LFB][Swizzle]") {
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+
+  // 1. grLfbWriteColorFormat(ABGR): 0xFF0000FF -> Red
+  grLfbWriteColorFormat(GR_COLORFORMAT_ABGR);
+  GrLfbInfo_t info{};
+  info.size = sizeof(info);
+  REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                    GR_LFBWRITEMODE_8888, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                    &info) == FXTRUE);
+  reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(info.lfbPtr) +
+                              40u * info.strideInBytes)[40] = 0xFF0000FFu;
+  grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
+  grLfbWriteColorFormat(GR_COLORFORMAT_ARGB);
+
+  // 2. grLfbWriteColorSwizzle(bytes=TRUE): 0x00F8 -> 0xF800 (Red)
+  grLfbWriteColorSwizzle(FXTRUE, FXFALSE);
+  info.size = sizeof(info);
+  REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                    GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                    &info) == FXTRUE);
+  reinterpret_cast<uint16_t*>(reinterpret_cast<uint8_t*>(info.lfbPtr) +
+                              40u * info.strideInBytes)[60] = 0x00F8u;
+  grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
+  grLfbWriteColorSwizzle(FXFALSE, FXFALSE);
+
+  uint16_t pxAbgr = 0, pxSwiz = 0;
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 40, 40, 1, 1, 2, &pxAbgr) ==
+          FXTRUE);
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 60, 40, 1, 1, 2, &pxSwiz) ==
+          FXTRUE);
+  CHECK(pxAbgr == 0xF800u);
+  CHECK(pxSwiz == 0xF800u);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 

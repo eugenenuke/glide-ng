@@ -1215,13 +1215,21 @@ void TextureManager::EnsureTextureReady_Locked(
 uint32_t TextureManager::CalculateMemoryRequired(int32_t lodMin,
                                                  int32_t lodMax,
                                                  uint32_t aspect,
-                                                 uint32_t format, bool packed) {
+                                                 uint32_t format, bool packed,
+                                                 uint32_t evenOddMask) {
   int32_t start = std::min(lodMin, lodMax);
   int32_t end = std::max(lodMin, lodMax);
+  const uint32_t mask = (evenOddMask & 0x3u);
 
   uint32_t totalBytes = 0;
 
   for (int32_t i = start; i <= end; ++i) {
+    // Authentic 3dfx GR_MIPMAPLEVELMASK_EVEN (FXBIT(0)=0x1) selects even LODs
+    // (256, 64, 16, 4, 1); GR_MIPMAPLEVELMASK_ODD (FXBIT(1)=0x2) selects odd
+    // LODs (128, 32, 8, 2).
+    const uint32_t levelBit = ((i & 1) == 0) ? 0x1u : 0x2u;
+    if ((mask & levelBit) == 0u) continue;
+
     uint32_t w = 1, h = 1;
     ComputeLodDimensions(i, aspect, w, h);
 

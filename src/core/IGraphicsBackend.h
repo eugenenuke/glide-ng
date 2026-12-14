@@ -20,6 +20,13 @@ struct LfbPipelineConfig {
   uint32_t clipMinY{0};
   uint32_t clipMaxX{0};
   uint32_t clipMaxY{0};
+  uint32_t writeColorFormat{0};   // GrColorFormat_t (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA)
+  bool swizzleBytes{false};       // grLfbWriteColorSwizzle(swizzleBytes, ...)
+  bool swapWords{false};          // grLfbWriteColorSwizzle(..., swapWords)
+  uint16_t constantDepth{0};      // grLfbConstantDepth(depth)
+  bool depthTestEnabled{false};   // pixelPipeline && depthMode != 0
+  uint32_t depthCompareOp{7};     // GrCmpFnc_t (0..7)
+  bool depthMask{false};          // grDepthMask
 };
 
 /**

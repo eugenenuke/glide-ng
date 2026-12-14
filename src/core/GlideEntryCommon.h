@@ -99,6 +99,9 @@ struct SharedFrontendState {
   uint8_t lfbConstantAlpha{255};
   uint8_t lfbConstantStencil{0};
   uint32_t lfbWriteColorFormat{0};  // GR_COLORFORMAT_ARGB
+  uint16_t lfbConstantDepth{0};
+  bool lfbWriteColorSwizzle{false};
+  bool lfbWriteColorSwizzleSwap{false};
 
   // VSA-100 PIXEXT hardware stencil state
   bool stencilEnabled{false};

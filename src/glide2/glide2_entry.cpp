@@ -1395,8 +1395,9 @@ FX_ENTRY void FX_CALL grTexSource(GrChipID_t tmu, FxU32 startAddress,
 FX_ENTRY FxU32 FX_CALL grTexTextureMemRequired(FxU32 evenOdd, GrTexInfo* info) {
   GLIDE_LOG(DEBUG, "Frontend", "grTexTextureMemRequired invoked");
   if (!info) return 0;
-  return grTexCalcMemRequired(info->smallLod, info->largeLod, info->aspectRatio,
-                              info->format);
+  return GlideWrapper::TextureManager::GetInstance().CalculateMemoryRequired(
+      info->smallLod, info->largeLod, info->aspectRatio, info->format,
+      /*packed=*/false, evenOdd);
 }
 
 FX_ENTRY void FX_CALL grTexDetailControl(GrChipID_t tmu, int lod_bias,
@@ -1895,7 +1896,10 @@ FX_ENTRY void FX_CALL grLfbWriteColorFormat(GrColorFormat_t format) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Lfb);
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbWriteColorFormat: " << format);
-  s_state.lfbWriteColorFormat = format;
+  if (s_state.lfbWriteColorFormat != static_cast<uint32_t>(format)) {
+    EntryCommon::FlushActiveLfbWriteLock(s_state);
+    s_state.lfbWriteColorFormat = static_cast<uint32_t>(format);
+  }
 }
 
 FX_ENTRY FxBool FX_CALL grLfbLock(GrLock_t type, GrBuffer_t buffer,
@@ -2509,6 +2513,7 @@ FX_ENTRY void FX_CALL grLfbConstantDepth(FxU16 depth) {
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbConstantDepth: " << depth);
   s_lfbConstantDepth = depth;
+  s_state.lfbConstantDepth = depth;
 }
 
 FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
@@ -2518,8 +2523,16 @@ FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
   GLIDE_LOG(DEBUG, "Frontend",
             "grLfbWriteColorSwizzle: swizzleBytes="
                 << swizzleBytes << ", swapWords=" << swapWords);
-  s_lfbWriteColorSwizzle = (swizzleBytes != 0);
-  s_lfbWriteColorSwizzleSwap = (swapWords != 0);
+  const bool newSwiz = (swizzleBytes != 0);
+  const bool newSwap = (swapWords != 0);
+  if (s_state.lfbWriteColorSwizzle != newSwiz ||
+      s_state.lfbWriteColorSwizzleSwap != newSwap) {
+    EntryCommon::FlushActiveLfbWriteLock(s_state);
+  }
+  s_lfbWriteColorSwizzle = newSwiz;
+  s_lfbWriteColorSwizzleSwap = newSwap;
+  s_state.lfbWriteColorSwizzle = newSwiz;
+  s_state.lfbWriteColorSwizzleSwap = newSwap;
 }
 
 FX_ENTRY void FX_CALL grAlphaControlsITRGBLighting(FxBool enable) {

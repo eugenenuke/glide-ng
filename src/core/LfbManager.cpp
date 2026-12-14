@@ -225,6 +225,113 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
     const uint32_t clipMinY = applyClip ? std::min(config.clipMinY, height) : 0u;
     const uint32_t clipMaxY = applyClip ? std::min(config.clipMaxY, height) : height;
 
+    auto evalDepthCmp = [](uint32_t op, uint16_t srcD, uint16_t dstD) -> bool {
+        switch (op) {
+            case 0: return false;         // GR_CMP_NEVER
+            case 1: return srcD < dstD;   // GR_CMP_LESS
+            case 2: return srcD == dstD;  // GR_CMP_EQUAL
+            case 3: return srcD <= dstD;  // GR_CMP_LEQUAL
+            case 4: return srcD > dstD;   // GR_CMP_GREATER
+            case 5: return srcD != dstD;  // GR_CMP_NOTEQUAL
+            case 6: return srcD >= dstD;  // GR_CMP_GEQUAL
+            default: return true;         // GR_CMP_ALWAYS
+        }
+    };
+
+    auto filterBandByConstantDepth = [&](uint32_t subMinX, uint32_t subMinY,
+                                         uint32_t subW, uint32_t subH,
+                                         uint8_t* bandData) {
+        if (!config.pixelPipeline || !config.depthTestEnabled ||
+            slot.buffer == 2u || (pixelSize != 2u && pixelSize != 4u)) {
+            return;
+        }
+        std::vector<uint16_t> auxDepth(static_cast<size_t>(subW) * subH, 0xFFFFu);
+        if (!b->ReadLFB(2u, subMinX, subMinY, subW, subH, subW * 2u, auxDepth.data())) {
+            return;
+        }
+        bool anyDepthWritten = false;
+        for (uint32_t ry = 0; ry < subH; ++ry) {
+            uint8_t* rowPtr = bandData + static_cast<size_t>(ry) * stride;
+            uint16_t* depthRow = auxDepth.data() + static_cast<size_t>(ry) * subW;
+            for (uint32_t rx = 0; rx < subW; ++rx) {
+                const bool dirty = (pixelSize == 2u)
+                    ? (reinterpret_cast<uint16_t*>(rowPtr)[rx] != kLfbSentinel16)
+                    : (reinterpret_cast<uint32_t*>(rowPtr)[rx] != kLfbSentinel32);
+                if (!dirty) continue;
+                if (!evalDepthCmp(config.depthCompareOp, config.constantDepth, depthRow[rx])) {
+                    if (pixelSize == 2u) {
+                        reinterpret_cast<uint16_t*>(rowPtr)[rx] = kLfbSentinel16;
+                    } else {
+                        reinterpret_cast<uint32_t*>(rowPtr)[rx] = kLfbSentinel32;
+                    }
+                } else if (config.depthMask) {
+                    depthRow[rx] = config.constantDepth;
+                    anyDepthWritten = true;
+                }
+            }
+        }
+        if (anyDepthWritten) {
+            b->WriteLFB(2u, subMinX, subMinY, subW, subH, subW * 2u, 0xFu,
+                        auxDepth.data(), nullptr, LfbPipelineConfig{});
+        }
+    };
+
+    auto transformBandSwizzleAndFormat = [&](uint32_t subW, uint32_t subH,
+                                             uint8_t* bandData) {
+        const bool needSwiz = config.swizzleBytes || config.swapWords;
+        const bool needFmt =
+            (config.writeColorFormat != 0u) && (srcFmt == 0x4u || srcFmt == 0x5u);
+        if (!needSwiz && !needFmt) return;
+        for (uint32_t ry = 0; ry < subH; ++ry) {
+            uint8_t* rowPtr = bandData + static_cast<size_t>(ry) * stride;
+            if (pixelSize == 2u) {
+                auto* p16 = reinterpret_cast<uint16_t*>(rowPtr);
+                for (uint32_t rx = 0; rx < subW; ++rx) {
+                    if (p16[rx] == kLfbSentinel16) continue;
+                    if (config.swizzleBytes) {
+                        p16[rx] = static_cast<uint16_t>((p16[rx] >> 8) | (p16[rx] << 8));
+                    }
+                }
+            } else if (pixelSize == 4u) {
+                auto* p32 = reinterpret_cast<uint32_t*>(rowPtr);
+                for (uint32_t rx = 0; rx < subW; ++rx) {
+                    if (p32[rx] == kLfbSentinel32) continue;
+                    uint32_t v = p32[rx];
+                    if (config.swizzleBytes) {
+                        v = ((v & 0x000000FFu) << 24) | ((v & 0x0000FF00u) << 8) |
+                            ((v & 0x00FF0000u) >> 8) | ((v & 0xFF000000u) >> 24);
+                    }
+                    if (config.swapWords) {
+                        v = (v >> 16) | (v << 16);
+                    }
+                    if (needFmt) {
+                        // Convert from GrColorFormat_t (1=ABGR, 2=RGBA, 3=BGRA) to ARGB
+                        switch (config.writeColorFormat) {
+                            case 1u: // ABGR -> ARGB
+                                v = (v & 0xFF00FF00u) | ((v & 0xFFu) << 16) | ((v >> 16) & 0xFFu);
+                                break;
+                            case 2u: // RGBA -> ARGB
+                                v = ((v & 0xFFu) << 24) | (v >> 8);
+                                break;
+                            case 3u: // BGRA -> ARGB
+                                v = ((v & 0xFFu) << 24) | ((v & 0xFF00u) << 8) |
+                                    ((v >> 8) & 0xFF00u) | ((v >> 24) & 0xFFu);
+                                break;
+                            default:
+                                break;
+                        }
+                    }
+                    p32[rx] = v;
+                }
+            }
+        }
+    };
+
+    LfbPipelineConfig submitConfig = config;
+    submitConfig.swizzleBytes = false;
+    submitConfig.swapWords = false;
+    submitConfig.writeColorFormat = 0u;
+
     if (slot.origin == 0) { // GR_ORIGIN_UPPER_LEFT
         for (const auto& band : dirtyBands) {
             const uint32_t fullSpanW = band.maxX - band.minX + 1u;
@@ -241,9 +348,12 @@ bool LfbManager::SubmitWriteLock_Locked(WriteLockState& slot, const LfbPipelineC
                 const size_t bandBytes =
                     static_cast<size_t>(subH) * subW * pixelSize;
                 TelemetryManager::GetInstance().RecordLfbWrite(bandBytes);
+                filterBandByConstantDepth(subMinX, subMinY, subW, subH,
+                                          stagingData + bandOffset);
+                transformBandSwizzleAndFormat(subW, subH, stagingData + bandOffset);
                 b->WriteLFB(slot.buffer, subMinX, subMinY, subW,
                             subH, stride, srcFmt, stagingData + bandOffset,
-                            origData + bandOffset, config);
+                            origData + bandOffset, submitConfig);
             }
             resetBandSpan(band, fullSpanW);
         }

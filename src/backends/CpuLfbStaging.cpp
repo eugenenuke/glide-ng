@@ -154,24 +154,27 @@ struct LfbRowProcessor {
     }
 
     if constexpr (!ChromakeyEnabled && !BlendEnabled && !HasRefData) {
-      uint32_t* dstRow =
-          pixels + static_cast<size_t>(writeY) * fbWidth + dstX;
-      if constexpr (SrcFmt == 0) {
-        GetSimdKernels().ConvertRgb565ToBgra32(
-            reinterpret_cast<const uint16_t*>(rowIn), dstRow, activeWidth);
-        rowModifiedCount += activeWidth;
-        return;
-      } else if constexpr (SrcFmt == 1 || SrcFmt == 2) {
-        GetSimdKernels().ConvertArgb1555ToBgra32(
-            reinterpret_cast<const uint16_t*>(rowIn), dstRow, activeWidth,
-            /*preserveAlpha=*/(SrcFmt == 2));
-        rowModifiedCount += activeWidth;
-        return;
-      } else if constexpr (SrcFmt == 0x100u) {
-        std::memcpy(dstRow, rowIn,
-                    static_cast<size_t>(activeWidth) * sizeof(uint32_t));
-        rowModifiedCount += activeWidth;
-        return;
+      if (!config.swizzleBytes && !config.swapWords &&
+          config.writeColorFormat == 0u) {
+        uint32_t* dstRow =
+            pixels + static_cast<size_t>(writeY) * fbWidth + dstX;
+        if constexpr (SrcFmt == 0) {
+          GetSimdKernels().ConvertRgb565ToBgra32(
+              reinterpret_cast<const uint16_t*>(rowIn), dstRow, activeWidth);
+          rowModifiedCount += activeWidth;
+          return;
+        } else if constexpr (SrcFmt == 1 || SrcFmt == 2) {
+          GetSimdKernels().ConvertArgb1555ToBgra32(
+              reinterpret_cast<const uint16_t*>(rowIn), dstRow, activeWidth,
+              /*preserveAlpha=*/(SrcFmt == 2));
+          rowModifiedCount += activeWidth;
+          return;
+        } else if constexpr (SrcFmt == 0x100u) {
+          std::memcpy(dstRow, rowIn,
+                      static_cast<size_t>(activeWidth) * sizeof(uint32_t));
+          rowModifiedCount += activeWidth;
+          return;
+        }
       }
     }
 
@@ -205,7 +208,7 @@ struct LfbRowProcessor {
         c32 = reinterpret_cast<const uint32_t*>(rowIn)[x];
       }
 
-      // 2. Dirty tracking check
+      // 2. Dirty tracking check (on raw unswizzled sentinel before swizzle)
       if constexpr (HasRefData) {
         if constexpr (is16Bit) {
           uint16_t ref16;
@@ -220,6 +223,19 @@ struct LfbRowProcessor {
           uint32_t ref32 = reinterpret_cast<const uint32_t*>(rowRef)[x];
           if (c32 == ref32) continue;
         }
+      }
+
+      // 2b. Optional grLfbWriteColorSwizzle (byte-swap / word-swap)
+      if (config.swizzleBytes) {
+        if constexpr (is16Bit) {
+          c16 = static_cast<uint16_t>((c16 >> 8) | (c16 << 8));
+        } else {
+          c32 = ((c32 & 0x000000FFu) << 24) | ((c32 & 0x0000FF00u) << 8) |
+                ((c32 & 0x00FF0000u) >> 8) | ((c32 & 0xFF000000u) >> 24);
+        }
+      }
+      if (config.swapWords && !is16Bit) {
+        c32 = (c32 >> 16) | (c32 << 16);
       }
 
       // 3. Chroma Keying check
@@ -254,14 +270,17 @@ struct LfbRowProcessor {
         (void)pixelFormatOverride;
         pWord = c32;
       } else {
-        // Glide LFB 888/8888 pixel words are always 0x00RRGGBB / 0xAARRGGBB
-        // regardless of grSstWinOpen's GrColorFormat_t (which only governs
-        // GrColor_t API parameters).
+        // Glide LFB 888/8888 pixel words honor grLfbWriteColorFormat
+        // (0=ARGB, 1=ABGR, 2=RGBA, 3=BGRA).
         (void)pixelFormatOverride;
-        uint32_t r8 = kExpand5[((c32 >> 16) & 0xFF) >> 3];
-        uint32_t g8 = kExpand6[((c32 >> 8) & 0xFF) >> 2];
-        uint32_t b8 = kExpand5[(c32 & 0xFF) >> 3];
-        uint32_t a8 = (c32 >> 24) & 0xFF;
+        const uint32_t canon32 =
+            (config.writeColorFormat == 0u)
+                ? c32
+                : GrColorToCanonicalArgb(c32, config.writeColorFormat);
+        uint32_t r8 = kExpand5[((canon32 >> 16) & 0xFF) >> 3];
+        uint32_t g8 = kExpand6[((canon32 >> 8) & 0xFF) >> 2];
+        uint32_t b8 = kExpand5[(canon32 & 0xFF) >> 3];
+        uint32_t a8 = (canon32 >> 24) & 0xFF;
         if constexpr (SrcFmt == 4 || SrcFmt == 15) {
           a8 = 255;
         }

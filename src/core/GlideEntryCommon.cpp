@@ -1405,8 +1405,19 @@ bool LfbUnlockWithState(const SharedFrontendState& st, uint32_t type,
   config.clipMinY = st.clipMinY;
   config.clipMaxX = st.clipMaxX;
   config.clipMaxY = st.clipMaxY;
+  config.writeColorFormat = st.lfbWriteColorFormat;
+  config.swizzleBytes = st.lfbWriteColorSwizzle;
+  config.swapWords = st.lfbWriteColorSwizzleSwap;
+  config.constantDepth = st.lfbConstantDepth;
+  config.depthTestEnabled = config.pixelPipeline && (st.depthMode != 0u);
+  config.depthCompareOp = st.depthCompare;
+  config.depthMask = st.depthMask;
   const bool allowOpaqueDefer =
-      !config.pixelPipeline || IsLfbPixelPipelineOpaque(st);
+      (!config.pixelPipeline && !config.swizzleBytes && !config.swapWords &&
+       config.writeColorFormat == 0u) ||
+      (config.pixelPipeline && !config.depthTestEnabled &&
+       !config.swizzleBytes && !config.swapWords &&
+       config.writeColorFormat == 0u && IsLfbPixelPipelineOpaque(st));
   return LfbManager::GetInstance().Unlock(type, buffer, config,
                                           allowOpaqueDefer);
 }
@@ -1426,6 +1437,13 @@ void FlushActiveLfbWriteLock(const SharedFrontendState& st) {
   config.clipMinY = st.clipMinY;
   config.clipMaxX = st.clipMaxX;
   config.clipMaxY = st.clipMaxY;
+  config.writeColorFormat = st.lfbWriteColorFormat;
+  config.swizzleBytes = st.lfbWriteColorSwizzle;
+  config.swapWords = st.lfbWriteColorSwizzleSwap;
+  config.constantDepth = st.lfbConstantDepth;
+  config.depthTestEnabled = config.pixelPipeline && (st.depthMode != 0u);
+  config.depthCompareOp = st.depthCompare;
+  config.depthMask = st.depthMask;
   lfb.FlushActiveWriteLock(config);
 }
 

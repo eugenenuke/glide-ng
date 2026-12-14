@@ -1757,8 +1757,14 @@ FX_ENTRY FxU32 FX_CALL grTexCalcMemRequired(GrLOD_t lodmin, GrLOD_t lodmax,
 FX_ENTRY FxU32 FX_CALL grTexTextureMemRequired(FxU32 evenOdd, GrTexInfo* info) {
   GLIDE_LOG(DEBUG, "Frontend", "grTexTextureMemRequired (Glide 3.x) invoked");
   if (!info) return 0;
-  return grTexCalcMemRequired(info->smallLodLog2, info->largeLodLog2,
-                              info->aspectRatioLog2, info->format);
+  if (g_inSplash) {
+    return GlideWrapper::TextureManager::GetInstance().CalculateMemoryRequired(
+        info->smallLodLog2, info->largeLodLog2, info->aspectRatioLog2,
+        info->format, /*packed=*/false, evenOdd);
+  }
+  return GlideWrapper::TextureManager::GetInstance().CalculateMemoryRequired(
+      8 - info->smallLodLog2, 8 - info->largeLodLog2, 3 - info->aspectRatioLog2,
+      info->format, /*packed=*/false, evenOdd);
 }
 
 FX_ENTRY void FX_CALL grTexDownloadTable(GrTexTable_t type, void* data) {
@@ -3159,6 +3165,7 @@ FX_ENTRY void FX_CALL grLfbConstantDepth(FxU32 depth) {
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbConstantDepth (Glide 3.x): " << depth);
   s_lfbConstantDepth = depth;
+  s_state.lfbConstantDepth = static_cast<uint16_t>(depth & 0xFFFFu);
 }
 
 FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
@@ -3168,8 +3175,16 @@ FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
   GLIDE_LOG(DEBUG, "Frontend",
             "grLfbWriteColorSwizzle (Glide 3.x): swizzleBytes="
                 << swizzleBytes << ", swapWords=" << swapWords);
-  s_lfbWriteColorSwizzle = (swizzleBytes != 0);
-  s_lfbWriteColorSwizzleSwap = (swapWords != 0);
+  const bool newSwiz = (swizzleBytes != 0);
+  const bool newSwap = (swapWords != 0);
+  if (s_state.lfbWriteColorSwizzle != newSwiz ||
+      s_state.lfbWriteColorSwizzleSwap != newSwap) {
+    EntryCommon::FlushActiveLfbWriteLock(s_state);
+  }
+  s_lfbWriteColorSwizzle = newSwiz;
+  s_lfbWriteColorSwizzleSwap = newSwap;
+  s_state.lfbWriteColorSwizzle = newSwiz;
+  s_state.lfbWriteColorSwizzleSwap = newSwap;
 }
 
 FX_ENTRY void FX_CALL grSstConfigPipeline(GrChipID_t chip, FxU32 reg,
@@ -3243,7 +3258,10 @@ FX_ENTRY void FX_CALL grLfbWriteColorFormat(GrColorFormat_t colorFormat) {
   GLIDE_LOG(
       DEBUG, "Frontend",
       "grLfbWriteColorFormat (Glide 3.x) invoked: format=" << colorFormat);
-  s_state.lfbWriteColorFormat = colorFormat;
+  if (s_state.lfbWriteColorFormat != static_cast<uint32_t>(colorFormat)) {
+    EntryCommon::FlushActiveLfbWriteLock(s_state);
+    s_state.lfbWriteColorFormat = static_cast<uint32_t>(colorFormat);
+  }
 }
 
 FX_ENTRY void FX_CALL grColorMask(FxBool rgb, FxBool a) {

@@ -140,7 +140,8 @@ class TextureManager {
   // chains
   uint32_t CalculateMemoryRequired(int32_t lodMin, int32_t lodMax,
                                    uint32_t aspect, uint32_t format,
-                                   bool packed = false);
+                                   bool packed = false,
+                                   uint32_t evenOddMask = 3u);
 
   // 2. Decode retro formats across full MIP-map chain and upload into active
   // virtual TMU pool.
