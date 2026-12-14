@@ -1822,6 +1822,68 @@ static ConfStatus test_raster_vertex_layout_pargb_and_q01(ConfContext* ctx) {
   conf_set_detail(ctx, "GR_PARAM_PARGB & per-TMU GR_PARAM_Q0/Q1 verified");
   return CONF_PASS;
 }
+
+/* 20d. Glide 3.x grCoordinateSpace(CLIP_COORDS <-> WINDOW_COORDS) & grDepthRange */
+static ConfStatus test_raster_g3_coord_space_depth_range(ConfContext* ctx) {
+  typedef struct { float x, y, z, w; } ClipV;
+  static uint8_t saved_layout[1024];
+  ClipV q[4];
+  uint16_t px_depth = 0, px_win = 0;
+
+  conf_reset_render_state(ctx);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  memset(saved_layout, 0, sizeof(saved_layout));
+  grGlideGetVertexLayout(saved_layout);
+
+  grCoordinateSpace(GR_CLIP_COORDS);
+  grViewport(100, 100, 200, 200);
+  grReset(GR_VERTEX_PARAMETER);
+  grVertexLayout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
+  grVertexLayout(GR_PARAM_Z,  8, GR_PARAM_ENABLE);
+  grVertexLayout(GR_PARAM_W, 12, GR_PARAM_ENABLE);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthMask(FXTRUE);
+  grDepthBufferFunction(GR_CMP_LESS);
+
+  /* Quad 1: Red at NDC z=0 with grDepthRange(0.5, 1.0) -> depth = 0.75 */
+  grDepthRange(0.5f, 1.0f);
+  grConstantColorValue(0xFFFF0000u);
+  q[0].x = -0.8f; q[0].y = -0.8f; q[0].z = 0.0f; q[0].w = 1.0f;
+  q[1].x =  0.8f; q[1].y = -0.8f; q[1].z = 0.0f; q[1].w = 1.0f;
+  q[2].x =  0.8f; q[2].y =  0.8f; q[2].z = 0.0f; q[2].w = 1.0f;
+  q[3].x = -0.8f; q[3].y =  0.8f; q[3].z = 0.0f; q[3].w = 1.0f;
+  grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, q, (FxU32)sizeof(ClipV));
+
+  /* Quad 2: Green at identical NDC z=0 with grDepthRange(0.0, 0.4) -> depth = 0.20 (nearer -> wins LESS!) */
+  grDepthRange(0.0f, 0.4f);
+  grConstantColorValue(0xFF00FF00u);
+  grDrawVertexArrayContiguous(GR_TRIANGLE_FAN, 4, q, (FxU32)sizeof(ClipV));
+
+  /* Restore WINDOW_COORDS + default layout + draw Blue quad at (360,120..440,200) */
+  grDepthRange(0.0f, 1.0f);
+  grViewport(0, 0, 640, 480);
+  grCoordinateSpace(GR_WINDOW_COORDS);
+  grGlideSetVertexLayout(saved_layout);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grConstantColorValue(0xFF0000FFu);
+  conf_draw_quad(360, 120, 440, 200, 0, 1.0f, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 200, 200, &px_depth) ||
+      !conf_read_backbuffer_pixel(ctx, 400, 160, &px_win)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_depth, 0, 255, 0, 12) ||
+      !conf_rgb565_near(px_win,   0, 0, 255, 12)) {
+    conf_set_detail(ctx, "depthRange=0x%04x(G) winRestore=0x%04x(B)",
+                    (unsigned)px_depth, (unsigned)px_win);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grCoordinateSpace(CLIP<->WINDOW) & grDepthRange Z remap verified");
+  return CONF_PASS;
+}
 #endif
 
 #if GLIDE_VERSION == 2
@@ -1843,6 +1905,7 @@ static ConfStatus test_raster_planar_and_clip_utils(ConfContext* ctx) {
   }
 
   conf_reset_render_state(ctx);
+  grDepthMask(FXTRUE);
   grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
   grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
                  GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
@@ -1913,6 +1976,61 @@ static ConfStatus test_raster_planar_and_clip_utils(ConfContext* ctx) {
 }
 #endif
 
+/* 22. GR_ORIGIN_LOWER_LEFT with grDrawLine & grDrawPoint */
+static ConfStatus test_raster_origin_lower_left_line_point(ConfContext* ctx) {
+  ConfVertex a, b, p;
+  uint16_t px_line_bot = 0, px_line_top = 0, px_pt_bot = 0, px_pt_top = 0;
+  int hit_line = 0, hit_pt = 0, dy;
+
+  conf_reset_render_state(ctx);
+  grSstOrigin(GR_ORIGIN_LOWER_LEFT);
+  grClipWindow(0, 0, 640, 480);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Horizontal Red line at LOWER_LEFT y=60.5 -> physical top-down y ~= 419 */
+  grConstantColorValue(0xFFFF0000u);
+  conf_set_vert(&a,  40.5f, 60.5f, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 140.5f, 60.5f, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDrawLine(&a, &b);
+
+  /* Green point at LOWER_LEFT (200.5, 60.5) -> physical top-down (200, ~419) */
+  grConstantColorValue(0xFF00FF00u);
+  conf_set_vert(&p, 200.5f, 60.5f, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawPoint(&p);
+
+  conf_finish();
+  grSstOrigin(GR_ORIGIN_UPPER_LEFT);
+
+  /* Allow +/-1 px vertical rounding around 480 - 1 - 60 = 419 */
+  for (dy = -1; dy <= 1; ++dy) {
+    uint16_t px = 0;
+    if (conf_read_backbuffer_pixel(ctx, 90, 419 + dy, &px) &&
+        conf_rgb565_near(px, 255, 0, 0, 16)) {
+      hit_line = 1;
+      px_line_bot = px;
+    }
+    if (conf_read_backbuffer_pixel(ctx, 200, 419 + dy, &px) &&
+        conf_rgb565_near(px, 0, 255, 0, 16)) {
+      hit_pt = 1;
+      px_pt_bot = px;
+    }
+  }
+  if (!conf_read_backbuffer_pixel(ctx,  90, 60, &px_line_top) ||
+      !conf_read_backbuffer_pixel(ctx, 200, 60, &px_pt_top)) {
+    return CONF_FAIL;
+  }
+  if (!hit_line || !hit_pt ||
+      !conf_rgb565_near(px_line_top, 0, 0, 0, 8) ||
+      !conf_rgb565_near(px_pt_top,   0, 0, 0, 8)) {
+    conf_set_detail(ctx, "line(bot=%d/0x%04x top=0x%04x) pt(bot=%d/0x%04x top=0x%04x)",
+                    hit_line, (unsigned)px_line_bot, (unsigned)px_line_top,
+                    hit_pt, (unsigned)px_pt_bot, (unsigned)px_pt_top);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_ORIGIN_LOWER_LEFT Y-flip on grDrawLine & grDrawPoint verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kRasterTests[] = {
   { "lfb.readback_preflight",          "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,            0 },
   { "raster.clear_colormask",          "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,            0 },
@@ -1933,7 +2051,9 @@ static const ConfTestCase kRasterTests[] = {
   { "raster.vertex_array_indirect",    "raster", "grDrawVertexArray ptrs[] & grEnable",    1, test_raster_vertex_array_indirect,      0 },
   { "raster.clip_coords_frustum",      "raster", "GR_CLIP_COORDS 3D frustum clipping",     1, test_raster_clip_coords_frustum,        0 },
   { "raster.vertex_layout_pargb_and_q01","raster","GR_PARAM_PARGB & per-TMU Q0/Q1",        1, test_raster_vertex_layout_pargb_and_q01,0 },
+  { "raster.g3_coord_space_depth_range","raster","grCoordinateSpace & grDepthRange Z",     1, test_raster_g3_coord_space_depth_range, 0 },
 #endif
+  { "raster.origin_lower_left_line_point","raster","GR_ORIGIN_LOWER_LEFT line & point",    1, test_raster_origin_lower_left_line_point,0 },
   { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
   { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },
   { "raster.degenerate_offscreen",     "raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen,       0 },

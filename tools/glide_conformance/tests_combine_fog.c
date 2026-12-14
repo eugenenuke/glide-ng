@@ -887,6 +887,81 @@ static ConfStatus test_combine_tex_functions(ConfContext* ctx) {
 }
 #endif
 
+/* 12. guFogTableIndexToW + guFogGenerateLinear/Exp/Exp2 table generation & render */
+static ConfStatus test_fog_table_generators_and_index(ConfContext* ctx) {
+  GrFog_t lin[CONF_FOG_TABLE_SIZE];
+  GrFog_t exp1[CONF_FOG_TABLE_SIZE];
+  GrFog_t exp2[CONF_FOG_TABLE_SIZE];
+  uint16_t px_near = 0, px_far = 0;
+  float prev_w = 0.0f;
+  int i;
+
+  /* 1. guFogTableIndexToW(0..63) must be strictly increasing, W(0)~1.0, W(63)>30000 */
+  for (i = 0; i < CONF_FOG_TABLE_SIZE; ++i) {
+    float w = guFogTableIndexToW(i);
+    if (i == 0 && (w < 0.9f || w > 1.1f)) {
+      conf_set_detail(ctx, "guFogTableIndexToW(0)=%.3f exp ~1.0", (double)w);
+      return CONF_FAIL;
+    }
+    if (i > 0 && !(w > prev_w)) {
+      conf_set_detail(ctx, "guFogTableIndexToW(%d)=%.3f not > prev %.3f",
+                      i, (double)w, (double)prev_w);
+      return CONF_FAIL;
+    }
+    prev_w = w;
+  }
+  if (prev_w < 30000.0f) {
+    conf_set_detail(ctx, "guFogTableIndexToW(63)=%.1f exp > 30000", (double)prev_w);
+    return CONF_FAIL;
+  }
+
+  /* 2. Generate Linear(10..100), Exp(0.02), Exp2(0.02) and check monotonicity */
+  memset(lin, 0, sizeof(lin));
+  memset(exp1, 0, sizeof(exp1));
+  memset(exp2, 0, sizeof(exp2));
+  guFogGenerateLinear(lin, 10.0f, 100.0f);
+  guFogGenerateExp(exp1, 0.02f);
+  guFogGenerateExp2(exp2, 0.02f);
+
+  if (lin[0] != 0 || lin[CONF_FOG_TABLE_SIZE - 1] != 255 ||
+      exp1[0] > 16 || exp1[CONF_FOG_TABLE_SIZE - 1] < 245 ||
+      exp2[0] > 16 || exp2[CONF_FOG_TABLE_SIZE - 1] < 245) {
+    conf_set_detail(ctx, "gen endpoints lin=(%u,%u) exp=(%u,%u) exp2=(%u,%u)",
+                    lin[0], lin[63], exp1[0], exp1[63], exp2[0], exp2[63]);
+    return CONF_FAIL;
+  }
+  for (i = 1; i < CONF_FOG_TABLE_SIZE; ++i) {
+    if (lin[i] < lin[i - 1] || exp1[i] < exp1[i - 1] || exp2[i] < exp2[i - 1]) {
+      conf_set_detail(ctx, "non-monotonic fog table at idx %d", i);
+      return CONF_FAIL;
+    }
+  }
+
+  /* 3. Render near (W=4) vs far (W=200) Red quads into Blue fog using lin[] */
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grFogColorValue(0x000000FFu); /* Blue fog */
+  grFogTable(lin);
+  grFogMode(CONF_FOG_WITH_TABLE);
+  grConstantColorValue(0xFFFF0000u); /* Red quad */
+  conf_draw_quad(20, 20, 80, 80, 0.0f, 1.0f / 4.0f,   255, 0, 0, 255);
+  conf_draw_quad(100, 20, 160, 80, 0.0f, 1.0f / 200.0f, 255, 0, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_near) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_far)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_near, 255, 0, 0, 16) ||
+      !conf_rgb565_near(px_far,    0, 0, 255, 16)) {
+    conf_set_detail(ctx, "lin fog near=0x%04x(R) far=0x%04x(B)",
+                    (unsigned)px_near, (unsigned)px_far);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "guFogTableIndexToW & Linear/Exp/Exp2 generators + table render verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kCombineFogTests[] = {
   { "combine.functions",        "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,        0 },
   { "combine.minus_local_modes","combine", "SCALE_OTHER_MINUS_LOCAL & MINUS/ADD_ALPHA",1, test_combine_minus_local_modes,0 },
@@ -903,7 +978,8 @@ static const ConfTestCase kCombineFogTests[] = {
   { "fog.iterated_z",        "fog",     "GR_FOG_WITH_ITERATED_Z (ooz [0..65535])",  1, test_fog_iterated_z,        0 },
 #endif
   { "fog.multipass",         "fog",     "GR_FOG_MULT2 & GR_FOG_ADD2",               1, test_fog_multipass,         0 },
-  { "fog.modes_all",         "fog",     "all grFogMode modes + MULT2/ADD2",         1, test_fog_modes_all,         0 }
+  { "fog.modes_all",         "fog",     "all grFogMode modes + MULT2/ADD2",         1, test_fog_modes_all,         0 },
+  { "fog.table_generators_and_index","fog","guFogTableIndexToW & Linear/Exp/Exp2",  1, test_fog_table_generators_and_index, 0 }
 };
 
 const ConfTestCase* conf_get_combine_fog_tests(int* out_count) {
