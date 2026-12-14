@@ -871,8 +871,8 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     REQUIRE(getGammaExt != nullptr);
 
     glideInit();
-    // FX_GLIDE_TEXTURE_UMA=1 pools both 4 MB TMUs right at init -> 8 MB on TMU0
-    CHECK(texMaxAddr(GR_TMU0) == 8u * 1024u * 1024u);
+    // FX_GLIDE_TEXTURE_UMA=1 pools both 4 MB TMUs right at init -> 8 MB - 16 B on TMU0 (H3/H5 align)
+    CHECK(texMaxAddr(GR_TMU0) == 8u * 1024u * 1024u - 16u);
 
     FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                         GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT, 2, 1);
@@ -893,7 +893,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     ::unsetenv("FX_GLIDE_TEXTURE_UMA");
     ::setenv("FX_GLIDE_USE_APP_GAMMA", "0", 1);
     glideInit();
-    CHECK(texMaxAddr(GR_TMU0) == 4u * 1024u * 1024u);
+    CHECK(texMaxAddr(GR_TMU0) == 4u * 1024u * 1024u - 16u);
     ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                   GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT, 2, 1);
     REQUIRE(ctx != 0);
@@ -973,7 +973,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     CHECK(fbBytes == 4 * 1024 * 1024);
     CHECK(tmuBytes == 8 * 1024 * 1024);
     CHECK(numTmus == 1);
-    CHECK(texMaxAddr(GR_TMU0) == 8u * 1024u * 1024u);
+    CHECK(texMaxAddr(GR_TMU0) == 8u * 1024u * 1024u - 8u);
     CHECK(texMaxAddr(GR_TMU1) == 0u);
 
     FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,

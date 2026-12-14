@@ -233,9 +233,16 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
 
     glideInit();
     FxI32 tmuBytes = 0;
+    FxI32 texAlign = 0;
     grGetFn(GR_MEMORY_TMU, sizeof(tmuBytes), &tmuBytes);
+    grGetFn(GR_TEXTURE_ALIGN, sizeof(texAlign), &texAlign);
     REQUIRE(tmuBytes >= 2 * 1024 * 1024);
-    CHECK(texMaxAddress(GR_TMU0) == static_cast<FxU32>(tmuBytes));
+    REQUIRE((texAlign == 8 || texAlign == 16));
+    const FxU32 maxAddr = texMaxAddress(GR_TMU0);
+    CHECK(maxAddr == static_cast<FxU32>(tmuBytes - texAlign));
+    CHECK((maxAddr % static_cast<FxU32>(texAlign)) == 0u);
+    // Authentic 3dfx ditex.c never returns an exact 2 MB multiple
+    CHECK((maxAddr % (2u * 1024u * 1024u)) != 0u);
     glideShutdown();
     ::dlclose(handle);
   }

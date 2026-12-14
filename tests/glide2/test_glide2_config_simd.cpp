@@ -100,7 +100,7 @@ TEST_CASE("Glide 2.x: Hardware/Version & Environment Overrides", "[Glide2][Confi
     CHECK(hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[0].tmuRam == 4);
 
     CHECK(grTexMinAddress(GR_TMU0) == 0u);
-    CHECK(grTexMaxAddress(GR_TMU0) == 4u * 1024u * 1024u);
+    CHECK(grTexMaxAddress(GR_TMU0) == 4u * 1024u * 1024u - 8u);
     CHECK(guTexMemQueryAvail(GR_TMU0) == 4u * 1024u * 1024u);
     // TMU1 does not exist on a 1-TMU configuration -> must report 0 bytes
     CHECK(grTexMaxAddress(GR_TMU1) == 0u);
@@ -144,8 +144,8 @@ TEST_CASE("Glide 2.x: Hardware/Version & Environment Overrides", "[Glide2][Confi
     CHECK(hw.SSTs[0].sstBoard.Voodoo2Config.tmuConfig[0].tmuRam == 8);
     CHECK(hw.SSTs[0].sstBoard.Voodoo2Config.tmuConfig[1].tmuRam == 8);
 
-    CHECK(grTexMaxAddress(GR_TMU0) == 8u * 1024u * 1024u);
-    CHECK(grTexMaxAddress(GR_TMU1) == 8u * 1024u * 1024u);
+    CHECK(grTexMaxAddress(GR_TMU0) == 8u * 1024u * 1024u - 8u);
+    CHECK(grTexMaxAddress(GR_TMU1) == 8u * 1024u * 1024u - 8u);
     CHECK(guTexMemQueryAvail(GR_TMU1) == 8u * 1024u * 1024u);
 
     grGlideShutdown();
@@ -200,7 +200,7 @@ TEST_CASE("Glide 2.x: Hardware/Version & Environment Overrides", "[Glide2][Confi
     CHECK(hw.SSTs[0].sstBoard.Voodoo2Config.fbRam == 4);
     CHECK(hw.SSTs[0].sstBoard.Voodoo2Config.nTexelfx == 1);
     CHECK(hw.SSTs[0].sstBoard.Voodoo2Config.tmuConfig[0].tmuRam == 8);
-    CHECK(grTexMaxAddress(GR_TMU0) == 8u * 1024u * 1024u);
+    CHECK(grTexMaxAddress(GR_TMU0) == 8u * 1024u * 1024u - 8u);
     CHECK(grTexMaxAddress(GR_TMU1) == 0u);
 
     grSstSelect(0);

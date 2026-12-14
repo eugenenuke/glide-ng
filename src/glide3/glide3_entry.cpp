@@ -1726,10 +1726,18 @@ FX_ENTRY FxU32 FX_CALL grTexMaxAddress(GrChipID_t tmu) {
       config.tmuCount >= 2) {
     tmuBytes *= config.tmuCount;
   }
+  // Authentic 3dfx ditex.c returns the last valid aligned texture start
+  // address (total_mem - SST_TEXTURE_ALIGN: 8 bytes on SST-1/CVG, 16 bytes on
+  // H3/H5), never an exact multiple of 2 MB (games such as Slave Zero divide
+  // (max - min) by 2 MB + 1 to count TMU banks and infinite-loop on a 0-byte
+  // trailing bank).
+  const uint32_t texAlign =
+      (config.model >= GlideWrapper::CardModel::VoodooBanshee) ? 16u : 8u;
+  const uint32_t maxAddress = tmuBytes - texAlign;
   GLIDE_LOG(DEBUG, "Frontend",
             "grTexMaxAddress (Glide 3.x) invoked for TMU="
-                << tmu << " -> 0x" << std::hex << tmuBytes << std::dec);
-  return tmuBytes;
+                << tmu << " -> 0x" << std::hex << maxAddress << std::dec);
+  return maxAddress;
 }
 
 FX_ENTRY FxU32 FX_CALL grTexCalcMemRequired(GrLOD_t lodmin, GrLOD_t lodmax,

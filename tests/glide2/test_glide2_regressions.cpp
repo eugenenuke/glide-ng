@@ -286,7 +286,9 @@ TEST_CASE("Glide 2.x: Legacy Texture Budget & Palette Churn Regressions", "[Glid
         GlideWrapper::EmulationRegistry::GetInstance().GetConfig();
     const FxU32 expectedBytes =
         std::max(2u, cfg.tmuMemoryMb) * 1024u * 1024u;
-    CHECK(grTexMaxAddress(GR_TMU0) == expectedBytes);
+    const FxU32 texAlign =
+        (cfg.model >= GlideWrapper::CardModel::VoodooBanshee) ? 16u : 8u;
+    CHECK(grTexMaxAddress(GR_TMU0) == expectedBytes - texAlign);
     CHECK(guTexMemQueryAvail(GR_TMU0) == expectedBytes);
     FxI32 reportedMem = 0;
     grGet(GR_MEMORY_TMU, sizeof(reportedMem), &reportedMem);

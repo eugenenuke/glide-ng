@@ -1008,7 +1008,8 @@ TEST_CASE("VSA-100: GETGAMMA, grColorMaskExt, TEXUMA & Multibase", "[Glide3][VSA
   const FxU32 nonUmaMax = texMaxAddr(GR_TMU0);
   enableMode(GR_TEXTURE_UMA_EXT);
   const FxU32 umaMax = texMaxAddr(GR_TMU0);
-  CHECK(umaMax == nonUmaMax * 2u);
+  // Voodoo5 uses 16-byte texture alignment (grTexMaxAddress = total_mem - 16)
+  CHECK(umaMax + 16u == (nonUmaMax + 16u) * 2u);
 
   // Download a solid CYAN (0x07FF) texture ONLY to GR_TMU0 at addr 0x10000,
   // and a solid MAGENTA (0xF81F) texture ONLY to GR_TMU1 at addr 0x20000.
@@ -3378,9 +3379,11 @@ TEST_CASE("VSA-100: TEXUMA Pre-WinOpen Retention & FOGCOORD Cross-Backend Parity
 
     glideInit();
     FxI32 tmuMemBefore = 0;
+    FxI32 texAlign = 0;
     REQUIRE(grGetFn(GR_MEMORY_TMU, 4, &tmuMemBefore) == 4);
+    REQUIRE(grGetFn(GR_TEXTURE_ALIGN, 4, &texAlign) == 4);
     const FxU32 maxBefore = texMax(GR_TMU0);
-    CHECK(static_cast<FxU32>(tmuMemBefore) == maxBefore);
+    CHECK(static_cast<FxU32>(tmuMemBefore - texAlign) == maxBefore);
 
     // Authentic 3dfx TEXUMA sequence: grEnable(GR_TEXTURE_UMA_EXT) BEFORE
     // grSstWinOpenExt(). Window open must NOT reset UMA back to disabled.
@@ -3388,7 +3391,7 @@ TEST_CASE("VSA-100: TEXUMA Pre-WinOpen Retention & FOGCOORD Cross-Backend Parity
     FxI32 tmuMemUmaPre = 0;
     REQUIRE(grGetFn(GR_MEMORY_TMU, 4, &tmuMemUmaPre) == 4);
     CHECK(tmuMemUmaPre == tmuMemBefore * 2);
-    CHECK(texMax(GR_TMU0) == maxBefore * 2u);
+    CHECK(texMax(GR_TMU0) == static_cast<FxU32>(tmuMemUmaPre - texAlign));
 
     char openExtName[] = "grSstWinOpenExt";
     auto winOpenExt = GlideTestHelpers::CastProc<WinOpenExtFn>(
@@ -3402,7 +3405,7 @@ TEST_CASE("VSA-100: TEXUMA Pre-WinOpen Retention & FOGCOORD Cross-Backend Parity
     FxI32 tmuMemUmaPost = 0;
     REQUIRE(grGetFn(GR_MEMORY_TMU, 4, &tmuMemUmaPost) == 4);
     CHECK(tmuMemUmaPost == tmuMemBefore * 2);
-    CHECK(texMax(GR_TMU0) == maxBefore * 2u);
+    CHECK(texMax(GR_TMU0) == static_cast<FxU32>(tmuMemUmaPost - texAlign));
 
     // Download magenta RGB565 texture to TMU0, then sample it from TMU1 via
     // unified address space (TMU0 passes OTHER = TMU1 output).
