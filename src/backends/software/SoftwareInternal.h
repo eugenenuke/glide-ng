@@ -102,6 +102,7 @@ inline TmuColor EvaluateTmuStage(uint32_t rgbFunc, uint32_t rgbFactor,
     case 0:
       break;
     case 1:
+    case 2:
       finalA = aLocal;
       break;
     case 3:
@@ -204,6 +205,11 @@ inline TmuColor EvaluateTmuStage(uint32_t rgbFunc, uint32_t rgbFactor,
       finalCR = cLocalR;
       finalCG = cLocalG;
       finalCB = cLocalB;
+      break;
+    case 2:  // GR_COMBINE_FUNCTION_LOCAL_ALPHA
+      finalCR = aLocal;
+      finalCG = aLocal;
+      finalCB = aLocal;
       break;
     case 3:
       finalCR = cOtherR * factCR;

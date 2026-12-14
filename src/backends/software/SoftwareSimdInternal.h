@@ -174,6 +174,11 @@ inline TmuColorVec<SimdF> EvaluateTmuStageVec(
       finalCG = cLocalG;
       finalCB = cLocalB;
       break;
+    case 2:  // GR_COMBINE_FUNCTION_LOCAL_ALPHA
+      finalCR = aLocal;
+      finalCG = aLocal;
+      finalCB = aLocal;
+      break;
     case 3:
       finalCR = cOtherR * factCR;
       finalCG = cOtherG * factCG;

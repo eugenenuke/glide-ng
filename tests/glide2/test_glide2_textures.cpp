@@ -2414,3 +2414,65 @@ TEST_CASE("Glide 2.x: grTexDownloadTable broadcasts palette across TMU0 and TMU1
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: Software TMU combiner honors GR_COMBINE_FUNCTION_LOCAL_ALPHA",
+          "[Glide2][Software][TexCombineLocalAlpha]") {
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_BACKEND", "software", 1);
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grCullMode(GR_CULL_DISABLE);
+  grDitherMode(GR_DITHER_DISABLE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  // ARGB_4444 texture: A=8/15 (~136), RGB=(204, 0, 0) -> 0x8C00
+  std::vector<uint16_t> tex(16u * 16u, 0x8C00u);
+  GrTexInfo info{};
+  info.smallLod = GR_LOD_16;
+  info.largeLod = GR_LOD_16;
+  info.aspectRatio = GR_ASPECT_1x1;
+  info.format = GR_TEXFMT_ARGB_4444;
+  info.data = tex.data();
+  const FxU32 addr = grTexMinAddress(GR_TMU0);
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &info);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &info);
+
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_NONE, FXFALSE,
+               FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  GrVertex v[4]{};
+  auto setV = [](GrVertex& dst, float x, float y, float s, float t) {
+    dst.x = x;
+    dst.y = y;
+    dst.oow = 1.0f;
+    dst.tmuvtx[0].sow = s;
+    dst.tmuvtx[0].tow = t;
+  };
+  setV(v[0], 20.0f, 20.0f, 0.0f, 0.0f);
+  setV(v[1], 80.0f, 20.0f, 255.0f, 0.0f);
+  setV(v[2], 80.0f, 80.0f, 255.0f, 255.0f);
+  setV(v[3], 20.0f, 80.0f, 0.0f, 255.0f);
+  grDrawTriangle(&v[0], &v[1], &v[2]);
+  grDrawTriangle(&v[0], &v[2], &v[3]);
+
+  uint16_t px = 0u;
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 50, 50, 1, 1, 2, &px) == FXTRUE);
+  const int r = static_cast<int>(((px >> 11) & 0x1Fu) * 255u / 31u);
+  const int g = static_cast<int>(((px >> 5) & 0x3Fu) * 255u / 63u);
+  const int b = static_cast<int>((px & 0x1Fu) * 255u / 31u);
+  CHECK(std::abs(r - 136) <= 16);
+  CHECK(std::abs(g - 136) <= 16);
+  CHECK(std::abs(b - 136) <= 16);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
+
