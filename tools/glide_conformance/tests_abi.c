@@ -918,6 +918,40 @@ static ConfStatus test_state_get_set_full_roundtrip(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 10d. grRenderBuffer(GR_BUFFER_FRONTBUFFER) direct front-buffer clear & draw */
+static ConfStatus test_state_render_buffer_front_draw(ConfContext* ctx) {
+  uint16_t px_front = 0, px_back = 0;
+
+  conf_reset_render_state(ctx);
+  /* Clear backbuffer to Blue */
+  grRenderBuffer(GR_BUFFER_BACKBUFFER);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Switch to FRONTBUFFER, clear to Black, draw Yellow quad */
+  grRenderBuffer(GR_BUFFER_FRONTBUFFER);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFFFFFF00u);
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f, 255, 255, 0, 255);
+
+  /* Restore BACKBUFFER before readback */
+  grRenderBuffer(GR_BUFFER_BACKBUFFER);
+  conf_finish();
+
+  if (!grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 2, &px_front) ||
+      !conf_read_backbuffer_pixel(ctx, 150, 150, &px_back)) {
+    conf_set_detail(ctx, "FRONTBUFFER readback unsupported");
+    return CONF_WARN;
+  }
+  if (!conf_rgb565_near(px_front, 255, 255, 0, 16) ||
+      !conf_rgb565_near(px_back,    0,   0, 255, 16)) {
+    conf_set_detail(ctx, "front=0x%04x(Y) back=0x%04x(B)",
+                    (unsigned)px_front, (unsigned)px_back);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grRenderBuffer(FRONTBUFFER) drew Yellow without disturbing Blue backbuffer");
+  return CONF_PASS;
+}
+
 #if GLIDE_VERSION == 3
 /* 11. grQueryResolutions & grReset(GR_VERTEX_PARAMETER) */
 static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
@@ -1204,7 +1238,8 @@ static const ConfTestCase kAbiTests[] = {
   { "state.get_set_roundtrip",   "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
   { "state.get_set_full_roundtrip","state","grGlideGetState/SetState full pipeline",  1, test_state_get_set_full_roundtrip,0 },
   { "state.disable_all_effects", "state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 },
-  { "state.swap_and_stats",      "state", "grBufferSwap(0) frontbuffer & Tri/Perf",   1, test_state_swap_and_stats,        0 }
+  { "state.swap_and_stats",      "state", "grBufferSwap(0) frontbuffer & Tri/Perf",   1, test_state_swap_and_stats,        0 },
+  { "state.render_buffer_front_draw","state","grRenderBuffer(FRONTBUFFER) direct draw",1, test_state_render_buffer_front_draw, 0 }
 };
 
 const ConfTestCase* conf_get_abi_tests(int* out_count) {

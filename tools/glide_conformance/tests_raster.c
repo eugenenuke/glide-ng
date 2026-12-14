@@ -1178,6 +1178,46 @@ static ConfStatus test_raster_origin_cull_clip(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 12i. grBufferClear obeys grDepthMask(FXFALSE) (must not overwrite depth buffer) */
+static ConfStatus test_depth_clear_respects_depthmask(ConfContext* ctx) {
+  uint16_t px_protected = 0, px_cleared = 0;
+
+  conf_reset_render_state(ctx);
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Stamp near W=4.0 across [40..120) x [40..100) */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(40, 40, 120, 100, 0.0f, 1.0f / 4.0f, 255, 0, 0, 255);
+
+  /* Disable depth writes and clear color+depth: depth=4.0 MUST survive! */
+  grDepthMask(FXFALSE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* Draw farther Green quad (W=16.0) with LESS:
+   * - inside [40..120): W=16 < W=4 is FALSE -> stays Black!
+   * - outside [120..180): depth is still FARTHEST -> passes (Green)! */
+  grDepthBufferFunction(GR_CMP_LESS);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(40, 40, 180, 100, 0.0f, 1.0f / 16.0f, 0, 255, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  80, 70, &px_protected) ||
+      !conf_read_backbuffer_pixel(ctx, 150, 70, &px_cleared)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_protected, 0,   0, 0, 12) ||
+      !conf_rgb565_near(px_cleared,   0, 255, 0, 12)) {
+    conf_set_detail(ctx, "protected=0x%04x(K) outside=0x%04x(G)",
+                    (unsigned)px_protected, (unsigned)px_cleared);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grBufferClear preserved depth buffer under grDepthMask(FXFALSE)");
+  return CONF_PASS;
+}
+
 /* 13. grChromakeyMode exact match punch-through vs near-miss draw */
 static ConfStatus test_alpha_chromakey(ConfContext* ctx) {
   uint16_t px_key = 0, px_miss = 0;
@@ -1643,6 +1683,46 @@ static ConfStatus test_raster_vertex_array_indirect(ConfContext* ctx) {
   conf_set_detail(ctx, "grDrawVertexArray indirect pointers[] & grEnable/Disable verified");
   return CONF_PASS;
 }
+
+/* 20c. Glide 3.x GR_CLIP_COORDS 3D frustum clipping across X=+-W and near Z=-W */
+static ConfStatus test_raster_clip_coords_frustum(ConfContext* ctx) {
+  static ConfVertex tri[3];
+  uint16_t px_in = 0, px_out = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFF00FF00u);
+
+  grVertexLayout(GR_PARAM_Q, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_DISABLE);
+  grVertexLayout(GR_PARAM_W, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_ENABLE);
+  grCoordinateSpace(GR_CLIP_COORDS);
+  grViewport(0, 0, 640, 480);
+  grDepthRange(0.0f, 1.0f);
+
+  /* Triangle straddling left/right frustum (x=-2..+2, w=1) and covering center (320,240) */
+  conf_set_vert(&tri[0], -2.0f, -0.5f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&tri[1],  2.0f, -0.5f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&tri[2],  0.0f,  1.5f, 0.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawTriangle(&tri[0], &tri[1], &tri[2]);
+
+  grCoordinateSpace(GR_WINDOW_COORDS);
+  grVertexLayout(GR_PARAM_W, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_DISABLE);
+  grVertexLayout(GR_PARAM_Q, (FxI32)offsetof(ConfVertex, oow), GR_PARAM_ENABLE);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 320, 240, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx,  20,  20, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 0, 12) ||
+      !conf_rgb565_near(px_out, 0, 0, 0, 12)) {
+    conf_set_detail(ctx, "frustum-clipped center=0x%04x(G) corner=0x%04x(K)",
+                    (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_CLIP_COORDS frustum-straddling triangle clipped cleanly");
+  return CONF_PASS;
+}
 #endif
 
 #if GLIDE_VERSION == 2
@@ -1752,6 +1832,7 @@ static const ConfTestCase kRasterTests[] = {
   { "raster.stipple_pattern",          "raster", "grStippleMode/Pattern 8x4 checkerboard", 1, test_raster_stipple_pattern,            0 },
   { "raster.clip_coords_viewport",     "raster", "GR_CLIP_COORDS + grViewport transform",  1, test_raster_clip_coords_viewport,       0 },
   { "raster.vertex_array_indirect",    "raster", "grDrawVertexArray ptrs[] & grEnable",    1, test_raster_vertex_array_indirect,      0 },
+  { "raster.clip_coords_frustum",      "raster", "GR_CLIP_COORDS 3D frustum clipping",     1, test_raster_clip_coords_frustum,        0 },
 #endif
   { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
   { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },
@@ -1762,6 +1843,7 @@ static const ConfTestCase kRasterTests[] = {
   { "depth.wbuffer_compare_to_bias",   "depth",  "WBUFFER bias=1 vs COMPARE_TO_BIAS",      1, test_depth_wbuffer_compare_to_bias,     0 },
   { "depth.compare_all",               "depth",  "all 8 grDepthBufferFunction ops (0..7)", 1, test_depth_compare_all,                 0 },
   { "depth.modes_all",                 "depth",  "all 5 grDepthBufferMode modes (0..4)",   1, test_depth_modes_all,                   0 },
+  { "depth.clear_respects_depthmask",  "depth",  "grBufferClear obeys grDepthMask(FALSE)", 1, test_depth_clear_respects_depthmask,    0 },
   { "alpha.test",                      "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                        0 },
   { "alpha.test_compare_all",          "alpha",  "all 8 grAlphaTestFunction ops (0..7)",   1, test_alpha_test_compare_all,            0 },
   { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },

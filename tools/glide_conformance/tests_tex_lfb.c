@@ -2480,6 +2480,249 @@ static ConfStatus test_tex_per_tmu_state_isolation(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 37. grLfbWriteRegion source formats (555/1555/888/8888) + Glide 3.x pixelPipeline=FXTRUE */
+static ConfStatus test_lfb_write_region_pipeline(ConfContext* ctx) {
+  static uint16_t buf555[16];
+  static uint16_t buf1555[16];
+  static uint32_t buf888[16];
+  static uint32_t buf8888[16];
+  uint16_t p555 = 0, p1555 = 0, p888 = 0, p8888 = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
+
+  for (i = 0; i < 16; ++i) {
+    buf555[i]  = 0x7C00u;     /* 555 Red */
+    buf1555[i] = 0x83E0u;     /* 1555 Green (A=1) */
+    buf888[i]  = 0x00FFFF00u; /* 888 Yellow */
+    buf8888[i] = 0xFF00FFFFu; /* 8888 Cyan */
+  }
+#if GLIDE_VERSION == 3
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  20, 20, GR_LFB_SRC_FMT_555,  4, 4, FXFALSE,  8, buf555);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  40, 20, GR_LFB_SRC_FMT_1555, 4, 4, FXFALSE,  8, buf1555);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  60, 20, GR_LFB_SRC_FMT_888,  4, 4, FXFALSE, 16, buf888);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  80, 20, GR_LFB_SRC_FMT_8888, 4, 4, FXFALSE, 16, buf8888);
+#else
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  20, 20, GR_LFB_SRC_FMT_555,  4, 4,  8, buf555);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  40, 20, GR_LFB_SRC_FMT_1555, 4, 4,  8, buf1555);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  60, 20, GR_LFB_SRC_FMT_888,  4, 4, 16, buf888);
+  grLfbWriteRegion(GR_BUFFER_BACKBUFFER,  80, 20, GR_LFB_SRC_FMT_8888, 4, 4, 16, buf8888);
+#endif
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 22, 22, &p555)  ||
+      !conf_read_backbuffer_pixel(ctx, 42, 22, &p1555) ||
+      !conf_read_backbuffer_pixel(ctx, 62, 22, &p888)  ||
+      !conf_read_backbuffer_pixel(ctx, 82, 22, &p8888)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(p555,  255,   0,   0, 12) ||
+      !conf_rgb565_near(p1555,   0, 255,   0, 12) ||
+      !conf_rgb565_near(p888,  255, 255,   0, 12) ||
+      !conf_rgb565_near(p8888,   0, 255, 255, 12)) {
+    conf_set_detail(ctx, "555=0x%04x(R) 1555=0x%04x(G) 888=0x%04x(Y) 8888=0x%04x(C)",
+                    (unsigned)p555, (unsigned)p1555, (unsigned)p888, (unsigned)p8888);
+    return CONF_FAIL;
+  }
+
+#if GLIDE_VERSION == 3
+  /* Glide 3.x pixelPipeline=FXTRUE: clip + chromakey + 50% alpha blend */
+  {
+    static uint16_t pipe565[16];
+    uint16_t p_in = 0, p_clip = 0, p_key = 0;
+    for (i = 0; i < 16; ++i) pipe565[i] = conf_pack_rgb565(255, 0, 0); /* Red */
+    pipe565[5] = conf_pack_rgb565(255, 0, 255); /* Magenta key at (1,1) */
+
+    grClipWindow(120, 20, 124, 24);
+    grChromakeyValue(0x00FF00FFu);
+    grChromakeyMode(GR_CHROMAKEY_ENABLE);
+    grLfbConstantAlpha(128);
+    grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                         GR_BLEND_ONE, GR_BLEND_ZERO);
+    grLfbWriteRegion(GR_BUFFER_BACKBUFFER, 120, 20, GR_LFB_SRC_FMT_565, 4, 4, FXTRUE, 8, pipe565);
+    grLfbWriteRegion(GR_BUFFER_BACKBUFFER, 140, 20, GR_LFB_SRC_FMT_565, 4, 4, FXTRUE, 8, pipe565); /* outside clip */
+    grClipWindow(0, 0, 640, 480);
+    grChromakeyMode(GR_CHROMAKEY_DISABLE);
+    grLfbConstantAlpha(255);
+    conf_finish();
+
+    if (!conf_read_backbuffer_pixel(ctx, 122, 22, &p_in)   ||
+        !conf_read_backbuffer_pixel(ctx, 121, 21, &p_key)  ||
+        !conf_read_backbuffer_pixel(ctx, 142, 22, &p_clip)) {
+      return CONF_FAIL;
+    }
+    if (!conf_rgb565_near(p_in,  128, 0, 128, 24) ||
+        !conf_rgb565_near(p_key,   0, 0, 255, 12) ||
+        !conf_rgb565_near(p_clip,  0, 0, 255, 12)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(p_in, &r, &g, &b);
+      conf_set_detail(ctx, "G3 pipe: blend=(%u,%u,%u)[128,0,128] key=0x%04x(B) clip=0x%04x(B)",
+                      r, g, b, (unsigned)p_key, (unsigned)p_clip);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "grLfbWriteRegion 555/1555/888/8888 & G3 pixelPipeline verified");
+#else
+  conf_set_detail(ctx, "grLfbWriteRegion 555/1555/888/8888 verified");
+#endif
+  return CONF_PASS;
+}
+
+/* 38. grTexDownloadMipMapLevel EVEN/ODD parity mask filtering */
+static ConfStatus test_tex_download_level_even_odd(ConfContext* ctx) {
+  static uint16_t lod16_r[16 * 16];
+  static uint16_t lod8_g[8 * 8];
+  static uint16_t lod8_b[8 * 8];
+  static uint16_t lod4_y[4 * 4];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t p8 = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  for (i = 0; i < 256; ++i) lod16_r[i] = conf_pack_rgb565(255, 0, 0);
+  for (i = 0; i <  64; ++i) {
+    lod8_g[i] = conf_pack_rgb565(0, 255, 0); /* Valid ODD LOD8 = Green */
+    lod8_b[i] = conf_pack_rgb565(0, 0, 255); /* Decoy Blue passed with EVEN mask */
+  }
+  for (i = 0; i <  16; ++i) lod4_y[i]  = conf_pack_rgb565(255, 255, 0);
+
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_16, CONF_LOD_16, CONF_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN, lod16_r);
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_8,  CONF_LOD_16, CONF_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_ODD,  lod8_g);
+  /* Mismatched parity: LOD8 is ODD, so passing GR_MIPMAPLEVELMASK_EVEN MUST be a no-op! */
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_8,  CONF_LOD_16, CONF_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN, lod8_b);
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_4,  CONF_LOD_16, CONF_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN, lod4_y);
+
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = CONF_LOD_16; ti.smallLodLog2 = CONF_LOD_4; ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.largeLod = CONF_LOD_16; ti.smallLod = CONF_LOD_4; ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = NULL;
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+
+  /* 8x8 quad (2:1 minification) -> samples LOD8 (must still be Green, not Blue!) */
+  conf_draw_tex_quad(40, 40, 48, 48, 0, 1.0f, 255, 255, 255, 255, 0, 0, 256.0f, 256.0f);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 44, 44, &p8)) return CONF_FAIL;
+  if (!conf_rgb565_near(p8, 0, 255, 0, 12)) {
+    conf_set_detail(ctx, "LOD8 after EVEN-masked decoy=0x%04x expected Green(0x07e0)", (unsigned)p8);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grTexDownloadMipMapLevel EVEN/ODD parity filter verified");
+  return CONF_PASS;
+}
+
+/* 39. Alpha-bearing texture formats (AP_88, ARGB_8332, ARGB_1555, ALPHA_8) driving blend & alpha test */
+static ConfStatus test_tex_alpha_formats_blend(ConfContext* ctx) {
+  static uint32_t pal[256];
+  static uint16_t tex_ap88[16 * 16];
+  static uint16_t tex_8332[16 * 16];
+  static uint16_t tex_1555[16 * 16];
+  static uint8_t  tex_a8[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t p_ap = 0, p_8332 = 0, p_1555_0 = 0, p_1555_1 = 0, p_a8 = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
+
+  memset(pal, 0, sizeof(pal));
+  pal[5] = 0x00FF0000u; /* Index 5 = Red */
+#if GLIDE_VERSION == 3
+  grTexDownloadTable(GR_TEXTABLE_PALETTE, pal);
+#else
+  grTexDownloadTable(GR_TMU0, GR_TEXTABLE_PALETTE, pal);
+#endif
+
+  for (i = 0; i < 256; ++i) {
+    tex_ap88[i] = 0x8005u; /* A=128 (50%), pal index 5 (Red) */
+    tex_8332[i] = 0x80E0u; /* A=128 (50%), RGB332 Red (111_000_00 = 0xE0) */
+    tex_1555[i] = (i % 16 < 8) ? 0x7C00u : 0xFC00u; /* Left A=0 Red, Right A=1 Red */
+    tex_a8[i]   = 0x80u;   /* A=128 (50%) */
+  }
+
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = CONF_LOD_16; ti.smallLodLog2 = CONF_LOD_16; ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.largeLod = CONF_LOD_16; ti.smallLod = CONF_LOD_16; ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+
+  /* 1. AP_88: 50% Red over Blue -> (128, 0, 128) */
+  ti.format = GR_TEXFMT_AP_88; ti.data = tex_ap88;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 60, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  /* 2. ARGB_8332: 50% Red over Blue -> (128, 0, 128) */
+  ti.format = GR_TEXFMT_ARGB_8332; ti.data = tex_8332;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(80, 20, 120, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  /* 3. ARGB_1555 with alpha test > 128: left stays Blue, right draws Red */
+  ti.format = GR_TEXFMT_ARGB_1555; ti.data = tex_1555;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grAlphaTestFunction(GR_CMP_GREATER);
+  grAlphaTestReferenceValue(128);
+  conf_draw_tex_quad(140, 20, 180, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  grAlphaTestFunction(GR_CMP_ALWAYS);
+
+  /* 4. ALPHA_8 with constant Red RGB: 50% Red over Blue -> (128, 0, 128) */
+  ti.format = GR_TEXFMT_ALPHA_8; ti.data = tex_a8;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grConstantColorValue(0xFFFF0000u);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  conf_draw_tex_quad(200, 20, 240, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  40, 40, &p_ap)     ||
+      !conf_read_backbuffer_pixel(ctx, 100, 40, &p_8332)   ||
+      !conf_read_backbuffer_pixel(ctx, 150, 40, &p_1555_0) ||
+      !conf_read_backbuffer_pixel(ctx, 170, 40, &p_1555_1) ||
+      !conf_read_backbuffer_pixel(ctx, 220, 40, &p_a8)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(p_ap,     128, 0, 128, 22) ||
+      !conf_rgb565_near(p_8332,   128, 0, 128, 22) ||
+      !conf_rgb565_near(p_1555_0,   0, 0, 255, 12) ||
+      !conf_rgb565_near(p_1555_1, 255, 0,   0, 12) ||
+      !conf_rgb565_near(p_a8,     128, 0, 128, 22)) {
+    conf_set_detail(ctx, "AP88=0x%04x 8332=0x%04x 1555=(0x%04x/0x%04x) A8=0x%04x",
+                    (unsigned)p_ap, (unsigned)p_8332,
+                    (unsigned)p_1555_0, (unsigned)p_1555_1, (unsigned)p_a8);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "AP_88, ARGB_8332, ARGB_1555 & ALPHA_8 alpha blend/test verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kTexLfbTests[] = {
   { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region,      0 },
   { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct,      0 },
@@ -2493,6 +2736,7 @@ static const ConfTestCase kTexLfbTests[] = {
   { "lfb.front_buffer_rw",        "lfb", "GR_BUFFER_FRONTBUFFER Write/ReadRegion",   1, test_lfb_front_buffer_rw,        0 },
   { "lfb.swizzle_format_constdepth","lfb","grLfbWriteColorFormat/Swizzle & ConstDepth",1, test_lfb_swizzle_format_constdepth, 0 },
   { "lfb.write_depth_formats",    "lfb", "GR_LFBWRITEMODE_565_DEPTH color+depth",    1, test_lfb_write_depth_formats,    0 },
+  { "lfb.write_region_pipeline",  "lfb", "grLfbWriteRegion 555/1555/888/8888 & pipe",1, test_lfb_write_region_pipeline,  0 },
   { "tex.uncompressed_formats",   "tex", "RGB565/332/1555/4444/I8/8332 formats",     1, test_tex_uncompressed_formats,   0 },
   { "tex.remaining_formats",      "tex", "ALPHA_8/AI_44/AI_88/AP_88/AYIQ_8422",      1, test_tex_remaining_formats,      0 },
   { "tex.paletted_and_swap",      "tex", "P_8 + post-grTexSource palette swap",      1, test_tex_paletted_and_swap,      0 },
@@ -2521,7 +2765,9 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.detail_control",         "tex", "grTexDetailControl max=0/0.5/1.0 blend",   1, test_tex_detail_control,         0 },
   { "tex.download_level_and_memreq","tex","grTexDownloadMipMapLevel & TextureMemReq", 1, test_tex_download_level_and_memreq, 0 },
   { "tex.trilinear_split_tmu",    "tex", "Dual-TMU split EVEN/ODD trilinear blend",  1, test_tex_trilinear_split_tmu,    0 },
-  { "tex.per_tmu_state_isolation","tex", "TMU0 vs TMU1 clamp/filter/bias isolation", 1, test_tex_per_tmu_state_isolation,0 }
+  { "tex.per_tmu_state_isolation","tex", "TMU0 vs TMU1 clamp/filter/bias isolation", 1, test_tex_per_tmu_state_isolation,0 },
+  { "tex.download_level_even_odd","tex", "grTexDownloadMipMapLevel EVEN/ODD mask",   1, test_tex_download_level_even_odd,0 },
+  { "tex.alpha_formats_blend",    "tex", "AP_88/8332/1555/ALPHA_8 blend & test",     1, test_tex_alpha_formats_blend,    0 }
 #if GLIDE_VERSION == 3
   ,
   { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1,            0 },
