@@ -316,6 +316,7 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
 
   SECTION("Glide 2 TMU 1 Decoding (Canonical)") {
     layout.ResetToGlide2Canonical();
+    layout.SetSTWHintMask(0x10u);  // GR_STWHINT_ST_DIFF_TMU1
 
     struct MockGlide2TMU1Vertex {
       float x, y;
@@ -372,7 +373,15 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
     v.s1 = 0.0f;
     v.t1 = 0.0f;
 
-    // Mask = 0x04 (GR_STWHINT_ST_DIFF_TMU0 only): TMU1 shares TMU0's (sow, tow).
+    // Mask = 0x00 (default): TMU1 shares TMU0's (sow, tow) per 3dfx gglide.c:1573.
+    layout.SetSTWHintMask(0x00u);
+    GlideWrapper::ModernVertex sharedDefault = layout.DecodeVertex(&v);
+    CHECK(sharedDefault.tex[0] == 32.0f);
+    CHECK(sharedDefault.tex[1] == 64.0f);
+    CHECK(sharedDefault.tex[2] == 32.0f);
+    CHECK(sharedDefault.tex[3] == 64.0f);
+
+    // Mask = 0x04 (GR_STWHINT_ST_DIFF_TMU0 only): TMU1 still shares TMU0's (sow, tow).
     layout.SetSTWHintMask(0x04u);
     GlideWrapper::ModernVertex shared = layout.DecodeVertex(&v);
     CHECK(shared.tex[0] == 32.0f);
@@ -391,7 +400,7 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
 
   SECTION("Glide 2 TMU 1 Decoding (Canonical with separate W)") {
     layout.ResetToGlide2Canonical();
-    layout.SetSTWHintMask(0x8);  // GR_STWHINT_W_DIFF_TMU1
+    layout.SetSTWHintMask(0x8u | 0x10u);  // GR_STWHINT_W_DIFF_TMU1 | GR_STWHINT_ST_DIFF_TMU1
 
     struct MockGlide2TMU1Vertex {
       float x, y;
@@ -434,6 +443,7 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
 
   SECTION("Glide 3 TMU 1 Decoding (Voodoo2 Canonical on Glide 3)") {
     layout.ResetToGlide2Canonical();
+    layout.SetSTWHintMask(0x10u);  // GR_STWHINT_ST_DIFF_TMU1
 
     struct MockVoodoo2Vertex {
       float x, y;     // 0, 4
