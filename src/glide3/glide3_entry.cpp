@@ -2692,11 +2692,17 @@ grTexDownloadMipMapLevel(GrChipID_t tmu, FxU32 startAddress, GrLOD_t thisLod,
             "grTexDownloadMipMapLevel (Glide 3.x) invoked for TMU="
                 << tmu << ", LOD=" << thisLod);
   if (data) {
+    const int32_t g2This = 8 - thisLod;
+    const uint32_t mask = evenOdd & 0x3u;
+    if (mask != 0u) {
+      const uint32_t levelBit = ((g2This & 1) == 0) ? 0x1u : 0x2u;
+      if ((mask & levelBit) == 0u) return;
+    }
     // Translate Glide 3.x signed log2 aspect ratio and LOD to Glide 2.x core
     // format
     GlideWrapper::TextureManager::GetInstance().DownloadMipMap(
-        tmu, startAddress, 8 - thisLod, 8 - thisLod, 3 - aspectRatio, format,
-        data, /*replaceExisting=*/false, /*baseLargeLod=*/8 - largeLod);
+        tmu, startAddress, g2This, g2This, 3 - aspectRatio, format, data,
+        /*replaceExisting=*/false, /*baseLargeLod=*/8 - largeLod);
   }
 }
 
@@ -2799,13 +2805,14 @@ FX_ENTRY FxBool FX_CALL grLfbWriteRegion(GrBuffer_t dstBuf, FxU32 dstX,
                                          void* srcData) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Lfb);
   EnsureEngineInitialized();
-  (void)pixelPipeline;
   GLIDE_LOG(
       DEBUG, "Frontend",
-      "grLfbWriteRegion (Glide 3.x) invoked: " << srcWidth << "x" << srcHeight);
-  return EntryCommon::LfbWriteRegion(ResolveLfbTargetBuffer(dstBuf), dstX, dstY,
-                                     srcFmt, srcWidth, srcHeight, srcStride,
-                                     srcData)
+      "grLfbWriteRegion (Glide 3.x) invoked: " << srcWidth << "x" << srcHeight
+                                               << ", pipe=" << pixelPipeline);
+  return EntryCommon::LfbWriteRegion(
+             ResolveLfbTargetBuffer(dstBuf), dstX, dstY, srcFmt, srcWidth,
+             srcHeight, srcStride, srcData,
+             (pixelPipeline != 0) ? &s_state : nullptr)
              ? FXTRUE
              : FXFALSE;
 }

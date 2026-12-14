@@ -343,7 +343,8 @@ bool LfbReadRegion(uint32_t srcBuf, uint32_t srcX, uint32_t srcY,
                    void* dstData);
 bool LfbWriteRegion(uint32_t dstBuf, uint32_t dstX, uint32_t dstY,
                     uint32_t srcFmt, uint32_t srcWidth, uint32_t srcHeight,
-                    int32_t srcStride, const void* srcData);
+                    int32_t srcStride, const void* srcData,
+                    const SharedFrontendState* pipeState = nullptr);
 inline bool IsLfbPixelPipelineOpaque(const SharedFrontendState& st) noexcept {
   return st.chromakeyMode == 0u &&
          st.chromakeyRangeMode == 0u &&

@@ -1345,6 +1345,11 @@ grTexDownloadMipMapLevel(GrChipID_t tmu, FxU32 startAddress, GrLOD_t thisLod,
             "grTexDownloadMipMapLevel invoked for TMU=" << tmu
                                                         << ", LOD=" << thisLod);
   if (data) {
+    const uint32_t mask = evenOdd & 0x3u;
+    if (mask != 0u) {
+      const uint32_t levelBit = ((thisLod & 1) == 0) ? 0x1u : 0x2u;
+      if ((mask & levelBit) == 0u) return;
+    }
     GlideWrapper::TextureManager::GetInstance().DownloadMipMap(
         tmu, startAddress, thisLod, thisLod, aspectRatio, format, data,
         /*replaceExisting=*/false, /*baseLargeLod=*/largeLod);

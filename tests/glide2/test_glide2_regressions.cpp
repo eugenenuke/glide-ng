@@ -1826,4 +1826,61 @@ TEST_CASE("Glide 2.x: GR_LFBWRITEMODE_565_DEPTH commits color and aux depth",
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: grTexDownloadMipMapLevel filters by EVEN/ODD parity mask",
+          "[Glide2][Texture][EvenOddLevel]") {
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+
+  std::vector<uint16_t> lod16(256, 0xF800u);  // Red
+  std::vector<uint16_t> lod8g(64, 0x07E0u);   // Green (valid ODD)
+  std::vector<uint16_t> lod8b(64, 0x001Fu);   // Blue (decoy with EVEN mask)
+  std::vector<uint16_t> lod4(16, 0xFFE0u);    // Yellow
+
+  const FxU32 addr = grTexMinAddress(GR_TMU0);
+  grTexDownloadMipMapLevel(GR_TMU0, addr, GR_LOD_16, GR_LOD_16, GR_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN,
+                           lod16.data());
+  grTexDownloadMipMapLevel(GR_TMU0, addr, GR_LOD_8, GR_LOD_16, GR_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_ODD,
+                           lod8g.data());
+  grTexDownloadMipMapLevel(GR_TMU0, addr, GR_LOD_8, GR_LOD_16, GR_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN,
+                           lod8b.data());  // Must be ignored!
+  grTexDownloadMipMapLevel(GR_TMU0, addr, GR_LOD_4, GR_LOD_16, GR_ASPECT_1x1,
+                           GR_TEXFMT_RGB_565, GR_MIPMAPLEVELMASK_EVEN,
+                           lod4.data());
+
+  GrTexInfo ti{};
+  ti.largeLod = GR_LOD_16;
+  ti.smallLod = GR_LOD_4;
+  ti.aspectRatio = GR_ASPECT_1x1;
+  ti.format = GR_TEXFMT_RGB_565;
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE,
+               FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  GrVertex v[4]{};
+  v[0].x = 40; v[0].y = 40; v[0].oow = 1; v[0].tmuvtx[0].sow = 0;   v[0].tmuvtx[0].tow = 0;
+  v[1].x = 48; v[1].y = 40; v[1].oow = 1; v[1].tmuvtx[0].sow = 256; v[1].tmuvtx[0].tow = 0;
+  v[2].x = 48; v[2].y = 48; v[2].oow = 1; v[2].tmuvtx[0].sow = 256; v[2].tmuvtx[0].tow = 256;
+  v[3].x = 40; v[3].y = 48; v[3].oow = 1; v[3].tmuvtx[0].sow = 0;   v[3].tmuvtx[0].tow = 256;
+  grDrawTriangle(&v[0], &v[1], &v[2]);
+  grDrawTriangle(&v[0], &v[2], &v[3]);
+
+  uint16_t px = 0;
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 44, 44, 1, 1, 2, &px) == FXTRUE);
+  CHECK(px == 0x07E0u);  // Must remain Green!
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 

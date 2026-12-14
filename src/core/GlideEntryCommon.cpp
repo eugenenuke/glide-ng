@@ -1376,9 +1376,49 @@ bool LfbReadRegion(uint32_t srcBuf, uint32_t srcX, uint32_t srcY,
 
 bool LfbWriteRegion(uint32_t dstBuf, uint32_t dstX, uint32_t dstY,
                     uint32_t srcFmt, uint32_t srcWidth, uint32_t srcHeight,
-                    int32_t srcStride, const void* srcData) {
+                    int32_t srcStride, const void* srcData,
+                    const SharedFrontendState* pipeState) {
   if (srcFmt == 0x100u) return false;  // Reserve internal lossless format.
+  if (!srcData || srcWidth == 0u || srcHeight == 0u) return true;
   LfbManager::GetInstance().FlushDeferredWriteLocks();
+
+  LfbPipelineConfig config;
+  const uint8_t* srcBytes = static_cast<const uint8_t*>(srcData);
+  if (pipeState != nullptr) {
+    config.pixelPipeline = true;
+    config.chromakeyEnabled = (pipeState->chromakeyMode != 0u);
+    config.chromakeyValue = pipeState->chromakeyValue;
+    config.constantAlpha = pipeState->lfbConstantAlpha;
+    config.rgbSrcBlend = pipeState->rgbSrcBlend;
+    config.rgbDstBlend = pipeState->rgbDstBlend;
+    config.clipEnabled = true;
+    config.clipMinX = pipeState->clipMinX;
+    config.clipMinY = pipeState->clipMinY;
+    config.clipMaxX = pipeState->clipMaxX;
+    config.clipMaxY = pipeState->clipMaxY;
+
+    const uint32_t x0 = std::max(dstX, config.clipMinX);
+    const uint32_t y0 = std::max(dstY, config.clipMinY);
+    const uint32_t x1 = std::min(dstX + srcWidth, config.clipMaxX);
+    const uint32_t y1 = std::min(dstY + srcHeight, config.clipMaxY);
+    if (x0 >= x1 || y0 >= y1) return true;  // Fully clipped
+
+    const uint32_t elemBytes =
+        (srcFmt == 0u || srcFmt == 1u || srcFmt == 2u || srcFmt == 15u) ? 2u
+                                                                        : 4u;
+    const std::ptrdiff_t rowDelta =
+        static_cast<std::ptrdiff_t>(y0 - dstY) *
+        static_cast<std::ptrdiff_t>(srcStride);
+    const std::ptrdiff_t colDelta =
+        static_cast<std::ptrdiff_t>(x0 - dstX) *
+        static_cast<std::ptrdiff_t>(elemBytes);
+    srcBytes += rowDelta + colDelta;
+    dstX = x0;
+    dstY = y0;
+    srcWidth = x1 - x0;
+    srcHeight = y1 - y0;
+  }
+
   const uint64_t absStride =
       static_cast<uint64_t>(srcStride < 0 ? -static_cast<int64_t>(srcStride)
                                           : static_cast<int64_t>(srcStride));
@@ -1386,7 +1426,7 @@ bool LfbWriteRegion(uint32_t dstBuf, uint32_t dstX, uint32_t dstY,
       static_cast<uint64_t>(srcHeight) * absStride);
   if (auto* b = BackendManager::GetInstance().GetBackend()) {
     return b->WriteLFB(dstBuf, dstX, dstY, srcWidth, srcHeight, srcStride,
-                       srcFmt, srcData);
+                       srcFmt, srcBytes, nullptr, config);
   }
   return true;
 }
