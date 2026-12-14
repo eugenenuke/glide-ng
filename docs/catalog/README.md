@@ -113,6 +113,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Screamer 4x4](./games/screamer-4x4/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Screamer Rally](./games/screamer-rally/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Severance: Blade of Darkness](./games/severance-blade-of-darkness/README.md)** | 2001 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
+| **[S.C.A.R.S.](./games/scars/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | **Glide 2.x** | **Voodoo2 (`2.56`)** |
 | **[Slave Zero](./games/slave-zero/README.md)** | 1999 | Win32 / Wine (`3dfx.dll` → `glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** |
 | **[Shadow Warrior](./games/shadow-warrior/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Tachyon: The Fringe](./games/tachyon-the-fringe/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
