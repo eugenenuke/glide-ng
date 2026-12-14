@@ -947,6 +947,135 @@ static ConfStatus test_alpha_blend_matrix(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 12e. Exhaustive grDepthBufferMode coverage for all 5 GrDepthBufferMode_t enums (0x0..0x4) */
+static ConfStatus test_depth_modes_all(ConfContext* ctx) {
+  uint16_t px_dis = 0, px_zp = 0, px_zr = 0, px_wp = 0, px_wr = 0;
+  uint16_t px_zbp = 0, px_zbr = 0, px_wbp = 0, px_wbr = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* 0: DISABLE (after WBUFFER + NEVER sentinel) -> Red passes */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_NEVER);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(20, 20, 64, 64, 0.0f, 1.0f, 255, 0, 0, 255);
+
+  /* 1: ZBUFFER (stamp Red at ooz=32768; GREATER passes 49152, rejects 16384) */
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthMask(FXTRUE);
+  grDepthBiasLevel(0);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(80, 20, 170, 64, 32768.0f, 1.0f, 255, 0, 0, 255);
+  grDepthBufferFunction(GR_CMP_GREATER);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(80, 20, 120, 64, 49152.0f, 1.0f, 0, 255, 0, 255);  /* pass */
+  conf_draw_quad(130, 20, 170, 64, 16384.0f, 1.0f, 0, 255, 0, 255); /* reject */
+
+  /* 2: WBUFFER (stamp Red at W=16; LESS passes W=8, rejects W=32) */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(190, 20, 280, 64, 0.0f, 1.0f / 16.0f, 255, 0, 0, 255);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(190, 20, 230, 64, 0.0f, 1.0f / 8.0f,  0, 255, 0, 255); /* pass */
+  conf_draw_quad(240, 20, 280, 64, 0.0f, 1.0f / 32.0f, 0, 255, 0, 255); /* reject */
+
+  /* 3: ZBUFFER_COMPARE_TO_BIAS (stamp Red at ooz=10000; LESS compares bias vs 10000) */
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthBiasLevel(0);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(20, 90, 110, 134, 10000.0f, 1.0f, 255, 0, 0, 255);
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER_COMPARE_TO_BIAS);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grConstantColorValue(0xFF00FF00u);
+  grDepthBiasLevel(5000);  /* 5000 < 10000 -> pass */
+  conf_draw_quad(20, 90, 60, 134, 40000.0f, 1.0f, 0, 255, 0, 255);
+  grDepthBiasLevel(20000); /* 20000 < 10000 -> reject */
+  conf_draw_quad(70, 90, 110, 134, 1000.0f, 1.0f, 0, 255, 0, 255);
+
+  /* 4: WBUFFER_COMPARE_TO_BIAS (stamp Red at W=16 -> raw16=16384; LESS compares bias vs 16384) */
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER);
+  grDepthBufferFunction(GR_CMP_ALWAYS);
+  grDepthBiasLevel(0);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(130, 90, 220, 134, 0.0f, 1.0f / 16.0f, 255, 0, 0, 255);
+  grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+  grDepthBufferFunction(GR_CMP_LESS);
+  grConstantColorValue(0xFF00FF00u);
+  grDepthBiasLevel(8000);  /* 8000 < 16384 -> pass */
+  conf_draw_quad(130, 90, 170, 134, 0.0f, 1.0f / 64.0f, 0, 255, 0, 255);
+  grDepthBiasLevel(24000); /* 24000 < 16384 -> reject */
+  conf_draw_quad(180, 90, 220, 134, 0.0f, 1.0f / 2.0f,  0, 255, 0, 255);
+  grDepthBiasLevel(0);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  42,  42, &px_dis) ||
+      !conf_read_backbuffer_pixel(ctx, 100,  42, &px_zp)  ||
+      !conf_read_backbuffer_pixel(ctx, 150,  42, &px_zr)  ||
+      !conf_read_backbuffer_pixel(ctx, 210,  42, &px_wp)  ||
+      !conf_read_backbuffer_pixel(ctx, 260,  42, &px_wr)  ||
+      !conf_read_backbuffer_pixel(ctx,  40, 112, &px_zbp) ||
+      !conf_read_backbuffer_pixel(ctx,  90, 112, &px_zbr) ||
+      !conf_read_backbuffer_pixel(ctx, 150, 112, &px_wbp) ||
+      !conf_read_backbuffer_pixel(ctx, 200, 112, &px_wbr)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_dis, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px_zp,    0, 255, 0, 12) ||
+      !conf_rgb565_near(px_zr,  255, 0, 0, 12) ||
+      !conf_rgb565_near(px_wp,    0, 255, 0, 12) ||
+      !conf_rgb565_near(px_wr,  255, 0, 0, 12) ||
+      !conf_rgb565_near(px_zbp,   0, 255, 0, 12) ||
+      !conf_rgb565_near(px_zbr, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px_wbp,   0, 255, 0, 12) ||
+      !conf_rgb565_near(px_wbr, 255, 0, 0, 12)) {
+    conf_set_detail(ctx, "DIS=0x%04x Z=%04x/%04x W=%04x/%04x ZB=%04x/%04x WB=%04x/%04x",
+                    (unsigned)px_dis, (unsigned)px_zp, (unsigned)px_zr,
+                    (unsigned)px_wp, (unsigned)px_wr, (unsigned)px_zbp,
+                    (unsigned)px_zbr, (unsigned)px_wbp, (unsigned)px_wbr);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "all 5 grDepthBufferMode modes (0x0..0x4) verified");
+  return CONF_PASS;
+}
+
+/* 12f. grAlphaBlendFunction GR_BLEND_PREFOG_COLOR (0xf dest factor with active fog) */
+static ConfStatus test_alpha_blend_prefog(ConfContext* ctx) {
+  GrFog_t ft[CONF_FOG_TABLE_SIZE];
+  uint16_t px = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00C8C8C8u, 0, GR_WDEPTHVALUE_FARTHEST); /* dst = (200, 200, 200) */
+  for (i = 0; i < CONF_FOG_TABLE_SIZE; ++i) ft[i] = 255; /* 100% fog */
+  grFogTable(ft);
+  grFogColorValue(0x00000064u); /* C_postfog = (0, 0, 100) */
+  grFogMode(CONF_FOG_WITH_TABLE);
+  grConstantColorValue(0xFF804000u); /* C_prefog = (128, 64, 0) */
+
+  /* out = 1 * C_postfog + C_prefog * C_dst = (0,0,100) + (100,50,0) = (100,50,100) */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_PREFOG_COLOR, GR_BLEND_ONE, GR_BLEND_ZERO);
+  conf_draw_quad(40, 40, 120, 120, 0.0f, 1.0f / 32.0f, 128, 64, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 80, 80, &px)) return CONF_FAIL;
+  conf_sig_mix_u32(ctx, (uint32_t)px);
+  if (!conf_rgb565_near(px, 100, 50, 100, 22)) {
+    uint8_t r, g, b;
+    conf_unpack_rgb565(px, &r, &g, &b);
+    conf_set_detail(ctx, "PREFOG_COLOR=(%u,%u,%u) expected (100,50,100)", r, g, b);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_BLEND_PREFOG_COLOR (postfog + prefog*dst) verified");
+  return CONF_PASS;
+}
+
 /* 13. grChromakeyMode exact match punch-through vs near-miss draw */
 static ConfStatus test_alpha_chromakey(ConfContext* ctx) {
   uint16_t px_key = 0, px_miss = 0;
@@ -1485,10 +1614,12 @@ static const ConfTestCase kRasterTests[] = {
   { "depth.bias_level",                "depth",  "grDepthBiasLevel (+/- sign)",            1, test_depth_bias,                        0 },
   { "depth.wbuffer_compare_to_bias",   "depth",  "WBUFFER bias=1 vs COMPARE_TO_BIAS",      1, test_depth_wbuffer_compare_to_bias,     0 },
   { "depth.compare_all",               "depth",  "all 8 grDepthBufferFunction ops (0..7)", 1, test_depth_compare_all,                 0 },
+  { "depth.modes_all",                 "depth",  "all 5 grDepthBufferMode modes (0..4)",   1, test_depth_modes_all,                   0 },
   { "alpha.test",                      "alpha",  "grAlphaTestFunction (GT/EQ)",            1, test_alpha_test,                        0 },
   { "alpha.test_compare_all",          "alpha",  "all 8 grAlphaTestFunction ops (0..7)",   1, test_alpha_test_compare_all,            0 },
   { "alpha.blend",                     "alpha",  "grAlphaBlendFunction (SRC_A/ADD/MUL)",   1, test_alpha_blend,                       0 },
   { "alpha.blend_matrix",              "alpha",  "grAlphaBlendFunction 6 src + 6 dst ops", 1, test_alpha_blend_matrix,                0 },
+  { "alpha.blend_prefog",              "alpha",  "GR_BLEND_PREFOG_COLOR (0xf dest factor)",1, test_alpha_blend_prefog,                0 },
   { "alpha.chromakey",                 "alpha",  "grChromakeyMode exact match",            1, test_alpha_chromakey,                   0 }
 };
 

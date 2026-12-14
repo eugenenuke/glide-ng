@@ -474,6 +474,123 @@ static ConfStatus test_combine_minus_local_modes(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 6c. Remaining CCU functions (0x8, 0x10), factors (TEXTURE_RGB, 1-LOCAL_ALPHA, 1-TEX_ALPHA), and LOCAL_DEPTH */
+static ConfStatus test_combine_ccu_exhaustive(ConfContext* ctx) {
+  static uint16_t tex4444[16 * 16];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px[6];
+  int i;
+  const uint8_t exp_rgb[6][3] = {
+    { 139, 154, 109 }, /* 0: SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL_ALPHA (0x8) */
+    {  41, 117, 162 }, /* 1: SCALE_MINUS_LOCAL_ADD_LOCAL_ALPHA (0x10) */
+    { 160, 107,  53 }, /* 2: FACTOR_TEXTURE_RGB (0x5) */
+    { 150, 150, 150 }, /* 3: FACTOR_ONE_MINUS_LOCAL_ALPHA (0xb) */
+    { 120, 120, 120 }, /* 4: FACTOR_ONE_MINUS_TEXTURE_ALPHA (0xc) */
+    { 128, 128, 128 }  /* 5: GR_COMBINE_LOCAL_DEPTH (0x2) */
+  };
+  const char* const names[6] = {
+    "FN_0x8", "FN_0x10", "FAC_TEX_RGB", "FAC_1-LOC_A", "FAC_1-TEX_A", "LOC_DEPTH"
+  };
+
+  conf_reset_render_state(ctx);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* ARGB_4444 texture: A=0x6 (102/255=0.40), R=0xC (204), G=0x8 (136), B=0x4 (68) */
+  for (i = 0; i < 256; ++i) tex4444[i] = 0x6C84u;
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = CONF_LOD_16;
+  ti.smallLodLog2 = CONF_LOD_16;
+  ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.largeLod = CONF_LOD_16;
+  ti.smallLod = CONF_LOD_16;
+  ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti.format = GR_TEXFMT_ARGB_4444;
+  ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* 0: SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL_ALPHA (0x8) with ONE_MINUS_LOCAL_ALPHA (0xb) */
+  grConstantColorValue(0x40642814u); /* A=64, RGB=(100,40,20) */
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL_ALPHA,
+                 GR_COMBINE_FACTOR_ONE_MINUS_LOCAL_ALPHA,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+  conf_draw_tex_quad(20, 20, 64, 64, 0, 1.0f, 200, 160, 80, 128, 0, 0, 255, 255);
+
+  /* 1: SCALE_MINUS_LOCAL_ADD_LOCAL_ALPHA (0x10) */
+  grConstantColorValue(0xC0C86428u); /* A=192, RGB=(200,100,40) */
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_MINUS_LOCAL_ADD_LOCAL_ALPHA,
+                 GR_COMBINE_FACTOR_LOCAL_ALPHA,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  conf_draw_tex_quad(80, 20, 124, 64, 0, 1.0f, 200, 160, 80, 128, 0, 0, 255, 255);
+
+  /* 2: GR_COMBINE_FACTOR_TEXTURE_RGB (0x5) */
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER,
+                 GR_COMBINE_FACTOR_TEXTURE_RGB,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+  conf_draw_tex_quad(140, 20, 184, 64, 0, 1.0f, 200, 200, 200, 255, 0, 0, 255, 255);
+
+  /* 3: GR_COMBINE_FACTOR_ONE_MINUS_LOCAL_ALPHA (0xb) */
+  grConstantColorValue(0x40642814u); /* A=64 */
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER,
+                 GR_COMBINE_FACTOR_ONE_MINUS_LOCAL_ALPHA,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+  conf_draw_tex_quad(200, 20, 244, 64, 0, 1.0f, 200, 200, 200, 255, 0, 0, 255, 255);
+
+  /* 4: GR_COMBINE_FACTOR_ONE_MINUS_TEXTURE_ALPHA (0xc) */
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER,
+                 GR_COMBINE_FACTOR_ONE_MINUS_TEXTURE_ALPHA,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+  conf_draw_tex_quad(260, 20, 304, 64, 0, 1.0f, 200, 200, 200, 255, 0, 0, 255, 255);
+
+  /* 5: GR_COMBINE_LOCAL_DEPTH (0x2) in ACU (authentic 3dfx fbzColorPath CCA_LOCALSELECT=2)
+   * routed to RGB via GR_COMBINE_FUNCTION_LOCAL_ALPHA with ooz = 32768 -> ~(128,128,128) */
+  grAlphaCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_DEPTH, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  conf_draw_quad(320, 20, 364, 64, 32768.0f, 1.0f, 0, 0, 0, 255);
+  conf_finish();
+
+  for (i = 0; i < 6; ++i) {
+    if (!conf_read_backbuffer_pixel(ctx, 20 + i * 60 + 22, 42, &px[i])) return CONF_FAIL;
+    conf_sig_mix_u32(ctx, (uint32_t)px[i]);
+    if (!conf_rgb565_near(px[i], exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2], 24)) {
+      uint8_t r, g, b;
+      conf_unpack_rgb565(px[i], &r, &g, &b);
+      conf_set_detail(ctx, "%s=(%u,%u,%u) expected (%u,%u,%u)",
+                      names[i], r, g, b,
+                      exp_rgb[i][0], exp_rgb[i][1], exp_rgb[i][2]);
+      return CONF_FAIL;
+    }
+  }
+  conf_set_detail(ctx, "CCU 0x8/0x10, TEXTURE_RGB, 1-LOCAL/TEX_ALPHA & LOCAL_DEPTH verified");
+  return CONF_PASS;
+}
+
 #if GLIDE_VERSION == 2
 /* 7. GR_FOG_WITH_ITERATED_Z (ooz [0..65535] with depth buffer disabled)
  * Cross-checked against 3dfx gglide.c (SST_FOG_Z | STATE_REQUIRES_OOZ) and
@@ -773,6 +890,7 @@ static ConfStatus test_combine_tex_functions(ConfContext* ctx) {
 static const ConfTestCase kCombineFogTests[] = {
   { "combine.functions",        "combine", "grColorCombine functions, lerp & invert",  1, test_combine_functions,        0 },
   { "combine.minus_local_modes","combine", "SCALE_OTHER_MINUS_LOCAL & MINUS/ADD_ALPHA",1, test_combine_minus_local_modes,0 },
+  { "combine.ccu_exhaustive",   "combine", "CCU 0x8/0x10, TEX_RGB, 1-A & LOCAL_DEPTH", 1, test_combine_ccu_exhaustive,   0 },
   { "combine.factors",          "combine", "grColorCombine LOCAL/OTHER_ALPHA factors", 1, test_combine_factors,          0 },
   { "combine.alpha_routing", "combine", "grAlphaCombine iterated & invert routing", 1, test_combine_alpha_routing, 0 },
 #if GLIDE_VERSION == 2
