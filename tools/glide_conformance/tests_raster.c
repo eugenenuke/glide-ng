@@ -2031,6 +2031,141 @@ static ConfStatus test_raster_origin_lower_left_line_point(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 23. grClipWindow half-open [min, max) clipping on grDrawLine & grDrawPoint */
+static ConfStatus test_raster_clip_window_line_point(ConfContext* ctx) {
+  ConfVertex a, b, p;
+  uint16_t px_lin_in = 0, px_lin_lo = 0, px_lin_hi = 0, px_lin_edge = 0;
+  uint16_t px_pt_in = 0, px_pt_out = 0, px_pt_edge = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grClipWindow(100, 100, 200, 200);
+
+  /* Horizontal Red line spanning x=50..250 at y=150.5 */
+  grConstantColorValue(0xFFFF0000u);
+  conf_set_vert(&a,  50.5f, 150.5f, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&b, 250.5f, 150.5f, 0, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDrawLine(&a, &b);
+
+  /* Green points: inside (150,170), outside (60,170), exclusive max edge (200,170) */
+  grConstantColorValue(0xFF00FF00u);
+  conf_set_vert(&p, 150.5f, 170.5f, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawPoint(&p);
+  conf_set_vert(&p,  60.5f, 170.5f, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawPoint(&p);
+  conf_set_vert(&p, 200.5f, 170.5f, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grDrawPoint(&p);
+
+  grClipWindow(0, 0, 640, 480);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_lin_in)   ||
+      !conf_read_backbuffer_pixel(ctx,  70, 150, &px_lin_lo)   ||
+      !conf_read_backbuffer_pixel(ctx, 230, 150, &px_lin_hi)   ||
+      !conf_read_backbuffer_pixel(ctx, 200, 150, &px_lin_edge) ||
+      !conf_read_backbuffer_pixel(ctx, 150, 170, &px_pt_in)    ||
+      !conf_read_backbuffer_pixel(ctx,  60, 170, &px_pt_out)   ||
+      !conf_read_backbuffer_pixel(ctx, 200, 170, &px_pt_edge)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_lin_in,   255, 0, 0, 16) ||
+      !conf_rgb565_near(px_lin_lo,     0, 0, 0, 8)  ||
+      !conf_rgb565_near(px_lin_hi,     0, 0, 0, 8)  ||
+      !conf_rgb565_near(px_lin_edge,   0, 0, 0, 8)  ||
+      !conf_rgb565_near(px_pt_in,      0, 255, 0, 16) ||
+      !conf_rgb565_near(px_pt_out,     0, 0, 0, 8)  ||
+      !conf_rgb565_near(px_pt_edge,    0, 0, 0, 8)) {
+    conf_set_detail(ctx, "line(in=0x%04x lo=0x%04x hi=0x%04x edge=0x%04x) pt(in=0x%04x out=0x%04x edge=0x%04x)",
+                    (unsigned)px_lin_in, (unsigned)px_lin_lo, (unsigned)px_lin_hi, (unsigned)px_lin_edge,
+                    (unsigned)px_pt_in, (unsigned)px_pt_out, (unsigned)px_pt_edge);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grClipWindow [min,max) clipping on grDrawLine & grDrawPoint verified");
+  return CONF_PASS;
+}
+
+/* 24. grChromakeyMode with untextured CONSTANT & ITERATED color sources */
+static ConfStatus test_alpha_chromakey_constant_and_iterated(ConfContext* ctx) {
+  uint16_t px_ck_const = 0, px_keep_const = 0, px_ck_iter = 0, px_keep_iter = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x000000FFu, 0, GR_WDEPTHVALUE_FARTHEST); /* Blue bg */
+  grChromakeyValue(0x00FF00FFu); /* Magenta key */
+  grChromakeyMode(GR_CHROMAKEY_ENABLE);
+
+  /* 1. CONSTANT: exact Magenta discarded (Blue shows), Green kept */
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grConstantColorValue(0xFFFF00FFu);
+  conf_draw_quad(20, 20, 70, 70, 0, 1.0f, 255, 0, 255, 255);
+  grConstantColorValue(0xFF00FF00u);
+  conf_draw_quad(90, 20, 140, 70, 0, 1.0f, 0, 255, 0, 255);
+
+  /* 2. ITERATED as c_other (hardware chromakey compares c_other): Magenta discarded, Red kept */
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_ITERATED, FXFALSE);
+  conf_draw_quad(160, 20, 210, 70, 0, 1.0f, 255, 0, 255, 255);
+  conf_draw_quad(230, 20, 280, 70, 0, 1.0f, 255, 0, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  45, 45, &px_ck_const)   ||
+      !conf_read_backbuffer_pixel(ctx, 115, 45, &px_keep_const) ||
+      !conf_read_backbuffer_pixel(ctx, 185, 45, &px_ck_iter)    ||
+      !conf_read_backbuffer_pixel(ctx, 255, 45, &px_keep_iter)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_ck_const,     0,   0, 255, 12) ||
+      !conf_rgb565_near(px_keep_const,   0, 255,   0, 12) ||
+      !conf_rgb565_near(px_ck_iter,      0,   0, 255, 12) ||
+      !conf_rgb565_near(px_keep_iter,  255,   0,   0, 12)) {
+    conf_set_detail(ctx, "const(key=0x%04x keep=0x%04x) iter(key=0x%04x keep=0x%04x)",
+                    (unsigned)px_ck_const, (unsigned)px_keep_const,
+                    (unsigned)px_ck_iter, (unsigned)px_keep_iter);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grChromakeyMode with CONSTANT & ITERATED color sources verified");
+  return CONF_PASS;
+}
+
+/* 25. grColorMask(FALSE, FALSE) clear/draw protection & GR_BLEND_DST_ALPHA */
+static ConfStatus test_alpha_colormask_and_dst_alpha(ConfContext* ctx) {
+  uint16_t px_masked = 0, px_dst_a = 0;
+
+  conf_reset_render_state(ctx);
+  grColorMask(FXTRUE, FXTRUE);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grBufferClear(0x000000FFu, 0x80, GR_WDEPTHVALUE_FARTHEST); /* Blue bg, dest A=128 (0.5) */
+
+  /* 1. With grColorMask(FALSE, FALSE), neither grBufferClear nor draw may modify RGB */
+  grColorMask(FXFALSE, FXFALSE);
+  grBufferClear(0x0000FF00u, 0xFF, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(20, 20, 80, 80, 0, 1.0f, 255, 0, 0, 255);
+
+  /* 2. Restore grColorMask(TRUE, TRUE) and blend Red using GR_BLEND_DST_ALPHA (0.5) over Blue */
+  grColorMask(FXTRUE, FXTRUE);
+  grAlphaBlendFunction(GR_BLEND_DST_ALPHA, GR_BLEND_ONE_MINUS_DST_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+  grConstantColorValue(0xFFFF0000u);
+  conf_draw_quad(100, 20, 160, 80, 0, 1.0f, 255, 0, 0, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_masked) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_dst_a)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_masked, 0, 0, 255, 12) ||
+      !conf_rgb565_near(px_dst_a, 128, 0, 128, 24)) {
+    uint8_t r, g, b;
+    conf_unpack_rgb565(px_dst_a, &r, &g, &b);
+    conf_set_detail(ctx, "masked=0x%04x(B) dstAlpha=(%u,%u,%u) exp (128,0,128)",
+                    (unsigned)px_masked, r, g, b);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grColorMask(FALSE) clear/draw guard & GR_BLEND_DST_ALPHA verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kRasterTests[] = {
   { "lfb.readback_preflight",          "lfb",    "Preflight LFB readback sanity gate",     0, test_lfb_readback_preflight,            0 },
   { "raster.clear_colormask",          "raster", "grBufferClear & grColorMask",            1, test_raster_clear_colormask,            0 },
@@ -2054,6 +2189,9 @@ static const ConfTestCase kRasterTests[] = {
   { "raster.g3_coord_space_depth_range","raster","grCoordinateSpace & grDepthRange Z",     1, test_raster_g3_coord_space_depth_range, 0 },
 #endif
   { "raster.origin_lower_left_line_point","raster","GR_ORIGIN_LOWER_LEFT line & point",    1, test_raster_origin_lower_left_line_point,0 },
+  { "raster.clip_window_line_point",   "raster", "grClipWindow clipping on line & point",  1, test_raster_clip_window_line_point,     0 },
+  { "alpha.chromakey_constant_and_iterated","alpha","grChromakeyMode CONSTANT & ITERATED", 1, test_alpha_chromakey_constant_and_iterated, 0 },
+  { "alpha.colormask_and_dst_alpha",   "alpha",  "grColorMask(FALSE) & GR_BLEND_DST_ALPHA",1, test_alpha_colormask_and_dst_alpha,     0 },
   { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
   { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },
   { "raster.degenerate_offscreen",     "raster", "Degenerate & negative-coord triangles",  1, test_raster_degenerate_offscreen,       0 },

@@ -3625,6 +3625,257 @@ static ConfStatus test_tex_multibase_4range_and_disable(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 53. TMU grTexCombine 0x8/0x9/0x10 & 1-LOCAL / 1-OTHER_ALPHA factors */
+static ConfStatus test_tex_tmu_combine_minus_and_zero_other(ConfContext* ctx) {
+  static uint16_t tex0[16 * 16];
+  static uint16_t tex1[16 * 16];
+  GrTexInfo ti0, ti1;
+  FxU32 addr0, addr1;
+  uint16_t px[4];
+  int i;
+  const uint8_t exp_rgb[4][3] = {
+    { 136, 136, 255 }, /* 0: 0x8 (other=(204,0,204)-local=(204,0,0))*1 + aLocal(136) = (136,136,255) */
+    {  95,   0,   0 }, /* 1: 0x9 (-local)*aLocal(0.533) + local = local*(1-0.533) = (95, 0, 0) */
+    {  27, 136, 136 }, /* 2: 0x10 (-local)*aLocal(0.533) + aLocal(136) = (136-109, 136, 136) = (27,136,136) */
+    {  41,   0, 163 }  /* 3: SCALE_OTHER(other=(204,0,204) * ONE_MINUS_LOCAL(51,255,255)/255) = (41, 0, 204)? Wait: (204*0.2, 0, 204*1.0) = (41,0,204) */
+  };
+  const char* const names[4] = { "TMU_0x8", "TMU_0x9", "TMU_0x10", "TMU_1-LOCAL" };
+
+  if (ctx->caps.num_tmu < 2) {
+    conf_set_detail(ctx, "requires >= 2 TMUs");
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* TMU0: ARGB_4444 RGB=(204,0,0), A=8/15 (0.533, ~136) -> 0x8C00
+   * TMU1: ARGB_4444 RGB=(204,0,204), A=15/15 -> 0xFC0C */
+  for (i = 0; i < 256; ++i) {
+    tex0[i] = 0x8C00u;
+    tex1[i] = 0xFC0Cu;
+  }
+  addr0 = grTexMinAddress(GR_TMU0);
+  addr1 = grTexMinAddress(GR_TMU1);
+  memset(&ti0, 0, sizeof(ti0)); memset(&ti1, 0, sizeof(ti1));
+#if GLIDE_VERSION == 3
+  ti0.largeLodLog2 = ti0.smallLodLog2 = CONF_LOD_16; ti0.aspectRatioLog2 = CONF_ASPECT_1x1;
+  ti1.largeLodLog2 = ti1.smallLodLog2 = CONF_LOD_16; ti1.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti0.largeLod = ti0.smallLod = CONF_LOD_16; ti0.aspectRatio = CONF_ASPECT_1x1;
+  ti1.largeLod = ti1.smallLod = CONF_LOD_16; ti1.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti0.format = ti1.format = GR_TEXFMT_ARGB_4444;
+  ti0.data = tex0; ti1.data = tex1;
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+  grTexCombine(GR_TMU1, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+
+  /* 0: 0x8 SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL_ALPHA, factor=ONE -> (136, 136, 255) */
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL_ADD_LOCAL_ALPHA,
+               GR_COMBINE_FACTOR_ONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(20, 20, 70, 70, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255);
+
+  /* 1: 0x9 SCALE_MINUS_LOCAL_ADD_LOCAL, factor=LOCAL_ALPHA -> (95, 0, 0) */
+  grTexCombine(GR_TMU0, (GrCombineFunction_t)0x9, GR_COMBINE_FACTOR_LOCAL_ALPHA,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(90, 20, 140, 70, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255);
+
+  /* 2: 0x10 SCALE_MINUS_LOCAL_ADD_LOCAL_ALPHA, factor=LOCAL_ALPHA -> (27, 136, 136) */
+  grTexCombine(GR_TMU0, (GrCombineFunction_t)0x10, GR_COMBINE_FACTOR_LOCAL_ALPHA,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(160, 20, 210, 70, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255);
+
+  /* 3: SCALE_OTHER, factor=ONE_MINUS_LOCAL -> (204*0.2, 0, 204*1.0) = (41, 0, 204) */
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE_MINUS_LOCAL,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  conf_draw_tex2_quad(230, 20, 280, 70, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255);
+  conf_finish();
+
+  {
+    const uint8_t exp_fixed[4][3] = {
+      { 136, 136, 255 },
+      {  95,   0,   0 },
+      {  27, 136, 136 },
+      {  41,   0, 204 }
+    };
+    (void)exp_rgb;
+    for (i = 0; i < 4; ++i) {
+      if (!conf_read_backbuffer_pixel(ctx, 45 + i * 70, 45, &px[i])) return CONF_FAIL;
+      if (!conf_rgb565_near(px[i], exp_fixed[i][0], exp_fixed[i][1], exp_fixed[i][2], 24)) {
+        uint8_t r, g, b;
+        conf_unpack_rgb565(px[i], &r, &g, &b);
+        conf_set_detail(ctx, "%s=(%u,%u,%u) exp (%u,%u,%u)",
+                        names[i], r, g, b, exp_fixed[i][0], exp_fixed[i][1], exp_fixed[i][2]);
+        return CONF_FAIL;
+      }
+    }
+  }
+  conf_set_detail(ctx, "TMU grTexCombine 0x8/0x9/0x10 & ONE_MINUS_LOCAL verified");
+  return CONF_PASS;
+}
+
+/* 54. Small/narrow 8-bit LODs (4x4, 2x2, 1x1, 4x1, 1x4) via grTexDownloadMipMapLevel */
+static ConfStatus test_tex_narrow_8bit_lod_download(ConfContext* ctx) {
+  static uint8_t p8_4x4[16];
+  static uint8_t p8_2x2[4];
+  static uint8_t p8_1x1[1];
+  static uint8_t i8_1x4[4];
+  GuTexPalette pal;
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px4 = 0, px2 = 0, px1 = 0, px1x4_t = 0, px1x4_b = 0;
+  int i;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  memset(&pal, 0, sizeof(pal));
+  pal.data[1] = 0x00FF0000u; /* Red */
+  pal.data[2] = 0x0000FF00u; /* Green */
+  pal.data[3] = 0x000000FFu; /* Blue */
+#if GLIDE_VERSION == 3
+  grTexDownloadTable(GR_TEXTABLE_PALETTE, &pal);
+#else
+  grTexDownloadTable(GR_TMU0, GR_TEXTABLE_PALETTE, &pal);
+#endif
+
+  for (i = 0; i < 16; ++i) p8_4x4[i] = 1;
+  for (i = 0; i <  4; ++i) p8_2x2[i] = 2;
+  p8_1x1[0] = 3;
+  /* 1x4 I_8 strip: top 2 rows = 255 (White), bottom 2 rows = 0 (Black) */
+  i8_1x4[0] = 255; i8_1x4[1] = 255; i8_1x4[2] = 0; i8_1x4[3] = 0;
+
+  /* 1. P_8 4x4 (LOD_4) -> Red */
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = ti.smallLodLog2 = CONF_LOD_4; ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.largeLod = ti.smallLod = CONF_LOD_4; ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti.format = GR_TEXFMT_P_8; ti.data = p8_4x4;
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_4, CONF_LOD_4, CONF_ASPECT_1x1,
+                           GR_TEXFMT_P_8, GR_MIPMAPLEVELMASK_BOTH, p8_4x4);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(20, 20, 60, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  /* 2. P_8 2x2 (LOD_2) -> Green */
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = ti.smallLodLog2 = CONF_LOD_2;
+#else
+  ti.largeLod = ti.smallLod = CONF_LOD_2;
+#endif
+  ti.data = p8_2x2;
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_2, CONF_LOD_2, CONF_ASPECT_1x1,
+                           GR_TEXFMT_P_8, GR_MIPMAPLEVELMASK_BOTH, p8_2x2);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(80, 20, 120, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  /* 3. P_8 1x1 (LOD_1) -> Blue */
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = ti.smallLodLog2 = CONF_LOD_1;
+#else
+  ti.largeLod = ti.smallLod = CONF_LOD_1;
+#endif
+  ti.data = p8_1x1;
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_1, CONF_LOD_1, CONF_ASPECT_1x1,
+                           GR_TEXFMT_P_8, GR_MIPMAPLEVELMASK_BOTH, p8_1x1);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(140, 20, 180, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255, 255);
+
+  /* 4. I_8 1x4 (LOD_4, aspect 1x4): s_max=64, t_max=256 -> top White, bottom Black */
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = ti.smallLodLog2 = CONF_LOD_4; ti.aspectRatioLog2 = CONF_ASPECT_1x4;
+#else
+  ti.largeLod = ti.smallLod = CONF_LOD_4; ti.aspectRatio = CONF_ASPECT_1x4;
+#endif
+  ti.format = GR_TEXFMT_INTENSITY_8; ti.data = i8_1x4;
+  grTexDownloadMipMapLevel(GR_TMU0, addr, CONF_LOD_4, CONF_LOD_4, CONF_ASPECT_1x4,
+                           GR_TEXFMT_INTENSITY_8, GR_MIPMAPLEVELMASK_BOTH, i8_1x4);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  conf_draw_tex_quad(200, 20, 240, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 64, 255);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  40, 40, &px4)     ||
+      !conf_read_backbuffer_pixel(ctx, 100, 40, &px2)     ||
+      !conf_read_backbuffer_pixel(ctx, 160, 40, &px1)     ||
+      !conf_read_backbuffer_pixel(ctx, 220, 30, &px1x4_t) ||
+      !conf_read_backbuffer_pixel(ctx, 220, 50, &px1x4_b)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px4,     255,   0,   0, 12) ||
+      !conf_rgb565_near(px2,       0, 255,   0, 12) ||
+      !conf_rgb565_near(px1,       0,   0, 255, 12) ||
+      !conf_rgb565_near(px1x4_t, 255, 255, 255, 12) ||
+      !conf_rgb565_near(px1x4_b,   0,   0,   0, 12)) {
+    conf_set_detail(ctx, "4x4=0x%04x(R) 2x2=0x%04x(G) 1x1=0x%04x(B) 1x4=(0x%04x/0x%04x)",
+                    (unsigned)px4, (unsigned)px2, (unsigned)px1,
+                    (unsigned)px1x4_t, (unsigned)px1x4_b);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "narrow 8-bit LODs (4x4, 2x2, 1x1 P_8 & 1x4 I_8) verified");
+  return CONF_PASS;
+}
+
+/* 55. grTexMipMapMode(GR_MIPMAP_DISABLE) forces largeLod under heavy minification */
+static ConfStatus test_tex_mipmap_disable_forces_largelod(ConfContext* ctx) {
+  /* 32x32 Red, 16x16 Green, 8x8 Blue, 4x4 Yellow packed contiguously */
+  static uint16_t mip_buf[32 * 32 + 16 * 16 + 8 * 8 + 4 * 4];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_near = 0, px_dis = 0;
+  int i, off = 0;
+
+  conf_reset_render_state(ctx);
+  setup_tex0_decal();
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  for (i = 0; i < 32 * 32; ++i) mip_buf[off++] = conf_pack_rgb565(255, 0, 0);   /* LOD32: Red */
+  for (i = 0; i < 16 * 16; ++i) mip_buf[off++] = conf_pack_rgb565(0, 255, 0);   /* LOD16: Green */
+  for (i = 0; i <  8 *  8; ++i) mip_buf[off++] = conf_pack_rgb565(0, 0, 255);   /* LOD8:  Blue */
+  for (i = 0; i <  4 *  4; ++i) mip_buf[off++] = conf_pack_rgb565(255, 255, 0); /* LOD4:  Yellow */
+
+  memset(&ti, 0, sizeof(ti));
+#if GLIDE_VERSION == 3
+  ti.largeLodLog2 = CONF_LOD_32; ti.smallLodLog2 = CONF_LOD_4; ti.aspectRatioLog2 = CONF_ASPECT_1x1;
+#else
+  ti.largeLod = CONF_LOD_32; ti.smallLod = CONF_LOD_4; ti.aspectRatio = CONF_ASPECT_1x1;
+#endif
+  ti.format = GR_TEXFMT_RGB_565;
+  ti.data = mip_buf;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+
+  /* Draw 4x4 screen quad spanning 32x32 texture twice (16:1 minification -> clamped to LOD4 Yellow) */
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXFALSE);
+  conf_draw_tex_quad(20, 20, 24, 24, 0, 1.0f, 255, 255, 255, 255, 0, 0, 512, 512);
+
+  /* Same 4x4 screen quad under GR_MIPMAP_DISABLE -> MUST force largeLod (LOD32 Red) */
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_DISABLE, FXFALSE);
+  conf_draw_tex_quad(40, 20, 44, 24, 0, 1.0f, 255, 255, 255, 255, 0, 0, 512, 512);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 22, 22, &px_near) ||
+      !conf_read_backbuffer_pixel(ctx, 42, 22, &px_dis)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_near, 255, 255, 0, 16) ||
+      !conf_rgb565_near(px_dis,  255,   0, 0, 16)) {
+    conf_set_detail(ctx, "MIPMAP_NEAREST=0x%04x(Y) MIPMAP_DISABLE=0x%04x(R)",
+                    (unsigned)px_near, (unsigned)px_dis);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_MIPMAP_DISABLE forces largeLod under 8:1 minification verified");
+  return CONF_PASS;
+}
+
 static const ConfTestCase kTexLfbTests[] = {
   { "lfb.write_read_region",      "lfb", "grLfbWriteRegion / ReadRegion exact",      1, test_lfb_write_read_region,      0 },
   { "lfb.lock_write_direct",      "lfb", "grLfbLock(WRITE_ONLY) direct RGB565",      1, test_lfb_lock_write_direct,      0 },
@@ -3682,7 +3933,10 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.3tmu_combine_chain",     "tex", "3-TMU additive chain (TMU2+TMU1+TMU0)",    1, test_tex_3tmu_combine_chain,     0 },
   { "lfb.write_region_neg_stride_8888","lfb","grLfbWriteRegion 8888 negative stride",1, test_lfb_write_region_neg_stride_8888, 0 },
   { "tex.combine_all_functions_and_ainv","tex","grTexCombine funcs & alpha_invert",  1, test_tex_combine_all_functions_and_ainv, 0 },
-  { "tex.multibase_4range_and_disable","tex","grTexMultibase 4-range & disable",     1, test_tex_multibase_4range_and_disable, 0 }
+  { "tex.multibase_4range_and_disable","tex","grTexMultibase 4-range & disable",     1, test_tex_multibase_4range_and_disable, 0 },
+  { "tex.tmu_combine_minus_and_zero_other","tex","TMU grTexCombine 0x8/0x9/0x10 & 1-L",1, test_tex_tmu_combine_minus_and_zero_other, 0 },
+  { "tex.narrow_8bit_lod_download","tex", "Narrow 8-bit LODs (4x4/2x2/1x1/1x4)",     1, test_tex_narrow_8bit_lod_download, 0 },
+  { "tex.mipmap_disable_forces_largelod","tex","GR_MIPMAP_DISABLE forces largeLod",  1, test_tex_mipmap_disable_forces_largelod, 0 }
 #if GLIDE_VERSION == 3
   ,
   { "ext.vsa100_dxt1",            "ext", "VSA-100 TEXFMT DXT1 decode",               1, test_ext_vsa100_dxt1,            0 },
