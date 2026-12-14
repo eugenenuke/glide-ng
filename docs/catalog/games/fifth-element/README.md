@@ -91,14 +91,3 @@ Optional overrides:
 | **`glide-ng.hq.ini` (Vulkan, `4× MSAA` + Linear)** | High-quality GPU play | `0 CRIT / 0 WARN`, 1.07 ms avg wrapper CPU; smooths rooftop railing geometry with `4× MSAA` and `no_dither_sub = true`. |
 | **OpenGL ES / WGL 3.3 Core (`--gl`)** | Secondary GPU backend | `0 CRIT / 0 WARN`, 0.45 ms avg wrapper CPU; pixel-identical to Vulkan. |
 | **`glide-ng.software.ini` (CPU Software)** | Pixel-exact reference | `0 CRIT / 0 WARN`, 1.35 ms avg wrapper CPU; pixel-identical to Vulkan and OpenGL ES. |
-
----
-
-## Verified Test Matrix (`v0.9.5+`)
-
-| Backend | Preset | Frames | Wrapper CPU Avg | CRIT / WARN | Visual Result |
-| :--- | :--- | ---: | ---: | :---: | :--- |
-| **Vulkan 1.1** | `1×` (`--vk`) | 2,741 | 1.46 ms | `0 / 0` | Clean — zero artifacts |
-| **Vulkan 1.1 HQ** | `4× MSAA` (`--preset=hq`) | 1,479 | 1.07 ms | `0 / 0` | Clean — smooth railings & shadows |
-| **OpenGL ES / WGL** | `1×` (`--gl`) | 1,327 | 0.45 ms | `0 / 0` | Clean — matches Vulkan |
-| **CPU Software** | `1×` (`--sw`) | 1,415 | 1.35 ms | `0 / 0` | Clean — matches Vulkan & GLES |
