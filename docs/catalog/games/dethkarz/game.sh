@@ -32,7 +32,17 @@ RUN_CMD_soft=("Dethkarz.exe")
 RUN_WRAPPER_soft="native"
 
 pre_run() {
+  local need_reset=0
   if [[ "${ACTIVE_VARIANT:-}" == "d3d" || "${ACTIVE_VARIANT:-}" == "soft" ]]; then
+    need_reset=1
+  elif [[ -f "${WINE_PREFIX}/system.reg" ]] && \
+       grep -qi 'Melbourne House\\\\Dethkarz\\\\Device' "${WINE_PREFIX}/system.reg" && \
+       ! grep -A3 -i 'Melbourne House\\\\Dethkarz\\\\Device' "${WINE_PREFIX}/system.reg" | grep -qi '33,44,66,78'; then
+    # Cached device is non-3Dfx (e.g. left over from --variant=d3d or --variant=soft);
+    # clear it so the Select 3D Graphics Driver dialog reopens for Glide.
+    need_reset=1
+  fi
+  if (( need_reset )); then
     local wenv=(env "WINEPREFIX=${WINE_PREFIX}" ${RUNNER_WINESERVER:+"WINESERVER=${RUNNER_WINESERVER}"})
     "${wenv[@]}" "$RUNNER_WINE" reg delete 'HKLM\SOFTWARE\Melbourne House\Dethkarz\Device' /f /reg:32 >/dev/null 2>&1 || true
     "${wenv[@]}" "$RUNNER_WINE" reg delete 'HKLM\SOFTWARE\Melbourne House\Dethkarz\Device' /f >/dev/null 2>&1 || true
