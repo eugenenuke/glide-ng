@@ -1497,6 +1497,50 @@ static ConfStatus test_raster_clip_coords_viewport(ConfContext* ctx) {
   conf_set_detail(ctx, "GR_CLIP_COORDS + grViewport(160,120,320,240) verified");
   return CONF_PASS;
 }
+
+/* 20b. Glide 3.x indirect grDrawVertexArray(void* pointers[]) & grEnable/grDisable */
+static ConfStatus test_raster_vertex_array_indirect(ConfContext* ctx) {
+  static ConfVertex pool[8];
+  void* ptrs[4];
+  uint16_t px_in = 0, px_out = 0;
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_ITERATED, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  grEnable(GR_AA_ORDERED);
+  grDisable(GR_AA_ORDERED);
+  grEnable(GR_ALLOW_MIPMAP_DITHER);
+  grDisable(GR_ALLOW_MIPMAP_DITHER);
+
+  /* Populate non-contiguous slots so sequential reads would miss */
+  memset(pool, 0, sizeof(pool));
+  conf_set_vert(&pool[5],  40,  40, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&pool[1], 160,  40, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&pool[7], 160, 160, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  conf_set_vert(&pool[3],  40, 160, 0, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  ptrs[0] = &pool[5];
+  ptrs[1] = &pool[1];
+  ptrs[2] = &pool[7];
+  ptrs[3] = &pool[3];
+
+  grDrawVertexArray(GR_TRIANGLE_FAN, 4, ptrs);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx, 100, 100, &px_in) ||
+      !conf_read_backbuffer_pixel(ctx, 300, 300, &px_out)) {
+    return CONF_FAIL;
+  }
+  if (!conf_rgb565_near(px_in, 0, 255, 0, 10) ||
+      !conf_rgb565_near(px_out, 0, 0, 0, 8)) {
+    conf_set_detail(ctx, "grDrawVertexArray in=0x%04x(G) out=0x%04x(K)",
+                    (unsigned)px_in, (unsigned)px_out);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "grDrawVertexArray indirect pointers[] & grEnable/Disable verified");
+  return CONF_PASS;
+}
 #endif
 
 #if GLIDE_VERSION == 2
@@ -1605,6 +1649,7 @@ static const ConfTestCase kRasterTests[] = {
 #else
   { "raster.stipple_pattern",          "raster", "grStippleMode/Pattern 8x4 checkerboard", 1, test_raster_stipple_pattern,            0 },
   { "raster.clip_coords_viewport",     "raster", "GR_CLIP_COORDS + grViewport transform",  1, test_raster_clip_coords_viewport,       0 },
+  { "raster.vertex_array_indirect",    "raster", "grDrawVertexArray ptrs[] & grEnable",    1, test_raster_vertex_array_indirect,      0 },
 #endif
   { "raster.dither_modes",             "raster", "GR_DITHER_DISABLE vs GR_DITHER_4x4",     1, test_raster_dither_modes,               0 },
   { "raster.shared_edge",              "raster", "Shared-edge top-left fill (0 cracks)",   1, test_raster_shared_edge,                0 },

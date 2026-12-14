@@ -59,6 +59,9 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "state.disable_all_effects",
     "grDisableAllEffects resets alpha blend, alpha test, chromakey, depth buffer, and fog to disabled defaults",
     "Glide 2.4/3.x Ref Manual (grDisableAllEffects); 3dfx gglide.c" },
+  { "state.swap_and_stats",
+    "grBufferSwap(0) promotes backbuffer to frontbuffer and grTriStats/grSstPerfStats execute cleanly without errors",
+    "Glide 2.4/3.x Ref Manual (grBufferSwap, grTriStats, grSstPerfStats)" },
   { "state.win_reopen",
     "grSstWinClose followed by grSstWinOpen(640x480) cleanly restores rendering and LFB readback",
     "Glide 2.4/3.x Ref Manual (grSstWinClose, grSstWinOpen)" },
@@ -135,6 +138,9 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "raster.clip_coords_viewport",
     "GR_CLIP_COORDS maps NDC [-1,1] through grViewport(160,120,320,240) and clips outside viewport",
     "Glide 3.0 Ref Manual (grCoordinateSpace, grViewport, grDepthRange)" },
+  { "raster.vertex_array_indirect",
+    "grDrawVertexArray(void* pointers[]) renders non-contiguous indirect vertex pointers and grEnable/grDisable execute cleanly",
+    "Glide 3.0 Ref Manual (grDrawVertexArray, grEnable, grDisable)" },
   { "raster.dither_modes",
     "GR_DITHER_DISABLE produces uniform RGB565 quantization while GR_DITHER_4x4 introduces spatial dithering on mid-tones",
     "Glide 2.4/3.x Ref Manual (grDitherMode); 3dfx SST-1 4x4 Bayer matrix" },
@@ -252,6 +258,9 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "lfb.front_buffer_rw",
     "grLfbWriteRegion/ReadRegion targeting GR_BUFFER_FRONTBUFFER writes and reads front-buffer pixels accurately",
     "Glide 2.4/3.x Ref Manual (GR_BUFFER_FRONTBUFFER)" },
+  { "lfb.swizzle_format_constdepth",
+    "grLfbWriteColorFormat(ARGB/ABGR), grLfbWriteColorSwizzle(bytes), and grLfbConstantDepth with pixelPipeline=FXTRUE produce exact backbuffer pixels",
+    "Glide 2.4/3.x Ref Manual (grLfbWriteColorFormat, grLfbWriteColorSwizzle, grLfbConstantDepth)" },
 
   /* --- Textures & TMU --- */
   { "tex.uncompressed_formats",
@@ -317,6 +326,12 @@ static const ConfSpecEntry kTestSpecs[] = {
   { "tex.3df_loader",
     "gu3dfGetInfo and gu3dfLoad parse an authentic 3df v1.1 big-endian RGB565 file and render matching Red/Green halves",
     "Glide 2.4/3.x Ref Manual (gu3dfGetInfo, gu3dfLoad); 3dfx TexUS .3df v1.1 spec" },
+  { "tex.detail_control",
+    "grTexDetailControl(max=0.0/0.5/1.0) modulates GR_COMBINE_FACTOR_DETAIL_FACTOR between TMU0 local and TMU1 other",
+    "Glide 2.4/3.x Ref Manual (grTexDetailControl); 3dfx SST-1/V2 detail texture blend spec" },
+  { "tex.download_level_and_memreq",
+    "grTexTextureMemRequired(BOTH/ODD/EVEN) satisfies ODD+EVEN==BOTH and grTexDownloadMipMapLevel uploads individual LOD16/8/4 levels accurately",
+    "Glide 2.4/3.x Ref Manual (grTexTextureMemRequired, grTexDownloadMipMapLevel)" },
 
   /* --- VSA-100 / Glide 3.x Extensions --- */
   { "ext.vsa100_dxt1",

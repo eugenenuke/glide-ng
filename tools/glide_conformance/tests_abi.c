@@ -744,6 +744,92 @@ static ConfStatus test_state_disable_all_effects(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+/* 10b. grBufferSwap(0) front-buffer promotion & Glide 2.x Tri/Perf stats */
+static ConfStatus test_state_swap_and_stats(ConfContext* ctx) {
+  uint16_t px_front = 0, px_back = 0;
+  int front_ok = 0;
+#if GLIDE_VERSION == 2
+  typedef void (FX_CALL *pfn_Void)(void);
+  typedef void (FX_CALL *pfn_TriStats)(FxU32*, FxU32*);
+  typedef void (FX_CALL *pfn_PerfStats)(GrSstPerfStats_t*);
+  pfn_Void fn_reset_tri = NULL;
+  pfn_Void fn_reset_perf = NULL;
+  pfn_TriStats fn_tri_stats = NULL;
+  pfn_PerfStats fn_perf_stats = NULL;
+  FxU32 tris = 0, nans = 0;
+  GrSstPerfStats_t perf;
+
+#if defined(_WIN32)
+  {
+    HMODULE mod = GetModuleHandleA("glide2x.dll");
+    if (mod) {
+      FARPROC p1 = GetProcAddress(mod, "_grResetTriStats@0");
+      FARPROC p2 = GetProcAddress(mod, "_grSstResetPerfStats@0");
+      FARPROC p3 = GetProcAddress(mod, "_grTriStats@8");
+      FARPROC p4 = GetProcAddress(mod, "_grSstPerfStats@4");
+      if (!p1) p1 = GetProcAddress(mod, "grResetTriStats");
+      if (!p2) p2 = GetProcAddress(mod, "grSstResetPerfStats");
+      if (!p3) p3 = GetProcAddress(mod, "grTriStats");
+      if (!p4) p4 = GetProcAddress(mod, "grSstPerfStats");
+      if (p1) memcpy(&fn_reset_tri,  &p1, sizeof(fn_reset_tri));
+      if (p2) memcpy(&fn_reset_perf, &p2, sizeof(fn_reset_perf));
+      if (p3) memcpy(&fn_tri_stats,  &p3, sizeof(fn_tri_stats));
+      if (p4) memcpy(&fn_perf_stats, &p4, sizeof(fn_perf_stats));
+    }
+  }
+#elif !defined(__DOS__) && !defined(__MSDOS__)
+  {
+    void* p1 = dlsym(RTLD_DEFAULT, "grResetTriStats");
+    void* p2 = dlsym(RTLD_DEFAULT, "grSstResetPerfStats");
+    void* p3 = dlsym(RTLD_DEFAULT, "grTriStats");
+    void* p4 = dlsym(RTLD_DEFAULT, "grSstPerfStats");
+    if (p1) memcpy(&fn_reset_tri,  &p1, sizeof(fn_reset_tri));
+    if (p2) memcpy(&fn_reset_perf, &p2, sizeof(fn_reset_perf));
+    if (p3) memcpy(&fn_tri_stats,  &p3, sizeof(fn_tri_stats));
+    if (p4) memcpy(&fn_perf_stats, &p4, sizeof(fn_perf_stats));
+  }
+#endif
+#endif
+
+  conf_reset_render_state(ctx);
+#if GLIDE_VERSION == 2
+  if (fn_reset_tri)  fn_reset_tri();
+  if (fn_reset_perf) fn_reset_perf();
+#endif
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+  grConstantColorValue(0xFFFF00FFu); /* Magenta */
+  conf_draw_quad(100.0f, 100.0f, 200.0f, 200.0f, 0.0f, 1.0f, 255, 0, 255, 255);
+  grBufferSwap(0);
+  conf_finish();
+
+  if (grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 150, 150, 1, 1, 2, &px_front) &&
+      conf_rgb565_near(px_front, 255, 0, 255, 16)) {
+    front_ok = 1;
+  }
+
+  /* Verify backbuffer still renders cleanly after swap */
+  grBufferClear(0x0000FF00u, 0, GR_WDEPTHVALUE_FARTHEST);
+  conf_finish();
+  if (!conf_read_backbuffer_pixel(ctx, 150, 150, &px_back) ||
+      !conf_rgb565_near(px_back, 0, 255, 0, 12)) {
+    conf_set_detail(ctx, "post-swap backbuffer clear failed: 0x%04x", (unsigned)px_back);
+    return CONF_FAIL;
+  }
+
+#if GLIDE_VERSION == 2
+  memset(&perf, 0, sizeof(perf));
+  if (fn_tri_stats)  fn_tri_stats(&tris, &nans);
+  if (fn_perf_stats) fn_perf_stats(&perf);
+  conf_set_detail(ctx, "grBufferSwap(0) front=%s(0x%04x) trisProc=%lu trisDrawn=%lu pixIn=%lu",
+                  front_ok ? "OK" : "n/a", (unsigned)px_front,
+                  (unsigned long)tris, (unsigned long)nans, (unsigned long)perf.pixelsIn);
+#else
+  conf_set_detail(ctx, "grBufferSwap(0) front=%s(0x%04x) post-swap back=OK",
+                  front_ok ? "OK" : "n/a", (unsigned)px_front);
+#endif
+  return front_ok ? CONF_PASS : CONF_WARN;
+}
+
 #if GLIDE_VERSION == 3
 /* 11. grQueryResolutions & grReset(GR_VERTEX_PARAMETER) */
 static ConfStatus test_abi_query_resolutions_reset(ConfContext* ctx) {
@@ -1028,7 +1114,8 @@ static const ConfTestCase kAbiTests[] = {
   { "state.win_reopen",          "state", "grSstWinClose -> grSstWinOpen lifecycle",  1, test_state_win_reopen,            1 },
   { "colorfmt.abgr_rgba_bgra",   "state", "GR_COLORFORMAT_ABGR/RGBA/BGRA packing",    1, test_colorfmt_abgr_rgba_bgra,     1 },
   { "state.get_set_roundtrip",   "state", "grGlideGetState/SetState render restore",  1, test_state_get_set_roundtrip,     0 },
-  { "state.disable_all_effects", "state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 }
+  { "state.disable_all_effects", "state", "grDisableAllEffects clears 5 stages",      1, test_state_disable_all_effects,   0 },
+  { "state.swap_and_stats",      "state", "grBufferSwap(0) frontbuffer & Tri/Perf",   1, test_state_swap_and_stats,        0 }
 };
 
 const ConfTestCase* conf_get_abi_tests(int* out_count) {
