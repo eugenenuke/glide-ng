@@ -1,6 +1,7 @@
 # Win32 Glide wrapper resolution (WINEPATH + WINEDLLOVERRIDES) for glide-wine.
 
 DDRAW_STAGED_LINKS=()
+D3D_STAGED_LINKS=()
 
 split_wrapper_spec() {
   local raw="$1"
@@ -419,7 +420,7 @@ build_merged_winepath() {
     win_d="$(to_win_path "$d")"
     [[ -n "$win_d" ]] && parts+=("$win_d")
   done
-  for d in ${DDRAW_DIRS[@]+"${DDRAW_DIRS[@]}"}; do
+  for d in ${DDRAW_DIRS[@]+"${DDRAW_DIRS[@]}"} ${D3D_DIRS[@]+"${D3D_DIRS[@]}"}; do
     [[ -z "$d" ]] && continue
     win_d="$(to_win_path "$d")"
     [[ -z "$win_d" ]] && continue
@@ -707,4 +708,279 @@ cleanup_ddraw_symlinks() {
     fi
   done
   DDRAW_STAGED_LINKS=()
+}
+
+# --- Direct3D translation layer (DXVK / D7VK with optional @version) ---
+
+is_known_d3d() {
+  local raw="$1"
+  local base="$raw" ver=""
+  if [[ "$raw" == *@* ]]; then
+    base="${raw%%@*}"
+    ver="${raw#*@}"
+    [[ -z "$ver" || "$ver" == */* ]] && return 1
+  fi
+  case "${base,,}" in
+    dxvk|d7vk)
+      return 0
+      ;;
+    builtin|none|native|wined3d)
+      [[ -z "$ver" ]] && return 0
+      return 1
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+normalize_d3d() {
+  local base="${1%%@*}"
+  case "${base,,}" in
+    dxvk)
+      echo "dxvk"
+      ;;
+    d7vk)
+      echo "d7vk"
+      ;;
+    ""|builtin|none|native|wined3d)
+      echo "builtin"
+      ;;
+    *)
+      echo "Error: unknown Direct3D wrapper '$1' (expected builtin, dxvk, or d7vk; optional @version)." >&2
+      exit 1
+      ;;
+  esac
+}
+
+d3d_dir_has_dlls() {
+  local dir="$1"
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+  find "$dir" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' -print -quit 2>/dev/null | grep -q .
+}
+
+resolve_d3d_dll_dir() {
+  local base="$1"
+  # 3dfx-era games are 32-bit Win32 PE: prefer x32/ when present, else top-level
+  if d3d_dir_has_dlls "${base}/x32"; then
+    printf '%s\n' "${base}/x32"
+    return 0
+  fi
+  if d3d_dir_has_dlls "$base"; then
+    printf '%s\n' "$base"
+    return 0
+  fi
+  return 1
+}
+
+d3d_versions_dir_for() {
+  case "$1" in
+    dxvk) printf '%s\n' "${D3D_DXVK_VERSIONS_DIR:-}" ;;
+    d7vk) printf '%s\n' "${D3D_D7VK_VERSIONS_DIR:-}" ;;
+  esac
+}
+
+d3d_default_version_for() {
+  case "$1" in
+    dxvk) printf '%s\n' "${D3D_DXVK_DEFAULT_VERSION:-}" ;;
+    d7vk) printf '%s\n' "${D3D_D7VK_DEFAULT_VERSION:-}" ;;
+  esac
+}
+
+list_d3d_versions() {
+  local canon="$1"
+  local vdir
+  vdir="$(d3d_versions_dir_for "$canon")"
+  [[ -n "$vdir" && -d "$vdir" ]] || return 0
+  local d
+  for d in "${vdir}"/*; do
+    [[ -d "$d" ]] || continue
+    if resolve_d3d_dll_dir "$d" >/dev/null 2>&1; then
+      basename -- "$d"
+    fi
+  done | LC_ALL=C sort -V
+}
+
+find_d3d_version_dir() {
+  local canon="$1" ver="$2"
+  local vdir
+  vdir="$(d3d_versions_dir_for "$canon")"
+  [[ -n "$vdir" && -d "$vdir" ]] || return 1
+  local cand stripped="${ver#v}"
+  for cand in "$ver" "v${stripped}" "$stripped"; do
+    if [[ -d "${vdir}/${cand}" ]] && resolve_d3d_dll_dir "${vdir}/${cand}" >/dev/null 2>&1; then
+      printf '%s\n' "${vdir}/${cand}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+resolve_d3d() {
+  local req="${1:-builtin}"
+  local is_explicit="${2:-0}"
+
+  split_wrapper_spec "$req"
+  D3D="$(normalize_d3d "$WRAPPER_SPEC_NAME")"
+  D3D_VERSION="$WRAPPER_SPEC_VERSION"
+  D3D_LABEL="$D3D"
+  D3D_DIRS=()
+  D3D_DLL_OVERRIDES=()
+
+  if [[ "$D3D" == "builtin" ]]; then
+    if (( is_explicit )); then
+      D3D_DLL_OVERRIDES=("d3d8,d3d9,d3d10core,d3d11,dxgi=b")
+    fi
+    return 0
+  fi
+
+  local resolved_dir="" ver_dir="" direct_dir="" def_ver=""
+  case "$D3D" in
+    dxvk) direct_dir="${D3D_DXVK_DIR:-}" ;;
+    d7vk) direct_dir="${D3D_D7VK_DIR:-}" ;;
+  esac
+
+  if [[ -n "$D3D_VERSION" ]]; then
+    ver_dir="$(find_d3d_version_dir "$D3D" "$D3D_VERSION" || true)"
+    if [[ -n "$ver_dir" ]]; then
+      resolved_dir="$(resolve_d3d_dll_dir "$ver_dir" || true)"
+      D3D_VERSION="$(basename -- "$ver_dir")"
+    fi
+  else
+    def_ver="$(d3d_default_version_for "$D3D")"
+    if [[ -n "$def_ver" ]]; then
+      ver_dir="$(find_d3d_version_dir "$D3D" "$def_ver" || true)"
+      if [[ -n "$ver_dir" ]]; then
+        resolved_dir="$(resolve_d3d_dll_dir "$ver_dir" || true)"
+        D3D_VERSION="$(basename -- "$ver_dir")"
+      fi
+    fi
+    if [[ -z "$resolved_dir" && -n "$direct_dir" ]]; then
+      resolved_dir="$(resolve_d3d_dll_dir "$direct_dir" || true)"
+    fi
+    if [[ -z "$resolved_dir" ]]; then
+      local latest_ver=""
+      latest_ver="$(list_d3d_versions "$D3D" | tail -n 1 || true)"
+      if [[ -n "$latest_ver" ]]; then
+        ver_dir="$(find_d3d_version_dir "$D3D" "$latest_ver" || true)"
+        if [[ -n "$ver_dir" ]]; then
+          resolved_dir="$(resolve_d3d_dll_dir "$ver_dir" || true)"
+          D3D_VERSION="$(basename -- "$ver_dir")"
+        fi
+      fi
+    fi
+  fi
+
+  if [[ -z "$resolved_dir" || ! -d "$resolved_dir" ]]; then
+    local avail=""
+    avail="$(list_d3d_versions "$D3D" | tr '\n' ' ' | sed 's/ $//')"
+    if (( OPT_DRY_RUN )); then
+      echo "[dry-run] Warning: Direct3D wrapper '${req}' not found (D3D_DIR=${D3D_DIR:-<unset>}; available: ${avail:-none})." >&2
+      return 0
+    elif (( is_explicit )); then
+      echo "Error: Direct3D wrapper '${req}' not found (D3D_DIR=${D3D_DIR:-<unset>}; available ${D3D} versions: ${avail:-none})." >&2
+      exit 1
+    else
+      echo "Warning: Direct3D wrapper '${req}' unavailable; falling back to Wine builtin." >&2
+      D3D="builtin"
+      D3D_VERSION=""
+      D3D_LABEL="builtin"
+      D3D_DIRS=()
+      D3D_DLL_OVERRIDES=()
+      return 0
+    fi
+  fi
+
+  [[ -n "$D3D_VERSION" ]] && D3D_LABEL="${D3D}@${D3D_VERSION}"
+  D3D_DIRS=("$resolved_dir")
+
+  local stems=() f base stem
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    base="$(basename -- "$f")"
+    stem="${base%.*}"
+    stem="${stem,,}"
+    case "$stem" in
+      glide|glide2x|glide3x) continue ;;
+    esac
+    stems+=("$stem")
+  done < <(find "$resolved_dir" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' 2>/dev/null | LC_ALL=C sort)
+
+  if (( ${#stems[@]} > 0 )); then
+    local IFS=','
+    D3D_DLL_OVERRIDES=("${stems[*]}=n,b")
+  fi
+}
+
+list_d3d_stage_entries() {
+  local d3d_dir="$1"
+  [[ -n "$d3d_dir" && -d "$d3d_dir" ]] || return 0
+  local f base base_l
+  local nullglob_was_set=0
+  shopt -q nullglob && nullglob_was_set=1
+  shopt -s nullglob
+  for f in "${d3d_dir%/}"/*; do
+    [[ -f "$f" || -L "$f" ]] || continue
+    base="$(basename -- "$f")"
+    base_l="${base,,}"
+    case "$base_l" in
+      glide.dll|glide2x.dll|glide3x.dll) continue ;;
+      *.dll) printf '%s|%s\n' "$f" "$base" ;;
+    esac
+  done | LC_ALL=C sort -t'|' -k2,2
+  (( ! nullglob_was_set )) && shopt -u nullglob
+}
+
+_is_managed_d3d_symlink_target() {
+  local target="$1"
+  [[ -n "$target" ]] || return 1
+  local base
+  for base in \
+    "${D3D_DIR:-}" \
+    "${D3D_DXVK_DIR:-}" \
+    "${D3D_DXVK_VERSIONS_DIR:-}" \
+    "${D3D_D7VK_DIR:-}" \
+    "${D3D_D7VK_VERSIONS_DIR:-}"; do
+    [[ -z "$base" ]] && continue
+    base="${base%/}"
+    if [[ "$target" == "${base}/"* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+stage_d3d_symlinks() {
+  local d3d_label="$1"
+  local d3d_dir="$2"
+  local stage_dir="$3"
+  mkdir -p "$stage_dir"
+
+  local src link_name existing target
+  while IFS='|' read -r src link_name; do
+    [[ -n "$src" && -n "$link_name" ]] || continue
+    existing="$(_find_ci_entry_in_dir "$stage_dir" "$link_name")"
+    if [[ -n "$existing" ]]; then
+      target=""
+      [[ -L "$existing" ]] && target="$(readlink "$existing" || true)"
+      if [[ -L "$existing" ]] && { _is_managed_d3d_symlink_target "$target" || _is_managed_ddraw_symlink_target "$target"; }; then
+        rm -f -- "$existing"
+      else
+        echo "Warning: existing file '${existing}' blocks staging '${link_name}' for Direct3D wrapper '${d3d_label}'." >&2
+        continue
+      fi
+    fi
+    ln -s -- "$src" "${stage_dir}/${link_name}"
+    D3D_STAGED_LINKS+=("${stage_dir}/${link_name}")
+  done < <(list_d3d_stage_entries "$d3d_dir")
+}
+
+cleanup_d3d_symlinks() {
+  local f
+  for f in ${D3D_STAGED_LINKS[@]+"${D3D_STAGED_LINKS[@]}"}; do
+    if [[ -n "$f" && -L "$f" ]]; then
+      rm -f -- "$f"
+    fi
+  done
+  D3D_STAGED_LINKS=()
 }

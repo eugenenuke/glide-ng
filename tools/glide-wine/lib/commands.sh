@@ -33,6 +33,8 @@ Wrappers & Runners:
   --wrapper=NAME[@VER]     Explicit wrapper override (gng | nglide | dgvoodoo | dgvoodoo-napalm | gxvk | native)
   --ddraw=NAME             Layer a DirectDraw wrapper alongside Glide (builtin | cnc-ddraw | dgvoodoo | dxwrapper | ddrawcompat)
   --no-ddraw               Force Wine builtin ddraw.dll (overrides game DEFAULT_DDRAW / DLL_OVERRIDES)
+  --d3d=NAME[@VER]         Layer a Vulkan Direct3D translator (builtin | dxvk[@ver] | d7vk[@ver]; auto-stages x32 DLLs)
+  --no-d3d                 Force Wine builtin Direct3D / WineD3D (overrides DEFAULT_D3D / RUN_D3D_<variant>)
   --runner=NAME|PATH       Select Wine/Proton runner (system | ge-proton | wine-11.6-... | Steam Proton | path)
   --list-runners           List discovered Wine and Proton runners and exit
   --no-umu                 Invoke Proton's files/bin/wine directly instead of umu-run
@@ -493,6 +495,24 @@ cmd_doctor() {
     if [[ -n "$dd_dir" && -d "$dd_dir" ]] && find "$dd_dir" -maxdepth 1 \( -type f -o -type l \) \( -iname 'glide.dll' -o -iname 'glide2x.dll' -o -iname 'glide3x.dll' \) -print -quit 2>/dev/null | grep -q .; then
       print_check_row "WARN" "$dd_var" "$dd_dir (contains glide*.dll; remove to avoid shadowing glide-ng)"
       issues=$((issues + 1))
+    fi
+  done
+
+  echo ""
+  echo "Direct3D Vulkan Translators (DXVK / D7VK):"
+  local d3d_name d3d_vdir d3d_vers d3d_def
+  for d3d_name in dxvk d7vk; do
+    d3d_vdir="$(d3d_versions_dir_for "$d3d_name")"
+    d3d_def="$(d3d_default_version_for "$d3d_name")"
+    if [[ -n "$d3d_vdir" && -d "$d3d_vdir" ]]; then
+      d3d_vers="$(list_d3d_versions "$d3d_name" | tr '\n' ' ' | sed 's/ $//')"
+      if [[ -n "$d3d_vers" ]]; then
+        print_check_row "OK" "${d3d_name} versions" "${d3d_vers}${d3d_def:+ (default: ${d3d_def})} (${d3d_vdir})"
+      else
+        print_check_row "INFO" "${d3d_name} versions" "none found in ${d3d_vdir}"
+      fi
+    else
+      print_check_row "INFO" "${d3d_name} versions" "not configured (set D3D_DIR in wine-launcher.conf)"
     fi
   done
 

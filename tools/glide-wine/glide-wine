@@ -59,7 +59,7 @@ scan_meta_flags() {
     fi
     case "$arg" in
       --) break ;;
-      -C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--runner|--wrapper|--ddraw|--dll) expect_val=1 ;;
+      -C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--runner|--wrapper|--ddraw|--d3d|--dll) expect_val=1 ;;
       -h|--help)
         usage
         exit 0
@@ -81,6 +81,8 @@ EXEC_CMDS=()
 OPT_WRAPPER=""
 OPT_DDRAW=""
 OPT_DDRAW_SET=0
+OPT_D3D=""
+OPT_D3D_SET=0
 OPT_RUNNER=""
 OPT_NO_UMU=0
 OPT_ARCH=""
@@ -201,6 +203,27 @@ while [[ $# -gt 0 ]]; do
     --no-ddraw)
       OPT_DDRAW="builtin"
       OPT_DDRAW_SET=1
+      shift
+      ;;
+    --d3d=*)
+      OPT_D3D="${arg#*=}"
+      require_flag_val "--d3d" "$OPT_D3D"
+      OPT_D3D_SET=1
+      shift
+      ;;
+    --d3d)
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --d3d=builtin|dxvk[@ver]|d7vk[@ver]." >&2
+        exit 1
+      fi
+      OPT_D3D="$1"
+      OPT_D3D_SET=1
+      shift
+      ;;
+    --no-d3d)
+      OPT_D3D="builtin"
+      OPT_D3D_SET=1
       shift
       ;;
     --runner=*)
@@ -648,6 +671,14 @@ else
   EFFECTIVE_DDRAW="${DEFAULT_DDRAW:-builtin}"
 fi
 resolve_ddraw "$EFFECTIVE_DDRAW" "$OPT_DDRAW_SET"
+if (( OPT_D3D_SET )); then
+  EFFECTIVE_D3D="$OPT_D3D"
+elif [[ -n "${VARIANT_D3D:-}" ]]; then
+  EFFECTIVE_D3D="$VARIANT_D3D"
+else
+  EFFECTIVE_D3D="${DEFAULT_D3D:-builtin}"
+fi
+resolve_d3d "$EFFECTIVE_D3D" "$OPT_D3D_SET"
 resolve_runner "$EFFECTIVE_RUNNER" "$OPT_NO_UMU"
 resolve_ini_preset "$OPT_PRESET" "$WRAPPER" "$CALLER_PWD"
 
@@ -754,17 +785,19 @@ run_wine_cmd() {
 
   local merged_dlls=""
   if (( include_wrapper )); then
-    if (( OPT_DDRAW_SET )); then
+    if (( OPT_DDRAW_SET || OPT_D3D_SET )); then
       merged_dlls="$(build_merged_dll_overrides \
         ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
         ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
         ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
         ${DDRAW_DLL_OVERRIDES[@]+"${DDRAW_DLL_OVERRIDES[@]}"} \
+        ${D3D_DLL_OVERRIDES[@]+"${D3D_DLL_OVERRIDES[@]}"} \
         ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
     else
       merged_dlls="$(build_merged_dll_overrides \
         ${WRAPPER_DLL_OVERRIDES[@]+"${WRAPPER_DLL_OVERRIDES[@]}"} \
         ${DDRAW_DLL_OVERRIDES[@]+"${DDRAW_DLL_OVERRIDES[@]}"} \
+        ${D3D_DLL_OVERRIDES[@]+"${D3D_DLL_OVERRIDES[@]}"} \
         ${DLL_OVERRIDES[@]+"${DLL_OVERRIDES[@]}"} \
         ${VARIANT_DLL[@]+"${VARIANT_DLL[@]}"} \
         ${OPT_DLL_OVERRIDES[@]+"${OPT_DLL_OVERRIDES[@]}"})"
@@ -874,20 +907,26 @@ run_wine_cmd() {
     umu_sum_suffix="(umu)"
   fi
 
-  local ddraw_stage_dir=""
+  local ddraw_stage_dir="" d3d_stage_dir=""
   if (( include_wrapper )) && [[ "$DDRAW" != "builtin" ]] && (( ${#DDRAW_DIRS[@]} > 0 )); then
     ddraw_stage_dir="$(resolve_ddraw_stage_dir "$exec_cwd" "${cmd_args[0]}")"
+  fi
+  if (( include_wrapper )) && [[ "$D3D" != "builtin" ]] && (( ${#D3D_DIRS[@]} > 0 )); then
+    d3d_stage_dir="$(resolve_ddraw_stage_dir "$exec_cwd" "${cmd_args[0]}")"
   fi
 
   if (( OPT_DRY_RUN )); then
     local dry_cmd=("$runner_bin" "${final_cmd[@]}")
-    local dry_gs="" dry_aff="" dry_ddraw=""
+    local dry_gs="" dry_aff="" dry_ddraw="" dry_d3d=""
     if [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )); then
       dry_ddraw=" ddraw=${DDRAW}"
     fi
+    if [[ "$D3D" != "builtin" ]] || (( OPT_D3D_SET )); then
+      dry_d3d=" d3d=${D3D_LABEL}"
+    fi
     (( use_gamescope )) && dry_gs=" gamescope=${ACTIVE_GAMESCOPE}"
     (( use_affinity )) && dry_aff=" affinity=${ACTIVE_AFFINITY}"
-    echo "[dry-run] cwd=${exec_cwd} action=${phase_action} wrapper=${WRAPPER}${dry_ddraw} runner=${RUNNER_NAME}(${RUNNER_KIND}${umu_dry_suffix}) prefix=${WINE_PREFIX} arch=${ACTIVE_PREFIX_ARCH} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${ACTIVE_DESKTOP:+ desktop=$ACTIVE_DESKTOP}${dry_gs}${dry_aff}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
+    echo "[dry-run] cwd=${exec_cwd} action=${phase_action} wrapper=${WRAPPER}${dry_ddraw}${dry_d3d} runner=${RUNNER_NAME}(${RUNNER_KIND}${umu_dry_suffix}) prefix=${WINE_PREFIX} arch=${ACTIVE_PREFIX_ARCH} tag=${TAG}${ACTIVE_VARIANT:+ variant=$ACTIVE_VARIANT}${ACTIVE_PRESET:+ preset=$ACTIVE_PRESET}${ACTIVE_DESKTOP:+ desktop=$ACTIVE_DESKTOP}${dry_gs}${dry_aff}${SCENARIO_LABEL:+ debug=$SCENARIO_LABEL}${OPT_GPU:+ gpu=$OPT_GPU}"
     (( use_gamescope )) && { printf '%q ' "${gs_cmd[@]}"; printf -- '-- '; }
     (( use_affinity )) && printf '%q ' "${taskset_cmd[@]}"
     printf 'env'
@@ -909,6 +948,16 @@ run_wine_cmd() {
         echo "[dry-run] would stage ddraw (${DDRAW}) into ${ddraw_stage_dir}: ${ddraw_preview_names[*]}"
       fi
     fi
+    if [[ -n "$d3d_stage_dir" ]]; then
+      local -a d3d_preview_names=()
+      local _dsrc _dlname
+      while IFS='|' read -r _dsrc _dlname; do
+        [[ -n "$_dlname" ]] && d3d_preview_names+=("$_dlname")
+      done < <(list_d3d_stage_entries "${D3D_DIRS[0]}")
+      if (( ${#d3d_preview_names[@]} > 0 )); then
+        echo "[dry-run] would stage d3d (${D3D_LABEL}) into ${d3d_stage_dir}: ${d3d_preview_names[*]}"
+      fi
+    fi
     return 0
   fi
 
@@ -927,10 +976,13 @@ run_wine_cmd() {
     ensure_logs_parent "$OPT_SNAP_HOST"
   fi
 
-  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]] || (( use_gamescope )) || (( use_affinity )) || [[ "$WRAPPER" != "gng" ]] || [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )) || [[ "$RUNNER_NAME" != "system" ]]; then
+  if (( ${#CLI_ENV[@]} )) || (( ${#VARIANT_ENV[@]} )) || [[ -n "$ACTIVE_PRESET" ]] || [[ -n "$SCENARIO_LABEL" ]] || [[ -n "$OPT_GPU" ]] || [[ -n "$OPT_VARIANT" ]] || (( use_gamescope )) || (( use_affinity )) || [[ "$WRAPPER" != "gng" ]] || [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )) || [[ "$D3D" != "builtin" ]] || (( OPT_D3D_SET )) || [[ "$RUNNER_NAME" != "system" ]]; then
     local summary="action=${phase_action} wrapper=${WRAPPER}"
     if [[ "$DDRAW" != "builtin" ]] || (( OPT_DDRAW_SET )); then
       summary+=" ddraw=${DDRAW}"
+    fi
+    if [[ "$D3D" != "builtin" ]] || (( OPT_D3D_SET )); then
+      summary+=" d3d=${D3D_LABEL}"
     fi
     summary+=" runner=${RUNNER_NAME}${umu_sum_suffix}"
     [[ -n "$ACTIVE_VARIANT" ]] && summary+=" variant=${ACTIVE_VARIANT}"
@@ -961,6 +1013,9 @@ run_wine_cmd() {
   mkdir -p "$exec_cwd"
   if [[ -n "$ddraw_stage_dir" ]]; then
     stage_ddraw_symlinks "$DDRAW" "${DDRAW_DIRS[0]}" "$ddraw_stage_dir"
+  fi
+  if [[ -n "$d3d_stage_dir" ]]; then
+    stage_d3d_symlinks "$D3D_LABEL" "${D3D_DIRS[0]}" "$d3d_stage_dir"
   fi
 
   local rc=0
@@ -996,6 +1051,7 @@ run_wine_cmd() {
       env "${env_vars[@]}" "$runner_bin" "${final_cmd[@]}"
     ) || rc=$?
   fi
+  cleanup_d3d_symlinks
   cleanup_ddraw_symlinks
   return "$rc"
 }

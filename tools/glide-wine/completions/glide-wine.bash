@@ -85,6 +85,38 @@ _glide_wine_list_wrappers() {
   ) | LC_ALL=C sort -u
 }
 
+_glide_wine_list_d3d() {
+  local conf="${GLIDE_WINE_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/wine-launcher.conf}"
+  (
+    DDRAW_DIR=""
+    D3D_DIR=""
+    D3D_DXVK_VERSIONS_DIR=""
+    D3D_D7VK_VERSIONS_DIR=""
+    if [[ -f "$conf" ]]; then
+      # shellcheck disable=SC1090
+      source "$conf" >/dev/null 2>&1 || true
+    fi
+    if [[ -z "$D3D_DIR" && -n "$DDRAW_DIR" && -d "${DDRAW_DIR%/ddraw}/d3d" ]]; then
+      D3D_DIR="${DDRAW_DIR%/ddraw}/d3d"
+    fi
+    [[ -z "$D3D_DXVK_VERSIONS_DIR" && -n "$D3D_DIR" && -d "${D3D_DIR}/dxvk" ]] && D3D_DXVK_VERSIONS_DIR="${D3D_DIR}/dxvk"
+    [[ -z "$D3D_D7VK_VERSIONS_DIR" && -n "$D3D_DIR" && -d "${D3D_DIR}/d7vk" ]] && D3D_D7VK_VERSIONS_DIR="${D3D_DIR}/d7vk"
+    printf '%s\n' builtin dxvk d7vk
+    local pair wname vdir d base
+    shopt -s nullglob
+    for pair in "dxvk:${D3D_DXVK_VERSIONS_DIR}" "d7vk:${D3D_D7VK_VERSIONS_DIR}"; do
+      wname="${pair%%:*}"
+      vdir="${pair#*:}"
+      [[ -n "$vdir" && -d "$vdir" ]] || continue
+      for d in "${vdir}"/*; do
+        [[ -d "$d" ]] || continue
+        base="$(basename -- "$d")"
+        printf '%s@%s\n' "$wname" "$base"
+      done
+    done
+  ) | LC_ALL=C sort -u
+}
+
 _glide_wine_list_runners() {
   local conf="${GLIDE_WINE_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/wine-launcher.conf}"
   (
@@ -172,6 +204,9 @@ _glide_wine_complete() {
       --ddraw)
         vals="builtin cnc-ddraw dgvoodoo dxwrapper ddrawcompat"
         ;;
+      --d3d)
+        vals="$(_glide_wine_list_d3d | tr '\n' ' ')"
+        ;;
       --runner)
         vals="$(_glide_wine_list_runners | tr '\n' ' ')"
         ;;
@@ -258,6 +293,12 @@ _glide_wine_complete() {
       mapfile -t COMPREPLY < <(compgen -W "builtin cnc-ddraw dgvoodoo dxwrapper ddrawcompat" -- "$cur")
       return 0
       ;;
+    --d3d)
+      local d3dvals
+      d3dvals="$(_glide_wine_list_d3d | tr '\n' ' ')"
+      mapfile -t COMPREPLY < <(compgen -W "$d3dvals" -- "$cur")
+      return 0
+      ;;
     --runner)
       local rvals
       rvals="$(_glide_wine_list_runners | tr '\n' ' ')"
@@ -285,7 +326,7 @@ _glide_wine_complete() {
   local actions="run shell sh cmd exec install patch setup conf reconfigure reg tricks winetricks winecfg regedit joy kill runners init doctor info"
   local wrappers
   wrappers="$(_glide_wine_list_wrappers | tr '\n' ' ') dgv"
-  local opts="--wrapper= --ddraw= --no-ddraw --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--wrapper= --ddraw= --no-ddraw --d3d= --no-d3d --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
 
   if (( COMP_CWORD == 1 )); then
     if [[ "$cur" == -* ]]; then

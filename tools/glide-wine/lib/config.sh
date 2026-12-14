@@ -3,6 +3,7 @@
 capture_cli_env_overrides() {
   CLI_DEFAULT_WRAPPER="${DEFAULT_WRAPPER-}"
   CLI_DEFAULT_DDRAW="${DEFAULT_DDRAW-}"
+  CLI_DEFAULT_D3D="${DEFAULT_D3D-}"
   CLI_DEFAULT_RUNNER="${DEFAULT_RUNNER-}"
   CLI_DEFAULT_VARIANT="${DEFAULT_VARIANT-}"
   CLI_DEFAULT_PRESET="${DEFAULT_PRESET-}"
@@ -29,6 +30,13 @@ capture_cli_env_overrides() {
   CLI_DDRAW_DGVOODOO_DIR="${DDRAW_DGVOODOO_DIR-}"
   CLI_DDRAW_DXWRAPPER_DIR="${DDRAW_DXWRAPPER_DIR-}"
   CLI_DDRAW_COMPAT_DIR="${DDRAW_COMPAT_DIR-}"
+  CLI_D3D_DIR="${D3D_DIR-}"
+  CLI_D3D_DXVK_DIR="${D3D_DXVK_DIR-}"
+  CLI_D3D_DXVK_VERSIONS_DIR="${D3D_DXVK_VERSIONS_DIR-}"
+  CLI_D3D_DXVK_DEFAULT_VERSION="${D3D_DXVK_DEFAULT_VERSION-}"
+  CLI_D3D_D7VK_DIR="${D3D_D7VK_DIR-}"
+  CLI_D3D_D7VK_VERSIONS_DIR="${D3D_D7VK_VERSIONS_DIR-}"
+  CLI_D3D_D7VK_DEFAULT_VERSION="${D3D_D7VK_DEFAULT_VERSION-}"
   CLI_WINE_RUNNERS_DIR="${WINE_RUNNERS_DIR-}"
   CLI_STEAM_COMMON_DIR="${STEAM_COMMON_DIR-}"
   CLI_MEDIA_DIR="${MEDIA_DIR-}"
@@ -99,6 +107,13 @@ load_global_config() {
   DDRAW_DGVOODOO_DIR=""
   DDRAW_DXWRAPPER_DIR=""
   DDRAW_COMPAT_DIR=""
+  D3D_DIR=""
+  D3D_DXVK_DIR=""
+  D3D_DXVK_VERSIONS_DIR=""
+  D3D_DXVK_DEFAULT_VERSION=""
+  D3D_D7VK_DIR=""
+  D3D_D7VK_VERSIONS_DIR=""
+  D3D_D7VK_DEFAULT_VERSION=""
   WINE_RUNNERS_DIR=""
   STEAM_COMMON_DIR=""
   MEDIA_DIR=""
@@ -108,6 +123,7 @@ load_global_config() {
   GAMESCOPE_BIN=""
   DEFAULT_WRAPPER="gng"
   DEFAULT_DDRAW="builtin"
+  DEFAULT_D3D="builtin"
   DEFAULT_RUNNER="system"
   DEFAULT_GAMESCOPE=""
   GAMESCOPE_ARGS=()
@@ -147,6 +163,13 @@ load_global_config() {
   [[ -n "$CLI_DDRAW_DGVOODOO_DIR" ]] && DDRAW_DGVOODOO_DIR="$CLI_DDRAW_DGVOODOO_DIR"
   [[ -n "$CLI_DDRAW_DXWRAPPER_DIR" ]] && DDRAW_DXWRAPPER_DIR="$CLI_DDRAW_DXWRAPPER_DIR"
   [[ -n "$CLI_DDRAW_COMPAT_DIR" ]] && DDRAW_COMPAT_DIR="$CLI_DDRAW_COMPAT_DIR"
+  [[ -n "$CLI_D3D_DIR" ]] && D3D_DIR="$CLI_D3D_DIR"
+  [[ -n "$CLI_D3D_DXVK_DIR" ]] && D3D_DXVK_DIR="$CLI_D3D_DXVK_DIR"
+  [[ -n "$CLI_D3D_DXVK_VERSIONS_DIR" ]] && D3D_DXVK_VERSIONS_DIR="$CLI_D3D_DXVK_VERSIONS_DIR"
+  [[ -n "$CLI_D3D_DXVK_DEFAULT_VERSION" ]] && D3D_DXVK_DEFAULT_VERSION="$CLI_D3D_DXVK_DEFAULT_VERSION"
+  [[ -n "$CLI_D3D_D7VK_DIR" ]] && D3D_D7VK_DIR="$CLI_D3D_D7VK_DIR"
+  [[ -n "$CLI_D3D_D7VK_VERSIONS_DIR" ]] && D3D_D7VK_VERSIONS_DIR="$CLI_D3D_D7VK_VERSIONS_DIR"
+  [[ -n "$CLI_D3D_D7VK_DEFAULT_VERSION" ]] && D3D_D7VK_DEFAULT_VERSION="$CLI_D3D_D7VK_DEFAULT_VERSION"
   [[ -n "$CLI_WINE_RUNNERS_DIR" ]] && WINE_RUNNERS_DIR="$CLI_WINE_RUNNERS_DIR"
   [[ -n "$CLI_STEAM_COMMON_DIR" ]] && STEAM_COMMON_DIR="$CLI_STEAM_COMMON_DIR"
   [[ -n "$CLI_MEDIA_DIR" ]] && MEDIA_DIR="$CLI_MEDIA_DIR"
@@ -156,6 +179,7 @@ load_global_config() {
   [[ -n "$CLI_GAMESCOPE_BIN" ]] && GAMESCOPE_BIN="$CLI_GAMESCOPE_BIN"
   [[ -n "$CLI_DEFAULT_WRAPPER" ]] && DEFAULT_WRAPPER="$CLI_DEFAULT_WRAPPER"
   [[ -n "$CLI_DEFAULT_DDRAW" ]] && DEFAULT_DDRAW="$CLI_DEFAULT_DDRAW"
+  [[ -n "$CLI_DEFAULT_D3D" ]] && DEFAULT_D3D="$CLI_DEFAULT_D3D"
   [[ -n "$CLI_DEFAULT_RUNNER" ]] && DEFAULT_RUNNER="$CLI_DEFAULT_RUNNER"
   [[ -n "$CLI_DEFAULT_GAMESCOPE" ]] && DEFAULT_GAMESCOPE="$CLI_DEFAULT_GAMESCOPE"
   [[ -n "$CLI_CDEMU_DEV" ]] && CDEMU_DEV="$CLI_CDEMU_DEV"
@@ -199,6 +223,28 @@ load_global_config() {
     [[ -z "$DDRAW_DGVOODOO_DIR" && -d "${DDRAW_DIR}/dgvoodoo" ]] && DDRAW_DGVOODOO_DIR="${DDRAW_DIR}/dgvoodoo"
     [[ -z "$DDRAW_DXWRAPPER_DIR" && -d "${DDRAW_DIR}/dxwrapper" ]] && DDRAW_DXWRAPPER_DIR="${DDRAW_DIR}/dxwrapper"
     [[ -z "$DDRAW_COMPAT_DIR" && -d "${DDRAW_DIR}/ddrawcompat" ]] && DDRAW_COMPAT_DIR="${DDRAW_DIR}/ddrawcompat"
+    if [[ -z "$D3D_DIR" && -d "${DDRAW_DIR%/ddraw}/d3d" ]]; then
+      D3D_DIR="${DDRAW_DIR%/ddraw}/d3d"
+    fi
+  fi
+
+  if [[ -n "$D3D_DIR" ]]; then
+    [[ -z "$D3D_DXVK_VERSIONS_DIR" && -z "$D3D_DXVK_DIR" && -d "${D3D_DIR}/dxvk" ]] && D3D_DXVK_VERSIONS_DIR="${D3D_DIR}/dxvk"
+    [[ -z "$D3D_D7VK_VERSIONS_DIR" && -z "$D3D_D7VK_DIR" && -d "${D3D_DIR}/d7vk" ]] && D3D_D7VK_VERSIONS_DIR="${D3D_DIR}/d7vk"
+  fi
+  if [[ -z "$D3D_DXVK_VERSIONS_DIR" && -n "$D3D_DXVK_DIR" && -d "$D3D_DXVK_DIR" ]]; then
+    if ! find "$D3D_DXVK_DIR" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' -print -quit 2>/dev/null | grep -q . \
+       && ! find "${D3D_DXVK_DIR}/x32" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' -print -quit 2>/dev/null | grep -q .; then
+      D3D_DXVK_VERSIONS_DIR="$D3D_DXVK_DIR"
+      D3D_DXVK_DIR=""
+    fi
+  fi
+  if [[ -z "$D3D_D7VK_VERSIONS_DIR" && -n "$D3D_D7VK_DIR" && -d "$D3D_D7VK_DIR" ]]; then
+    if ! find "$D3D_D7VK_DIR" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' -print -quit 2>/dev/null | grep -q . \
+       && ! find "${D3D_D7VK_DIR}/x32" -maxdepth 1 \( -type f -o -type l \) -iname '*.dll' -print -quit 2>/dev/null | grep -q .; then
+      D3D_D7VK_VERSIONS_DIR="$D3D_D7VK_DIR"
+      D3D_D7VK_DIR=""
+    fi
   fi
 
   if [[ -z "$STEAM_COMMON_DIR" && -d "${HOME}/.local/share/Steam/steamapps/common" ]]; then
@@ -212,6 +258,7 @@ load_global_config() {
 
   GLOBAL_DEFAULT_WRAPPER="$DEFAULT_WRAPPER"
   GLOBAL_DEFAULT_DDRAW="$DEFAULT_DDRAW"
+  GLOBAL_DEFAULT_D3D="$DEFAULT_D3D"
   GLOBAL_DEFAULT_RUNNER="$DEFAULT_RUNNER"
   GLOBAL_DEFAULT_GAMESCOPE="$DEFAULT_GAMESCOPE"
   GLOBAL_GAMESCOPE_ARGS=(${GAMESCOPE_ARGS[@]+"${GAMESCOPE_ARGS[@]}"})
@@ -220,6 +267,7 @@ load_global_config() {
 reset_game_vars() {
   DEFAULT_WRAPPER="${GLOBAL_DEFAULT_WRAPPER:-gng}"
   DEFAULT_DDRAW="${GLOBAL_DEFAULT_DDRAW:-builtin}"
+  DEFAULT_D3D="${GLOBAL_DEFAULT_D3D:-builtin}"
   DEFAULT_RUNNER="${GLOBAL_DEFAULT_RUNNER:-system}"
   DEFAULT_VARIANT=""
   DEFAULT_PRESET=""
@@ -252,7 +300,7 @@ reset_game_vars() {
   GAME_ENV=()
 
   local pfx v
-  for pfx in RUN_CMD_ RUN_ENV_ RUN_WRAPPER_ RUN_DDRAW_ RUN_RUNNER_ RUN_DESKTOP_ RUN_GAMESCOPE_ RUN_AFFINITY_ RUN_DLL_; do
+  for pfx in RUN_CMD_ RUN_ENV_ RUN_WRAPPER_ RUN_DDRAW_ RUN_D3D_ RUN_RUNNER_ RUN_DESKTOP_ RUN_GAMESCOPE_ RUN_AFFINITY_ RUN_DLL_; do
     while IFS= read -r v; do
       [[ -n "$v" ]] && unset "$v"
     done < <(compgen -A variable "$pfx" || true)
@@ -277,6 +325,7 @@ load_game_config() {
 
   [[ -n "$CLI_DEFAULT_WRAPPER" ]] && DEFAULT_WRAPPER="$CLI_DEFAULT_WRAPPER"
   [[ -n "$CLI_DEFAULT_DDRAW" ]] && DEFAULT_DDRAW="$CLI_DEFAULT_DDRAW"
+  [[ -n "$CLI_DEFAULT_D3D" ]] && DEFAULT_D3D="$CLI_DEFAULT_D3D"
   [[ -n "$CLI_DEFAULT_RUNNER" ]] && DEFAULT_RUNNER="$CLI_DEFAULT_RUNNER"
   [[ -n "$CLI_DEFAULT_VARIANT" ]] && DEFAULT_VARIANT="$CLI_DEFAULT_VARIANT"
   [[ -n "$CLI_DEFAULT_PRESET" ]] && DEFAULT_PRESET="$CLI_DEFAULT_PRESET"
