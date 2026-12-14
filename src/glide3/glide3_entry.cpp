@@ -2401,9 +2401,14 @@ FX_ENTRY void FX_CALL grDepthMask(FxBool mask) {
 
 FX_ENTRY void FX_CALL grDepthBiasLevel(FxI32 level) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::State);
+  // Authentic 3dfx Glide 3.x (h3/h5 gglide.c) writes ((FxI16)level & 0xFFFF)
+  // into the 16-bit signed zaColor depth-bias register; titles such as Slave
+  // Zero zero-extend (FxI16)-1 to 65535 (0x0000FFFF).
+  const int32_t signedBias16 = static_cast<int32_t>(static_cast<int16_t>(level));
   GLIDE_LOG(DEBUG, "Frontend",
-            "grDepthBiasLevel (Glide 3.x) invoked: " << level);
-  EntryCommon::SetDepthBias(s_state, level);
+            "grDepthBiasLevel (Glide 3.x) invoked: " << level << " (signed16="
+                                                     << signedBias16 << ")");
+  EntryCommon::SetDepthBias(s_state, signedBias16);
 }
 
 FX_ENTRY float FX_CALL guFogTableIndexToW(int i) {

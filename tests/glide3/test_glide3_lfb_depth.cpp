@@ -863,6 +863,18 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
     constColor(0xFFFF0000u);  // RED behind GREEN (must be rejected)
     drawRect(220.0f, 40.0f, 340.0f, 160.0f, 0.5f * 65535.0f, 1.0f / 200.0f);
 
+    // 2b. Authentic 16-bit sign-extension of grDepthBiasLevel(0xFFFF / 65535):
+    //     Slave Zero passes 65535 ((FxI16)-1 zero-extended to FxI32). It must
+    //     pull a coplanar polygon closer (pass LESS), NOT push it to far plane.
+    depthBias(0);
+    constColor(0xFF0000FFu);  // BLUE base at (280, 260)
+    drawRect(220.0f, 200.0f, 340.0f, 320.0f, 0.5f * 65535.0f, 1.0f / 20.0f);
+    depthBias(65535);         // 0xFFFF -> (int16_t)-1
+    constColor(0xFF00FF00u);  // GREEN coplanar decal -> must win over BLUE
+    drawRect(220.0f, 200.0f, 340.0f, 320.0f, 0.5f * 65535.0f, 1.0f / 20.0f);
+    depthBias(0);
+    constColor(0xFFFF0000u);  // Restore RED for step 3 below
+
     // 3. Switch back to Z-buffer (Early-Z program) and verify GREEN stays intact.
     depthMode(GR_DEPTHBUFFER_ZBUFFER);
     drawRect(400.0f, 40.0f, 520.0f, 160.0f, 0.5f * 65535.0f, 1.0f);  // RED at 460,100
@@ -874,9 +886,10 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
     auto rgb565G = [](uint16_t p) -> uint32_t { return ((p >> 5) & 0x3Fu) << 2; };
     auto rgb565B = [](uint16_t p) -> uint32_t { return (p & 0x1Fu) << 3; };
 
-    uint16_t pZ = 0, pW = 0, pZ2 = 0, pOff = 0;
+    uint16_t pZ = 0, pW = 0, pBias = 0, pZ2 = 0, pOff = 0;
     REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 100, 100, 1, 1, 2, &pZ) == FXTRUE);
     REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 280, 100, 1, 1, 2, &pW) == FXTRUE);
+    REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 280, 260, 1, 1, 2, &pBias) == FXTRUE);
     REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 460, 100, 1, 1, 2, &pZ2) == FXTRUE);
     REQUIRE(readRegion(GR_BUFFER_BACKBUFFER, 570, 100, 1, 1, 2, &pOff) == FXTRUE);
 
@@ -884,6 +897,8 @@ TEST_CASE("Software: ThreadPool & Headless Resource Lifecycle", "[Software][Life
     CHECK(rgb565B(pZ) < 20u);
     CHECK(rgb565G(pW) > 220u);
     CHECK(rgb565R(pW) < 20u);
+    CHECK(rgb565G(pBias) > 220u);
+    CHECK(rgb565B(pBias) < 20u);
     CHECK(rgb565R(pZ2) > 220u);
     CHECK(rgb565G(pZ2) < 20u);
     CHECK(rgb565R(pOff) > 220u);
