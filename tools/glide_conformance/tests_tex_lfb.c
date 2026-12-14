@@ -755,6 +755,85 @@ static ConfStatus test_tex_multi_tmu(ConfContext* ctx) {
   return CONF_PASS;
 }
 
+#if GLIDE_VERSION == 2
+/* 12b. Glide 2.x GR_HINT_STWHINT TMU1 S/T sharing (3dfx gglide.c:1573) */
+static ConfStatus test_tex_tmu_uv_sharing(ConfContext* ctx) {
+  uint16_t tex0[16 * 16];
+  uint16_t tex1[16 * 16];
+  GrTexInfo ti0, ti1;
+  FxU32 addr0, addr1;
+  uint16_t px_shared = 0, px_diff = 0;
+  int x, y;
+
+  if (ctx->caps.num_tmu < 2) {
+    conf_set_detail(ctx, "single-TMU hardware (%d TMU)", ctx->caps.num_tmu);
+    return CONF_SKIP;
+  }
+
+  conf_reset_render_state(ctx);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  /* TMU1: left half (s<128) = Red, right half (s>=128) = Blue */
+  for (y = 0; y < 16; ++y) {
+    for (x = 0; x < 16; ++x) {
+      tex0[y * 16 + x] = conf_pack_rgb565(0, 255, 0);
+      tex1[y * 16 + x] = (x < 8) ? conf_pack_rgb565(255, 0, 0)
+                                 : conf_pack_rgb565(0, 0, 255);
+    }
+  }
+  addr0 = grTexMinAddress(GR_TMU0);
+  addr1 = grTexMinAddress(GR_TMU1);
+  init_tex16(&ti0, GR_TEXFMT_RGB_565, tex0);
+  init_tex16(&ti1, GR_TEXFMT_RGB_565, tex1);
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_BOTH, &ti0);
+  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_BOTH, &ti1);
+  grTexFilterMode(GR_TMU1, GR_TEXTUREFILTER_POINT_SAMPLED,
+                  GR_TEXTUREFILTER_POINT_SAMPLED);
+
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grTexCombine(GR_TMU1,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grTexCombine(GR_TMU0,
+               GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+               GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE, FXFALSE, FXFALSE);
+
+  /* Pass 1: grHints(GR_HINT_STWHINT, 0) -> ST_DIFF_TMU1 clear, so TMU1 MUST
+   * share TMU0's (sow, tow) = [192..255] (Blue) and ignore tmuvtx[1] = (0,0) (Red). */
+  grHints(GR_HINT_STWHINT, 0);
+  conf_draw_tex2_quad(20, 20, 80, 80, 0, 1.0f, 255, 255, 255, 255,
+                      192.0f, 0.0f, 255.0f, 255.0f,
+                      0.0f,   0.0f, 0.0f,   0.0f);
+
+  /* Pass 2: grHints(GR_HINT_STWHINT, GR_STWHINT_ST_DIFF_TMU1) -> TMU1 MUST
+   * read its own tmuvtx[1] = [0..64] (Red) rather than TMU0's [192..255] (Blue). */
+  grHints(GR_HINT_STWHINT, GR_STWHINT_ST_DIFF_TMU1);
+  conf_draw_tex2_quad(100, 20, 160, 80, 0, 1.0f, 255, 255, 255, 255,
+                      192.0f, 0.0f, 255.0f, 255.0f,
+                      0.0f,   0.0f, 64.0f,  255.0f);
+  grHints(GR_HINT_STWHINT, 0);
+  conf_finish();
+
+  if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_shared) ||
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_diff)) {
+    return CONF_FAIL;
+  }
+  conf_sig_mix_u32(ctx, (uint32_t)px_shared);
+  conf_sig_mix_u32(ctx, (uint32_t)px_diff);
+  if (!conf_rgb565_near(px_shared, 0, 0, 255, 12) ||
+      !conf_rgb565_near(px_diff, 255, 0, 0, 12)) {
+    conf_set_detail(ctx, "ST_DIFF_TMU1=0 -> 0x%04x(exp blue) ST_DIFF_TMU1=1 -> 0x%04x(exp red)",
+                    (unsigned)px_shared, (unsigned)px_diff);
+    return CONF_FAIL;
+  }
+  conf_set_detail(ctx, "GR_STWHINT_ST_DIFF_TMU1 clear(shared)/set(separate) verified");
+  return CONF_PASS;
+}
+#endif
+
 #if GLIDE_VERSION == 3
 /* 13. Glide 3.x VSA-100 TEXFMT (DXT1 opaque block) */
 static ConfStatus test_ext_vsa100_dxt1(ConfContext* ctx) {
@@ -1941,6 +2020,9 @@ static const ConfTestCase kTexLfbTests[] = {
   { "tex.partial_mipmap",         "tex", "grTexDownloadMipMapLevelPartial rows",     1, test_tex_partial_mipmap,         0 },
   { "tex.source_format_reinterpret","tex","grTexSource RGB_565->ARGB_1555 reinterpret",1, test_tex_source_format_reinterpret, 0 },
   { "tex.multi_tmu",              "tex", "Dual-TMU combine & TMU1 isolation",        1, test_tex_multi_tmu,              0 },
+#if GLIDE_VERSION == 2
+  { "tex.tmu_uv_sharing",         "tex", "GR_STWHINT_ST_DIFF_TMU1 UV sharing",       1, test_tex_tmu_uv_sharing,         0 },
+#endif
   { "tex.multibase",              "tex", "grTexMultibase split-address mipmaps",     1, test_tex_multibase,              0 },
   { "tex.3df_loader",             "tex", "gu3dfGetInfo & gu3dfLoad .3df v1.1 RGB565",1, test_tex_3df_loader,             0 }
 #if GLIDE_VERSION == 3
