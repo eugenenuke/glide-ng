@@ -762,7 +762,7 @@ static ConfStatus test_tex_tmu_uv_sharing(ConfContext* ctx) {
   uint16_t tex1[16 * 16];
   GrTexInfo ti0, ti1;
   FxU32 addr0, addr1;
-  uint16_t px_shared = 0, px_diff = 0;
+  uint16_t px_shared = 0, px_diff = 0, px_shared_w = 0;
   int x, y;
 
   if (ctx->caps.num_tmu < 2) {
@@ -814,22 +814,44 @@ static ConfStatus test_tex_tmu_uv_sharing(ConfContext* ctx) {
   conf_draw_tex2_quad(100, 20, 160, 80, 0, 1.0f, 255, 255, 255, 255,
                       192.0f, 0.0f, 255.0f, 255.0f,
                       0.0f,   0.0f, 64.0f,  255.0f);
+
+  /* Pass 3: grHints(GR_HINT_STWHINT, GR_STWHINT_W_DIFF_TMU0) without W_DIFF_TMU1 ->
+   * TMU1 MUST inherit TMU0's oow (0.5) so sow=[96..127] / 0.5 = [192..254] (Blue),
+   * whereas falling back to FBI oow (1.0) would sample [96..127] (Red). */
+  grHints(GR_HINT_STWHINT, GR_STWHINT_W_DIFF_TMU0);
+  {
+    GrVertex v[4];
+    memset(v, 0, sizeof(v));
+    v[0].x = 180.0f; v[0].y = 20.0f; v[0].oow = 1.0f; v[0].r = v[0].g = v[0].b = v[0].a = 255.0f;
+    v[1].x = 240.0f; v[1].y = 20.0f; v[1].oow = 1.0f; v[1].r = v[1].g = v[1].b = v[1].a = 255.0f;
+    v[2].x = 240.0f; v[2].y = 80.0f; v[2].oow = 1.0f; v[2].r = v[2].g = v[2].b = v[2].a = 255.0f;
+    v[3].x = 180.0f; v[3].y = 80.0f; v[3].oow = 1.0f; v[3].r = v[3].g = v[3].b = v[3].a = 255.0f;
+    v[0].tmuvtx[0].sow = 96.0f;  v[0].tmuvtx[0].tow = 0.0f;   v[0].tmuvtx[0].oow = 0.5f;
+    v[1].tmuvtx[0].sow = 127.0f; v[1].tmuvtx[0].tow = 0.0f;   v[1].tmuvtx[0].oow = 0.5f;
+    v[2].tmuvtx[0].sow = 127.0f; v[2].tmuvtx[0].tow = 127.0f; v[2].tmuvtx[0].oow = 0.5f;
+    v[3].tmuvtx[0].sow = 96.0f;  v[3].tmuvtx[0].tow = 127.0f; v[3].tmuvtx[0].oow = 0.5f;
+    grDrawTriangle(&v[0], &v[1], &v[2]);
+    grDrawTriangle(&v[0], &v[2], &v[3]);
+  }
   grHints(GR_HINT_STWHINT, 0);
   conf_finish();
 
   if (!conf_read_backbuffer_pixel(ctx,  50, 50, &px_shared) ||
-      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_diff)) {
+      !conf_read_backbuffer_pixel(ctx, 130, 50, &px_diff) ||
+      !conf_read_backbuffer_pixel(ctx, 210, 50, &px_shared_w)) {
     return CONF_FAIL;
   }
   conf_sig_mix_u32(ctx, (uint32_t)px_shared);
   conf_sig_mix_u32(ctx, (uint32_t)px_diff);
+  conf_sig_mix_u32(ctx, (uint32_t)px_shared_w);
   if (!conf_rgb565_near(px_shared, 0, 0, 255, 12) ||
-      !conf_rgb565_near(px_diff, 255, 0, 0, 12)) {
-    conf_set_detail(ctx, "ST_DIFF_TMU1=0 -> 0x%04x(exp blue) ST_DIFF_TMU1=1 -> 0x%04x(exp red)",
-                    (unsigned)px_shared, (unsigned)px_diff);
+      !conf_rgb565_near(px_diff, 255, 0, 0, 12) ||
+      !conf_rgb565_near(px_shared_w, 0, 0, 255, 12)) {
+    conf_set_detail(ctx, "ST=0->0x%04x(blue) ST=1->0x%04x(red) W0->0x%04x(blue)",
+                    (unsigned)px_shared, (unsigned)px_diff, (unsigned)px_shared_w);
     return CONF_FAIL;
   }
-  conf_set_detail(ctx, "GR_STWHINT_ST_DIFF_TMU1 clear(shared)/set(separate) verified");
+  conf_set_detail(ctx, "GR_STWHINT ST_DIFF_TMU1 (shared/separate) & W_DIFF_TMU0->TMU1 oow broadcast verified");
   return CONF_PASS;
 }
 #endif

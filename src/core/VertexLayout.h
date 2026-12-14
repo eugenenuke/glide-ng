@@ -221,9 +221,16 @@ private:
             v.tmu_oow[0] = (m_stwHintMask & 0x2)
                                ? SanitizePositiveOow(loadF(44))
                                : 1.0f;
-            v.tmu_oow[1] = (m_stwHintMask & 0x8)
-                               ? SanitizePositiveOow(loadF(56))
-                               : 1.0f;
+            if (m_stwHintMask & 0x8) {
+                v.tmu_oow[1] = SanitizePositiveOow(loadF(56));
+            } else if (m_stwHintMask & 0x2) {
+                // Authentic 3dfx CVG rule (gglide.c:1579, 2263): when
+                // GR_STWHINT_W_DIFF_TMU0 (0x02) is set without
+                // GR_STWHINT_W_DIFF_TMU1 (0x08), TMU0's oow broadcasts to TMU1.
+                v.tmu_oow[1] = v.tmu_oow[0];
+            } else {
+                v.tmu_oow[1] = 1.0f;
+            }
         }
         v.fog = v.pos[3];
     }

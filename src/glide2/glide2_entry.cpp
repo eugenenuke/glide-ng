@@ -334,6 +334,15 @@ FX_ENTRY void FX_CALL grSstWinClose(void) {
   EntryCommon::CloseWindow("grSstWinClose invoked.");
 }
 
+static inline uint32_t EffectiveBackendStwHintMask(uint32_t hintMask) noexcept {
+  // Authentic 3dfx CVG rule (gglide.c:1579, 2263): when GR_STWHINT_W_DIFF_TMU0
+  // (0x02) is set without GR_STWHINT_W_DIFF_TMU1 (0x08), VertexLayout broadcasts
+  // tmuvtx[0].oow into v.tmu_oow[1], so the backend must also sample tmu_oow[1].
+  return (hintMask & GR_STWHINT_W_DIFF_TMU0)
+             ? (hintMask | GR_STWHINT_W_DIFF_TMU1)
+             : hintMask;
+}
+
 FX_ENTRY void FX_CALL grHints(GrHint_t hintType, FxU32 hintMask) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::State);
   EnsureEngineInitialized();
@@ -344,7 +353,7 @@ FX_ENTRY void FX_CALL grHints(GrHint_t hintType, FxU32 hintMask) {
     GlideWrapper::VertexLayout::GetInstance().SetSTWHintMask(hintMask);
     auto* backend = GlideWrapper::BackendManager::GetInstance().GetBackend();
     if (backend) {
-      backend->SetSTWHintState(hintMask);
+      backend->SetSTWHintState(EffectiveBackendStwHintMask(hintMask));
     }
   }
 }
@@ -1145,7 +1154,7 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
   EntryCommon::ApplySharedStateToBackend(s_state, s_sstOrigin,
                                          /*includeTexInvert=*/true);
   if (auto* b = GlideWrapper::BackendManager::GetInstance().GetBackend()) {
-    b->SetSTWHintState(s_stwHintMask);
+    b->SetSTWHintState(EffectiveBackendStwHintMask(s_stwHintMask));
   }
 }
 

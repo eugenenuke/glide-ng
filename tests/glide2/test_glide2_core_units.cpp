@@ -396,6 +396,14 @@ TEST_CASE("Core: VertexLayout Decoding (Glide 2.x & Multi-TMU)", "[Core][VertexL
     GlideWrapper::ModernVertex separate = layout.DecodeVertex(&v);
     CHECK(separate.tex[2] == 128.0f);
     CHECK(separate.tex[3] == 192.0f);
+
+    // Mask = 0x02 (GR_STWHINT_W_DIFF_TMU0 without W_DIFF_TMU1): TMU1 inherits TMU0's oow.
+    v.w0 = 0.25f;
+    v.w1 = 0.75f;
+    layout.SetSTWHintMask(0x02u);
+    GlideWrapper::ModernVertex sharedW = layout.DecodeVertex(&v);
+    CHECK(sharedW.tmu_oow[0] == 0.25f);
+    CHECK(sharedW.tmu_oow[1] == 0.25f);
   }
 
   SECTION("Glide 2 TMU 1 Decoding (Canonical with separate W)") {
