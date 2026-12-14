@@ -1567,4 +1567,97 @@ TEST_CASE(
     ::unsetenv("GLIDE_NG_BACKEND");
 }
 
+TEST_CASE("Glide 2.x: grTexCombineFunction supports DETAIL and TRILINEAR_ODD/EVEN",
+          "[Glide2][Texture][Combiner][Regression]") {
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  // Two distinct 16x16 RGB565 textures: TMU0 = RED, TMU1 = GREEN
+  uint16_t redTex[16 * 16];
+  uint16_t greenTex[16 * 16];
+  for (int i = 0; i < 16 * 16; ++i) {
+    redTex[i] = 0xF800u;
+    greenTex[i] = 0x07E0u;
+  }
+  GrTexInfo info{};
+  info.smallLod = GR_LOD_16;
+  info.largeLod = GR_LOD_16;
+  info.aspectRatio = GR_ASPECT_1x1;
+  info.format = GR_TEXFMT_RGB_565;
+
+  info.data = redTex;
+  grTexDownloadMipMap(GR_TMU0, 0x0u, GR_MIPMAPLEVELMASK_BOTH, &info);
+  grTexSource(GR_TMU0, 0x0u, GR_MIPMAPLEVELMASK_BOTH, &info);
+
+  info.data = greenTex;
+  grTexDownloadMipMap(GR_TMU1, 0x0u, GR_MIPMAPLEVELMASK_BOTH, &info);
+  grTexSource(GR_TMU1, 0x0u, GR_MIPMAPLEVELMASK_BOTH, &info);
+
+  grTexCombineFunction(GR_TMU1, GR_TEXTURECOMBINE_DECAL);
+  grColorCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grConstantColorValue(0xFFFFFFFFu);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+
+  auto drawSampledQuad = [&]() {
+    grBufferClear(0xFF000000u, 0, 0xFFFFu);
+    GrVertex a{}, b{}, c{}, d{};
+    a.x = 100.0f; a.y = 100.0f; a.oow = 1.0f; a.tmuvtx[0].sow = 0.0f;   a.tmuvtx[0].tow = 0.0f;   a.tmuvtx[1].sow = 0.0f;   a.tmuvtx[1].tow = 0.0f;
+    b.x = 200.0f; b.y = 100.0f; b.oow = 1.0f; b.tmuvtx[0].sow = 255.0f; b.tmuvtx[0].tow = 0.0f;   b.tmuvtx[1].sow = 255.0f; b.tmuvtx[1].tow = 0.0f;
+    c.x = 200.0f; c.y = 200.0f; c.oow = 1.0f; c.tmuvtx[0].sow = 255.0f; c.tmuvtx[0].tow = 255.0f; c.tmuvtx[1].sow = 255.0f; c.tmuvtx[1].tow = 255.0f;
+    d.x = 100.0f; d.y = 200.0f; d.oow = 1.0f; d.tmuvtx[0].sow = 0.0f;   d.tmuvtx[0].tow = 255.0f; d.tmuvtx[1].sow = 0.0f;   d.tmuvtx[1].tow = 255.0f;
+    grDrawTriangle(&a, &b, &c);
+    grDrawTriangle(&a, &c, &d);
+    uint32_t px = 0;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
+            FXTRUE);
+    return px;
+  };
+
+  // Switch from ZERO -> TRILINEAR_ODD / TRILINEAR_EVEN / DETAIL / DETAIL_OTHER:
+  // none of these may leave stale ZERO (black) active.
+  for (GrTextureCombineFnc_t fn : {GR_TEXTURECOMBINE_TRILINEAR_ODD,
+                                   GR_TEXTURECOMBINE_TRILINEAR_EVEN,
+                                   GR_TEXTURECOMBINE_DETAIL,
+                                   GR_TEXTURECOMBINE_DETAIL_OTHER}) {
+    grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_ZERO);
+    grTexCombineFunction(GR_TMU0, fn);
+    const uint32_t px = drawSampledQuad();
+    const uint32_t r = (px >> 16) & 0xFFu;
+    const uint32_t g = (px >> 8) & 0xFFu;
+    INFO("GrTextureCombineFnc_t=" << fn << " px=0x" << std::hex << px);
+    CHECK((r + g) >= 200u);
+  }
+
+  // Verify GR_TEXTURECOMBINE_ONE (ZERO + rgbInvert=FXTRUE) outputs white and
+  // survives a grGlideGetState / grGlideSetState round-trip.
+  grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_ZERO);
+  grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_ONE);
+  {
+    const uint32_t px = drawSampledQuad();
+    CHECK(((px >> 16) & 0xFFu) >= 245u);
+    CHECK(((px >> 8) & 0xFFu) >= 245u);
+    CHECK((px & 0xFFu) >= 245u);
+  }
+  GrState saved{};
+  grGlideGetState(&saved);
+  grTexCombineFunction(GR_TMU0, GR_TEXTURECOMBINE_ZERO);
+  grGlideSetState(&saved);
+  {
+    const uint32_t px = drawSampledQuad();
+    CHECK(((px >> 16) & 0xFFu) >= 245u);
+    CHECK(((px >> 8) & 0xFFu) >= 245u);
+    CHECK((px & 0xFFu) >= 245u);
+  }
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 

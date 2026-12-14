@@ -212,10 +212,11 @@ struct __attribute__((packed)) GlideWrapperState {
   uint8_t texDetailScale[2];
   float texDetailMax[2];
   uint8_t hasM10ExtState;
+  uint8_t texInvertMask;
 
   // Explicit padding to align exactly to the Glide 2.x standard 312-byte layout
   // size
-  uint8_t pad[98];
+  uint8_t pad[97];
 };
 
 static_assert(sizeof(GlideWrapperState) == 312,
@@ -314,7 +315,7 @@ FX_ENTRY FxBool FX_CALL grSstWinOpen(AnyPtr hWnd,
     s_windowOpen = true;
     EntryCommon::ConfigureTmuMemoryLimits();
     EntryCommon::ApplySharedStateToBackend(s_state, s_sstOrigin,
-                                           /*includeTexInvert=*/false);
+                                           /*includeTexInvert=*/true);
     EntryCommon::ApplyPostWinOpenOverrides(s_state, format, nColBuffers,
                                            nAuxBuffers);
     backend->SetSTWHintState(s_stwHintMask);
@@ -1035,6 +1036,11 @@ FX_ENTRY void FX_CALL grGlideGetState(GrState* state) {
     ws->texDetailMax[i] = s_state.texDetailMax[i];
   }
   ws->hasM10ExtState = 1u;
+  ws->texInvertMask = static_cast<uint8_t>(
+      (s_state.texRgbInvert[0] ? 1u : 0u) |
+      (s_state.texAlphaInvert[0] ? 2u : 0u) |
+      (s_state.texRgbInvert[1] ? 4u : 0u) |
+      (s_state.texAlphaInvert[1] ? 8u : 0u));
 }
 
 FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
@@ -1122,14 +1128,22 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
       s_state.texDetailScale[i] = std::min<uint8_t>(ws->texDetailScale[i], 7u);
       s_state.texDetailMax[i] = std::clamp(ws->texDetailMax[i], 0.0f, 1.0f);
     }
+    s_state.texRgbInvert[0] = (ws->texInvertMask & 1u) != 0;
+    s_state.texAlphaInvert[0] = (ws->texInvertMask & 2u) != 0;
+    s_state.texRgbInvert[1] = (ws->texInvertMask & 4u) != 0;
+    s_state.texAlphaInvert[1] = (ws->texInvertMask & 8u) != 0;
   } else {
     s_state.colorMaskR = s_state.colorMaskRgb;
     s_state.colorMaskG = s_state.colorMaskRgb;
     s_state.colorMaskB = s_state.colorMaskRgb;
+    s_state.texRgbInvert[0] = false;
+    s_state.texAlphaInvert[0] = false;
+    s_state.texRgbInvert[1] = false;
+    s_state.texAlphaInvert[1] = false;
   }
 
   EntryCommon::ApplySharedStateToBackend(s_state, s_sstOrigin,
-                                         /*includeTexInvert=*/false);
+                                         /*includeTexInvert=*/true);
   if (auto* b = GlideWrapper::BackendManager::GetInstance().GetBackend()) {
     b->SetSTWHintState(s_stwHintMask);
   }
@@ -1172,7 +1186,7 @@ FX_ENTRY void FX_CALL grTexCombine(GrChipID_t tmu, GrCombineFunction_t rgbFnc,
                 << "," << alphaInvert << ")");
   EntryCommon::SetTexCombine(s_state, tmu, rgbFnc, rgbFactor, alphaFnc,
                              alphaFactor, rgbInvert != 0, alphaInvert != 0,
-                             /*forwardInverts=*/false);
+                             /*forwardInverts=*/true);
 }
 
 FX_ENTRY void FX_CALL grAlphaBlendFunction(GrAlphaBlendFnc_t rgbSf,
@@ -1435,6 +1449,28 @@ FX_ENTRY void FX_CALL grTexCombineFunction(GrChipID_t tmu,
                    GR_COMBINE_FACTOR_ONE,
                    GR_COMBINE_FUNCTION_SCALE_OTHER_MINUS_LOCAL,
                    GR_COMBINE_FACTOR_ONE, FXFALSE, FXFALSE);
+      break;
+    case GR_TEXTURECOMBINE_DETAIL:
+      grTexCombine(tmu, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_ONE_MINUS_DETAIL_FACTOR,
+                   GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_ONE_MINUS_DETAIL_FACTOR, FXFALSE, FXFALSE);
+      break;
+    case GR_TEXTURECOMBINE_DETAIL_OTHER:
+      grTexCombine(tmu, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_DETAIL_FACTOR, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_DETAIL_FACTOR, FXFALSE, FXFALSE);
+      break;
+    case GR_TEXTURECOMBINE_TRILINEAR_ODD:
+      grTexCombine(tmu, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_ONE_MINUS_LOD_FRACTION,
+                   GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_ONE_MINUS_LOD_FRACTION, FXFALSE, FXFALSE);
+      break;
+    case GR_TEXTURECOMBINE_TRILINEAR_EVEN:
+      grTexCombine(tmu, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_LOD_FRACTION, GR_COMBINE_FUNCTION_BLEND,
+                   GR_COMBINE_FACTOR_LOD_FRACTION, FXFALSE, FXFALSE);
       break;
     case GR_TEXTURECOMBINE_ONE:
       grTexCombine(tmu, GR_COMBINE_FUNCTION_ZERO, GR_COMBINE_FACTOR_ZERO,
