@@ -836,6 +836,7 @@ void main() {
     } else {
         if (uAlphaLocal == 0) aLocal = fragColor.a;
         else if (uAlphaLocal == 1) aLocal = uConstantColor.a;
+        else if (uAlphaLocal == 2) aLocal = clamp(fragOOZ, 0.0, 1.0);
 
         if (uAlphaOther == 0) aOther = fragColor.a;
         else if (uAlphaOther == 1) aOther = texColor.a;

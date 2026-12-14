@@ -757,6 +757,8 @@ void main() {
       aLocal = fragColor.a;
     else if (pcs.alphaLocal == 1u)
       aLocal = constantColor.a;
+    else if (pcs.alphaLocal == 2u)
+      aLocal = clamp(fragOOZ, 0.0, 1.0);
 
     if (pcs.alphaOther == 0u)
       aOther = fragColor.a;

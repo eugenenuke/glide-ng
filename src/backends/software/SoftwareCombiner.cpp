@@ -163,7 +163,11 @@ void SoftwareBackend::WritePixelPipeline(int x, int y, const ModernVertex& v,
     finalAlphaF = EvaluateExtFbiAlphaScalar(
         state.extAlphaCombine, iterA, constantAlpha, texA, aLocal, aOther);
   } else {
-    aLocal = (state.alphaCombinerLocal == 0u) ? iterA : constantAlpha;
+    aLocal = (state.alphaCombinerLocal == 0u)
+                 ? iterA
+                 : ((state.alphaCombinerLocal == 2u)
+                        ? std::max(0.0f, std::min(1.0f, v.pos[2]))
+                        : constantAlpha);
     aOther = (state.alphaCombinerOther == 0u)
                  ? iterA
                  : ((state.alphaCombinerOther == 1u) ? texA : constantAlpha);

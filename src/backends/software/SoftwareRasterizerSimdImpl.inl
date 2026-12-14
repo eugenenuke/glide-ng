@@ -1250,7 +1250,14 @@ void RasterizeTriangleLoopsTraits(
       const SimdF texA = tmu0Out.a;
 
       SimdF red, green, blue, alpha;
-      SimdF aLocal_fbi = (alphaCombinerLocal == 0) ? iterA : constA_vec;
+      SimdF aLocal_fbi =
+          (alphaCombinerLocal == 0)
+              ? iterA
+              : ((alphaCombinerLocal == 2)
+                     ? Min(Max(Fma(w2_vec, dc_z, Fma(w1_vec, db_z, a_z)),
+                               zero_vec),
+                           one_vec)
+                     : constA_vec);
       SimdF aOther_fbi =
           (alphaCombinerOther == 0)
               ? iterA

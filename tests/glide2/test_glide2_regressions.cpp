@@ -1660,4 +1660,53 @@ TEST_CASE("Glide 2.x: grTexCombineFunction supports DETAIL and TRILINEAR_ODD/EVE
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: GR_COMBINE_LOCAL_DEPTH routes iterated ooz to ACU a_local",
+          "[Glide2][Combiner][Depth]") {
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  grConstantColorValue(0x40FF0000u);  // A=64 so fallback to constant is distinct
+
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_DEPTH, GR_COMBINE_OTHER_NONE, FXFALSE);
+  grColorCombine(GR_COMBINE_FUNCTION_LOCAL_ALPHA, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  auto mk = [](float x, float y, float ooz) {
+    GrVertex v{};
+    v.x = x;
+    v.y = y;
+    v.ooz = ooz;
+    v.oow = 1.0f;
+    v.a = 255.0f;
+    return v;
+  };
+  GrVertex a = mk(100.0f, 100.0f, 32768.0f);
+  GrVertex b = mk(200.0f, 100.0f, 32768.0f);
+  GrVertex c = mk(200.0f, 200.0f, 32768.0f);
+  GrVertex d = mk(100.0f, 200.0f, 32768.0f);
+  grDrawTriangle(&a, &b, &c);
+  grDrawTriangle(&a, &c, &d);
+
+  uint32_t px = 0;
+  REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 150, 150, 1, 1, 4, &px) ==
+          FXTRUE);
+  const uint32_t r = (px >> 16) & 0xFFu;
+  const uint32_t g = (px >> 8) & 0xFFu;
+  const uint32_t bl = px & 0xFFu;
+  CHECK(r >= 116u);
+  CHECK(r <= 140u);
+  CHECK(g >= 116u);
+  CHECK(g <= 140u);
+  CHECK(bl >= 116u);
+  CHECK(bl <= 140u);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
 

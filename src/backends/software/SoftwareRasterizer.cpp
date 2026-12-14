@@ -1032,7 +1032,15 @@ void SoftwareBackend::RasterizeTriangleLoops(
                                                constantAlpha, texA, aLocal,
                                                aOther);
           } else {
-            aLocal = (alphaCombinerLocal == 0) ? iterA : constantAlpha;
+            if (alphaCombinerLocal == 0) {
+              aLocal = iterA;
+            } else if (alphaCombinerLocal == 2) {
+              const float zLocal =
+                  a.pos[2] + w1 * (b.pos[2] - a.pos[2]) + w2 * (c.pos[2] - a.pos[2]);
+              aLocal = std::max(0.0f, std::min(1.0f, zLocal));
+            } else {
+              aLocal = constantAlpha;
+            }
             aOther = (alphaCombinerOther == 0)
                          ? iterA
                          : ((alphaCombinerOther == 1) ? texA : constantAlpha);
