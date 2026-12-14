@@ -1278,8 +1278,7 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
   const int32_t start = std::min(lodMin, lodMax);
   const int32_t end = std::max(lodMin, lodMax);
   const int32_t effectiveDeclaredLarge =
-      (!replaceExisting && baseLargeLod != kNoBaseLargeLod) ? baseLargeLod
-                                                            : start;
+      (baseLargeLod != kNoBaseLargeLod) ? baseLargeLod : start;
 
   uint32_t rawBytes = CalculateMemoryRequired(
       lodMin, lodMax, aspect, format,
@@ -1645,6 +1644,49 @@ bool TextureManager::DownloadMipMap(uint32_t tmu, uint32_t startAddress,
       const size_t expectedTexels = static_cast<size_t>(lw) * lh;
       if (newSwizzled[idx].size() != expectedTexels) {
         newSwizzled[idx].resize(expectedTexels, 0);
+        // Synthesize gap mip levels (e.g. split-TMU EVEN/ODD chains where
+        // intermediate parity LODs are intentionally skipped) by box-filtering
+        // from the immediately finer populated level instead of leaving solid
+        // black zeroes.
+        if (idx > 0u) {
+          uint32_t pw = 1u, ph = 1u;
+          ComputeLodDimensions(L - 1, aspect, pw, ph);
+          const auto& prev = newSwizzled[idx - 1u];
+          if (prev.size() == static_cast<size_t>(pw) * ph && pw > 0u &&
+              ph > 0u) {
+            auto& dst = newSwizzled[idx];
+            for (uint32_t y = 0u; y < lh; ++y) {
+              const uint32_t sy0 = std::min(y * 2u, ph - 1u);
+              const uint32_t sy1 = std::min(sy0 + 1u, ph - 1u);
+              for (uint32_t x = 0u; x < lw; ++x) {
+                const uint32_t sx0 = std::min(x * 2u, pw - 1u);
+                const uint32_t sx1 = std::min(sx0 + 1u, pw - 1u);
+                const uint32_t p00 = prev[static_cast<size_t>(sy0) * pw + sx0];
+                const uint32_t p10 = prev[static_cast<size_t>(sy0) * pw + sx1];
+                const uint32_t p01 = prev[static_cast<size_t>(sy1) * pw + sx0];
+                const uint32_t p11 = prev[static_cast<size_t>(sy1) * pw + sx1];
+                const uint32_t a =
+                    (((p00 >> 24) & 0xFFu) + ((p10 >> 24) & 0xFFu) +
+                     ((p01 >> 24) & 0xFFu) + ((p11 >> 24) & 0xFFu) + 2u) >>
+                    2;
+                const uint32_t r =
+                    (((p00 >> 16) & 0xFFu) + ((p10 >> 16) & 0xFFu) +
+                     ((p01 >> 16) & 0xFFu) + ((p11 >> 16) & 0xFFu) + 2u) >>
+                    2;
+                const uint32_t g =
+                    (((p00 >> 8) & 0xFFu) + ((p10 >> 8) & 0xFFu) +
+                     ((p01 >> 8) & 0xFFu) + ((p11 >> 8) & 0xFFu) + 2u) >>
+                    2;
+                const uint32_t b =
+                    ((p00 & 0xFFu) + (p10 & 0xFFu) + (p01 & 0xFFu) +
+                     (p11 & 0xFFu) + 2u) >>
+                    2;
+                dst[static_cast<size_t>(y) * lw + x] =
+                    (a << 24) | (r << 16) | (g << 8) | b;
+              }
+            }
+          }
+        }
       }
       if ((format == 0x5 || format == 0x6) &&
           newRaw8Bit[idx].size() != expectedTexels) {

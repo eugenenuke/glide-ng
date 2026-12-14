@@ -2475,4 +2475,67 @@ TEST_CASE("Glide 2.x: Software TMU combiner honors GR_COMBINE_FUNCTION_LOCAL_ALP
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: Split-TMU EVEN/ODD grTexDownloadMipMap advances full-chain ptr and fills gap mips",
+          "[Glide2][Texture][SplitTmuMipMapChain]") {
+  ::setenv("GLIDE_NG_HEADLESS", "1", 1);
+  ::setenv("GLIDE_NG_BACKEND", "software", 1);
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2,
+                       1) == FXTRUE);
+
+  grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+  grCullMode(GR_CULL_DISABLE);
+  grDitherMode(GR_DITHER_DISABLE);
+  grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
+
+  // Full contiguous mip chain (LOD32=Red, LOD16=Green, LOD8=Blue, LOD4=Yellow),
+  // matching S.C.A.R.S. split-TMU trilinear upload (ditex.c:582-594).
+  std::vector<uint16_t> fullChain;
+  fullChain.insert(fullChain.end(), 32u * 32u, 0xF800u);  // LOD 3 (ODD):  Red
+  fullChain.insert(fullChain.end(), 16u * 16u, 0x07E0u);  // LOD 4 (EVEN): Green
+  fullChain.insert(fullChain.end(),  8u *  8u, 0x001Fu);  // LOD 5 (ODD):  Blue
+  fullChain.insert(fullChain.end(),  4u *  4u, 0xFFE0u);  // LOD 6 (EVEN): Yellow
+
+  GrTexInfo info{};
+  info.largeLod = GR_LOD_32;  // 3 (ODD)
+  info.smallLod = GR_LOD_4;   // 6 (EVEN)
+  info.aspectRatio = GR_ASPECT_1x1;
+  info.format = GR_TEXFMT_RGB_565;
+  info.data = fullChain.data();
+
+  const FxU32 addr0 = grTexMinAddress(GR_TMU0);
+  const FxU32 addr1 = grTexMinAddress(GR_TMU1);
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_ODD, &info);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_EVEN, &info);
+
+  // Verify TMU1 (EVEN: LOD 4=Green, LOD 6=Yellow) got LOD 4 bytes (Green),
+  // NOT LOD 3 bytes (Red), and kept declaredLargeLod=3 so LOD 6 merged cleanly.
+  auto& tm = GlideWrapper::TextureManager::GetInstance();
+  const auto* vt1 = tm.GetTexture(GR_TMU1, addr1);
+  REQUIRE(vt1 != nullptr);
+  CHECK(vt1->declaredLargeLod == GR_LOD_32);
+  CHECK(vt1->largeLod == GR_LOD_16);
+  CHECK(vt1->smallLod == GR_LOD_4);
+  REQUIRE(vt1->swizzledMipLevels.size() == 3u);  // LOD 4, 5(synth), 6
+  CHECK((vt1->swizzledMipLevels[0][0] & 0x00FFFFFFu) == 0x0000FF00u);  // Green
+  CHECK((vt1->swizzledMipLevels[1][0] & 0x00FFFFFFu) == 0x0000FF00u);  // Synthesized Green (NOT black!)
+  CHECK((vt1->swizzledMipLevels[2][0] & 0x00FFFFFFu) == 0x00FFFF00u);  // Yellow
+
+  // Verify TMU0 (ODD: LOD 3=Red, LOD 5=Blue) has synthesized non-black LOD 4!
+  const auto* vt0 = tm.GetTexture(GR_TMU0, addr0);
+  REQUIRE(vt0 != nullptr);
+  CHECK(vt0->largeLod == GR_LOD_32);
+  CHECK(vt0->smallLod == GR_LOD_8);
+  REQUIRE(vt0->swizzledMipLevels.size() == 3u);  // LOD 3, 4(synth), 5
+  CHECK((vt0->swizzledMipLevels[0][0] & 0x00FFFFFFu) == 0x00FF0000u);  // Red
+  CHECK((vt0->swizzledMipLevels[1][0] & 0x00FFFFFFu) == 0x00FF0000u);  // Synthesized Red (NOT black!)
+  CHECK((vt0->swizzledMipLevels[2][0] & 0x00FFFFFFu) == 0x000000FFu);  // Blue
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
+
 

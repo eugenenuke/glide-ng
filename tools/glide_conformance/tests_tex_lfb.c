@@ -2317,9 +2317,8 @@ static ConfStatus test_lfb_write_depth_formats(ConfContext* ctx) {
 
 /* 35. Dual-TMU split-mip trilinear (EVEN on TMU0 + ODD on TMU1) */
 static ConfStatus test_tex_trilinear_split_tmu(ConfContext* ctx) {
-  static uint16_t even_buf[16 * 16 + 4 * 4];
-  static uint16_t odd_buf[8 * 8];
-  GrTexInfo ti_even, ti_odd;
+  static uint16_t full_buf[16 * 16 + 8 * 8 + 4 * 4];
+  GrTexInfo ti_full;
   FxU32 addr0, addr1;
   uint16_t p16 = 0, pmid = 0, p4 = 0;
   uint8_t rm, gm, bm;
@@ -2333,30 +2332,27 @@ static ConfStatus test_tex_trilinear_split_tmu(ConfContext* ctx) {
   conf_reset_render_state(ctx);
   grBufferClear(0x00000000u, 0, GR_WDEPTHVALUE_FARTHEST);
 
-  /* EVEN buffer: LOD16 Red (256 px) immediately followed by LOD4 Blue (16 px) */
-  for (i = 0; i < 256; ++i) even_buf[i] = conf_pack_rgb565(255, 0, 0);
-  for (i = 0; i <  16; ++i) even_buf[256 + i] = conf_pack_rgb565(0, 0, 255);
-  /* ODD buffer: LOD8 Green (64 px) */
-  for (i = 0; i <  64; ++i) odd_buf[i] = conf_pack_rgb565(0, 255, 0);
+  /* Authentic 3dfx grTexDownloadMipMap (ditex.c:582-594) always takes a full
+   * contiguous mip chain [largeLod..smallLod] and skips non-matching parity
+   * levels when uploading GR_MIPMAPLEVELMASK_EVEN / GR_MIPMAPLEVELMASK_ODD. */
+  for (i = 0; i < 256; ++i) full_buf[i] = conf_pack_rgb565(255, 0, 0);          /* LOD16 (EVEN): Red */
+  for (i = 0; i <  64; ++i) full_buf[256 + i] = conf_pack_rgb565(0, 255, 0);    /* LOD8  (ODD):  Green */
+  for (i = 0; i <  16; ++i) full_buf[256 + 64 + i] = conf_pack_rgb565(0, 0, 255); /* LOD4 (EVEN): Blue */
 
-  memset(&ti_even, 0, sizeof(ti_even));
-  memset(&ti_odd,  0, sizeof(ti_odd));
+  memset(&ti_full, 0, sizeof(ti_full));
 #if GLIDE_VERSION == 3
-  ti_even.largeLodLog2 = CONF_LOD_16; ti_even.smallLodLog2 = CONF_LOD_4; ti_even.aspectRatioLog2 = CONF_ASPECT_1x1;
-  ti_odd.largeLodLog2  = CONF_LOD_16; ti_odd.smallLodLog2  = CONF_LOD_4; ti_odd.aspectRatioLog2  = CONF_ASPECT_1x1;
+  ti_full.largeLodLog2 = CONF_LOD_16; ti_full.smallLodLog2 = CONF_LOD_4; ti_full.aspectRatioLog2 = CONF_ASPECT_1x1;
 #else
-  ti_even.largeLod = CONF_LOD_16; ti_even.smallLod = CONF_LOD_4; ti_even.aspectRatio = CONF_ASPECT_1x1;
-  ti_odd.largeLod  = CONF_LOD_16; ti_odd.smallLod  = CONF_LOD_4; ti_odd.aspectRatio  = CONF_ASPECT_1x1;
+  ti_full.largeLod = CONF_LOD_16; ti_full.smallLod = CONF_LOD_4; ti_full.aspectRatio = CONF_ASPECT_1x1;
 #endif
-  ti_even.format = GR_TEXFMT_RGB_565; ti_even.data = even_buf;
-  ti_odd.format  = GR_TEXFMT_RGB_565; ti_odd.data  = odd_buf;
+  ti_full.format = GR_TEXFMT_RGB_565; ti_full.data = full_buf;
 
   addr0 = grTexMinAddress(GR_TMU0);
   addr1 = grTexMinAddress(GR_TMU1);
-  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_even);
-  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_odd);
-  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_even);
-  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_odd);
+  grTexDownloadMipMap(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_full);
+  grTexDownloadMipMap(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_full);
+  grTexSource(GR_TMU0, addr0, GR_MIPMAPLEVELMASK_EVEN, &ti_full);
+  grTexSource(GR_TMU1, addr1, GR_MIPMAPLEVELMASK_ODD,  &ti_full);
   grTexMipMapMode(GR_TMU0, GR_MIPMAP_NEAREST, FXTRUE);
   grTexMipMapMode(GR_TMU1, GR_MIPMAP_NEAREST, FXTRUE);
 

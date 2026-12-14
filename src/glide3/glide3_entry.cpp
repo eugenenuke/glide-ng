@@ -2665,19 +2665,24 @@ FX_ENTRY void FX_CALL grTexDownloadMipMap(GrChipID_t tmu, FxU32 startAddress,
                    : static_cast<uint32_t>(3 - info->aspectRatioLog2);
     const uint32_t mask = evenOdd & 0x3u;
     if (mask == 0x1u || mask == 0x2u) {
+      // Authentic 3dfx grTexDownloadMipMap: info->data always contains the
+      // complete mip chain [largeLod..smallLod]; ptr advances past EVERY level
+      // even when evenOdd skips uploading it.
       const int32_t start = std::min(g2Large, g2Small);
       const int32_t end = std::max(g2Large, g2Small);
       const uint8_t* ptr = static_cast<const uint8_t*>(info->data);
       bool first = true;
       for (int32_t lod = start; lod <= end; ++lod) {
+        const uint32_t levelBytes = tm.CalculateMemoryRequired(
+            lod, lod, g2Aspect, info->format, /*packed=*/true);
         const uint32_t levelBit = ((lod & 1) == 0) ? 0x1u : 0x2u;
-        if ((mask & levelBit) == 0u) continue;
-        tm.DownloadMipMap(tmu, startAddress, lod, lod, g2Aspect, info->format,
-                          ptr, /*replaceExisting=*/first,
-                          /*baseLargeLod=*/g2Large);
-        ptr += tm.CalculateMemoryRequired(lod, lod, g2Aspect, info->format,
-                                          /*packed=*/true);
-        first = false;
+        if ((mask & levelBit) != 0u) {
+          tm.DownloadMipMap(tmu, startAddress, lod, lod, g2Aspect, info->format,
+                            ptr, /*replaceExisting=*/first,
+                            /*baseLargeLod=*/g2Large);
+          first = false;
+        }
+        ptr += levelBytes;
       }
     } else {
       tm.DownloadMipMap(tmu, startAddress, g2Large, g2Small, g2Aspect,
