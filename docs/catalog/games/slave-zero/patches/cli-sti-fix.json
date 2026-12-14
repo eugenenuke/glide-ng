@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "slave-zero/cli-sti-fix",
+  "title": "Slave Zero v5.7 Ring-3 CLI/STI Privileged Instruction Fix",
+  "category": "modern-os-compatibility",
+  "summary": "NOPs the Ring-3 cli (0xFA at 0x1cc49) and sti (0xFB at 0x1cc81) pair around RDTSC CPU-speed calibration in SlaveZero.exe so the game launches cleanly on Windows NT/XP/10/11 and Wine without throwing EXCEPTION_PRIV_INSTRUCTION (0xC0000096).",
+  "notes": "On CPUs advertising TSC via CPUID, SlaveZero.exe unconditionally executes cli/sti around a 100 ms RDTSC calibration loop at VA 0x41d840. On Windows 9x this was tolerated in user mode, whereas NT/Wine raises a privileged-instruction fault. Produces the exact byte-identical executable as the community XP/x64 fix.",
+  "variants": [
+    {
+      "name": "GOG v5.7 / Retail v1.1 Win32 (SlaveZero.exe)",
+      "target": "SlaveZero.exe",
+      "expected_size": 376832,
+      "orig_sha256": "647dca6978c8f51131e5ba57461b25ee22fa59461a17b6bc73b0d4ff1cd714b1",
+      "patched_sha256": "d1c6f117e708c645318f5f98852772f9b1493135cbfdd26df099fff465475b22",
+      "hunks": [
+        {
+          "offset": "0x1cc49",
+          "orig": "fa",
+          "patch": "90",
+          "comment": "VA 0x41d849: cli (0xFA) -> nop (0x90) before RDTSC speed calibration"
+        },
+        {
+          "offset": "0x1cc81",
+          "orig": "fb",
+          "patch": "90",
+          "comment": "VA 0x41d881: sti (0xFB) -> nop (0x90) after RDTSC speed calibration"
+        }
+      ]
+    }
+  ]
+}
