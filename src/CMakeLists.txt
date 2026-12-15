@@ -24,7 +24,10 @@ set(CORE_SOURCES
     core/MathUtils.cpp
     core/LfbManager.cpp
     core/CpuAuxDepthShadow.cpp
-    core/NativeSurfaceHost.cpp
+    core/NativeSurfaceHost_Common.cpp
+    core/NativeSurfaceHost_Win32.cpp
+    core/NativeSurfaceHost_X11.cpp
+    core/NativeSurfaceHost_Wayland.cpp
     core/GlideEntryCommon.cpp
     backends/GlideStateTracker.cpp
     backends/CpuLfbStaging.cpp

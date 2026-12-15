@@ -444,11 +444,20 @@ class NativeSurfaceHost {
                             const std::string& title,
                             uint32_t extraSdlWindowFlags, uint32_t windowScale);
   bool AttachX11Child(unsigned long parentWindow);
+  void DetachX11();
+  bool SyncBoundsX11(uint32_t& outPixelW, uint32_t& outPixelH);
   bool AttachWaylandSubsurface(void* hostDisplay, void* hostSurface,
                                SDL_Window* hostSdlWindow);
+  void DetachWayland();
+  bool SyncBoundsWayland(uint32_t& outPixelW, uint32_t& outPixelH);
+  bool AttachWin32Auto(const std::string& title, uint32_t windowScale,
+                       bool isolateGpuSurface);
   bool AttachWin32Standalone(uint32_t guestW, uint32_t guestH,
                              const std::string& title, uint32_t windowScale);
   bool AttachWin32Embedded(void* parentHwnd, bool isolateGpuSurface);
+  void DetachWin32();
+  bool SyncBoundsWin32(uint32_t& outPixelW, uint32_t& outPixelH);
+  void PollEventsWin32(bool force);
   void SyncWin32OverlayWindow(bool* outBecameVisible = nullptr,
                               bool forceRestack = false);
   bool RestoreWin32DisplayModeIfNeeded(void* hwndPtr);
