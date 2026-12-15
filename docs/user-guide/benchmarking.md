@@ -107,27 +107,27 @@ Measured with `glide3_bench`, `GLIDE_NG_CARD_MODEL=voodoo5`, `GLIDE_NG_HEADLESS=
 
 | Scene | RTX 4070 Vulkan | RTX 4070 OpenGL ES | Radeon 610M Vulkan | Radeon 610M OpenGL ES | Software AVX-512 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `fillrate` | **2,031.2** | 1,845.1 | 177.1 | **209.3** | 364.0 |
-| `tris` | **3,158.3** | 2,846.0 | 2,598.7 | **2,687.5** | 779.0 |
-| `state` | **4,083.1** | 3,659.0 | 2,661.2 | **3,120.6** | 2,046.4 |
-| `tex` | **3,252.3** | 3,143.6 | 2,213.8 | **2,598.0** | 1,501.8 |
-| `lfb` | **4,861.9** | 4,754.0 | 2,325.1 | **2,898.8** | 1,642.8 |
-| `multipass` | **6,270.1** | 6,225.0 | 1,112.8 | **1,375.1** | 343.3 |
-| `fog` | **2,093.4** | 1,955.0 | 194.6 | **221.3** | 315.7 |
-| `multitex` | **2,558.7** | 2,427.5 | 249.6 | **263.8** | 427.9 |
-| `lfb_read` | **1,991.4** | 1,634.0 | **1,324.7** | 1,255.2 | **2,816.4** *(CPU peak)* |
-| `tex_churn` | **2,775.6** | 2,649.8 | 2,483.0 | **2,671.8** | 1,132.1 |
-| `poly_fan` | **4,303.3** | 3,556.9 | 3,280.4 | **3,346.2** | 1,056.3 |
-| `earlyz` | **11,052.9** | 10,446.0 | **595.4** | 573.4 | 580.7 |
-| `stencil` | **8,192.7** | 6,417.5 | 808.6 | **1,004.6** | 966.3 |
-| `ext_combine` | **1,373.7** | 1,214.8 | 153.7 | **160.5** | 202.2 |
-| `texfmt` | **18,460.4** | 14,433.4 | 2,326.6 | **2,428.9** | 2,112.9 |
-| `rtt` | **14,121.9** | 10,093.0 | 1,882.9 | **2,047.2** | 1,389.6 |
-| `tbuffer` (4× AA) | **5,886.2** | 4,526.4 | 624.5 | **711.7** | 271.2 |
-| **Core 6 Geomean (FPS)** | **3,707.5** | 3,483.7 | 1,383.6 | **1,621.5** | 888.3 |
-| **Core GlideMark (pts)** | **123,582** | 116,123 | 46,120 | **54,050** | 29,611 |
-| **All-17 Composite GM (FPS)** | **4,318.3** | 3,794.7 | 982.8 | **1,083.3** | 794.9 |
-| **All-17 GlideMark (pts)** | **143,945** | 126,491 | 32,759 | **36,110** | 26,497 |
+| `fillrate` | **1,978.8** | 1,788.6 | 186.2 | **214.5** | 291.6 |
+| `tris` | **3,514.3** | 3,133.0 | 2,684.9 | **2,784.0** | 531.6 |
+| `state` | **4,397.9** | 4,031.0 | 3,187.6 | **3,248.4** | 1,426.0 |
+| `tex` | **3,243.2** | 3,163.6 | 2,082.8 | **2,123.8** | 1,002.2 |
+| `lfb` | **4,850.2** | 4,756.7 | **2,441.2** | 2,158.5 | 1,157.5 |
+| `multipass` | **7,056.7** | 6,682.0 | 1,213.6 | **1,288.2** | 544.7 |
+| `fog` | **2,076.7** | 1,936.7 | **199.2** | 197.8 | 259.7 |
+| `multitex` | **2,521.3** | 2,408.5 | **251.1** | 231.9 | 333.1 |
+| `lfb_read` | **1,997.2** | 1,642.8 | **1,343.3** | 1,095.5 | **2,062.9** *(CPU peak)* |
+| `tex_churn` | **2,920.1** | 2,730.3 | **2,663.4** | 1,850.2 | 713.2 |
+| `poly_fan` | **4,427.1** | 3,625.4 | **3,648.0** | 2,479.6 | 606.0 |
+| `earlyz` | **10,946.8** | 10,231.0 | **576.5** | 496.7 | 542.7 |
+| `stencil` | **7,983.1** | 6,348.9 | 779.8 | **881.8** | 763.2 |
+| `ext_combine` | **1,338.8** | 1,198.7 | **155.4** | 138.7 | 193.0 |
+| `texfmt` | **18,622.2** | 14,481.9 | **2,350.7** | 2,196.7 | 1,505.1 |
+| `rtt` | **14,036.6** | 9,852.4 | **1,910.2** | 1,770.7 | 808.4 |
+| `tbuffer` (4× AA) | **5,778.7** | 4,513.2 | **628.7** | 624.8 | 241.7 |
+| **Core 6 Geomean (FPS)** | **3,876.8** | 3,625.6 | 1,463.7 | **1,501.4** | 720.3 |
+| **Core GlideMark (pts)** | **129,226** | 120,854 | 48,791 | **50,045** | 24,010 |
+| **All-17 Composite GM (FPS)** | **4,382.4** | 3,841.5 | **1,014.0** | 946.1 | 614.4 |
+| **All-17 GlideMark (pts)** | **146,079** | 128,049 | **33,799** | 31,537 | 20,479 |
 
 ### 3.2 Glide 2.x 640×480: glide-ng vs. OpenGLide
 
@@ -167,18 +167,18 @@ Measured with `glide3_bench` (`glide-ng 0.9.6`), `GLIDE_NG_CARD_MODEL=voodoo5`, 
 
 | Scene | 1280×1024 AVX2 | 1280×1024 AVX-512 | Delta | 1600×1200 AVX2 | 1600×1200 AVX-512 | Delta |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `fillrate` | 72.9 | **77.9** | +6.9% | 46.5 | **65.7** | +41.3% |
-| `fog` | 72.2 | **72.6** | +0.6% | 48.5 | **62.3** | +28.5% |
-| `multitex` | 63.5 | **78.8** | +24.1% | 58.4 | **76.9** | +31.7% |
-| `stencil` | 135.8 | **181.4** | +33.6% | 124.1 | **175.5** | +41.4% |
-| `ext_combine` | 27.1 | **64.5** | +138.0% | 26.1 | **43.8** | +67.8% |
-| `tbuffer` (4× AA) | 50.8 | **84.7** | +66.7% | 42.3 | **58.1** | +37.4% |
-| **6-Scene Composite GM** | **63.0** | **87.3** | **+38.6%** | **51.2** | **72.1** | **+40.8%** |
+| `fillrate` | 61.9 | **90.9** | +46.8% | 44.2 | **63.8** | +44.3% |
+| `fog` | 65.7 | **89.5** | +36.2% | 48.4 | **63.0** | +30.2% |
+| `multitex` | 76.9 | **105.0** | +36.5% | 52.6 | **77.4** | +47.1% |
+| `stencil` | 183.0 | **240.8** | +31.6% | 119.9 | **176.8** | +47.5% |
+| `ext_combine` | 41.8 | **62.6** | +49.8% | 25.7 | **45.8** | +78.2% |
+| `tbuffer` (4× AA) | 53.6 | **74.5** | +39.0% | 41.5 | **56.9** | +37.1% |
+| **6-Scene Composite GM** | **71.0** | **99.3** | **+39.9%** | **49.3** | **72.4** | **+46.9%** |
 
 ---
 
 ## 4. Choosing the Right Backend
 
-- **Vulkan *(recommended default)***: Fastest overall on discrete GPUs — excels at high resolutions (≥1024×768), 4× Spatial AA / T-Buffer (`tbuffer`), hardware BC1–BC3 (`texfmt`), zero-readback GPU render-to-texture (`rtt`), Early-Z depth rejection, and micro-batch state changes (`state`).
-- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong secondary GPU backend (and fastest on Mesa `radeonsi` 2-CU integrated GPUs in `v0.9.6`) and ideal fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload, zero-copy BGRA texture swizzle, immutable sampler caching, GPU-side RTT blit, and split Early-Z / W-buffer shaders.
-- **Software (`avx2` default, `avx512` on AVX-512 CPUs)**: Ideal when no hardware GPU driver is available, when debugging rendering behavior against a bit-exact reference oracle, or for workloads dominated by synchronous per-frame GPU-to-CPU LFB readbacks (`lfb_read`, such as per-frame depth occlusion queries like *Motorhead* with `ZRead On` or *Pył*'s volumetric flares, or read-modify-write CPU framebuffer blending), where avoiding PCIe readback stalls yields higher throughput (`2,816 FPS` on Zen 4). Most HUD and menu overlays in tested catalog games use LFB *writes* (`lfb`), which Vulkan and OpenGL ES composite directly on GPU without readbacks.
+- **Vulkan *(recommended default)***: Fastest overall on discrete and integrated GPUs — excels at high resolutions (≥1024×768), 4× Spatial AA / T-Buffer (`tbuffer`), hardware BC1–BC3 (`texfmt`), zero-readback GPU render-to-texture (`rtt`), Early-Z depth rejection, and micro-batch state changes (`state`).
+- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong secondary GPU backend and ideal fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload, zero-copy BGRA texture swizzle, immutable sampler caching, GPU-side RTT blit, and split Early-Z / W-buffer shaders.
+- **Software (`avx2` default, `avx512` on AVX-512 CPUs)**: Ideal when no hardware GPU driver is available, when debugging rendering behavior against a bit-exact reference oracle, or for workloads dominated by synchronous per-frame GPU-to-CPU LFB readbacks (`lfb_read`, such as per-frame depth occlusion queries like *Motorhead* with `ZRead On` or *Pył*'s volumetric flares, or read-modify-write CPU framebuffer blending), where avoiding PCIe readback stalls yields higher throughput (`2,063 FPS` on Zen 4). Most HUD and menu overlays in tested catalog games use LFB *writes* (`lfb`), which Vulkan and OpenGL ES composite directly on GPU without readbacks.
