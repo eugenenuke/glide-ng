@@ -55,6 +55,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | :--- | :---: | :--- | :---: | :--- |
 | **[Archimedean Dynasty](./games/archimedean-dynasty/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
 | **[Blood](./games/blood/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
+| **[BugRiders: The Race of Kings](./games/bugriders/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Burnout: Championship Drag Racing](./games/burnout/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Carmageddon](./games/carmageddon/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Carmageddon II: Carpocalypse Now](./games/carmageddon-ii/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
@@ -71,6 +72,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Extreme Assault](./games/extreme-assault/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Formula 1](./games/formula-1/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[FreeSpace 2](./games/freespace-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
+| **[Frogger](./games/frogger/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Grand Theft Auto](./games/gta/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Half-Life](./games/half-life/README.md)** | 1998 | Win32 / Wine (`gldrv/3dfxgl.dll` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Hardwar: The Future Is Greedy](./games/hardwar/README.md)** | 1998 | Win32 / Wine (`glide3x.dll` / `glide2x.dll`) | **Glide 3.x & 2.x** | **Voodoo3 (`3.10` / `2.61`, default)** |
@@ -117,6 +119,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[The Fifth Element](./games/fifth-element/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | **Glide 2.x** | **Voodoo2 (`2.56`)** |
 | **[Slave Zero](./games/slave-zero/README.md)** | 1999 | Win32 / Wine (`3dfx.dll` → `glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** |
 | **[Shadow Warrior](./games/shadow-warrior/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
+| **[Simon the Sorcerer 3D](./games/simon-3d/README.md)** | 2002 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
 | **[Tachyon: The Fringe](./games/tachyon-the-fringe/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
 | **[Tie Break Tennis](./games/tie-break-tennis/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Time Warriors](./games/time-warriors/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
