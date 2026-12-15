@@ -139,7 +139,7 @@ All `640×480` simulation captures showcase the October 1996 **3Dfx `glide.dll`*
 * **`glide-ng` Backend Comparison:** **Vulkan `4× MSAA` (`glide-ng.hq.ini`)**, **OpenGL 3.3 Core / WGL (`opengl_es`)**, and **CPU Software AVX2 `2×2 SSAA` (`glide-ng.software.ini`)** render pixel-consistent sky domes, textured mesas, wireframe MFDs (`F4`), `REAR` mirrors (`F7`), Enhanced Vision wireframes (`w`), and `RGB555` bitmap HUD fonts layered over canopy struts. For the sharpest vintage edges with minimal banding, **`glide-ng.hq.ini`** is recommended.
 
 ### In-Game Notes
-* **Verified Vulkan `4× MSAA` runtime ([`glide-ng.hq.ini`](./glide-ng.hq.ini), `640×480`):** Holds a steady **`60.0 FPS`** VSync-paced frame cadence (`~2.0–2.8 ms` render + `0.3 ms` present) across consecutive missions (`20,271` total frames verified over two full missions with clean shell transitions and zero wrapper warnings or errors).
+* Keep `vsync = true` or `max_fps = 60` (`glide-ng.hq.ini` / `glide-ng.ini`) for steady mission pacing across shell-to-sim transitions.
 * The 1996 3Dfx `MW2.DLL` renders natively at **`640×480`**. Ground texturing switches from bilinear mipmapped tiling to a flat biome color beyond the engine's fixed close-range detail ring—this matches original `SST-1` hardware behavior.
 * Dusk/night worlds (such as `plumscn1` and `goldscn1`) use intentionally low ambient lighting on BattleMech hulls and buildings; bumping `[glide] gamma = 1.3` lifts shadows slightly if the display runs dark.
 

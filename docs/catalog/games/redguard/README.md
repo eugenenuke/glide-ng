@@ -116,7 +116,6 @@ All captures below are taken on the opening sunset ship-deck duel (`RGFX.EXE` vs
 ### Resolution, Gamma, Performance & Cutscene Tuning
 * **Native `800×600`:** `SYSTEM.INI` defaults to `resolution=7` (`640×480`). Under the default `Voodoo2` profile, set `[3dfx]` `resolution=8` in `REDGUARD/SYSTEM.INI` (or `REDGUARD/system.ini`) for native `800×600` without losing fog accuracy or pause-menu snapshots.
 * **Gamma (`1.0` default):** Leaving gamma app-controlled (`gamma = 1.0`) matches DOSBox-X's register-level SST-1 output closely without washing out sunset colors.
-* **Measured Vulkan `800×600` performance:** Active 3D gameplay (`RGFX.EXE`, `>= 500` triangles/frame) runs around `~22–24 FPS` median (`~0.51 ms/frame` wrapper CPU vs. `~43.8 ms/frame` DOSBox XnGine CPU emulation), with zero wrapper bottlenecks during gameplay and occasional `~15–38 ms` texture-upload bursts during scene transitions.
 * **Interlaced Smacker cutscenes:** `SYSTEM.INI` defaults to `smk_interlace=1`, intentionally drawing every second horizontal scanline during `.SMK` playback; set `smk_interlace=0` for solid scanline-doubled FMVs.
 
 ---

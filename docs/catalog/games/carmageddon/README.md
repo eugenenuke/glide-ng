@@ -154,7 +154,7 @@ All captures below are taken on the Maim Street starting grid (`640×480`, `glid
 
 ### Speed & Backend Selection
 * **GPU hosts (`vulkan` / `opengl_es`):** A steady **50–60 FPS** is the recommended target. Because DOSBox's x86 CPU emulation of the BRender software front-end (geometry transform, clipping, physics, and ~633 KB/frame of 2D LFB HUD/Pratcam writes) is the limiting factor rather than `glide-ng`'s GPU renderer, uncapped frame rates (with logging and perf telemetry disabled) can swing widely between **~50 and 150 FPS** depending on scene complexity and feel uneven. Keeping **`max_fps = 60`** (enabled by default in all presets, along with `vsync = true`) delivers smooth, stable frame pacing even with `msaa = 4`.
-* **CPU-only hosts (`software`, AVX2/AVX-512):** Measured on full-detail Maim Street (`memsize = 32`, `YonFactor = 1.0`, `CarSimplificationLevel = 0`, uncapped), `glide-ng` runs **2.35× faster** than DOSBox-X's built-in Software Voodoo at `1×` (**32.9 FPS avg** vs. **~14.0 FPS** on DOSBox-X SW Voodoo; `glide-ng` itself spends only ~5.25 ms/frame while DOSBox guest CPU emulation takes ~24.5 ms/frame), and still **1.86× faster** with `2×2` SSAA enabled (**26.1 FPS avg**).
+* **CPU-only hosts (`software`, AVX2/AVX-512):** Even without a hardware GPU, `glide-ng`'s vectorized CPU Software backend (`glide-ng.software.ini`, `1×` or `2×2` SSAA) is substantially faster than DOSBox-X's built-in low-level Software Voodoo emulation.
 
 ---
 

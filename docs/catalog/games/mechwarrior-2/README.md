@@ -149,7 +149,7 @@ All simulation captures depict *Trials of Grievance* (`Instant Action` Nova / Bl
 * **`plugin/dx5draw.dll` (Direct3D 5 under Wine `wined3d`)** suffers a vertical black scissor/clear artifact slicing across the left quarter of the screen above the target MFD (visible in both cockpit and external views), a jagged horizon fog border, and inferior dithering/filtering compared with Glide 2.x.
 
 ### In-Game Notes
-* **Verified Vulkan `4× MSAA` telemetry ([`glide-ng.hq.ini`](./glide-ng.hq.ini), `640×480`):** Sustained active combat averages **`~384 FPS`** (`217 FPS` 1% low across 34,450 combat frames, ~210 draws/frame, ~573 triangles/frame, 5 write-only HUD LFB uploads/frame, zero LFB readbacks, and zero wrapper warnings/errors). Keep `vsync = true` or `max_fps = 60` for consistent simulation pacing.
+* **Frame pacing:** Keep `vsync = true` or `max_fps = 60` (`glide-ng.hq.ini` / `glide-ng.ini`) for consistent simulation pacing.
 * **Combat Variables (`Options → Combat Variables`) in 3Dfx mode:**
   * **`RESOLUTION` (`320X200`)** and the disabled **`OBJECT TEXTURES`** / **`TERRAIN TEXTURES`** toggles are ignored by `plugin/zglide.dll`, which hardcodes `GR_RESOLUTION_640x480` at both `grSstWinOpen` call sites and always renders with texturing enabled.
   * Set **`DISPLAY DETAIL` → `HIGH`**, **`OBJECT DENSITY` → `HIGH`**, and **`AUTO ADJUST` → `OFF`** so `mercsw.dll` uses maximum 3D draw distance and geometry detail without letting the 1998 auto-adjuster (`AUTADJST.IMT`) scale detail downward.

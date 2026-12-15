@@ -100,10 +100,6 @@ All captures depict the `640×480` main menu, campaign opening (`640×480` acros
 
 ## Visual Quality & Performance Tuning
 
-- **Uncapped Reference Performance (`640×480`, `v3.0BB`, `0R/0W` LFB):**
-  - **Vulkan:** `600.6` median FPS (`1.67 ms` frame time, `2` total PSO builds)
-  - **OpenGL 3.3 Core (WGL):** `499.8` median FPS (`2.00 ms` frame time)
-  - **CPU Software:** `636.1` median FPS (`1.57 ms` frame time)
 - **Scaling & Anti-Aliasing:** All presets enable `presentation_filter = linear` to smooth `640×480` menu typography inside a `1024×768` `gamescope` window, and `no_dither_sub = true` to preserve 24-bit lighting gradients. Use [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`) for crisp 3D unit silhouettes on Vulkan.
 - **High-Resolution Unlocks:** `card_model = Voodoo3` (default) exposes `1152×864`, `1280×960`, `1280×1024`, and `1600×1200` through `grQueryResolutions` alongside Voodoo2's `640×480`–`1024×768` modes.
 

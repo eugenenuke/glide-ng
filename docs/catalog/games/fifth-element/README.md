@@ -20,7 +20,7 @@
 
 Kalisto Entertainment and Activision's 1998 third-person action-adventure *The Fifth Element* (built on Kalisto's *Nightmare Creatures* engine) lets players alternate between Korben Dallas and Leeloo across 16 movie-inspired levels, with Redbook CD-Audio music and a native **3dfx Glide 2.x** path (`PC.EXE` dynamically loading `GLIDE2X.DLL`).
 
-Under `glide-ng`, **all three backends** — Vulkan (`1×` and `4× MSAA`), OpenGL ES / OpenGL 3.3 Core, and CPU Software — run with **zero warnings and zero critical errors** (0.45–1.46 ms average wrapper CPU), reproducing the iconic Multipass menu, Korben's flying taxi rooftops, alpha-blended railings, translucent HUD gauges, force-field glow, and character drop shadows cleanly at `640×480`.
+Under `glide-ng`, **all three backends** — Vulkan (`1×` and `4× MSAA`), OpenGL ES / OpenGL 3.3 Core, and CPU Software — reproduce the iconic Multipass menu, Korben's flying taxi rooftops, alpha-blended railings, translucent HUD gauges, force-field glow, and character drop shadows cleanly at `640×480`.
 
 ---
 
@@ -85,9 +85,20 @@ Optional overrides:
 
 ## Visual Quality & Performance Tuning
 
-| Preset / Backend | Target Use | Notes |
-| :--- | :--- | :--- |
-| **`glide-ng.ini` (Vulkan, `Voodoo2`)** | Default `640×480` play | `0 CRIT / 0 WARN`, 1.46 ms avg wrapper CPU, 8 PSO builds, crisp alpha-blended railings and HUD. |
-| **`glide-ng.hq.ini` (Vulkan, `4× MSAA` + Linear)** | High-quality GPU play | `0 CRIT / 0 WARN`, 1.07 ms avg wrapper CPU; smooths rooftop railing geometry with `4× MSAA` and `no_dither_sub = true`. |
-| **OpenGL ES / WGL 3.3 Core (`--gl`)** | Secondary GPU backend | `0 CRIT / 0 WARN`, 0.45 ms avg wrapper CPU; pixel-identical to Vulkan. |
-| **`glide-ng.software.ini` (CPU Software)** | Pixel-exact reference | `0 CRIT / 0 WARN`, 1.35 ms avg wrapper CPU; pixel-identical to Vulkan and OpenGL ES. |
+* **Fixed `640×480` Glide Output:** `PC.EXE` and `3DSetup.exe` expose `640×480` as the only Glide resolution; use `glide-ng`'s aspect-preserving presentation scaler (`presentation_filter = linear` in `glide-ng.hq.ini`) for smooth fullscreen upscaling.
+* **Anti-Aliasing (`msaa = 4`, `glide-ng.hq.ini`):** Smooths rooftop railing silhouettes and thin geometric edges cleanly without breaking alpha-blended HUD overlays or character drop shadows.
+* **Color & Frame Pacing (`no_dither_sub = true`, `max_fps = 60`):** Removes 16-bit gradient banding on skyboxes and force fields while keeping the engine's internal pacing steady.
+
+---
+
+## Quirks, Known Issues & Controls
+
+### Quirks & Fixes
+* **Empty InstallShield `data1.cab` on retail CD:** Copy the loose files and folders (`PC.EXE`, `3DSetup.exe`, `Game.ini`, `INTRO/`, `MAP0/`–`MAP5/`, `MENU/`, `MOVIES/`, `WAV/`) directly from the CD (handled automatically by `./run.sh install`).
+* **Modern Windows / Wine stability:** Apply `Fifth_Element_Fix.rar` (`PC.EXE`, 808,960 B) to fix NT/XP+ startup crashes while keeping native Glide 2.x support.
+* **Redbook CD-Audio music:** Keep the mixed-mode `.nrg` image mounted via CDEmu so level music streams properly.
+
+### Useful Controls
+* `Arrow Keys` — Move Korben / Leeloo
+* `Ctrl` / `Space` — Action / Jump
+* `Esc` — Pause / Multipass menu

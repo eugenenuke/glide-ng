@@ -131,7 +131,6 @@ All captures below are native `640×480` frames from *Pył* running inside patch
 
 ### Performance Notes
 * **Typical play (`~50–60 FPS`) vs. heavy scenes (`~15 FPS` dips):** Standard corridor exploration runs smoothly closer to **`50–60 FPS`**. Scenes combining volumetric lamp flares, smoke particles, flickering lights, and the active sniper scope (`~1,800–2,400` triangles/frame, `~48–61` `AUXBUFFER` depth reads/frame, plus sniper-scope color readbacks) can drop to **`~15 FPS`** across all `glide-ng` backends (`vulkan`, `opengl_es`, and `software`). In those scenes, DOSBox's CPU emulation time (game logic, Glide pass-through, and per-frame readbacks) exceeds `~33.3 ms`, causing *Pył*'s quantized internal frame timer to step down from `30 Hz` to `15 Hz`.
-* **CPU-only hosts (`software`):** Measured during `PLAT1` starting corridor gameplay under AVX2 (`1×`), wrapper rasterization CPU cost averages **`~4.95 ms/frame`** (`~2.1 ms` draw, zero LFB write-stall during 3D play).
 * **DOSBox Staging software Voodoo:** Built-in low-level software Voodoo emulation in DOSBox Staging is too slow for an enjoyable experience in *Pył*; use Glide pass-through to `glide-ng` instead.
 
 ---

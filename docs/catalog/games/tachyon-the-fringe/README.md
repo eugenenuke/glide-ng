@@ -80,12 +80,8 @@ All captures depict the `1024×768` title menu, the `1024×768 4× MSAA` Vulkan 
 
 ## Visual Quality & Performance Tuning
 
-- **Reference Performance (`1024×768`, `0` LFB reads, locked `50.0 FPS` internal engine cap):**
-  - **Vulkan (1×):** `49.9` median FPS (`19.93 ms` frame time, `3.47 ms` wrapper, `11` total PSO builds)
-  - **Vulkan HQ (`4× MSAA`):** `50.0` median FPS (`19.95 ms` frame time, `3.29 ms` wrapper, `11` total PSO builds)
-  - **OpenGL 3.3 Core (WGL):** `49.9` median FPS (`19.93 ms` frame time, `1.93 ms` wrapper)
-  - **CPU Software (`1024×768`, AVX-512):** `45.8` median FPS (`21.26 ms` frame time, `11.90 ms` wrapper)
-- **Anti-Aliasing:** [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `no_dither_sub = true`, `presentation_filter = linear`, `win32_overlay = false`) sharpens spacecraft wings, station trusses, and HUD vector rings with zero frame-rate penalty.
+- **Internal `50 FPS` Cap:** *Tachyon: The Fringe* caps 3D space flight internally to `50 FPS`; leave `max_fps` commented out (or use VSync) to avoid dual-limiter jitter.
+- **Anti-Aliasing:** [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `no_dither_sub = true`, `presentation_filter = linear`, `win32_overlay = false`) sharpens spacecraft wings, station trusses, and HUD vector rings cleanly.
 
 ---
 

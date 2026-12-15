@@ -53,6 +53,19 @@ REQUIRED_H2 = [
 FORBIDDEN_PATH_RE = re.compile(
     r"(?:build_release/|build/(?:dos|lib|win32)/|draft launcher preset|/home/|/Users/|C:\\Users\\)"
 )
+FORBIDDEN_TELEMETRY_RE = re.compile(
+    r"(?:"
+    r"\b\d+\s*(?:CRIT|WARN)\b|"
+    r"\bCRIT\s*/\s*WARN\b|"
+    r"Verified Test Matrix|"
+    r"wrapper CPU|avg wrapper|ms wrapper|"
+    r"median FPS|avg FPS|1% low|\bp(?:50|95|99)\s*=|"
+    r"PSO builds?|total PSO|"
+    r"Measured (?:Vulkan|throughput|performance)|"
+    r"Reference Performance|"
+    r"Verified Vulkan [^|\n]*telemetry"
+    r")"
+)
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 
 
@@ -111,6 +124,14 @@ class CatalogDocsLintTests(unittest.TestCase):
             for m in FORBIDDEN_PATH_RE.finditer(txt):
                 line_no = txt.count("\n", 0, m.start()) + 1
                 errors.append(f"{slug}:{line_no}: forbidden pattern '{m.group(0)}'")
+
+            # 3b. Forbidden per-run log counts / wrapper telemetry / benchmark dumps
+            for m in FORBIDDEN_TELEMETRY_RE.finditer(txt):
+                line_no = txt.count("\n", 0, m.start()) + 1
+                errors.append(
+                    f"{slug}:{line_no}: forbidden log/telemetry dump '{m.group(0)}' "
+                    "(keep game cards focused on player-facing setup & tuning)"
+                )
 
             # 4. Relative Markdown link resolution
             for m in MD_LINK_RE.finditer(txt):

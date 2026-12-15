@@ -125,7 +125,6 @@ All captures below compare native *Shadow Warrior* (`v1.2`, 3dfx patch `v1.1`) u
 * **Live filtering toggle:** Press **`Alt+B`** (bilinear smooth) or **`Alt+P`** (pixelated point-sampled) in-game.
 
 ### Performance Notes
-* **Measured throughput (`vulkan` `1×` uncapped):** Active 3D gameplay averages **~113 FPS median** (`~72 FPS` p10, `~177 FPS` p90) with **`~0.51 ms/frame`** wrapper CPU overhead (`0` LFB reads/writes, `4` total PSOs). Occasional `~3–4 ms` wrapper CPU spikes correspond to Build Engine TMU texture-cache rotations and still maintain `55–70 FPS`.
 * **Heavy palette/fog state stream:** Every 3dfx frame swaps 256-entry `P_8` shade palettes (`grTexDownloadTable`), distance fog colors (`grFogColorValue`), and texture binds across hundreds of sector spans — no mid-frame LFB locks are needed in 3D view.
 * **First-run texture caching:** On first boot, `SW3DFX.EXE` converts tiles on disk into **`TX3DFX\*.3DF`** and intro movies into **`ANIM*\`**. Subsequent launches load directly from the cached `.3DF` files. Wait until conversion finishes before closing DOSBox; if interrupted mid-write, delete **`TX3DFX\`** and restart so it rebuilds cleanly.
 

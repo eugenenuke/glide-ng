@@ -20,7 +20,7 @@
 
 Ubisoft's 1999 3D platformer *Rayman 2: The Great Escape* uses a modular graphics plugin architecture configured via `GXSetup.exe` and `C:\windows\UbiSoft\Ubi.ini` (`Dll/GliVd1vf.dll` → `glide2x.dll` for 3dfx Glide 2.x, and `Dll/GliDX6vf.dll` for Direct3D 6).
 
-Under `glide-ng`, all three backends (Vulkan, OpenGL 3.3 Core WGL, and CPU Software) lock cleanly at the game's internal `63.0 FPS` (`15.88 ms`) pacing with zero LFB reads and minimal PSO compilation (`4` PSO builds total on Vulkan).
+Under `glide-ng`, all three backends (Vulkan, OpenGL 3.3 Core WGL, and CPU Software) run smoothly at the game's internal `63 FPS` pacing with full visual parity.
 
 ---
 
@@ -87,11 +87,8 @@ All captures depict the `800×600` waterfall menu, the `1280×1024 4× MSAA` Vul
 
 ## Visual Quality & Performance Tuning
 
-- **Locked `63.0 FPS` Reference Performance (`800×600`, `0` LFB reads):**
-  - **Vulkan:** `63.0` median FPS (`15.88 ms` frame time, `0.19 ms` present, `4` total PSO builds)
-  - **OpenGL 3.3 Core (WGL):** `63.0` median FPS (`15.88 ms` frame time, `0.21 ms` present)
-  - **CPU Software:** `63.0` median FPS (`15.88 ms` frame time, `0.37 ms` present)
-- **Anti-Aliasing:** [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `no_dither_sub = true`, `presentation_filter = linear`) cleans up foliage and character silhouettes with plenty of GPU headroom.
+- **Internal `63 FPS` Pacing:** *Rayman 2* caps itself internally to ~63 FPS; avoid setting `max_fps = 60` onto the same tick (leave `max_fps` commented out or use VSync) to prevent dual-limiter cadence jitter.
+- **Anti-Aliasing:** [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`msaa = 4`, `no_dither_sub = true`, `presentation_filter = linear`) cleans up foliage and character silhouettes cleanly.
 
 ---
 
