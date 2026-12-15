@@ -1531,6 +1531,384 @@ static C211Status t_gu_alpha_source_all(C211Ctx* ctx) {
   return C211_PASS;
 }
 
+/* 31. depth.bias_and_compare_modes: grDepthBiasLevel, grDepthBufferFunction, grDepthMask */
+static C211Status t_depth_bias_compare(C211Ctx* ctx) {
+  uint16_t px_mask = 0, px_bias = 0, px_eq = 0, px_never = 0;
+
+  reset_state();
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  guColorCombineFunction(GR_COLORCOMBINE_CCRGB);
+
+  /* 1. Depth mask OFF: Red at Z=10000 does NOT write depth, so Green at Z=20000 still passes LESS against 0xFFFF */
+  grDepthMask(FXFALSE);
+  grConstantColorValue(0xFFFF0000u);
+  draw_quad(20, 20, 60, 60, 10000.0f, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDepthMask(FXTRUE);
+  grConstantColorValue(0xFF00FF00u);
+  draw_quad(20, 20, 60, 60, 20000.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+
+  /* 2. Depth bias: Red at Z=20000, then Blue at Z=20000 with negative bias (-1000) passes LESS */
+  grConstantColorValue(0xFFFF0000u);
+  draw_quad(80, 20, 120, 60, 20000.0f, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDepthBiasLevel(-1000);
+  grConstantColorValue(0xFF0000FFu);
+  draw_quad(80, 20, 120, 60, 20000.0f, 1.0f, 0, 0, 255, 255, 0, 0, 0, 0);
+  grDepthBiasLevel(0);
+
+  /* 3. GR_CMP_EQUAL: Red at Z=15000, then Yellow at Z=15000 passes EQUAL */
+  grConstantColorValue(0xFFFF0000u);
+  draw_quad(140, 20, 180, 60, 15000.0f, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDepthBufferFunction(GR_CMP_EQUAL);
+  grConstantColorValue(0xFFFFFF00u);
+  draw_quad(140, 20, 180, 60, 15000.0f, 1.0f, 255, 255, 0, 255, 0, 0, 0, 0);
+
+  /* 4. GR_CMP_NEVER: Green at Z=1000 rejected against Red at Z=15000 */
+  grDepthBufferFunction(GR_CMP_LESS);
+  grConstantColorValue(0xFFFF0000u);
+  draw_quad(200, 20, 240, 60, 15000.0f, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+  grDepthBufferFunction(GR_CMP_NEVER);
+  grConstantColorValue(0xFF00FF00u);
+  draw_quad(200, 20, 240, 60, 1000.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+
+  if (!read_bb_px(ctx, 40, 40, &px_mask) ||
+      !read_bb_px(ctx, 100, 40, &px_bias) ||
+      !read_bb_px(ctx, 160, 40, &px_eq) ||
+      !read_bb_px(ctx, 220, 40, &px_never)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px_mask);
+  sig_mix(ctx, (uint32_t)px_bias);
+  sig_mix(ctx, (uint32_t)px_eq);
+  sig_mix(ctx, (uint32_t)px_never);
+
+  if (!near565(px_mask, 0, 255, 0, 12) ||
+      !near565(px_bias, 0, 0, 255, 12) ||
+      !near565(px_eq, 255, 255, 0, 12) ||
+      !near565(px_never, 255, 0, 0, 12)) {
+    set_detail(ctx, "mask=0x%04x(G) bias=0x%04x(B) eq=0x%04x(Y) never=0x%04x(R)",
+               (unsigned)px_mask, (unsigned)px_bias,
+               (unsigned)px_eq, (unsigned)px_never);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "depthMask=OFF, bias=-1000, EQUAL, NEVER verified");
+  return C211_PASS;
+}
+
+/* 32. alpha.blend_modes_and_test: additive/multiplicative blends & alpha test */
+static C211Status t_alpha_blend_modes_test(C211Ctx* ctx) {
+  uint16_t px_add = 0, px_mul = 0, px_pass = 0, px_fail = 0;
+
+  reset_state();
+  grBufferClear(0x000000FFu, 0, 0xFFFFu); /* Blue bg */
+  guColorCombineFunction(GR_COLORCOMBINE_CCRGB);
+  grAlphaCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                 GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+
+  /* 1. Additive (ONE, ONE): Red + Blue = Magenta */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grConstantColorValue(0xFFFF0000u);
+  draw_quad(20, 20, 60, 60, 0.0f, 1.0f, 255, 0, 0, 255, 0, 0, 0, 0);
+
+  /* 2. Multiplicative (DST_COLOR, ZERO): White(255,255,255) -> 50% Red(128,0,0) * White(255,255,255) = (128,0,0) */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grConstantColorValue(0xFFFFFFFFu);
+  draw_quad(80, 20, 120, 60, 0.0f, 1.0f, 255, 255, 255, 255, 0, 0, 0, 0);
+  grAlphaBlendFunction(GR_BLEND_DST_COLOR, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grConstantColorValue(0xFF800000u);
+  draw_quad(80, 20, 120, 60, 0.0f, 1.0f, 128, 0, 0, 255, 0, 0, 0, 0);
+
+  /* 3. Alpha test GREATER ref=128: a=200 passes (Green), a=64 rejected (stays Blue) */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+  grAlphaTestFunction(GR_CMP_GREATER);
+  grAlphaTestReferenceValue(128);
+  grConstantColorValue(0xC800FF00u);
+  draw_quad(140, 20, 180, 60, 0.0f, 1.0f, 0, 255, 0, 200, 0, 0, 0, 0);
+  grConstantColorValue(0x4000FF00u);
+  draw_quad(200, 20, 240, 60, 0.0f, 1.0f, 0, 255, 0, 64, 0, 0, 0, 0);
+
+  if (!read_bb_px(ctx, 40, 40, &px_add) ||
+      !read_bb_px(ctx, 100, 40, &px_mul) ||
+      !read_bb_px(ctx, 160, 40, &px_pass) ||
+      !read_bb_px(ctx, 220, 40, &px_fail)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px_add);
+  sig_mix(ctx, (uint32_t)px_mul);
+  sig_mix(ctx, (uint32_t)px_pass);
+  sig_mix(ctx, (uint32_t)px_fail);
+
+  if (!near565(px_add, 255, 0, 255, 14) ||
+      !near565(px_mul, 128, 0, 0, 16) ||
+      !near565(px_pass, 0, 255, 0, 14) ||
+      !near565(px_fail, 0, 0, 255, 14)) {
+    set_detail(ctx, "add=0x%04x(M) mul=0x%04x(128,0,0) pass=0x%04x(G) fail=0x%04x(B)",
+               (unsigned)px_add, (unsigned)px_mul,
+               (unsigned)px_pass, (unsigned)px_fail);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "additive, DST_COLOR mul, and alpha-test GREATER(128) verified");
+  return C211_PASS;
+}
+
+/* 33. tex.alpha_formats_and_clamp: ARGB4444, ARGB1555, INTENSITY_8 & asymmetric S/T clamp */
+static C211Status t_tex_alpha_clamp(C211Ctx* ctx) {
+  static uint16_t tex4444[8 * 8];
+  static uint16_t tex1555[8 * 8];
+  static uint8_t  texi8[8 * 8];
+  static uint16_t tex_cl[8 * 8];
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px4444 = 0, px1555_a = 0, px1555_b = 0, pxi8 = 0, px_cl_s = 0, px_wr_t = 0;
+  int i, x, y;
+
+  reset_state();
+  grBufferClear(0x000000FFu, 0, 0xFFFFu); /* Blue bg */
+  guColorCombineFunction(GR_COLORCOMBINE_DECAL_TEXTURE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+  grAlphaCombine(GR_COMBINE_FUNCTION_SCALE_OTHER, GR_COMBINE_FACTOR_ONE,
+                 GR_COMBINE_LOCAL_NONE, GR_COMBINE_OTHER_TEXTURE, FXFALSE);
+  grAlphaBlendFunction(GR_BLEND_SRC_ALPHA, GR_BLEND_ONE_MINUS_SRC_ALPHA,
+                       GR_BLEND_ONE, GR_BLEND_ZERO);
+
+  /* 1. ARGB_4444: 50% Red (0x8F00) over Blue -> ~(128,0,127) */
+  for (i = 0; i < 64; ++i) tex4444[i] = 0x8F00u;
+  ti.smallLod = GR_LOD_8; ti.largeLod = GR_LOD_8;
+  ti.aspectRatio = GR_ASPECT_1x1; ti.format = GR_TEXFMT_ARGB_4444; ti.data = tex4444;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  draw_quad(20, 20, 60, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 255.0f);
+
+  /* 2. ARGB_1555: left half opaque Green (0x83E0), right half transparent Red (0x7C00) */
+  for (y = 0; y < 8; ++y) {
+    for (x = 0; x < 4; ++x) tex1555[y * 8 + x] = 0x83E0u;
+    for (x = 4; x < 8; ++x) tex1555[y * 8 + x] = 0x7C00u;
+  }
+  ti.format = GR_TEXFMT_ARGB_1555; ti.data = tex1555;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  draw_quad(80, 20, 140, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 255.0f);
+
+  /* 3. INTENSITY_8: 0xC0 -> gray ~(192,192,192) opaque */
+  grAlphaBlendFunction(GR_BLEND_ONE, GR_BLEND_ZERO, GR_BLEND_ONE, GR_BLEND_ZERO);
+  for (i = 0; i < 64; ++i) texi8[i] = 0xC0u;
+  ti.format = GR_TEXFMT_INTENSITY_8; ti.data = texi8;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  draw_quad(160, 20, 200, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 255.0f);
+
+  /* 4. Asymmetric S=CLAMP, T=WRAP:
+   * Top-left (s<0.5,t<0.5)=Red, top-right=Green, bottom-left=Blue, bottom-right=Yellow.
+   * Sample at (s=1.25, t=0.25) -> S clamps to right (Green);
+   * Sample at (s=0.25, t=1.25) -> T wraps to top (Red). */
+  for (y = 0; y < 8; ++y) {
+    for (x = 0; x < 8; ++x) {
+      if (y < 4) tex_cl[y * 8 + x] = (x < 4) ? 0xF800u : 0x07E0u;
+      else       tex_cl[y * 8 + x] = (x < 4) ? 0x001Fu : 0xFFE0u;
+    }
+  }
+  ti.format = GR_TEXFMT_RGB_565; ti.data = tex_cl;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexClampMode(GR_TMU0, GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_WRAP);
+  draw_quad(220, 20, 260, 60, 0, 1.0f, 255, 255, 255, 255,
+            320.0f, 64.0f, 320.0f, 64.0f);  /* s=1.25 (clamps->Green), t=0.25 */
+  draw_quad(280, 20, 320, 60, 0, 1.0f, 255, 255, 255, 255,
+            64.0f, 320.0f, 64.0f, 320.0f);  /* s=0.25, t=1.25 (wraps->Red) */
+
+  if (!read_bb_px(ctx, 40, 40, &px4444) ||
+      !read_bb_px(ctx, 95, 40, &px1555_a) ||
+      !read_bb_px(ctx, 125, 40, &px1555_b) ||
+      !read_bb_px(ctx, 180, 40, &pxi8) ||
+      !read_bb_px(ctx, 240, 40, &px_cl_s) ||
+      !read_bb_px(ctx, 300, 40, &px_wr_t)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px4444);
+  sig_mix(ctx, (uint32_t)px1555_a);
+  sig_mix(ctx, (uint32_t)px1555_b);
+  sig_mix(ctx, (uint32_t)pxi8);
+  sig_mix(ctx, (uint32_t)px_cl_s);
+  sig_mix(ctx, (uint32_t)px_wr_t);
+
+  if (!near565(px4444, 136, 0, 119, 24) ||
+      !near565(px1555_a, 0, 255, 0, 14) ||
+      !near565(px1555_b, 0, 0, 255, 14) ||
+      !near565(pxi8, 192, 192, 192, 16) ||
+      !near565(px_cl_s, 0, 255, 0, 14) ||
+      !near565(px_wr_t, 255, 0, 0, 14)) {
+    set_detail(ctx, "4444=0x%04x 1555=(0x%04x,0x%04x) i8=0x%04x clS=0x%04x wrT=0x%04x",
+               (unsigned)px4444, (unsigned)px1555_a, (unsigned)px1555_b,
+               (unsigned)pxi8, (unsigned)px_cl_s, (unsigned)px_wr_t);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "ARGB4444, ARGB1555, INTENSITY_8 & S=CLAMP/T=WRAP verified");
+  return C211_PASS;
+}
+
+/* 34. tex.ncc_and_mipmap_disable: YIQ_422 NCC0 decode & GR_MIPMAP_DISABLE */
+static C211Status t_tex_ncc_and_mip_disable(C211Ctx* ctx) {
+  static uint8_t  tex_yiq[8 * 8];
+  static uint16_t mip_buf[16 * 16 + 8 * 8 + 4 * 4];
+  GuNccTable ncc;
+  GrTexInfo ti;
+  FxU32 addr = grTexMinAddress(GR_TMU0);
+  uint16_t px_ncc = 0, px_dis = 0;
+  int i;
+
+  reset_state();
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  guColorCombineFunction(GR_COLORCOMBINE_DECAL_TEXTURE);
+  grTexCombine(GR_TMU0, GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+               GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE, FXFALSE, FXFALSE);
+
+  /* 1. YIQ_422 with NCC0 table: Y[1]=200, I[0]=(0,0,0), Q[0]=(0,0,0) -> gray ~(200,200,200).
+   * Packed 2x4-bit Y, 2-bit I, 2-bit Q: texel = (1 << 4) = 0x10 -> Y=yRGB[1]=200, I=0, Q=0. */
+  memset(&ncc, 0, sizeof(ncc));
+  ncc.yRGB[1] = 200;
+  ncc.packed_data[0] = (FxU32)200 << 8; /* yRGB[0..3] packed in bytes 0..3 */
+  grTexDownloadTable(GR_TMU0, GR_TEXTABLE_NCC0, &ncc);
+  for (i = 0; i < 64; ++i) tex_yiq[i] = 0x10u;
+  ti.smallLod = GR_LOD_8; ti.largeLod = GR_LOD_8;
+  ti.aspectRatio = GR_ASPECT_1x1; ti.format = GR_TEXFMT_YIQ_422; ti.data = tex_yiq;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  draw_quad(20, 20, 60, 60, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 255.0f);
+
+  /* 2. GR_MIPMAP_DISABLE: LOD16=Red, LOD8=Green, LOD4=Blue; draw at 4x4 (4:1 min) -> must sample LOD16 (Red) */
+  for (i = 0; i < 256; ++i) mip_buf[i] = 0xF800u;
+  for (i = 0; i < 64;  ++i) mip_buf[256 + i] = 0x07E0u;
+  for (i = 0; i < 16;  ++i) mip_buf[256 + 64 + i] = 0x001Fu;
+  ti.largeLod = GR_LOD_16; ti.smallLod = GR_LOD_4;
+  ti.aspectRatio = GR_ASPECT_1x1; ti.format = GR_TEXFMT_RGB_565; ti.data = mip_buf;
+  grTexDownloadMipMap(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexSource(GR_TMU0, addr, GR_MIPMAPLEVELMASK_BOTH, &ti);
+  grTexMipMapMode(GR_TMU0, GR_MIPMAP_DISABLE, FXFALSE);
+  draw_quad(100, 20, 104, 24, 0, 1.0f, 255, 255, 255, 255, 0, 0, 255.0f, 255.0f);
+
+  if (!read_bb_px(ctx, 40, 40, &px_ncc) ||
+      !read_bb_px(ctx, 102, 22, &px_dis)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px_ncc);
+  sig_mix(ctx, (uint32_t)px_dis);
+
+  if (!near565(px_ncc, 200, 200, 200, 20) ||
+      !near565(px_dis, 255, 0, 0, 14)) {
+    set_detail(ctx, "ncc=0x%04x(gray~200) mipDisable=0x%04x(Red)",
+               (unsigned)px_ncc, (unsigned)px_dis);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "YIQ_422 NCC0 decode and GR_MIPMAP_DISABLE verified");
+  return C211_PASS;
+}
+
+/* 35. lfb.write_modes_565_depth_and_1555: 565_DEPTH aux commit, 1555, and 8888 */
+static C211Status t_lfb_565_depth_and_1555(C211Ctx* ctx) {
+  uint32_t* w32;
+  uint16_t* w16;
+  uint16_t px_rej = 0, px_pass = 0, px_1555 = 0, px_8888 = 0;
+  int x, y;
+
+  reset_state();
+  grDepthMask(FXTRUE);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+
+  /* 1. 565_DEPTH: upper 16 bits Z=0x4000, lower 16 bits RGB565 Red (0xF800) */
+  grLfbBegin();
+  grLfbBypassMode(GR_LFBBYPASS_ENABLE);
+  grLfbOrigin(GR_ORIGIN_UPPER_LEFT);
+  grLfbWriteMode(GR_LFBWRITEMODE_565_DEPTH);
+  w32 = (uint32_t*)grLfbGetWritePtr(GR_BUFFER_BACKBUFFER);
+  if (!w32) { grLfbEnd(); set_detail(ctx, "null 565_DEPTH ptr"); return C211_FAIL; }
+  for (y = 40; y < 80; ++y) {
+    for (x = 40; x < 80; ++x) {
+      w32[y * 1024 + x] = (0x4000u << 16) | 0xF800u;
+    }
+  }
+  grLfbEnd();
+
+  /* Verify depth committed: Z=32768 (>0x4000) rejected on left, Z=8192 (<0x4000) passes on right */
+  grDepthBufferMode(GR_DEPTHBUFFER_ZBUFFER);
+  grDepthBufferFunction(GR_CMP_LESS);
+  guColorCombineFunction(GR_COLORCOMBINE_CCRGB);
+  grConstantColorValue(0xFF00FF00u);
+  draw_quad(40, 40, 60, 80, 32768.0f, 1.0f, 0, 255, 0, 255, 0, 0, 0, 0);
+  grConstantColorValue(0xFF0000FFu);
+  draw_quad(60, 40, 80, 80, 8192.0f, 1.0f, 0, 0, 255, 255, 0, 0, 0, 0);
+
+  /* 2. GR_LFBWRITEMODE_1555: Green (0x83E0) */
+  grLfbBegin();
+  grLfbWriteMode(GR_LFBWRITEMODE_1555);
+  w16 = (uint16_t*)grLfbGetWritePtr(GR_BUFFER_BACKBUFFER);
+  if (!w16) { grLfbEnd(); return C211_FAIL; }
+  w16[50 * 1024 + 120] = 0x83E0u;
+  grLfbEnd();
+
+  /* 3. GR_LFBWRITEMODE_8888: Cyan (0xFF00FFFF) */
+  grLfbBegin();
+  grLfbWriteMode(GR_LFBWRITEMODE_8888);
+  w32 = (uint32_t*)grLfbGetWritePtr(GR_BUFFER_BACKBUFFER);
+  if (!w32) { grLfbEnd(); return C211_FAIL; }
+  w32[50 * 1024 + 160] = 0xFF00FFFFu;
+  grLfbEnd();
+
+  if (!read_bb_px(ctx, 50, 60, &px_rej) ||
+      !read_bb_px(ctx, 70, 60, &px_pass) ||
+      !read_bb_px(ctx, 120, 50, &px_1555) ||
+      !read_bb_px(ctx, 160, 50, &px_8888)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px_rej);
+  sig_mix(ctx, (uint32_t)px_pass);
+  sig_mix(ctx, (uint32_t)px_1555);
+  sig_mix(ctx, (uint32_t)px_8888);
+
+  if (!near565(px_rej, 255, 0, 0, 12) ||
+      !near565(px_pass, 0, 0, 255, 12) ||
+      !near565(px_1555, 0, 255, 0, 14) ||
+      !near565(px_8888, 0, 255, 255, 14)) {
+    set_detail(ctx, "565D=(0x%04x(R),0x%04x(B)) 1555=0x%04x(G) 8888=0x%04x(C)",
+               (unsigned)px_rej, (unsigned)px_pass,
+               (unsigned)px_1555, (unsigned)px_8888);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "565_DEPTH aux commit, 1555, and 8888 LFB writes verified");
+  return C211_PASS;
+}
+
+/* 36. raster.origin_lower_left_and_cc4: grSstOrigin(LOWER_LEFT) & grConstantColorValue4 */
+static C211Status t_raster_origin_ll_cc4(C211Ctx* ctx) {
+  uint16_t px_ll = 0, px_ul = 0;
+
+  reset_state();
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  grSstOrigin(GR_ORIGIN_LOWER_LEFT);
+  guColorCombineFunction(GR_COLORCOMBINE_CCRGB);
+  grConstantColorValue4(255.0f, 0.0f, 255.0f, 255.0f); /* Cyan via float4 */
+  /* Draw at y=[40..80] in LOWER_LEFT -> screen UL y=[400..440] */
+  draw_quad(40, 40, 80, 80, 0.0f, 1.0f, 0, 255, 255, 255, 0, 0, 0, 0);
+  grSstOrigin(GR_ORIGIN_UPPER_LEFT);
+
+  if (!read_bb_px(ctx, 60, 420, &px_ll) ||
+      !read_bb_px(ctx, 60, 60, &px_ul)) {
+    return C211_FAIL;
+  }
+  sig_mix(ctx, (uint32_t)px_ll);
+  sig_mix(ctx, (uint32_t)px_ul);
+
+  if (!near565(px_ll, 0, 255, 255, 14) || !near565(px_ul, 0, 0, 0, 8)) {
+    set_detail(ctx, "ll(60,420)=0x%04x(Cyan) ul(60,60)=0x%04x(Black)",
+               (unsigned)px_ll, (unsigned)px_ul);
+    return C211_FAIL;
+  }
+  set_detail(ctx, "grSstOrigin(LOWER_LEFT) and grConstantColorValue4 verified");
+  return C211_PASS;
+}
+
 static const C211TestCase kTests[] = {
   { "lfb.readback_preflight",  "lfb",     "Preflight 1024-stride LFB readback gate",
     "grBufferClear(0x00FF00FF) reads back magenta via grLfbGetReadPtr(BACKBUFFER) at 1024-pixel stride",
@@ -1624,7 +2002,25 @@ static const C211TestCase kTests[] = {
     "Glide 2.11 Ref Manual (grTexDownloadMipMap, grTexDownloadTable)", 1, t_tex_formats_pal },
   { "tex.filter_clamp_mipmap", "tex",     "GR_MIPMAP_NEAREST 1:1/4:1 & LOD bias",
     "GR_MIPMAP_NEAREST selects LOD16 at 1:1, LOD4 at 4:1, and LOD4 with +2.0 LOD bias",
-    "Glide 2.11 Ref Manual (grTexMipMapMode, grTexLodBiasValue)", 1, t_tex_filter_mip }
+    "Glide 2.11 Ref Manual (grTexMipMapMode, grTexLodBiasValue)", 1, t_tex_filter_mip },
+  { "depth.bias_and_compare_modes", "depth", "grDepthBiasLevel, grDepthBufferFunction & grDepthMask",
+    "grDepthMask(FXFALSE) preserves depth, bias=-1000 passes LESS, EQUAL passes same Z, NEVER rejects",
+    "Glide 2.11 Ref Manual (grDepthBiasLevel, grDepthBufferFunction, grDepthMask)", 1, t_depth_bias_compare },
+  { "alpha.blend_modes_and_test", "alpha", "Additive, DST_COLOR mul & alpha-test GREATER",
+    "Additive (ONE,ONE), multiplicative (DST_COLOR,ZERO), and grAlphaTestFunction(GREATER,128) match spec",
+    "Glide 2.11 Ref Manual (grAlphaBlendFunction, grAlphaTestFunction)", 1, t_alpha_blend_modes_test },
+  { "tex.alpha_formats_and_clamp", "tex", "ARGB4444, ARGB1555, INTENSITY_8 & asymmetric S/T clamp",
+    "ARGB4444/ARGB1555/INTENSITY_8 decode accurately and S=CLAMP/T=WRAP behave independently",
+    "Glide 2.11 Ref Manual (GrTextureFormat_t, grTexClampMode)", 1, t_tex_alpha_clamp },
+  { "tex.ncc_and_mipmap_disable", "tex", "YIQ_422 NCC0 table decode & GR_MIPMAP_DISABLE",
+    "GR_TEXFMT_YIQ_422 decodes via GR_TEXTABLE_NCC0 and GR_MIPMAP_DISABLE forces largeLod at 4:1",
+    "Glide 2.11 Ref Manual (GR_TEXFMT_YIQ_422, GR_MIPMAP_DISABLE)", 1, t_tex_ncc_and_mip_disable },
+  { "lfb.write_modes_565_depth_and_1555", "lfb", "565_DEPTH aux commit, 1555 & 8888 LFB writes",
+    "GR_LFBWRITEMODE_565_DEPTH commits upper-16 Z to aux buffer; 1555 and 8888 convert accurately",
+    "Glide 2.11 Ref Manual (grLfbWriteMode)", 1, t_lfb_565_depth_and_1555 },
+  { "raster.origin_lower_left_and_cc4", "raster", "grSstOrigin(LOWER_LEFT) & grConstantColorValue4",
+    "GR_ORIGIN_LOWER_LEFT flips triangle Y coordinates and grConstantColorValue4 sets float ARGB",
+    "Glide 2.11 Ref Manual (grSstOrigin, grConstantColorValue4)", 1, t_raster_origin_ll_cc4 }
 };
 
 /* =========================================================================

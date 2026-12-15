@@ -474,7 +474,22 @@ static const ConfSpecEntry kTestSpecs[] = {
     "3dfx VSA-100 FOGCOORD extension spec; h5/glide3/tests/test34.c" },
   { "ext.vsa100_palette6666",
     "GR_TEXFMT_P_8_6666_EXT + GR_TEXTABLE_PALETTE_6666_EXT decodes 256-entry RGBA6666 translucent & opaque palette indices",
-    "3dfx VSA-100 PALETTE6666 extension spec" }
+    "3dfx VSA-100 PALETTE6666 extension spec" },
+  { "ext.vsa100_dxt1_alpha_cutout",
+    "GR_TEXFMT_ARGB_CMP_DXT1 with c0<=c1 decodes index 1 as opaque color and index 3 as transparent cutout",
+    "3dfx VSA-100 TEXFMT extension spec; S3TC BC1 1-bit alpha mode" },
+  { "ext.vsa100_stencil_ops_all",
+    "grStencilOpExt INCR_CLAMP/DECR_CLAMP/INVERT+mask and zfail depth-fail stencil replacement match VSA-100 spec",
+    "3dfx VSA-100 PIXEXT Stencil extension spec; h5/glide3/src/distate.c" },
+  { "ext.vsa100_combine_ext_tmu_ccolor",
+    "grConstantColorValueExt + grTexColorCombineExt(GR_CMBX_TMU_CCOLOR) and grColorCombineExt(invert=FXTRUE) match spec",
+    "3dfx VSA-100 COMBINE extension spec; h5/glide3/src/distate.c" },
+  { "ext.vsa100_texuma_and_large_1024",
+    "GR_TEXTURE_UMA_EXT and GR_LOD_LOG2_1024 upload and sample a 1024x1024 RGB565 texture accurately",
+    "3dfx VSA-100 TEXUMA & Large Texture spec (512..2048 LODs)" },
+  { "ext.vsa100_texturebuffer_rtt_ll",
+    "GR_BUFFER_TEXTUREBUFFER_EXT renders top/bottom colored halves and preserves orientation when sampled back",
+    "3dfx VSA-100 TEXTUREBUFFER extension spec; h5/glide3/src/gglide.c" }
 };
 
 void conf_lookup_test_spec(const char* id, const char** out_expected,
