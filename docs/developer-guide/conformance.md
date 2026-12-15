@@ -72,24 +72,24 @@ python3 scripts/run_conformance_matrix.py --timeout=45 --out-md conformance_matr
 
 ## 3. Test Suite Catalog & Public API Coverage
 
-The suite contains **78 tests** for Glide 2.x and **87 tests** for Glide 3.x organized across 11 suites:
+The suite contains **37 tests** for Glide 2.11, **126 tests** for Glide 2.x, and **139 tests** for Glide 3.x organized across 11 suites:
 
 - **Preflight Gate (`lfb.readback_preflight`):** Verifies backbuffer LFB readback before running pixel-oracle tests. If clear-only readback returns `0x0000` (e.g., Vulkan/DXVK wrappers that lazily defer `grBufferClear` until a draw call), preflight probes a drawn magenta quad and records `WARN` while allowing pixel tests to proceed. If both fail, pixel-oracle tests are marked `BLOCKED`.
 - **Two-Pass Execution:** Destructive lifecycle tests (`abi.gamma_correction_rgb`, `state.win_reopen`, `colorfmt.abgr_rgba_bgra`, `lfb.origin_lower_left`) execute in Pass 2 at the end of the run so they cannot corrupt state or window handles for earlier tests.
 
-| Suite | G2 Tests | G3 Tests | Scope & Primary Authoritative Sources |
-| :--- | :---: | :---: | :--- |
-| **`abi`** | 9 | 11 | Public export inventory (`abi.export_coverage`, `abi.optional_exports`), version/hardware strings, board/TMU/RAM invariants, `640×480` dimensions, TMU address alignment, `grTexCalcMemRequired` (`8 B` SST-1/CVG and `16 B` H3+/VSA-100 alignment), `guFogTableIndexToW` / `guFogGenerateExp`, `guGammaCorrectionRGB` (Pass 2), plus G3 `grQueryResolutions` / `grReset` and `grLoadGammaTable` / `grGetGammaTableExt`. *Sources: Glide 2.4/3.0 Ref Manuals, `sst1`/`cvg`/`h5` `glide.def` & `g3x.def`.* |
-| **`state`** | 4 | 6 | `grGlideGetState` / `grGlideSetState` round-trip, `grDisableAllEffects`, `grSstWinClose` → `grSstWinOpen` reopen, `ABGR`/`RGBA`/`BGRA` channel packing, plus G3 `grGlideGet/SetVertexLayout` and `grSelectContext` / `grTBufferWriteMaskExt` / `grAlphaControlsITRGBLighting`. |
-| **`gu`** | 5 | 1 | `guColorCombineFunction` presets, `guAlphaSource` presets, `guTex*` heap allocator lifecycle, `guEndianSwap*` / `guTexChangeAttributes` / `guTexDownloadMipMapLevel` / `guFbWrite/ReadRegion`, and `guFogGenerateLinear` / `guFogGenerateExp2`. |
-| **`raster`** | 14 | 14 | `grBufferClear` + `grColorMask`, clip-scissored clears, flat & Gouraud triangles, half-open `[min, max)` `grClipWindow`, CW/CCW `grCullMode`, 5-vertex polygons, indexed polygons / strips / fans, points & lines, G2 AA primitives & planar/clip utilities, G3 `grStippleMode` / `grStipplePattern`, G3 `GR_CLIP_COORDS` (`GR_PARAM_W`) + `grViewport`, 4×4 Bayer dithering, crack-free shared edges, and degenerate/offscreen guards. |
-| **`depth`** | 4 | 4 | 16-bit W-buffer `LESS`/`GREATER` + `grDepthMask(FXFALSE)`, OOZ Z-buffer `GREATER`/`GEQUAL`, signed `grDepthBiasLevel` polarity, and 4:12 integer W-buffer bias parity with `GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS`. |
-| **`alpha`** | 3 | 3 | `grAlphaTestFunction` (`GREATER`/`EQUAL`), `SRC_ALPHA`/`ONE_MINUS_SRC_ALPHA`, `ONE`/`ONE` additive, `DST_COLOR`/`ZERO` multiply, and exact `cOther` `grChromakeyMode` punch-through. |
-| **`combine`** | 5 | 4 | FBI Color/Alpha Combine equations (`ZERO`, `LOCAL`, `LOCAL_ALPHA`, `SCALE_OTHER`, `ADD_LOCAL`, `BLEND`, `invert`), subtract-local modes (`SCALE_OTHER_MINUS_LOCAL`, `MINUS_LOCAL_ADD_LOCAL`, `ADD_LOCAL_ALPHA`), `LOCAL` / `OTHER_ALPHA` factors, `grAlphaCombine` routing, and G2 `grConstantColorValue4` / `grTexCombineFunction(DECAL)`. |
-| **`fog`** | 4 | 2 | 64-entry `grFogTable`, G2 `GR_FOG_WITH_ITERATED_ALPHA` & `GR_FOG_WITH_ITERATED_Z` (both explicitly `#if 0`'d out in 3dfx Glide 3.x `cvg`/`h5` `gglide.c`), and `GR_FOG_MULT2` / `GR_FOG_ADD2`. |
-| **`lfb`** | 11 | 11 | Preflight gate, `grLfbWriteRegion`/`ReadRegion` RGB565, `grLfbLock(WRITE_ONLY)` direct write, `555`/`1555`/`888`/`8888` write modes, negative `src_stride`, `pixelPipeline=FXTRUE` + `grLfbConstantAlpha` (via `GR_COMBINE_LOCAL_ITERATED` / `zaColor[31:24]`), `GR_LFBWRITEMODE_ZA16` depth writes, `GR_ORIGIN_LOWER_LEFT`, `pixelPipeline` clip + chromakey, `AUXBUFFER` readback, and `FRONTBUFFER` read/write. |
-| **`tex`** | 19 | 19 | Uncompressed (`RGB565`/`332`/`1555`/`4444`/`I8`/`8332`) & remaining (`A8`/`AI44`/`AI88`/`AP88`/`AYIQ8422`) formats, `P_8` palette & dynamic swap, `grTexDownloadTablePartial`, `YIQ_422` NCC0, `grTexNCCTable` NCC0/NCC1 switch, `GuNccTable::packed_data[12]` hardware upload, textured chromakey, `CLAMP`/`WRAP`, `POINT`/`BILINEAR`, mipmap LOD selection, `+2.0` LOD bias, canonical 3dfx two-pass `lodBlend=FXTRUE` trilinear (`sst1/glide3/tests/test20.c`), 2×1 aspect ratio, partial mipmap rows, `grTexSource()` same-bpp format reinterpretation, dual-TMU combine + isolation, Voodoo2+ `grTexMultibase`, and procedural `.3df` v1.1 loading (`gu3dfGetInfo`/`gu3dfLoad`). |
-| **`ext`** | 0 | 12 | Glide 3.x VSA-100 / Napalm extensions: `DXT1`, `grColorMaskExt`, 8-bit hardware stencil (`PIXEXT`), `DXT3`/`DXT5`, `FXT1` (`CC_CHROMA`), `ARGB_8888` & `YUYV_422`, 512×512 large textures, `COMBINE` & `SUB`/`REVSUB` blend ext, `grTextureBufferExt` render-to-texture, `CHROMARANGE` / `TEXCHROMA`, `GR_FOG_WITH_TABLE_ON_FOGCOORD_EXT`, and `GR_TEXFMT_P_8_6666_EXT`. |
+| Suite | G2.11 | G2 Tests | G3 Tests | Scope & Primary Authoritative Sources |
+| :--- | :---: | :---: | :---: | :--- |
+| **`abi`** | 7 | 9 | 11 | Public export inventory (`abi.export_coverage`, `abi.optional_exports`), version/hardware strings, board/TMU/RAM invariants, `640×480` dimensions, TMU address alignment (`total_mem - SST_TEXTURE_ALIGN`), `grTexCalcMemRequired` (`8 B` SST-1/CVG and `16 B` H3+/VSA-100 alignment), `guFogTableIndexToW` / `guFogGenerateExp`, `guGammaCorrectionRGB` (Pass 2), plus G3 `grQueryResolutions` / `grReset` and `grLoadGammaTable` / `grGetGammaTableExt`. *Sources: Glide 2.11/2.4/3.0 Ref Manuals, `sst1`/`cvg`/`h5` `glide.def` & `g3x.def`.* |
+| **`state`** | 3 | 7 | 9 | `grGlideGetState` / `grGlideSetState` round-trip (incl. full pipeline round-trip), `grDisableAllEffects`, `grSstWinClose` → `grSstWinOpen` reopen, `grRenderBuffer(FRONTBUFFER)` draw, swap & stats, `ABGR`/`RGBA`/`BGRA` channel packing, G2.11 `grSstPassthruMode`, plus G3 `grGlideGet/SetVertexLayout` and `grSelectContext` / `grTBufferWriteMaskExt` / `grAlphaControlsITRGBLighting`. |
+| **`gu`** | 6 | 7 | 1 | All 17 `guColorCombineFunction` modes (`0..16`), all 4 `guAlphaSource` modes (`0..3`), all 11 `guTexCombineFunction` modes (`0..10`), `guTex*` heap allocator lifecycle, `guEndianSwap*` / `guTexChangeAttributes` / `guTexDownloadMipMapLevel` / `guFbWrite/ReadRegion`, and `guFogGenerateLinear` / `guFogGenerateExp2`. |
+| **`raster`** | 5 | 17 | 21 | `grBufferClear` + `grColorMask` (incl. `depthMask`), clip-scissored clears, flat & Gouraud triangles, half-open `[min, max)` `grClipWindow` (triangles, lines & points), CW/CCW `grCullMode`, 5-vertex polygons, indexed & indirect vertex arrays / strips / fans, points & lines (upper-left & lower-left), G2 AA primitives & planar/clip utilities, G3 `grStippleMode` / `grStipplePattern`, G3 `GR_CLIP_COORDS` / `grCoordinateSpace` / `grDepthRange` + `grViewport`, `GR_PARAM_PARGB` + `Q0/Q1`, 4×4 Bayer dithering, crack-free shared edges, and degenerate/offscreen guards. |
+| **`depth`** | 2 | 7 | 7 | All 8 `grDepthBufferFunction` compare modes, 16-bit W-buffer & OOZ Z-buffer + `grDepthMask(FXFALSE)`, signed `grDepthBiasLevel` polarity (incl. G3 16-bit hardware sign-extension), 4:12 integer W-buffer bias parity with `GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS`, and discard-before-depth ordering. |
+| **`alpha`** | 2 | 10 | 10 | Exhaustive `grAlphaTestFunction` modes, exhaustive `grAlphaBlendFunction` matrix (incl. `PREFOG_COLOR`, `DST_ALPHA`, `ONE_MINUS_DST_ALPHA`), `grColorMask` + destination alpha, `grAlphaCombine` advanced modes/inverts, and exact `cOther` `grChromakeyMode` punch-through (constant, iterated, and untextured). |
+| **`combine`** | 1 | 7 | 5 | Exhaustive FBI Color/Alpha Combine equations (`ZERO`, `LOCAL`, `LOCAL_ALPHA`, `SCALE_OTHER`, `ADD_LOCAL`, `MINUS_LOCAL`, `BLEND`, `invert`), `GR_COMBINE_LOCAL_DEPTH` in ACU, `LOCAL` / `OTHER_ALPHA` factors, and G2 `grConstantColorValue4` / `grTexCombineFunction(DETAIL/TRILINEAR)`. |
+| **`fog`** | 1 | 6 | 4 | 64-entry `grFogTable`, fog table generators & index curve, G2 `GR_FOG_WITH_ITERATED_ALPHA` & `GR_FOG_WITH_ITERATED_Z`, and `GR_FOG_MULT2` / `GR_FOG_ADD2`. |
+| **`lfb`** | 6 | 17 | 17 | Preflight gate, `grLfbWriteRegion`/`ReadRegion` RGB565 (incl. padded `dstStride` & `AUXBUFFER` ZA16), `grLfbLock(WRITE_ONLY)` direct write, `555`/`1555`/`888`/`8888`/`565_DEPTH` write modes, negative `src_stride` (565 & 8888), `pixelPipeline=FXTRUE` + `grLfbConstantAlpha` + `grLfbConstantDepth` + color/byte swizzle, `GR_LFBWRITEMODE_ZA16`, `GR_ORIGIN_LOWER_LEFT` (write & read), `pixelPipeline` clip + chromakey, `FRONTBUFFER` read/write, and G2.11 1024-pixel stride `grLfbBegin`/`Get*Ptr`/`BypassMode`. |
+| **`tex`** | 4 | 39 | 37 | All uncompressed & alpha formats (`RGB565`/`332`/`1555`/`4444`/`I8`/`8332`/`A8`/`AI44`/`AI88`/`AP88`/`AYIQ8422`), `P_8` palette & dynamic swap + pre-mod chromakey, `grTexDownloadTablePartial`, `YIQ_422` NCC0/NCC1 & `GuNccTable::packed_data[12]`, all 7 aspect ratios, narrow 8-bit LODs, perspective UV, asymmetric S/T `CLAMP`/`WRAP`, `POINT`/`BILINEAR`, mipmap LOD selection / `GR_MIPMAP_DISABLE` / `+2.0` LOD bias / `grTexDetailControl`, `grTexTextureMemRequired` & `grTexDownloadMipMapLevel` `EVEN`/`ODD` parity filtering, split-TMU `EVEN`/`ODD` trilinear + `GR_STWHINT_ST_DIFF_TMU1` UV sharing, 2-TMU & 3-TMU combine chains (all functions, inverts, `MINUS`/`ZERO_OTHER`), per-TMU state isolation, 4-range `grTexMultibaseAddress`, and `.3df` v1.1 loading. |
+| **`ext`** | 0 | 0 | 17 | Glide 3.x VSA-100 / Napalm extensions: `DXT1` (opaque & `c0<=c1` 1-bit alpha cutout), `grColorMaskExt`, 8-bit hardware stencil (`PIXEXT`: `REPLACE`/`INCR_CLAMP`/`DECR_CLAMP`/`INVERT`+mask/`zfail`), `DXT3`/`DXT5`, `FXT1` (`CC_CHROMA`), `ARGB_8888` & `YUYV_422`, `512×512` & `1024×1024` large textures + `TEXUMA`, `COMBINE` (`TMU_CCOLOR`, `invert`, `SUB`/`REVSUB` blend ext), `grTextureBufferExt` RTT (incl. top/bottom orientation), `CHROMARANGE` / `TEXCHROMA`, `GR_FOG_WITH_TABLE_ON_FOGCOORD_EXT`, and `GR_TEXFMT_P_8_6666_EXT`. |
 
 ### Public ABI Coverage
 
@@ -121,49 +121,47 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 > [!NOTE]
 > A `100.0%` score for `glide-ng 0.9.5+` means all checks currently implemented in this suite pass—it is **not** a claim of 100% bug-free parity with 3dfx silicon across every commercial game. Because this suite is developed alongside `glide-ng`, every test expectation is independently cross-checked against official 3dfx Reference Manuals, `sst1`/`cvg`/`h3`/`h5` driver sources, and authentic 3dfx DOS/Windows 98 drivers on 86Box 7.0 (where authentic drivers pass every check not limited by 86Box's own Voodoo register emulation).
 
-### Tier 1A — Glide 2.x Scoreboard (78 Tests)
+### Tier 1A — Glide 2.x Scoreboard (126 Tests)
 
 | Target | Platform / Driver | Version | Detected Hardware | PASS | WARN | FAIL | SKIP | Score | Notes |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`glide-ng 0.9.5+` (Vulkan / GLES / Software)** | Linux x86_64 (`libglide2x.so`) | `2.56` | Voodoo2 (CVG) | 78 | 0 | 0 | 0 | **100.0%** | Identical 78/78 across all 3 backends |
-| **`glide-ng 0.9.5+` (Win32 Software)** | Wine (`glide2x.dll`) | `2.56` | Voodoo2 (CVG) | 78 | 0 | 0 | 0 | **100.0%** | Verified via Wine |
-| **DOSBox-X** (`voodoo=software`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 74 | 0 | 2 | 2 | **97.4%** | Fails `tex.trilinear_lodblend`, `tex.uncompressed_formats` |
-| **DOSBox-Staging** (`voodoo=true`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 73 | 0 | 2 | 3 | **97.3%** | Same 2 fails as DOSBox-X |
-| **86Box 7.0 + 3dfx Voodoo2** | MS-DOS 6.22 / Win98 | `2.56.00.0458` | Voodoo2 (CVG) | 69 | 0 | 5 | 1 | **93.2%** | *(75-test suite)* Authentic 3dfx driver; 4 86Box gaps + CVG `guFbReadRegion` |
-| **86Box 7.0 + 3dfx Voodoo Graphics** | MS-DOS 6.22 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 67 | 0 | 5 | 3 | **93.1%** | *(75-test suite)* Authentic 3dfx SST-1 driver |
-| **86Box 7.0 + 3dfx Voodoo3 3500** | Windows 98 (`glide2x.dll`) | `2.61.00.0659` | Voodoo3 / VSA-100 (H3+) | 70 | 0 | 7 | 1 | **90.9%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`, two-pass trilinear; 86Box H3 LFB/NCC/multibase/`zbuffer` gaps |
-| **dgVoodoo2 2.63** | Wine (`Glide2x.dll`) | `2.43` | Voodoo Graphics (SST-1) | 65 | 1 | 10 | 2 | **86.2%** | Fails `wbuffer_compare_to_bias`, `ncc_packed_data`, mipmap LOD/bias/trilinear, neg-stride LFB, `.3df`, `colorfmt`, `LOWER_LEFT` |
-| **dgVoodoo2 2.8.2** | Wine (`Glide2x.dll`) | `2.43` | Voodoo Graphics (SST-1) | 63 | 1 | 12 | 2 | **83.5%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
-| **gxvk (git)** (DXVK-based) | Wine (`glide2x.dll`) | `2.60` | Voodoo2 (CVG) | 62 | 3 | 12 | 1 | **82.5%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`, preflight; fails LFB pipeline/formats, `tex.3df_loader`, `colorfmt` |
-| **nGlide 2.10** | Wine (`glide2x.dll`) | `2.60` | Voodoo2 (CVG) | 55 | 2 | 20 | 1 | **72.7%** | Fails `wbuffer_compare_to_bias`, clip/clear, chromakey, mipmap/trilinear, LFB pipeline/aux/origin |
-| **gxvk v0.1** (DXVK-based) | Wine (`glide2x.dll`) | `2.43` | Voodoo 3 3000 (`SST type=5`) | 48 | 4 | 24 | 2 | **65.8%** | Defers `grBufferClear` until draw (`WARN` preflight); fails `wbuffer_compare_to_bias`, NCC, mipmap |
-| **OpenGLide 0.09rc9 (`qemu-xtra` fork)** | Linux x86_64 (`libglide2x.so`) | `2.45` | Voodoo Graphics (SST-1) | 46 | 0 | 30 | 2 | **60.5%** | Missing W-buffer, fog modes, combiner subtract, mipmap LOD, `ncc_packed_data`, LFB formats |
-| **`openglide-ng` 0.09rc9** | Linux x86_64 (`libglide2x.so`) | `2.45` | Voodoo Graphics (SST-1) | 41 | 0 | 32 | 2 | **56.2%** | *(75-test suite)* Requires `LD_PRELOAD=libSDL2` + blocklist on window-reopen tests |
+| **`glide-ng 0.9.5+` (Vulkan / GLES / Software)** | Linux x86_64 (`libglide2x.so`) | `2.56` | Voodoo2 (CVG) | 125 | 0 | 0 | 1 | **100.0%** | Identical 125/125 across all 3 backends (1 SKIP: 3-TMU on 2-TMU Voodoo2) |
+| **`glide-ng 0.9.5+` (Win32 Software)** | Wine (`glide2x.dll`) | `2.56` | Voodoo2 (CVG) | 125 | 0 | 0 | 1 | **100.0%** | Verified via Wine |
+| **DOSBox-Staging** (`voodoo=true`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 103 | 0 | 11 | 12 | **90.3%** | Register-level SST-1 emulation (12 Voodoo2+ skips) |
+| **DOSBox-X** (`voodoo=software`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 109 | 0 | 14 | 3 | **88.6%** | Register-level SST-1 emulation |
+| **nGlide 2.10** | Wine (`glide2x.dll`) | `2.60` | Voodoo2 (CVG) | 79 | 2 | 43 | 2 | **64.5%** | Fails `wbuffer_compare_to_bias`, clip/clear, chromakey, mipmap/trilinear, LFB pipeline/aux/origin |
+| **OpenGLide 0.09rc9 (`qemu-xtra` fork)** | Linux x86_64 (`libglide2x.so`) | `2.45` | Voodoo Graphics (SST-1) | 52 | 1 | 62 | 11 | **45.6%** | Missing W-buffer, fog modes, combiner subtract, mipmap LOD, `ncc_packed_data`, LFB formats |
+| **86Box 7.0 + 3dfx Voodoo2** *(75-test baseline)* | MS-DOS 6.22 / Win98 | `2.56.00.0458` | Voodoo2 (CVG) | 69 | 0 | 5 | 1 | **93.2%** | Authentic 3dfx driver; 4 86Box gaps + CVG `guFbReadRegion` |
+| **86Box 7.0 + 3dfx Voodoo Graphics** *(75-test baseline)* | MS-DOS 6.22 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 67 | 0 | 5 | 3 | **93.1%** | Authentic 3dfx SST-1 driver |
+| **86Box 7.0 + 3dfx Voodoo3 3500** *(78-test baseline)* | Windows 98 (`glide2x.dll`) | `2.61.00.0659` | Voodoo3 / VSA-100 (H3+) | 70 | 0 | 7 | 1 | **90.9%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`, two-pass trilinear |
+| **dgVoodoo2 2.63** *(78-test baseline)* | Wine (`Glide2x.dll`) | `2.43` | Voodoo Graphics (SST-1) | 65 | 1 | 10 | 2 | **86.2%** | Fails `wbuffer_compare_to_bias`, `ncc_packed_data`, mipmap LOD/bias/trilinear, neg-stride LFB |
+| **dgVoodoo2 2.8.2** *(78-test baseline)* | Wine (`Glide2x.dll`) | `2.43` | Voodoo Graphics (SST-1) | 63 | 1 | 12 | 2 | **83.5%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
+| **gxvk (git)** *(78-test baseline)* | Wine (`glide2x.dll`) | `2.60` | Voodoo2 (CVG) | 62 | 3 | 12 | 1 | **82.5%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`; fails LFB pipeline/formats, `tex.3df_loader` |
 
-### Tier 1B — Glide 3.x / VSA-100 Scoreboard (87 Tests)
+### Tier 1B — Glide 3.x / VSA-100 Scoreboard (139 Tests)
 
 | Target | Platform / Driver | Version | Detected Hardware | PASS | WARN | FAIL | SKIP | Score | Notes |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`glide-ng 0.9.5+` (Vulkan / GLES / Software)** | Linux x86_64 (`libglide3x.so`) | `3.10` | Voodoo5 (tm) | 87 | 0 | 0 | 0 | **100.0%** | Identical 87/87 across all 3 backends (incl. all 12 VSA-100 ext tests) |
-| **86Box 7.0 + 3dfx Voodoo2** | Windows 98 (`glide3x.dll`) | `3.03.00.0670` | Voodoo2 | 67 | 1 | 5 | 11 | **92.5%** | *(84-test suite)* Passes core Glide 3.0 + `FOGCOORD` + `PALETTE6666` |
-| **86Box 7.0 + 3dfx Voodoo3 3500** | Windows 98 (`glide3x.dll`) | `3.10.00.0659` | Voodoo3 (tm) | 71 | 1 | 6 | 9 | **91.7%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`, `GR_CLIP_COORDS`, `TEXTUREBUFFER` RTT, `GETGAMMA`, `FOGCOORD`, `PALETTE6666`, trilinear |
-| **dgVoodoo2 2.63** | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 60 | 2 | 14 | 11 | **80.3%** | Fails `wbuffer_compare_to_bias`, `ncc_packed_data`, `GR_CLIP_COORDS`, `vertex_layout`, mipmap/trilinear |
-| **dgVoodoo2 2.8.2** | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 58 | 2 | 16 | 11 | **77.6%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
-| **dgVoodoo2 2.63 Napalm** | Wine (`Napalm/Glide3x.dll`) | `3.10` | dgVoodoo 2.63 | 62 | 2 | 19 | 1 | **75.9%** | *(84-test suite)* Exercises VSA-100 extensions (`DXT1`/`3`/`5`, `FXT1`, `PIXEXT`, `COMBINE`, `TEXTUREBUFFER`) |
-| **nGlide 2.10** | Wine (`glide3x.dll`, split run) | `3.10.00.0658` | Voodoo5 (tm) | 61 | 2 | 24 | 0 | **71.3%** | Passes `ncc_packed_data`, `DXT1`/`PIXEXT`/stencil/512; fails `wbuffer_compare_to_bias` |
-| **gxvk v0.1** (DXVK-based) | Wine (`glide3x.dll`) | `3.0` | Voodoo 4 4500 | 43 | 4 | 30 | 10 | **58.4%** | Blocklisted `ext.vsa100_chromarange_texchroma` (access violation); fails `wbuffer_compare_to_bias`, stipple, mipmap, NCC |
-| **OpenGLide 0.09rc9 (`qemu-xtra` fork)** | Linux x86_64 (`libglide3x.so`) | `3.01` | Voodoo Banshee | 23 | 1 | 46 | 14 | **33.6%** | *(84-test suite)* Exports 19 G3 functions as `wrap3x_*` (blocklisted 9 crashing ABI-mismatch tests) |
+| **`glide-ng 0.9.5+` (Vulkan / GLES / Software)** | Linux x86_64 (`libglide3x.so`) | `3.10` | Voodoo5 (tm) | 138 | 0 | 0 | 1 | **100.0%** | Identical 138/138 across all 3 backends (incl. all 17 VSA-100 ext tests) |
+| **nGlide 2.10** | Wine (`glide3x.dll`, split run) | `3.10.00.0658` | Voodoo5 (tm) | 86 | 2 | 50 | 1 | **63.0%** | Passes `ncc_packed_data`, `DXT1` opaque, `PIXEXT`/stencil/512; fails `wbuffer_compare_to_bias`, `DXT1` cutout, `RTT` |
+| **86Box 7.0 + 3dfx Voodoo2** *(84-test baseline)* | Windows 98 (`glide3x.dll`) | `3.03.00.0670` | Voodoo2 | 67 | 1 | 5 | 11 | **92.5%** | Passes core Glide 3.0 + `FOGCOORD` + `PALETTE6666` |
+| **86Box 7.0 + 3dfx Voodoo3 3500** *(87-test baseline)* | Windows 98 (`glide3x.dll`) | `3.10.00.0659` | Voodoo3 (tm) | 71 | 1 | 6 | 9 | **91.7%** | Passes `wbuffer_compare_to_bias`, `ncc_packed_data`, `GR_CLIP_COORDS`, `TEXTUREBUFFER` RTT, `GETGAMMA`, `FOGCOORD`, `PALETTE6666` |
+| **dgVoodoo2 2.63** *(87-test baseline)* | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 60 | 2 | 14 | 11 | **80.3%** | Fails `wbuffer_compare_to_bias`, `ncc_packed_data`, `GR_CLIP_COORDS`, `vertex_layout`, mipmap/trilinear |
+| **dgVoodoo2 2.8.2** *(87-test baseline)* | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 58 | 2 | 16 | 11 | **77.6%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
+| **dgVoodoo2 2.63 Napalm** *(84-test baseline)* | Wine (`Napalm/Glide3x.dll`) | `3.10` | dgVoodoo 2.63 | 62 | 2 | 19 | 1 | **75.9%** | Exercises VSA-100 extensions (`DXT1`/`3`/`5`, `FXT1`, `PIXEXT`, `COMBINE`, `TEXTUREBUFFER`) |
+| **gxvk v0.1** *(87-test baseline)* | Wine (`glide3x.dll`) | `3.0` | Voodoo 4 4500 | 43 | 4 | 30 | 10 | **58.4%** | Blocklisted `ext.vsa100_chromarange_texchroma` (access violation) |
+| **OpenGLide 0.09rc9 (`qemu-xtra` fork)** *(84-test baseline)* | Linux x86_64 (`libglide3x.so`) | `3.01` | Voodoo Banshee | 23 | 1 | 46 | 14 | **33.6%** | Exports 19 G3 functions as `wrap3x_*` (blocklisted 9 crashing ABI-mismatch tests) |
 
-### Tier 1C — Glide 2.11 Scoreboard (28 Tests)
+### Tier 1C — Glide 2.11 Scoreboard (37 Tests)
 
 | Target | Platform / Driver | Version | Detected Hardware | PASS | WARN | FAIL | SKIP | Score | Notes |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`glide-ng 0.9.5+` (Vulkan / GLES / Software / Wine)** | Linux (`libglide.so`) & Wine (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 28 | 0 | 0 | 0 | **100.0%** | Identical 28/28 across all 3 Linux backends and Wine |
-| **86Box 7.0 + 3dfx Voodoo Graphics** | Windows 98 (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Authentic 3dfx `Glide(tm) Version 2.1.1`; fails 86Box LFB clip & `guFbReadRegion` |
-| **dgVoodoo2 2.63** | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Passes fixed-1024-stride LFB, `LOWER_LEFT`, `grSstPassthruMode`, `guTex*` |
-| **dgVoodoo2 2.8.2** | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 25 | 0 | 3 | 0 | **89.3%** | Additionally fails `lfb.write_modes_555_888` under Wine |
-| **gxvk v0.1** (DXVK-based) | Wine (`glide.dll`) | `2.11` | Voodoo 3 3000 | 7 | 0 | 1 | 0 | **25.0%** | `grLfbGetReadPtr(BACKBUFFER)` returns `0x0000` (20 pixel tests `BLOCKED`) |
-| **nGlide 2.10** | Wine (`glide.dll`) | `-` | - | 0 | 0 | 0 | 0 | `CRASH` | Access violation (`RC=5`) inside nGlide `glide.dll` |
+| **`glide-ng 0.9.5+` (Vulkan / GLES / Software / Wine)** | Linux (`libglide.so`) & Wine (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 37 | 0 | 0 | 0 | **100.0%** | Identical 37/37 across all 3 Linux backends and Wine |
+| **86Box 7.0 + 3dfx Voodoo Graphics** *(28-test baseline)* | Windows 98 (`glide.dll`) | `2.1.1` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Authentic 3dfx `Glide(tm) Version 2.1.1`; fails 86Box LFB clip & `guFbReadRegion` |
+| **dgVoodoo2 2.63** *(28-test baseline)* | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 26 | 0 | 2 | 0 | **92.9%** | Passes fixed-1024-stride LFB, `LOWER_LEFT`, `grSstPassthruMode`, `guTex*` |
+| **dgVoodoo2 2.8.2** *(28-test baseline)* | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 25 | 0 | 3 | 0 | **89.3%** | Additionally fails `lfb.write_modes_555_888` under Wine |
+| **gxvk v0.1** *(28-test baseline)* | Wine (`glide.dll`) | `2.11` | Voodoo 3 3000 | 7 | 0 | 1 | 0 | **25.0%** | `grLfbGetReadPtr(BACKBUFFER)` returns `0x0000` (20 pixel tests `BLOCKED`) |
+| **nGlide 2.10** *(28-test baseline)* | Wine (`glide.dll`) | `-` | - | 0 | 0 | 0 | 0 | `CRASH` | Access violation (`RC=5`) inside nGlide `glide.dll` |
 
 ### Key Cross-Wrapper & 86Box Hardware Insights
 
