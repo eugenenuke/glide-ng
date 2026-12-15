@@ -2,7 +2,9 @@
 DEFAULT_VARIANT="v2"
 # DEFAULT_PRESET="hq"
 
-GAME_MEDIA_DIR="${MEDIA_DIR:+${MEDIA_DIR}/3DFX/Carmageddon}"
+GAME_MEDIA_DIR="${MEDIA_DIR:-}"  # e.g. "${MEDIA_DIR}/Carmageddon"
+CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/Carmageddon (Uncensored EU Version).cue}"
+# PATCH_DIR="${GAME_MEDIA_DIR}"
 DOS_GAME_DIR="GAMES/CARMA"
 SPLAT_GAME_DIR="GAMES/CARSPLAT"
 
@@ -24,7 +26,6 @@ if [[ -n "$GOG_INSTALLER" ]]; then
   CDIMG="${DOS_GAME_DIR}/GAME.CUE"
 else
   # Retail CD fallback: interactive DOSINST.BAT + optional 3dfx/Voodoo2 patches.
-  CDIMG="${GAME_MEDIA_DIR:+${GAME_MEDIA_DIR}/Carmageddon (Uncensored EU Version).cue}"
   [[ -n "${GAME_MEDIA_DIR:-}" && ! -f "$CDIMG" && -f "${GAME_MEDIA_DIR}/CARMA.cue" ]] && CDIMG="${GAME_MEDIA_DIR}/CARMA.cue"
   INST_CMD=("DOSINST.BAT")
 fi
