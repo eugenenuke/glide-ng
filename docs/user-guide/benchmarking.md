@@ -92,16 +92,14 @@ GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=vulkan GLIDE_NG_GPU=llvmpipe \
 
 ---
 
-## 3. Reference Results (`glide-ng 0.9.3`)
+## 3. Reference Results (`glide-ng 0.9.6`)
 
-Measured on **`glide-ng 0.9.3`** (`build_release/`), **--no-hud --seconds 2**, `GLIDE_NG_MAX_FPS=0 GLIDE_NG_VSYNC=0 FX_GLIDE_SWAPINTERVAL=0`, using the following testbed:
+Measured on **`glide-ng 0.9.6`** (`build_release/`), **--no-hud --seconds 2**, `GLIDE_NG_MAX_FPS=0 GLIDE_NG_VSYNC=0 FX_GLIDE_SWAPINTERVAL=0`, using the following testbed:
 
-- **CPU:** AMD Ryzen 9 7945HX (16C/32T Zen 4 with AVX-512), **boost capped at 3.60 GHz** (`balanced` platform profile for thermal and throttling control; sustained CPU temp `62–64°C`, avoiding transient `5.46 GHz` boost spikes followed by STAPM power throttling).
-- **Discrete GPU:** NVIDIA GeForce RTX 4070 Laptop GPU (`NVIDIA 620.73.04`, Vulkan `1.4.357`).
-- **Integrated GPU:** AMD Radeon 610M (2-CU RDNA 2, Mesa `26.3.1` RADV / `radeonsi`).
-- **OS:** Linux `7.3.6`.
-
-Because the Ryzen 9 7945HX boost clock is capped at **3.60 GHz** here, CPU-bound scenes (including CPU Software, `tex_churn`, and high-rate draw dispatch on fast discrete GPUs) show lower single-thread peaks than uncapped `5.46 GHz` runs, while remaining thermally repeatable across multi-backend sweeps.
+- **CPU:** AMD Ryzen 9 7945HX (16C/32T Zen 4 with AVX-512), `balanced` platform profile.
+- **Discrete GPU:** NVIDIA GeForce RTX 4070 Laptop GPU (`NVIDIA 620.85.02`, Vulkan `1.4.357`).
+- **Integrated GPU:** AMD Radeon 610M (2-CU RDNA 2, Mesa `26.3.2` RADV / `radeonsi`).
+- **OS:** Linux `7.3.8`.
 
 ### 3.1 Glide 3.x 640×480 Cross-Backend Comparison
 
@@ -109,27 +107,27 @@ Measured with `glide3_bench`, `GLIDE_NG_CARD_MODEL=voodoo5`, `GLIDE_NG_HEADLESS=
 
 | Scene | RTX 4070 Vulkan | RTX 4070 OpenGL ES | Radeon 610M Vulkan | Radeon 610M OpenGL ES | Software AVX-512 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `fillrate` | **2,067.2** | 1,915.9 | **196.3** | 180.1 | 305.7 |
-| `tris` | **3,468.5** | 3,171.1 | **2,796.7** | 2,750.7 | 751.7 |
-| `state` | **4,622.9** | 4,047.9 | **3,472.7** | 3,448.2 | 2,023.1 |
-| `tex` | **3,387.8** | 3,180.8 | 2,481.2 | **2,584.6** | 1,658.9 |
-| `lfb` | **4,853.6** | 4,748.5 | **2,579.6** | 2,522.0 | 1,921.8 |
-| `multipass` | **6,812.2** | 6,698.7 | **1,262.8** | 1,223.1 | 530.0 |
-| `fog` | **2,190.7** | 2,019.0 | **208.9** | 194.8 | 304.0 |
-| `multitex` | **2,679.9** | 2,526.0 | **270.9** | 229.1 | 352.9 |
-| `lfb_read` | **1,994.1** | 1,656.4 | **1,371.0** | 1,210.7 | **2,774.2** *(CPU peak)* |
-| `tex_churn` | **2,870.2** | 2,841.8 | **2,701.1** | 2,515.0 | 1,105.0 |
-| `poly_fan` | **4,351.8** | 3,576.0 | **3,852.2** | 3,212.8 | 881.8 |
-| `earlyz` | **11,397.4** | 10,890.4 | **624.2** | 512.0 | 577.7 |
-| `stencil` | **8,338.0** | 6,620.9 | 831.1 | **848.7** | 932.6 |
-| `ext_combine` | **1,398.2** | 1,235.2 | **162.8** | 119.7 | 235.5 |
-| `texfmt` | **17,735.8** | 14,442.9 | **2,414.8** | 2,091.0 | 2,402.4 |
-| `rtt` | **14,299.4** | 9,882.7 | **1,967.6** | 1,746.9 | 1,320.9 |
-| `tbuffer` (4× AA) | **5,981.9** | 4,621.2 | **649.4** | 604.0 | 281.2 |
-| **Core 6 Geomean (FPS)** | **3,935.1** | 3,681.2 | **1,577.4** | 1,545.4 | 960.6 |
-| **Core GlideMark (pts)** | **131,169** | 122,706 | **52,581** | 51,512 | 32,019 |
-| **All-17 Composite GM (FPS)** | **4,460.3** | 3,926.8 | **1,071.6** | 977.8 | 806.4 |
-| **All-17 GlideMark (pts)** | **148,677** | 130,892 | **35,721** | 32,593 | 26,880 |
+| `fillrate` | **2,031.2** | 1,845.1 | 177.1 | **209.3** | 364.0 |
+| `tris` | **3,158.3** | 2,846.0 | 2,598.7 | **2,687.5** | 779.0 |
+| `state` | **4,083.1** | 3,659.0 | 2,661.2 | **3,120.6** | 2,046.4 |
+| `tex` | **3,252.3** | 3,143.6 | 2,213.8 | **2,598.0** | 1,501.8 |
+| `lfb` | **4,861.9** | 4,754.0 | 2,325.1 | **2,898.8** | 1,642.8 |
+| `multipass` | **6,270.1** | 6,225.0 | 1,112.8 | **1,375.1** | 343.3 |
+| `fog` | **2,093.4** | 1,955.0 | 194.6 | **221.3** | 315.7 |
+| `multitex` | **2,558.7** | 2,427.5 | 249.6 | **263.8** | 427.9 |
+| `lfb_read` | **1,991.4** | 1,634.0 | **1,324.7** | 1,255.2 | **2,816.4** *(CPU peak)* |
+| `tex_churn` | **2,775.6** | 2,649.8 | 2,483.0 | **2,671.8** | 1,132.1 |
+| `poly_fan` | **4,303.3** | 3,556.9 | 3,280.4 | **3,346.2** | 1,056.3 |
+| `earlyz` | **11,052.9** | 10,446.0 | **595.4** | 573.4 | 580.7 |
+| `stencil` | **8,192.7** | 6,417.5 | 808.6 | **1,004.6** | 966.3 |
+| `ext_combine` | **1,373.7** | 1,214.8 | 153.7 | **160.5** | 202.2 |
+| `texfmt` | **18,460.4** | 14,433.4 | 2,326.6 | **2,428.9** | 2,112.9 |
+| `rtt` | **14,121.9** | 10,093.0 | 1,882.9 | **2,047.2** | 1,389.6 |
+| `tbuffer` (4× AA) | **5,886.2** | 4,526.4 | 624.5 | **711.7** | 271.2 |
+| **Core 6 Geomean (FPS)** | **3,707.5** | 3,483.7 | 1,383.6 | **1,621.5** | 888.3 |
+| **Core GlideMark (pts)** | **123,582** | 116,123 | 46,120 | **54,050** | 29,611 |
+| **All-17 Composite GM (FPS)** | **4,318.3** | 3,794.7 | 982.8 | **1,083.3** | 794.9 |
+| **All-17 GlideMark (pts)** | **143,945** | 126,491 | 32,759 | **36,110** | 26,497 |
 
 ### 3.2 Glide 2.x 640×480: glide-ng vs. OpenGLide
 
@@ -163,24 +161,24 @@ Measured with `glide2_bench` at `640×480` comparing `glide-ng 0.9.3` (`Voodoo2`
 - **Where OpenGLide `0.09rc9` scores higher:**
   - **Synthetic pixel fillrate & 2-CU integrated GPU overdraw (`fillrate`, `fog`, and Radeon 610M `earlyz` / `multipass`):** OpenGLide targets fixed-function OpenGL 1.x (`EnableMipMaps=0` by default) and computes table fog **per vertex** (`GL_EXT_fog_coord`) rather than per fragment. That minimal fixed-function pipeline avoids programmable fragment shader combiner instructions, conditional `discard` paths (alpha-test/chromakey), and per-pixel 64-entry logarithmic W-fog table evaluation — trading per-pixel table fog and `COMPARE_TO_BIAS`/`AUXBUFFER` accuracy for higher raw overdraw throughput, especially on a bandwidth- and shader-constrained 2-CU integrated GPU. See [`glide-ng` vs. OpenGLide](openglide-comparison.md) for the exact rendering differences in real games.
 
-### 3.3 High-Resolution Software Scaling (Zen 4 @ 3.60 GHz Cap, AVX2 vs. AVX-512)
+### 3.3 High-Resolution Software Scaling (Zen 4, AVX2 vs. AVX-512)
 
-Measured with `glide3_bench`, `GLIDE_NG_CARD_MODEL=voodoo5`, `GLIDE_NG_HEADLESS=1` (FPS, **higher is better**).
+Measured with `glide3_bench` (`glide-ng 0.9.6`), `GLIDE_NG_CARD_MODEL=voodoo5`, `GLIDE_NG_HEADLESS=1` (FPS, **higher is better**).
 
 | Scene | 1280×1024 AVX2 | 1280×1024 AVX-512 | Delta | 1600×1200 AVX2 | 1600×1200 AVX-512 | Delta |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `fillrate` | 78.4 | **105.5** | +34.6% | 55.5 | **73.3** | +32.1% |
-| `fog` | 80.9 | **103.0** | +27.3% | 56.6 | **71.9** | +27.0% |
-| `multitex` | 92.7 | **123.9** | +33.7% | 65.5 | **87.0** | +32.8% |
-| `stencil` | 216.8 | **285.4** | +31.6% | 152.4 | **199.6** | +31.0% |
-| `ext_combine` | 47.5 | **71.8** | +51.2% | 33.2 | **50.7** | +52.7% |
-| `tbuffer` (4× AA) | 70.8 | **93.4** | +31.9% | 48.6 | **64.5** | +32.7% |
-| **6-Scene Composite GM** | **86.8** | **117.1** | **+34.9%** | **60.9** | **81.8** | **+34.3%** |
+| `fillrate` | 72.9 | **77.9** | +6.9% | 46.5 | **65.7** | +41.3% |
+| `fog` | 72.2 | **72.6** | +0.6% | 48.5 | **62.3** | +28.5% |
+| `multitex` | 63.5 | **78.8** | +24.1% | 58.4 | **76.9** | +31.7% |
+| `stencil` | 135.8 | **181.4** | +33.6% | 124.1 | **175.5** | +41.4% |
+| `ext_combine` | 27.1 | **64.5** | +138.0% | 26.1 | **43.8** | +67.8% |
+| `tbuffer` (4× AA) | 50.8 | **84.7** | +66.7% | 42.3 | **58.1** | +37.4% |
+| **6-Scene Composite GM** | **63.0** | **87.3** | **+38.6%** | **51.2** | **72.1** | **+40.8%** |
 
 ---
 
 ## 4. Choosing the Right Backend
 
-- **Vulkan *(recommended default)***: Fastest overall on discrete and integrated GPUs — excels at high resolutions (≥1024×768), 4× Spatial AA / T-Buffer (`tbuffer`), hardware BC1–BC3 (`texfmt`), zero-readback GPU render-to-texture (`rtt`), Early-Z depth rejection, and micro-batch state changes (`state`).
-- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload, zero-copy BGRA texture swizzle, immutable sampler caching, GPU-side RTT blit, and split Early-Z / W-buffer shaders.
-- **Software (`avx2` default, `avx512` on AVX-512 CPUs)**: Ideal when no hardware GPU driver is available, when debugging rendering behavior against a bit-exact reference oracle, or for workloads dominated by synchronous per-frame GPU-to-CPU LFB readbacks (`lfb_read`, such as per-frame depth occlusion queries like *Motorhead* with `ZRead On` or *Pył*'s volumetric flares, or read-modify-write CPU framebuffer blending), where avoiding PCIe readback stalls yields higher throughput (`2,774 FPS` on Zen 4). Most HUD and menu overlays in tested catalog games use LFB *writes* (`lfb`), which Vulkan and OpenGL ES composite directly on GPU without readbacks.
+- **Vulkan *(recommended default)***: Fastest overall on discrete GPUs — excels at high resolutions (≥1024×768), 4× Spatial AA / T-Buffer (`tbuffer`), hardware BC1–BC3 (`texfmt`), zero-readback GPU render-to-texture (`rtt`), Early-Z depth rejection, and micro-batch state changes (`state`).
+- **OpenGL ES 3.2 / Win32 WGL OpenGL 3.3 Core**: Strong secondary GPU backend (and fastest on Mesa `radeonsi` 2-CU integrated GPUs in `v0.9.6`) and ideal fallback on older GPUs or Wine environments without a 32-bit Vulkan ICD, with native S3TC/BCn upload, zero-copy BGRA texture swizzle, immutable sampler caching, GPU-side RTT blit, and split Early-Z / W-buffer shaders.
+- **Software (`avx2` default, `avx512` on AVX-512 CPUs)**: Ideal when no hardware GPU driver is available, when debugging rendering behavior against a bit-exact reference oracle, or for workloads dominated by synchronous per-frame GPU-to-CPU LFB readbacks (`lfb_read`, such as per-frame depth occlusion queries like *Motorhead* with `ZRead On` or *Pył*'s volumetric flares, or read-modify-write CPU framebuffer blending), where avoiding PCIe readback stalls yields higher throughput (`2,816 FPS` on Zen 4). Most HUD and menu overlays in tested catalog games use LFB *writes* (`lfb`), which Vulkan and OpenGL ES composite directly on GPU without readbacks.
