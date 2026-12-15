@@ -1950,7 +1950,10 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
 
   // VULN-01: Sanitize all restored state enums and boundaries to prevent
   // out-of-range memory corruption
-  s_state.depthMode = (ws->depthMode > 3) ? 0 : ws->depthMode;
+  s_state.depthMode =
+      (ws->depthMode > GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS)
+          ? GR_DEPTHBUFFER_DISABLE
+          : ws->depthMode;
   s_state.depthCompare =
       (ws->depthCompare > 7) ? 1 : ws->depthCompare;  // GR_CMP_LESS
   s_state.depthMask = ws->depthMask != 0;

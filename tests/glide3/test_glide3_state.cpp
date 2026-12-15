@@ -873,6 +873,70 @@ TEST_CASE("Glide 3.x: State Save/Restore & Sanitization", "[Glide3][State][Seria
 #endif
   }
 
+  SECTION("WBUFFER_COMPARE_TO_BIAS depth mode survives grGlideGetState/SetState") {
+#ifdef __linux__
+    ::setenv("GLIDE_NG_BACKEND", "sw", 1);
+
+    void* handle = OpenGlide3Handle();
+    REQUIRE(handle != nullptr);
+
+    auto glideInit = reinterpret_cast<void (*)(void)>(::dlsym(handle, "grGlideInit"));
+    auto winOpen = reinterpret_cast<FxU32 (*)(FxU32, FxI32, FxI32, FxI32, FxI32, int, int)>(
+        ::dlsym(handle, "grSstWinOpen"));
+    auto winClose = reinterpret_cast<void (*)(FxU32)>(::dlsym(handle, "grSstWinClose"));
+    auto shutdown = reinterpret_cast<void (*)(void)>(::dlsym(handle, "grGlideShutdown"));
+    auto depthBufferMode = reinterpret_cast<void (*)(GrDepthBufferMode_t)>(
+        ::dlsym(handle, "grDepthBufferMode"));
+    auto glideGetState = reinterpret_cast<void (*)(void*)>(
+        ::dlsym(handle, "grGlideGetState"));
+    auto glideSetState = reinterpret_cast<void (*)(const void*)>(
+        ::dlsym(handle, "grGlideSetState"));
+
+    REQUIRE(glideInit != nullptr);
+    REQUIRE(winOpen != nullptr);
+    REQUIRE(depthBufferMode != nullptr);
+    REQUIRE(glideGetState != nullptr);
+    REQUIRE(glideSetState != nullptr);
+
+    glideInit();
+    FxU32 ctx = winOpen(0, 7, 0, 0, 0, 2, 1);  // 640x480 with aux buffer
+    REQUIRE(ctx != 0);
+
+    // 1. Set GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS (0x4) and serialize
+    depthBufferMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+
+    alignas(8) uint8_t savedState[1024] = {};
+    glideGetState(savedState);
+    uint32_t savedDepthMode = 0;
+    std::memcpy(&savedDepthMode, savedState, sizeof(savedDepthMode));
+    REQUIRE(savedDepthMode == GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+
+    // 2. Clobber depth mode to DISABLE and restore
+    depthBufferMode(GR_DEPTHBUFFER_DISABLE);
+    glideSetState(savedState);
+
+    alignas(8) uint8_t verifyState[1024] = {};
+    glideGetState(verifyState);
+    uint32_t restoredDepthMode = 0;
+    std::memcpy(&restoredDepthMode, verifyState, sizeof(restoredDepthMode));
+    CHECK(restoredDepthMode == GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+
+    // 3. Out-of-range depthMode (0x5) must still be sanitized to DISABLE (0)
+    uint32_t badDepthMode = 5u;
+    std::memcpy(savedState, &badDepthMode, sizeof(badDepthMode));
+    glideSetState(savedState);
+    std::memset(verifyState, 0xFF, sizeof(verifyState));
+    glideGetState(verifyState);
+    std::memcpy(&restoredDepthMode, verifyState, sizeof(restoredDepthMode));
+    CHECK(restoredDepthMode == GR_DEPTHBUFFER_DISABLE);
+
+    winClose(ctx);
+    shutdown();
+    ::dlclose(handle);
+    ::unsetenv("GLIDE_NG_BACKEND");
+#endif
+  }
+
 }
 
 TEST_CASE("Glide 3.x: Framebuffer Clear, ClipWindow & Depth Scaling", "[Glide3][Clear][ClipWindow]") {
