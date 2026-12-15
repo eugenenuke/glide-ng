@@ -797,11 +797,39 @@ void VulkanBackend::PresentFrontBuffer_Locked(bool fromTimer) {
     acquireRes = m_device->acquireNextImageKHR(
         m_swapchain.get(), UINT64_MAX,
         m_imageAvailableSemaphores[m_currentFrameSlot].get(), {}, &imageIdx);
-  } catch (...) {
+  } catch (const vk::OutOfDateKHRError&) {
+    acquireRes = vk::Result::eErrorOutOfDateKHR;
+  } catch (const std::exception& e) {
+    GLIDE_LOG(WARN, "Vulkan",
+              "PresentFrontBuffer acquireNextImageKHR failed: " << e.what());
+    return;
+  }
+  if (acquireRes == vk::Result::eErrorOutOfDateKHR) {
+    GLIDE_LOG(INFO, "Vulkan",
+              "PresentFrontBuffer swapchain out of date"
+                  << (fromTimer ? " (timer; deferring rebuild to main thread)."
+                                : "; recreating swapchain."));
+    if (!fromTimer && m_surface && m_swapchainExtent.width > 0 &&
+        m_swapchainExtent.height > 0) {
+      try {
+        if (m_primaryCmdHasTexUploads) {
+          SubmitMidFrameAndWaitIdle_Locked(/*reopenDrawCmd=*/true);
+        } else {
+          SubmitPendingUploadsAndWaitIdle_Locked();
+        }
+        RecreateSwapchain(m_swapchainExtent.width, m_swapchainExtent.height);
+      } catch (const std::exception& e) {
+        GLIDE_LOG(WARN, "Vulkan",
+                  "PresentFrontBuffer swapchain recovery failed: " << e.what());
+      }
+    }
     return;
   }
   if (acquireRes != vk::Result::eSuccess &&
       acquireRes != vk::Result::eSuboptimalKHR) {
+    GLIDE_LOG(WARN, "Vulkan",
+              "PresentFrontBuffer acquireNextImageKHR returned "
+                  << vk::to_string(acquireRes));
     return;
   }
 
