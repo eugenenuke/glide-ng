@@ -541,11 +541,22 @@ class OpenGLESBackend : public GlideStateTracker {
   void PresentFrontBufferGLES_Locked(bool fromTimer = false);
   void NoteFrontBufferMutation_Locked(bool forceImmediate = false,
                                       bool fromFrontPassDraw = false);
+  bool m_renderThreadEstablished{false};
   void ReleaseFrontPresentContext_Locked();
   struct ScopedFrontContextRelease {
     OpenGLESBackend& self;
     ~ScopedFrontContextRelease() {
-      if (self.m_frontPacer.NeedsPresent()) {
+      // Release the thread-affine WGL/EGL context when:
+      //  1. A front-buffer async flush timer needs to acquire it on its worker
+      //     thread, OR
+      //  2. No SwapBuffers() has run yet (init phase), so games that call
+      //     grSstWinOpen + grBufferClear / grTexDownloadMipMap / grLfbWrite on
+      //     a setup thread and render on a separate worker thread (e.g.
+      //     BugRiders: The Race of Kings) do not stall with WGL ERROR_BUSY
+      //     (170) or EGL_BAD_ACCESS.
+      if (self.m_frontPacer.NeedsPresent() ||
+          (!self.m_renderThreadEstablished &&
+           (self.m_useWgl || self.m_useDirectEgl))) {
         self.ReleaseFrontPresentContext_Locked();
       }
     }

@@ -608,15 +608,17 @@ bool OpenGLESBackend::AttachWindow(void* nativeWindowHandle, uint32_t width,
   m_frontFlushTimer.ResetForAttach();
   m_frontPacer.Reset();
   m_windowAttached = true;
+  m_renderThreadEstablished = false;
   m_passthruSuspended.store(false, std::memory_order_relaxed);
 
   // Preserve any foreign host EGL context (e.g. DOSBox-X output=opengl on
-  // Wayland) when returning from grSstWinOpen, and release any Win32 WGL
+  // Wayland) when returning from grSstWinOpen, and release our WGL/Direct-EGL
   // context bound during initialization so titles that call grSstWinOpen on a
-  // worker thread and render on a different thread (e.g. EA Thrash games) can
-  // acquire the HGLRC without ERROR_BUSY (170).
+  // setup thread and render on a different thread (e.g. EA Thrash games,
+  // BugRiders) can acquire the context without ERROR_BUSY (170) /
+  // EGL_BAD_ACCESS.
   RestoreHostContextIfSaved();
-  ReleaseWglContextOnCurrentThread_Locked();
+  ReleaseFrontPresentContext_Locked();
   return true;
 }
 
@@ -759,6 +761,7 @@ void OpenGLESBackend::DetachWindow() {
 void OpenGLESBackend::DetachWindow_Locked(std::unique_lock<std::mutex>& lock) {
   if (!m_windowAttached) return;
   m_windowAttached = false;
+  m_renderThreadEstablished = false;
   m_frontPacer.Reset();
   m_frontFlushTimer.Clear();
   if (m_frontFlushTimer.HasWorker()) {
@@ -980,6 +983,7 @@ bool OpenGLESBackend::SwapBuffers() {
   if (!EnsureContextCurrent()) {
     return false;
   }
+  m_renderThreadEstablished = true;
 
   // Flush any pending geometry batches first!
   FlushBatch();
@@ -1624,6 +1628,7 @@ bool OpenGLESBackend::WriteLFB(uint32_t buffer, uint32_t dstX, uint32_t dstY,
                                const void* srcData, const void* refData,
                                const LfbPipelineConfig& config) {
   std::lock_guard<std::mutex> lock(m_mutex);
+  ScopedFrontContextRelease releaseGuard{*this};
   if (!m_initialized || !m_windowAttached) return false;
 
   if (buffer == kLfbBufferAux || srcFmt == kLfbSrcFmtZa16) {

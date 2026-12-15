@@ -1884,4 +1884,44 @@ TEST_CASE("Glide 2.x: grTexDownloadMipMapLevel filters by EVEN/ODD parity mask",
   grGlideShutdown();
 }
 
+TEST_CASE("Glide 2.x: cross-thread grBufferClear on init thread does not block render thread",
+          "[Glide2][GLES][CrossThreadInitClear]") {
+  grGlideInit();
+  grSstSelect(0);
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+  // Mimic BugRiders (VOODOO.DLL): setup thread calls gamma + initial clear +
+  // render buffer selection before handing off all rendering to a worker thread.
+  grGammaCorrectionValue(1.0f);
+  grBufferClear(0x00000000u, 0, 0xFFFFu);
+  grRenderBuffer(GR_BUFFER_BACKBUFFER);
+
+  uint16_t workerPx = 0;
+  FxBool readOk = FXFALSE;
+  std::thread renderThread([&]() {
+    grBufferClear(0x00000000u, 0, 0xFFFFu);
+    grColorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
+                   GR_COMBINE_LOCAL_CONSTANT, GR_COMBINE_OTHER_NONE, FXFALSE);
+    grConstantColorValue(0xFF00FF00u);  // Green
+    GrVertex v[4]{};
+    v[0].x = 40.0f; v[0].y = 40.0f; v[0].oow = 1.0f;
+    v[1].x = 80.0f; v[1].y = 40.0f; v[1].oow = 1.0f;
+    v[2].x = 80.0f; v[2].y = 80.0f; v[2].oow = 1.0f;
+    v[3].x = 40.0f; v[3].y = 80.0f; v[3].oow = 1.0f;
+    grDrawTriangle(&v[0], &v[1], &v[2]);
+    grDrawTriangle(&v[0], &v[2], &v[3]);
+    grBufferSwap(0);
+    readOk = grLfbReadRegion(GR_BUFFER_FRONTBUFFER, 60, 60, 1, 1, 2, &workerPx);
+  });
+  renderThread.join();
+
+  REQUIRE(readOk == FXTRUE);
+  CHECK(workerPx == 0x07E0u);
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
+
 
