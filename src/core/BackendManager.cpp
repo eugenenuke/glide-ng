@@ -49,6 +49,7 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
                 return true;
             }
             if (requested == "software") {
+                ShutdownBackend_Locked();
                 return false;
             }
             GLIDE_LOG(WARN, "Backend",
@@ -56,12 +57,7 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
                           << FormatGpuPreferenceFull(config.gpuPreference,
                                                      config.gpuNameMatch)
                           << "') failed to re-initialize; falling back safely to SoftwareBackend.");
-            auto savedSplash = std::move(m_splashAnimator);
-            ShutdownBackend_Locked();
-            m_backend = std::make_unique<SoftwareBackend>();
-            m_activeBackendName = "software";
-            m_splashAnimator = std::move(savedSplash);
-            return m_backend->Initialize(config);
+            return FallbackToSoftware_Locked(config);
         } else {
             GLIDE_LOG(INFO, "Backend", "Switching backend: shutting down active " << m_activeBackendName << " to establish " << requested << ".");
             ShutdownBackend_Locked();
@@ -96,14 +92,25 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
                       << FormatGpuPreferenceFull(config.gpuPreference,
                                                  config.gpuNameMatch)
                       << "') failed to initialize; falling back safely to SoftwareBackend.");
-        auto savedSplash = std::move(m_splashAnimator);
-        ShutdownBackend_Locked();
-        m_backend = std::make_unique<SoftwareBackend>();
-        m_activeBackendName = "software";
-        m_splashAnimator = std::move(savedSplash);
-        return m_backend->Initialize(config);
+        return FallbackToSoftware_Locked(config);
     }
+    ShutdownBackend_Locked();
     return false;
+}
+
+bool BackendManager::FallbackToSoftware_Locked(const WrapperConfig& config) {
+    auto savedSplash = std::move(m_splashAnimator);
+    ShutdownBackend_Locked();
+    m_backend = std::make_unique<SoftwareBackend>();
+    m_activeBackendName = "software";
+    m_splashAnimator = std::move(savedSplash);
+    if (!m_backend->Initialize(config)) {
+        GLIDE_LOG(CRITICAL, "Backend",
+                  "Fallback SoftwareBackend initialization failed.");
+        ShutdownBackend_Locked();
+        return false;
+    }
+    return true;
 }
 
 bool BackendManager::AttachWindowWithFallback(
@@ -128,15 +135,7 @@ bool BackendManager::AttachWindowWithFallback(
                   << FormatGpuPreferenceFull(config.gpuPreference,
                                              config.gpuNameMatch)
                   << "') failed to attach window; falling back safely to SoftwareBackend.");
-    auto savedSplash = std::move(m_splashAnimator);
-    ShutdownBackend_Locked();
-    m_backend = std::make_unique<SoftwareBackend>();
-    m_activeBackendName = "software";
-    m_splashAnimator = std::move(savedSplash);
-    if (!m_backend->Initialize(config)) {
-        GLIDE_LOG(CRITICAL, "Backend",
-                  "Fallback SoftwareBackend initialization failed.");
-        ShutdownBackend_Locked();
+    if (!FallbackToSoftware_Locked(config)) {
         return false;
     }
     m_backend->SetSTWHintState(stwHintMask);

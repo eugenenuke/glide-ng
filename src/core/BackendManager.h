@@ -17,8 +17,12 @@ class BackendManager {
 public:
     static BackendManager& GetInstance();
 
-    IGraphicsBackend* GetBackend() const { return m_backend.get(); }
-    const std::string& GetActiveBackendName() const {
+    IGraphicsBackend* GetBackend() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_backend.get();
+    }
+    std::string GetActiveBackendName() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
         return m_activeBackendName;
     }
     bool EstablishBackend(const WrapperConfig& config);
@@ -36,9 +40,10 @@ public:
 private:
     BackendManager();
     ~BackendManager();
+    bool FallbackToSoftware_Locked(const WrapperConfig& config);
     void ShutdownBackend_Locked();
 
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     std::unique_ptr<IGraphicsBackend> m_backend;
     std::string m_activeBackendName;
     std::unique_ptr<ISplashAnimator> m_splashAnimator;
