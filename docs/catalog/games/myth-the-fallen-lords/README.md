@@ -11,7 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
-| **Helper File(s)** | [`patches/v15-3dfx-bank-table.json`](./patches/v15-3dfx-bank-table.json) (Binary Patch Spec) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) · [`patches/v15-3dfx-bank-table.json`](./patches/v15-3dfx-bank-table.json) (Binary Patch Spec) |
 | **Status** | Verified |
 
 ---
@@ -51,6 +51,19 @@ When `glide2x.dll` is present next to the executable, *Myth* automatically enabl
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/myth-the-fallen-lords --catalog=myth-the-fallen-lords
+cd /path/to/myth-the-fallen-lords
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Drop `glide-ng`'s 32-bit **`glide2x.dll`** into the game folder next to `MYTH_TFL.EXE`, make sure `tags/` holds `artsound.gor`, `cutscene.gor`, `scrap.gor`, and `tags.gor`, remove `tags/local/flag/netonly`, and select **`3Dfx`** under **Preferences → Rendering** inside the main menu.
 

@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, dual-TMU **`GL_SGIS_multitexture`**, up to `1600×1200`) · `VoodooGraphics` (`2.48`, single-TMU fallback) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo2, **`gamma = 1.3`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 `2.48`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,6 +38,19 @@ The **`1998` `gldrv/3dfxgl.dll` MiniGL (`137,728 B`)** explicitly targets **Vood
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/half-life --catalog=half-life
+cd /path/to/half-life
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Place `glide-ng`'s Win32 **`glide2x.dll`** directly inside the **`Half-Life/`** folder next to **`hl.exe`**, verify **`gldrv/3dfxgl.dll`** is present and selected under **`HKCU\Software\Valve\Half-Life\Settings\EngineGLDriver = "gldrv\3dfxgl.dll"`** (`Configuration → Video → Video Modes → OpenGL → 3Dfx Mini Driver`).
 

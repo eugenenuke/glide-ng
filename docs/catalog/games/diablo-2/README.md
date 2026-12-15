@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (default) · `Voodoo3` (`3.10`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -38,6 +39,19 @@ Technically, `D2Glide.dll` is a paletted (`GR_TEXFMT_P_8`) dual-TMU Glide 3.x at
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/diablo-2 --catalog=diablo-2
+cd /path/to/diablo-2
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Copy `glide-ng`'s 32-bit **`glide3x.dll`** directly alongside `Game.exe` in the *Diablo II* install directory, then place the chosen `glide-ng.ini` preset alongside it (or pass `GLIDE_NG_CONFIG=/path/to/glide-ng.ini`).
 

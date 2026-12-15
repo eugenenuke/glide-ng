@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo5` (default, 64 MB VRAM) · `Voodoo3` (authentic 16 MB `256×256` max tex) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo5 `1×`) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (Voodoo5 `4× MSAA` + Linear) · [`glide-ng.voodoo3.ini`](./glide-ng.voodoo3.ini) (Voodoo3 `1×`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -36,6 +37,19 @@ All three renderer DLLs live side by side in the game directory and are swapped 
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/hitman-codename-47 --catalog=hitman-codename-47
+cd /path/to/hitman-codename-47
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 1. Install *Hitman: Codename 47* (retail CD or digital release).
 2. **Replace any bundled third-party `glide3x.dll`** (for example, digital releases that include `nGlide` alongside `nglide_config.exe` / `glide.dll` / `glide2x.dll`) with `glide-ng`'s 32-bit **`win32/glide3x.dll` (from the `glide-ng` runtime bundle)**.

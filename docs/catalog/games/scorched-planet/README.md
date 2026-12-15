@@ -33,6 +33,19 @@ Criterion Studios' September 1996 sci-fi vehicle combat title *Scorched Planet* 
 
 ## Setup & Launch
 
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/scorched-planet --catalog=scorched-planet
+cd /path/to/scorched-planet
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
+
 Copy `win32/glide.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) into the game directory next to `spvoodoo.exe`, and remove any bundled 1996 `glide.dll`, `sst1init.dll`, or `fxmemmap.vxd`.
 
 ### Prefix & Media Setup (Wine)

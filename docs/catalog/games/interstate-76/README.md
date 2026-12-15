@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (`2.56`, default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Vulkan) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,6 +38,19 @@ Through `glide-ng`, **`I76.EXE /glide`** (`ZGLIDE.DLL` → `glide2x.dll`) turns 
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/interstate-76 --catalog=interstate-76
+cd /path/to/interstate-76
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Stage retail **`CD1`** (`I76_DISK1`) into `C:\Program Files\Activision\Interstate76\` (copying `I76MAX.ZIX` as `I76.ZIX` for a full install, plus any additional `MISSIONS/` and `CUTSCENE/` files from `CD2`). Apply **`i76gpat16.exe`**, overlay the **UCyborg AiO patch**, and copy **`glide-ng`'s** Win32 **`glide2x.dll`** alongside **`I76.EXE`**.
 

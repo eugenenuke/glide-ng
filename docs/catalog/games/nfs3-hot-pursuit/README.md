@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (Voodoo2) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (4× MSAA + Linear) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) (Voodoo1 SST-1) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,6 +38,19 @@ Unlike the flat **`softtria.dll` (`-softtri`)** software rasterizer and stock Di
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/nfs3-hot-pursuit --catalog=nfs3-hot-pursuit
+cd /path/to/nfs3-hot-pursuit
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Stage the disc payload into a local `game/` folder with writable `fedata/config/`, `fedata/save/`, and `fedata/stats/`, write the 27-line Windows `install.win` path index (pointing audio/movie streams to `D:\`), drop `glide-ng`'s 32-bit **`glide2x.dll`** beside `nfs3.exe`, and mount a separate CD-ROM symlink directory (`cd_drive/` with `.windows-label` matching the disc label `980915_1453`) as Wine's `D:` **`cdrom`** drive.
 

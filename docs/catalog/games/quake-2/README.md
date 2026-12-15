@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `VoodooGraphics` (`2.48`, **required** for bundled Nov 1997 `3dfxgl.dll`) · `Voodoo2` (`2.56`, for `1998+` MiniGL `1.4x+`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo1, **`gamma = 1.3`**) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 for MiniGL `1.4x+`) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -37,6 +38,19 @@ The stock **November 16, 1997 `3dfxgl.dll`** (`142,336 B`) enables **`GL_EXT_sha
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/quake-2 --catalog=quake-2
+cd /path/to/quake-2
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Stage `quake2.exe` **`v3.20`**, `baseq2/pak0..2.pak`, `3dfxgl.dll`, `ref_gl.dll`, and **`glide-ng`'s** Win32 **`glide2x.dll`** in the same game folder.
 

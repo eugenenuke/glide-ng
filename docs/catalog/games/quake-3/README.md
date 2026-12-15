@@ -11,6 +11,7 @@
 | **Recommended Card Profile** | `Voodoo3` (`3.10`, 2 TMUs / 16 MB UMA) · `Voodoo5` (`3.10`, 64 MB UMA, `PIXEXT`/`COMBINE`/`TEXFMT`) · `Voodoo2` (`3.03`, 2 TMUs / 16 MB) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) (`1×`, Voodoo3) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) (`4× MSAA` + Linear, recommended) · [`glide-ng.voodoo2.ini`](./glide-ng.voodoo2.ini) (Voodoo2 `3.03`) · [`glide-ng.voodoo5.ini`](./glide-ng.voodoo5.ini) (Voodoo5 `3.10` / 64 MB) · [`glide-ng.software.ini`](./glide-ng.software.ini) (CPU Software `2×2 SSAA`) |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) |
 | **Status** | Verified |
 
 ---
@@ -36,6 +37,19 @@ Because `quake3.exe` loads **`3dfxVGL.dll` by its own distinct filename** instea
 ---
 
 ## Setup & Launch
+
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/quake-3 --catalog=quake-3
+cd /path/to/quake-3
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
 
 Place retail **`3dfxVGL.dll`** (`1,298,432 B`, standalone OpenGL ICD) and **`glide-ng`'s** Win32 **`glide3x.dll`** directly inside the **`Quake III Arena`** game folder next to **`quake3.exe`**.
 

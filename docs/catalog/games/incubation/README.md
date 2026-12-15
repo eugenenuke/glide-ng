@@ -35,6 +35,19 @@ Because *Incubation* reads DirectInput mouse events directly on its main Win32 H
 
 ## Setup & Launch
 
+### Automated Setup via `glide-wine` (Recommended on Linux)
+
+```bash
+glide-wine init --game-dir=/path/to/incubation --catalog=incubation
+cd /path/to/incubation
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the Wine prefix, apply title-specific registry/media setup, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for host configuration.
+
+### Manual Wine / Windows Setup
+
 Copy `win32/glide2x.dll` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) into the game directory next to `Incubation.exe`, and remove any bundled stock `glide2x.dll`.
 
 ### Prefix & Media Setup (Wine)
