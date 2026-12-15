@@ -201,13 +201,25 @@ TEST_CASE("Glide 3.x: .3df Loading, LOD & Aspect Bounds", "[Glide3][Texture]") {
     // We verify that calling grTexDownloadMipMap does NOT crash the process
     texDownload(GR_TMU0, 0, 0, &badInfo);
 
-    // 2. Test case: Invalid LOD limits where smallLodLog2 < largeLodLog2 in log2 (lodMin > lodMax)
+    // 2. Test case: Invalid LOD limits where smallLodLog2 > largeLodLog2 in Glide 3 log2
+    //    (translates to Glide 2 lodMin = 8 - largeLodLog2 = 8 > lodMax = 8 - smallLodLog2 = 4)
     badInfo.aspectRatioLog2 = 0; // 1:1
-    badInfo.smallLodLog2 = 0; // 1x1 (translated to lodMin = 8)
-    badInfo.largeLodLog2 = 4; // 16x16 (translated to lodMax = 4)
+    badInfo.smallLodLog2 = 4; // 16x16 (translated to lodMax = 4)
+    badInfo.largeLodLog2 = 0; // 1x1   (translated to lodMin = 8)
 
     // We verify that this does NOT crash and is caught safely
     texDownload(GR_TMU0, 0, 0, &badInfo);
+
+    // 3. Test case: Valid full mipmap chain (16x16 down to 1x1) with full packed buffer
+    //    16x16 + 8x8 + 4x4 + 2x2 + 1x1 = 341 texels (682 bytes in RGB_565)
+    std::vector<uint16_t> fullChainData(16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1 * 1, 0);
+    GrTexInfo validChainInfo;
+    validChainInfo.format = GR_TEXFMT_RGB_565;
+    validChainInfo.aspectRatioLog2 = 0;  // 1:1
+    validChainInfo.smallLodLog2 = 0;     // 1x1
+    validChainInfo.largeLodLog2 = 4;     // 16x16
+    validChainInfo.data = fullChainData.data();
+    texDownload(GR_TMU0, 0, 0, &validChainInfo);
 
     winClose(ctx);
     glideShutdown();
