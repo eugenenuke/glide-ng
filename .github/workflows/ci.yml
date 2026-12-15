@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux-gcc:
+    name: Linux GCC (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build & test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build catch2 glslang-tools python3 pkg-config \
+            libvulkan-dev libegl-dev libgl-dev libgles2-mesa-dev libsdl2-dev \
+            libx11-dev libxext-dev libwayland-dev \
+            mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2
+
+      - name: Configure & build (GCC, -Werror)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGLIDE_BUILD_WIN32=OFF \
+            -DGLIDE_STRICT_WARNINGS=ON
+          cmake --build build -j"$(nproc)"
+
+      - name: Run headless CTest suite
+        env:
+          GLIDE_NG_HEADLESS: "1"
+          GLIDE_NG_BACKEND: "software"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          ctest --test-dir build -j4 --output-on-failure
+
+  linux-clang:
+    name: Linux Clang (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build & test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake ninja-build catch2 glslang-tools python3 pkg-config \
+            libvulkan-dev libegl-dev libgl-dev libgles2-mesa-dev libsdl2-dev \
+            libx11-dev libxext-dev libwayland-dev \
+            mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2
+
+      - name: Configure & build (Clang, -Werror)
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGLIDE_BUILD_WIN32=OFF \
+            -DGLIDE_STRICT_WARNINGS=ON
+          cmake --build build -j"$(nproc)"
+
+      - name: Run headless CTest suite
+        env:
+          GLIDE_NG_HEADLESS: "1"
+          GLIDE_NG_BACKEND: "software"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          ctest --test-dir build -j4 --output-on-failure
+
+  linux-sanitizers:
+    name: Linux ASan + UBSan (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build & test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build catch2 glslang-tools python3 pkg-config \
+            libvulkan-dev libegl-dev libgl-dev libgles2-mesa-dev libsdl2-dev \
+            libx11-dev libxext-dev libwayland-dev \
+            mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libgles2
+
+      - name: Configure & build (Debug + ASan/UBSan)
+        run: |
+          cmake -S . -B build_asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DGLIDE_BUILD_WIN32=OFF \
+            -DGLIDE_STRICT_WARNINGS=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build_asan -j"$(nproc)" \
+            --target Glide211WrapperTests Glide2xWrapperTests Glide3xWrapperTests glide glide2x glide3x
+
+      - name: Run headless Catch2 suites under ASan + UBSan
+        env:
+          GLIDE_NG_HEADLESS: "1"
+          GLIDE_NG_BACKEND: "software"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          # Cross-backend Catch2 suites instantiate Vulkan/EGL drivers (Mesa lavapipe/llvmpipe)
+          # whose driver-lifetime allocations cause spurious LeakSanitizer failures on Ubuntu 24.04.
+          ASAN_OPTIONS: "detect_leaks=0"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: |
+          ./build_asan/bin/Glide211WrapperTests
+          ./build_asan/bin/Glide2xWrapperTests
+          ./build_asan/bin/Glide3xWrapperTests
+
+  win32-mingw:
+    name: Win32 i686 Cross-Build (MinGW-w64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 cross-compile dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build glslang-tools python3 pkg-config \
+            libvulkan-dev \
+            g++-mingw-w64-i686-posix gcc-mingw-w64-i686-posix mingw-w64-tools
+
+      - name: Configure & build 32-bit Win32 DLLs & tools (-Werror)
+        run: |
+          cmake -S . -B build_win32 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-i686.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGLIDE_STRICT_WARNINGS=ON
+          cmake --build build_win32 -j"$(nproc)"
+          ls -la build_win32/bin
