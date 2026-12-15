@@ -70,11 +70,8 @@ GrMipMapId_t s_mpMipMap[GLIDE_NUM_VIRTUAL_TMU] = {GR_NULL_MIPMAP_HANDLE,
                                                   GR_NULL_MIPMAP_HANDLE};
 GrMPTextureCombineFnc_t s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
 std::string s_movieName;
-bool s_movieRecording = false;
 
-bool s_alphaControlsITRGBLighting = false;
 GrErrorCallbackFnc_t s_errorCallback = nullptr;
-float s_gammaCorrectionValue = 1.0f;
 
 // Optimized 16-bit 3dfx RLE Decompression Helper
 static void Decompress3dfxRle(int width, int height, const uint8_t* src,
@@ -121,10 +118,7 @@ void ResetFrontendState() {
   s_mpMipMap[0] = s_mpMipMap[1] = GR_NULL_MIPMAP_HANDLE;
   s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
   s_movieName.clear();
-  s_movieRecording = false;
-  s_alphaControlsITRGBLighting = false;
   s_errorCallback = nullptr;
-  s_gammaCorrectionValue = 1.0f;
   s_sstOrigin = 0;
   EntryCommon::ResetAutoSplashState();
 }
@@ -297,9 +291,6 @@ FX_ENTRY FxBool FX_CALL grSstWinOpen(AnyPtr hWnd,
   s_mpMipMap[0] = s_mpMipMap[1] = GR_NULL_MIPMAP_HANDLE;
   s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
   s_movieName.clear();
-  s_movieRecording = false;
-  s_alphaControlsITRGBLighting = false;
-  s_gammaCorrectionValue = 1.0f;
 
   bool attached = GlideWrapper::BackendManager::GetInstance()
                       .AttachWindowWithFallback(
@@ -2451,13 +2442,11 @@ FX_ENTRY void FX_CALL grAlphaControlsITRGBLighting(FxBool enable) {
     return;
   }
   GLIDE_LOG(DEBUG, "Frontend", "grAlphaControlsITRGBLighting: " << enable);
-  s_alphaControlsITRGBLighting = (enable != 0);
 }
 
 FX_ENTRY void FX_CALL grGammaCorrectionValue(float value) {
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grGammaCorrectionValue: " << value);
-  s_gammaCorrectionValue = value;
   EntryCommon::SetGammaCorrection(value);
 }
 
@@ -2810,13 +2799,11 @@ FX_ENTRY void FX_CALL guMovieSetName(const char* name) {
 
 FX_ENTRY void FX_CALL guMovieStart(void) {
   EnsureEngineInitialized();
-  s_movieRecording = true;
   GLIDE_LOG(DEBUG, "Frontend", "guMovieStart: '" << s_movieName << "'");
 }
 
 FX_ENTRY void FX_CALL guMovieStop(void) {
   EnsureEngineInitialized();
-  s_movieRecording = false;
   GLIDE_LOG(DEBUG, "Frontend", "guMovieStop");
 }
 

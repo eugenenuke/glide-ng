@@ -71,8 +71,6 @@ uint32_t s_stipplePattern = 0xFFFFFFFF;
 bool s_windowOpen = false;
 
 // Legacy / extended Glide 3.x state
-GrErrorCallbackFnc_t s_errorCallback = nullptr;
-bool s_alphaControlsITRGBLighting = false;
 GrPixelFormat_t s_activePixelFormat = GR_PIXFMT_RGB_565;
 FxI32 s_numPendingBuffers = 2;
 uint32_t s_pointsDrawn = 0;
@@ -592,8 +590,6 @@ void ResetFrontendState() {
   EntryCommon::ResetAutoSplashState();
   s_stippleMode = 0;
   s_stipplePattern = 0xFFFFFFFF;
-  s_errorCallback = nullptr;
-  s_alphaControlsITRGBLighting = false;
   // Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c): all vertex parameters
   // start disabled (GR_PARAM_DISABLE) on grGlideInit() until enabled via
   // grVertexLayout(), and are preserved across grSstWinClose() -> grSstWinOpen()
@@ -3018,7 +3014,6 @@ FX_ENTRY void FX_CALL grAlphaControlsITRGBLighting(FxBool enable) {
   }
   GLIDE_LOG(DEBUG, "Frontend",
             "grAlphaControlsITRGBLighting (Glide 3.x): " << enable);
-  s_alphaControlsITRGBLighting = (enable != 0);
 }
 
 FX_ENTRY void FX_CALL grCheckForRoom(FxI32 n) {
@@ -3029,7 +3024,6 @@ FX_ENTRY void FX_CALL grCheckForRoom(FxI32 n) {
 FX_ENTRY void FX_CALL grErrorSetCallback(GrErrorCallbackFnc_t fnc) {
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grErrorSetCallback (Glide 3.x) invoked");
-  s_errorCallback = fnc;
 }
 
 FX_ENTRY void FX_CALL grLfbConstantDepth(FxU32 depth) {

@@ -19,7 +19,7 @@ typedef FxU32 GrColor_t;
 typedef FxU8  GrAlpha_t;
 typedef FxU32 GrMipMapId_t;
 typedef FxU8  GrFog_t;
-typedef void (FX_CALL *GrProc)();
+typedef void (FX_CALL *GrProc)(void);
 
 /* Limits and fixed hardware constants */
 #define MAX_NUM_SST             4

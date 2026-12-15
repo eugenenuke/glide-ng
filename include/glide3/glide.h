@@ -21,7 +21,7 @@ typedef FxU32         GrMipMapId_t;
 typedef FxU32         GrStipplePattern_t;
 typedef FxU8          GrFog_t;
 typedef unsigned long GrContext_t;
-typedef int (FX_CALL *GrProc)();
+typedef int (FX_CALL *GrProc)(void);
 
 /* General constants */
 #define GR_NULL_MIPMAP_HANDLE   ((GrMipMapId_t)-1)

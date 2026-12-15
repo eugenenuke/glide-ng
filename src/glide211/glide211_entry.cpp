@@ -27,13 +27,11 @@ GrBuffer_t s_lfb211ReadBuffer = GR_BUFFER_BACKBUFFER;
 GrBuffer_t s_lfb211WriteBuffer = GR_BUFFER_BACKBUFFER;
 bool s_lfb211WriteLockActive = false;
 bool s_lfb211ReadLockActive = false;
-bool s_lfb211InBegin = false;
 void* s_lfb211WritePtr = nullptr;
 GrLfbWriteMode_t s_lfb211LockedWriteMode = GR_LFBWRITEMODE_565;
 GrOriginLocation_t s_lfb211LockedOrigin = GR_ORIGIN_UPPER_LEFT;
 GrLfbBypassMode_t s_lfb211LockedBypass = GR_LFBBYPASS_ENABLE;
 GrBuffer_t s_lfb211LockedWriteBuf = GR_BUFFER_BACKBUFFER;
-GrPassthruMode_t s_passthruMode = GR_PASSTHRU_SHOW_SST1;
 
 void ResetGlide211State(GrOriginLocation_t defaultOrigin) {
   s_lfb211WriteMode = GR_LFBWRITEMODE_565;
@@ -43,13 +41,11 @@ void ResetGlide211State(GrOriginLocation_t defaultOrigin) {
   s_lfb211WriteBuffer = GR_BUFFER_BACKBUFFER;
   s_lfb211WriteLockActive = false;
   s_lfb211ReadLockActive = false;
-  s_lfb211InBegin = false;
   s_lfb211WritePtr = nullptr;
   s_lfb211LockedWriteMode = GR_LFBWRITEMODE_565;
   s_lfb211LockedOrigin = defaultOrigin;
   s_lfb211LockedBypass = GR_LFBBYPASS_ENABLE;
   s_lfb211LockedWriteBuf = GR_BUFFER_BACKBUFFER;
-  s_passthruMode = GR_PASSTHRU_SHOW_SST1;
 }
 
 uint32_t WriteModeToSrcFmt(GrLfbWriteMode_t mode) {
@@ -182,7 +178,6 @@ FX_ENTRY void FX_CALL grSstPassthruMode(GrPassthruMode_t mode) {
                 << (mode == GR_PASSTHRU_SHOW_VGA ? "SHOW_VGA (0)"
                                                  : "SHOW_SST1 (1)"));
   FlushGlide211WriteLockIfActive();
-  s_passthruMode = mode;
   if (auto* b =
           GlideWrapper::BackendManager::GetInstance().GetBackend()) {
     b->SetPassthruMode(mode != GR_PASSTHRU_SHOW_VGA);
@@ -217,7 +212,6 @@ FX_ENTRY void FX_CALL grLfbBegin(void) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Lfb);
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbBegin (Glide 2.11) invoked.");
-  s_lfb211InBegin = true;
 }
 
 FX_ENTRY void FX_CALL grLfbEnd(void) {
@@ -226,7 +220,6 @@ FX_ENTRY void FX_CALL grLfbEnd(void) {
   GLIDE_LOG(DEBUG, "Frontend", "grLfbEnd (Glide 2.11) invoked.");
   FlushGlide211WriteLockIfActive();
   ReleaseGlide211ReadLockIfActive();
-  s_lfb211InBegin = false;
 }
 
 FX_ENTRY const void* FX_CALL grLfbGetReadPtr(GrBuffer_t buffer) {

@@ -154,7 +154,7 @@ inline void ConvertDepthToAux16_D16(const uint16_t* src, uint16_t* dst,
   }
   constexpr float kInvD16 = 1.0f / 65535.0f;
   detail::ConvertDepthBufferToAux16(
-      [src, kInvD16](size_t i) noexcept {
+      [src](size_t i) noexcept {
         return static_cast<float>(src[i]) * kInvD16;
       },
       dst, count, depthMode, depthNear, depthFar);
