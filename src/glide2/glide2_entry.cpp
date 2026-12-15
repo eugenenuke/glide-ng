@@ -72,9 +72,6 @@ GrMPTextureCombineFnc_t s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
 std::string s_movieName;
 bool s_movieRecording = false;
 
-uint16_t s_lfbConstantDepth = 0;
-bool s_lfbWriteColorSwizzle = false;
-bool s_lfbWriteColorSwizzleSwap = false;
 bool s_alphaControlsITRGBLighting = false;
 GrErrorCallbackFnc_t s_errorCallback = nullptr;
 float s_gammaCorrectionValue = 1.0f;
@@ -122,9 +119,6 @@ void ResetFrontendState() {
   s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
   s_movieName.clear();
   s_movieRecording = false;
-  s_lfbConstantDepth = 0;
-  s_lfbWriteColorSwizzle = false;
-  s_lfbWriteColorSwizzleSwap = false;
   s_alphaControlsITRGBLighting = false;
   s_errorCallback = nullptr;
   s_gammaCorrectionValue = 1.0f;
@@ -296,9 +290,6 @@ FX_ENTRY FxBool FX_CALL grSstWinOpen(AnyPtr hWnd,
   s_mpTexCombineFnc = GR_MPTEXTURECOMBINE_ADD;
   s_movieName.clear();
   s_movieRecording = false;
-  s_lfbConstantDepth = 0;
-  s_lfbWriteColorSwizzle = false;
-  s_lfbWriteColorSwizzleSwap = false;
   s_alphaControlsITRGBLighting = false;
   s_gammaCorrectionValue = 1.0f;
 
@@ -2541,7 +2532,6 @@ FX_ENTRY void FX_CALL grLfbConstantDepth(FxU16 depth) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Lfb);
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbConstantDepth: " << depth);
-  s_lfbConstantDepth = depth;
   s_state.lfbConstantDepth = depth;
 }
 
@@ -2558,8 +2548,6 @@ FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
       s_state.lfbWriteColorSwizzleSwap != newSwap) {
     EntryCommon::FlushActiveLfbWriteLock(s_state);
   }
-  s_lfbWriteColorSwizzle = newSwiz;
-  s_lfbWriteColorSwizzleSwap = newSwap;
   s_state.lfbWriteColorSwizzle = newSwiz;
   s_state.lfbWriteColorSwizzleSwap = newSwap;
 }

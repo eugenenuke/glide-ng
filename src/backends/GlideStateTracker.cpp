@@ -23,6 +23,7 @@ void GlideStateTracker::ResetState() {
 
 void GlideStateTracker::ResetState_Locked() {
   MarkStateDirty();
+  m_activeRenderBuffer = 1u;  // GR_BUFFER_BACKBUFFER
   m_depthMode = 0;
   m_depthCompareOp = 1;
   m_depthMask = true;
@@ -92,6 +93,8 @@ void GlideStateTracker::ResetState_Locked() {
   m_texMagFilter[1] = 0;
   m_texMipMapMode[0] = m_texMipMapMode[1] = 0;
   m_texLodBlend[0] = m_texLodBlend[1] = false;
+  m_texLodMin[0] = m_texLodMin[1] = 0;
+  m_texLodMax[0] = m_texLodMax[1] = 8;
 
   m_colorCombinerFunc = 0;
   m_colorCombinerFactor = 0;

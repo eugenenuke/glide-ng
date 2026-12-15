@@ -71,9 +71,6 @@ bool s_windowOpen = false;
 
 // Legacy / extended Glide 3.x state
 GrErrorCallbackFnc_t s_errorCallback = nullptr;
-FxU32 s_lfbConstantDepth = 0;
-bool s_lfbWriteColorSwizzle = false;
-bool s_lfbWriteColorSwizzleSwap = false;
 bool s_alphaControlsITRGBLighting = false;
 GrPixelFormat_t s_activePixelFormat = GR_PIXFMT_RGB_565;
 FxI32 s_numPendingBuffers = 2;
@@ -600,9 +597,6 @@ void ResetFrontendState() {
   s_stippleMode = 0;
   s_stipplePattern = 0xFFFFFFFF;
   s_errorCallback = nullptr;
-  s_lfbConstantDepth = 0;
-  s_lfbWriteColorSwizzle = false;
-  s_lfbWriteColorSwizzleSwap = false;
   s_alphaControlsITRGBLighting = false;
   // Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c): initialize vertex layout
   // on grGlideInit() and preserve it across grSstWinClose() -> grSstWinOpen()
@@ -3192,7 +3186,6 @@ FX_ENTRY void FX_CALL grLfbConstantDepth(FxU32 depth) {
   GLIDE_CPU_SCOPE(GlideWrapper::CpuBucket::Lfb);
   EnsureEngineInitialized();
   GLIDE_LOG(DEBUG, "Frontend", "grLfbConstantDepth (Glide 3.x): " << depth);
-  s_lfbConstantDepth = depth;
   s_state.lfbConstantDepth = static_cast<uint16_t>(depth & 0xFFFFu);
 }
 
@@ -3209,8 +3202,6 @@ FX_ENTRY void FX_CALL grLfbWriteColorSwizzle(FxBool swizzleBytes,
       s_state.lfbWriteColorSwizzleSwap != newSwap) {
     EntryCommon::FlushActiveLfbWriteLock(s_state);
   }
-  s_lfbWriteColorSwizzle = newSwiz;
-  s_lfbWriteColorSwizzleSwap = newSwap;
   s_state.lfbWriteColorSwizzle = newSwiz;
   s_state.lfbWriteColorSwizzleSwap = newSwap;
 }

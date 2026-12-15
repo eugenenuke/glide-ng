@@ -307,6 +307,9 @@ void SharedFrontendState::Reset(uint8_t defaultLfbConstantAlpha,
   lfbConstantAlpha = defaultLfbConstantAlpha;
   lfbConstantStencil = 0;
   lfbWriteColorFormat = 0;
+  lfbConstantDepth = 0;
+  lfbWriteColorSwizzle = false;
+  lfbWriteColorSwizzleSwap = false;
 
   stencilEnabled = false;
   stencilCompareOp = 7u;

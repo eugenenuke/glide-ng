@@ -1975,3 +1975,157 @@ TEST_CASE("Glide 3.x grVertexLayout is preserved across grSstWinClose -> grSstWi
   ::dlclose(handle);
 }
 
+TEST_CASE(
+    "Session reopen resets activeRenderBuffer, texLodMin/Max, and LFB swizzle/depth",
+    "[Glide3][State][Reopen]") {
+  // 1. Direct SharedFrontendState::Reset() check
+  {
+    GlideWrapper::EntryCommon::SharedFrontendState st;
+    st.lfbConstantDepth = 0x4321u;
+    st.lfbWriteColorSwizzle = true;
+    st.lfbWriteColorSwizzleSwap = true;
+    st.Reset(/*defaultLfbConstantAlpha=*/255u);
+    CHECK(st.lfbConstantDepth == 0u);
+    CHECK(st.lfbWriteColorSwizzle == false);
+    CHECK(st.lfbWriteColorSwizzleSwap == false);
+  }
+
+  // 2. Direct GlideStateTracker::ResetState() check for protected fields
+  {
+    struct InspectableStateTracker : public GlideWrapper::GlideStateTracker {
+      bool Initialize(const GlideWrapper::WrapperConfig&) override { return true; }
+      void Shutdown() override {}
+      bool AttachWindow(void*, uint32_t, uint32_t, bool) override { return true; }
+      void DetachWindow() override {}
+      void ClearBuffer(uint32_t, uint32_t, float, uint32_t) override {}
+      bool SwapBuffers() override { return true; }
+      void FlushBins() override {}
+      void DrawTriangle(const GlideWrapper::ModernVertex&,
+                        const GlideWrapper::ModernVertex&,
+                        const GlideWrapper::ModernVertex&) override {}
+      void DrawLine(const GlideWrapper::ModernVertex&,
+                    const GlideWrapper::ModernVertex&) override {}
+      void DrawPoint(const GlideWrapper::ModernVertex&) override {}
+      void* GetLfbWritePtr() override { return nullptr; }
+      bool ReadLFB(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
+                   void*, LfbReadFormat) override { return false; }
+      bool WriteLFB(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, int32_t,
+                    uint32_t, const void*, const void*,
+                    const GlideWrapper::LfbPipelineConfig&) override {
+        return false;
+      }
+
+      void PerturbLodAndBuffer() {
+        SetRenderBuffer(0u);  // GR_BUFFER_FRONTBUFFER
+        m_texLodMin[0] = 2;
+        m_texLodMin[1] = 3;
+        m_texLodMax[0] = 5;
+        m_texLodMax[1] = 6;
+      }
+      uint32_t ActiveRenderBuffer() const { return m_activeRenderBuffer; }
+      int32_t TexLodMin(int tmu) const { return m_texLodMin[tmu]; }
+      int32_t TexLodMax(int tmu) const { return m_texLodMax[tmu]; }
+    };
+
+    InspectableStateTracker tracker;
+    tracker.PerturbLodAndBuffer();
+    REQUIRE(tracker.ActiveRenderBuffer() == 0u);
+    REQUIRE(tracker.TexLodMin(0) == 2);
+    REQUIRE(tracker.TexLodMax(1) == 6);
+
+    tracker.ResetState();
+    CHECK(tracker.ActiveRenderBuffer() == 1u);  // GR_BUFFER_BACKBUFFER
+    CHECK(tracker.TexLodMin(0) == 0);
+    CHECK(tracker.TexLodMin(1) == 0);
+    CHECK(tracker.TexLodMax(0) == 8);
+    CHECK(tracker.TexLodMax(1) == 8);
+  }
+
+#ifdef __linux__
+  // 3. End-to-end grSstWinClose -> grSstWinOpen session reset via Glide 3.x API
+  ::setenv("GLIDE_NG_BACKEND", "sw", 1);
+  void* handle = OpenGlide3Handle();
+  REQUIRE(handle != nullptr);
+
+  auto fnInit = reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideInit"));
+  auto fnShutdown =
+      reinterpret_cast<void (*)()>(::dlsym(handle, "grGlideShutdown"));
+  auto fnWinOpen = reinterpret_cast<FxU32 (*)(
+      FxU32, GrScreenResolution_t, GrScreenRefresh_t, GrColorFormat_t,
+      GrOriginLocation_t, int, int)>(::dlsym(handle, "grSstWinOpen"));
+  auto fnWinClose =
+      reinterpret_cast<FxBool (*)(FxU32)>(::dlsym(handle, "grSstWinClose"));
+  auto fnRenderBuffer =
+      reinterpret_cast<void (*)(GrBuffer_t)>(::dlsym(handle, "grRenderBuffer"));
+  auto fnBufClear = reinterpret_cast<void (*)(FxU32, FxU32, FxU32)>(
+      ::dlsym(handle, "grBufferClear"));
+  auto fnLfbConstDepth =
+      reinterpret_cast<void (*)(FxU32)>(::dlsym(handle, "grLfbConstantDepth"));
+  auto fnLfbSwizzle = reinterpret_cast<void (*)(FxBool, FxBool)>(
+      ::dlsym(handle, "grLfbWriteColorSwizzle"));
+  auto fnLfbLock = reinterpret_cast<FxBool (*)(
+      GrLock_t, GrBuffer_t, GrLfbWriteMode_t, GrOriginLocation_t, FxBool,
+      GrLfbInfo_t*)>(::dlsym(handle, "grLfbLock"));
+  auto fnLfbUnlock = reinterpret_cast<FxBool (*)(GrLock_t, GrBuffer_t)>(
+      ::dlsym(handle, "grLfbUnlock"));
+  auto fnLfbReadRegion = reinterpret_cast<FxBool (*)(
+      FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*)>(
+      ::dlsym(handle, "grLfbReadRegion"));
+
+  REQUIRE(fnInit != nullptr);
+  REQUIRE(fnWinOpen != nullptr);
+  REQUIRE(fnWinClose != nullptr);
+  REQUIRE(fnRenderBuffer != nullptr);
+  REQUIRE(fnBufClear != nullptr);
+  REQUIRE(fnLfbConstDepth != nullptr);
+  REQUIRE(fnLfbSwizzle != nullptr);
+  REQUIRE(fnLfbLock != nullptr);
+  REQUIRE(fnLfbUnlock != nullptr);
+  REQUIRE(fnLfbReadRegion != nullptr);
+
+  fnInit();
+  FxU32 ctx = fnWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                        GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+  REQUIRE(ctx != 0);
+
+  // Perturb render buffer and LFB swizzle/constant-depth in session 1
+  fnRenderBuffer(GR_BUFFER_FRONTBUFFER);
+  fnLfbSwizzle(FXTRUE, FXTRUE);
+  fnLfbConstDepth(0x4321u);
+
+  // Close and reopen session 2
+  REQUIRE(fnWinClose(ctx) == FXTRUE);
+  ctx = fnWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                  GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1);
+  REQUIRE(ctx != 0);
+
+  // Verify grBufferClear targets GR_BUFFER_BACKBUFFER (green = 0x07E0 in RGB565)
+  fnBufClear(0xFF00FF00u, 0u, 0xFFFFu);
+  uint16_t backPx = 0;
+  REQUIRE(fnLfbReadRegion(GR_BUFFER_BACKBUFFER, 10, 10, 1, 1, 2, &backPx) ==
+          FXTRUE);
+  CHECK(backPx == 0x07E0u);
+
+  // Verify LFB write swizzle/swap was reset to false (write unswizzled 0xF800 red)
+  GrLfbInfo_t lfbInfo{};
+  lfbInfo.size = sizeof(lfbInfo);
+  REQUIRE(fnLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                    GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                    &lfbInfo) == FXTRUE);
+  auto* row = reinterpret_cast<uint16_t*>(
+      static_cast<uint8_t*>(lfbInfo.lfbPtr) + 20u * lfbInfo.strideInBytes);
+  row[20] = 0xF800u;  // Pure red in RGB565; if byte-swizzled it would become 0x00F8
+  REQUIRE(fnLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+  uint16_t writtenPx = 0;
+  REQUIRE(fnLfbReadRegion(GR_BUFFER_BACKBUFFER, 20, 20, 1, 1, 2, &writtenPx) ==
+          FXTRUE);
+  CHECK(writtenPx == 0xF800u);
+
+  fnWinClose(ctx);
+  fnShutdown();
+  ::dlclose(handle);
+  ::unsetenv("GLIDE_NG_BACKEND");
+#endif
+}
+
