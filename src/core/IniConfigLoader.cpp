@@ -774,22 +774,7 @@ bool SectionMatches(const std::string& sec, const char* expected) {
     return sec.empty() || sec == expected;
 }
 
-}  // namespace
-
-bool IniConfigLoader::Load(const std::string& configFilePath, WrapperConfig& outConfig) {
-    return LoadWithDefaults(configFilePath, outConfig, CardModel::Voodoo2,
-                            ApiVersion::GLIDE_2_56, false);
-}
-
-bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
-                                       WrapperConfig& outConfig,
-                                       CardModel defaultModel,
-                                       ApiVersion defaultGlide2Api,
-                                       bool hasCustomDefaultGlide2Api) {
-    // 1. Reset to baseline defaults to prevent state leakage across reloads
-    outConfig = WrapperConfig{};
-    outConfig.model = defaultModel;
-
+struct ConfigLoadState {
     bool hasCardModelOverride = false;
     bool hasGlide2ApiVersion = false;
     bool hasGlide3ApiVersion = false;
@@ -797,16 +782,20 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     bool hasTmuCount = false;
     bool hasTmuMem = false;
     bool hasIniMaxFps = false;
+};
 
-    // Resolve global user base INI path (Layer 2a — overridden by per-game INI)
-    std::string globalPath;
+void ResolveConfigPaths(const std::string& configFilePath,
+                        WrapperConfig& outConfig,
+                        std::string& outGlobalPath,
+                        std::string& outEffectivePath) {
+    outGlobalPath.clear();
     bool disableGlobalConfig = false;
     if (const char* noGlobalEnv = GetNonEmptyEnv(GLIDE_NG_ENV_NO_GLOBAL_CONFIG)) {
         ParseBoolString(noGlobalEnv, disableGlobalConfig);
     }
     if (!disableGlobalConfig) {
         if (const char* envGlobalPath = GetNonEmptyEnv(GLIDE_NG_ENV_GLOBAL_CONFIG)) {
-            globalPath = envGlobalPath;
+            outGlobalPath = envGlobalPath;
             outConfig.settingSources["globalConfigFile"] = GLIDE_NG_ENV_GLOBAL_CONFIG;
         } else {
             bool headlessEnv = false;
@@ -816,556 +805,671 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
             if (!headlessEnv) {
 #if defined(_WIN32)
                 if (const char* appData = GetNonEmptyEnv("APPDATA")) {
-                    globalPath = std::string(appData) + "\\glide-ng\\glide-ng.ini";
+                    outGlobalPath = std::string(appData) + "\\glide-ng\\glide-ng.ini";
                 }
 #else
                 if (const char* xdg = GetNonEmptyEnv("XDG_CONFIG_HOME")) {
-                    globalPath = std::string(xdg) + "/glide-ng/glide-ng.ini";
+                    outGlobalPath = std::string(xdg) + "/glide-ng/glide-ng.ini";
                 } else if (const char* home = GetNonEmptyEnv("HOME")) {
-                    globalPath = std::string(home) + "/.config/glide-ng/glide-ng.ini";
+                    outGlobalPath = std::string(home) + "/.config/glide-ng/glide-ng.ini";
                 }
 #endif
             }
         }
     }
-    outConfig.globalConfigFilePath = globalPath;
+    outConfig.globalConfigFilePath = outGlobalPath;
 
-    // Resolve per-game config file path (GLIDE_NG_CONFIG overrides default path)
-    std::string effectivePath = configFilePath.empty() ? std::string(DEFAULT_CONFIG_FILE)
-                                                       : configFilePath;
+    outEffectivePath = configFilePath.empty() ? std::string(DEFAULT_CONFIG_FILE)
+                                              : configFilePath;
     if (const char* envConfigPath = GetNonEmptyEnv(GLIDE_NG_ENV_CONFIG)) {
-        effectivePath = envConfigPath;
+        outEffectivePath = envConfigPath;
         outConfig.settingSources["configFile"] = GLIDE_NG_ENV_CONFIG;
     }
-    outConfig.configFilePath = effectivePath;
+    outConfig.configFilePath = outEffectivePath;
+}
 
-    // 2. Layer 2: INI configuration files (2a: optional global user INI, 2b: per-game INI)
-    auto applyIniFile = [&](const std::string& path, bool& outLoaded) {
-        std::ifstream file(path);
-        if (!file.is_open()) {
-            return;
+bool ApplyCoreSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    bool boolVal = false;
+
+    if (!SectionMatches(sec, "core")) return false;
+
+    if (key == "backend") {
+        if (!val.empty()) {
+            outConfig.backend = NormalizeBackendString(val);
+            outConfig.settingSources["backend"] = "ini";
         }
-        outLoaded = true;
-        std::stringstream ss;
-        ss << file.rdbuf();
-        const std::vector<IniEntry> entries = ParseIniDocument(ss.str());
+        return true;
+    }
+    if (key == "gpu" || key == "gpu_preference") {
+        GpuPreference pref = GpuPreference::Default;
+        std::string nameMatch;
+        if (ParseGpuPreference(val, pref, nameMatch)) {
+            outConfig.gpuPreference = pref;
+            outConfig.gpuNameMatch = nameMatch;
+            outConfig.settingSources["gpu"] = "ini";
+        } else if (!val.empty()) {
+            outConfig.invalidConfigValues.push_back(
+                "Unrecognized core.gpu='" + val +
+                "' (valid: default, discrete, integrated, llvmpipe, "
+                "name:<substr>); keeping '" +
+                FormatGpuPreferenceFull(outConfig.gpuPreference,
+                                        outConfig.gpuNameMatch) +
+                "'.");
+        }
+        return true;
+    }
+    if (key == "headless" || key == "force_no_window") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.forceNoWindow = boolVal;
+            outConfig.settingSources["headless"] = "ini";
+        }
+        return true;
+    }
+    return false;
+}
 
-        bool hudSubOptionSet = false;
+bool ApplyHardwareSectionEntry(const IniEntry& entry,
+                               WrapperConfig& outConfig,
+                               ConfigLoadState& state) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    bool boolVal = false;
+    int intVal = 0;
 
-        for (const auto& entry : entries) {
-            const std::string& sec = entry.section;
-            const std::string& key = entry.key;
-            const std::string& val = entry.value;
+    if (!SectionMatches(sec, "hardware")) return false;
 
-            bool handled = false;
-            bool boolVal = false;
-            int intVal = 0;
-            double dblVal = 0.0;
-
-            // [core]
-            if (SectionMatches(sec, "core") && key == "backend") {
-                handled = true;
-                if (!val.empty()) {
-                    outConfig.backend = NormalizeBackendString(val);
-                    outConfig.settingSources["backend"] = "ini";
-                }
-            } else if (SectionMatches(sec, "core") &&
-                       (key == "gpu" || key == "gpu_preference")) {
-                handled = true;
-                GpuPreference pref = GpuPreference::Default;
-                std::string nameMatch;
-                if (ParseGpuPreference(val, pref, nameMatch)) {
-                    outConfig.gpuPreference = pref;
-                    outConfig.gpuNameMatch = nameMatch;
-                    outConfig.settingSources["gpu"] = "ini";
-                } else if (!val.empty()) {
-                    outConfig.invalidConfigValues.push_back(
-                        "Unrecognized core.gpu='" + val +
-                        "' (valid: default, discrete, integrated, llvmpipe, "
-                        "name:<substr>); keeping '" +
-                        FormatGpuPreferenceFull(outConfig.gpuPreference,
-                                                outConfig.gpuNameMatch) +
-                        "'.");
-                }
-            } else if (SectionMatches(sec, "core") &&
-                       (key == "headless" || key == "force_no_window")) {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.forceNoWindow = boolVal;
-                    outConfig.settingSources["headless"] = "ini";
-                }
+    if (key == "card_model" || key == "model") {
+        if (ParseCardModelString(val, outConfig.model)) {
+            outConfig.settingSources["cardModel"] = "ini";
+        } else if (!val.empty()) {
+            outConfig.invalidConfigValues.push_back(
+                "Unrecognized hardware.card_model='" + val +
+                "'; keeping '" + CardModelCanonicalName(outConfig.model) +
+                "' (supported: voodoo1, rush, voodoo2, banshee, voodoo3, voodoo4, voodoo5)");
+        }
+        return true;
+    }
+    if (key == "api_version") {
+        ApiVersion parsedVer = ApiVersion::GLIDE_2_56;
+        if (ParseApiVersionString(val, parsedVer)) {
+            if (IsGlide3ApiVersion(parsedVer)) {
+                outConfig.glide3ApiVersion = parsedVer;
+                state.hasGlide3ApiVersion = true;
+            } else {
+                outConfig.apiVersion = parsedVer;
+                state.hasGlide2ApiVersion = true;
             }
-            // [hardware]
-            else if (SectionMatches(sec, "hardware") &&
-                     (key == "card_model" || key == "model")) {
-                handled = true;
-                if (ParseCardModelString(val, outConfig.model)) {
-                    outConfig.settingSources["cardModel"] = "ini";
-                } else if (!val.empty()) {
-                    outConfig.invalidConfigValues.push_back(
-                        "Unrecognized hardware.card_model='" + val +
-                        "'; keeping '" + CardModelCanonicalName(outConfig.model) +
-                        "' (supported: voodoo1, rush, voodoo2, banshee, voodoo3, voodoo4, voodoo5)");
-                }
-            } else if (SectionMatches(sec, "hardware") && key == "api_version") {
-                handled = true;
-                ApiVersion parsedVer = ApiVersion::GLIDE_2_56;
-                if (ParseApiVersionString(val, parsedVer)) {
-                    if (IsGlide3ApiVersion(parsedVer)) {
-                        outConfig.glide3ApiVersion = parsedVer;
-                        hasGlide3ApiVersion = true;
-                    } else {
-                        outConfig.apiVersion = parsedVer;
-                        hasGlide2ApiVersion = true;
-                    }
-                    outConfig.settingSources["apiVersion"] = "ini";
-                } else if (!val.empty()) {
-                    outConfig.invalidConfigValues.push_back(
-                        "Unrecognized hardware.api_version='" + val +
-                        "' (supported 2.x: 2.11..2.61; 3.x: 3.00..3.04, 3.10)");
-                }
-            } else if (SectionMatches(sec, "hardware") && key == "fbi_memory_mb") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal > 0) {
-                    outConfig.fbiMemoryMb = static_cast<uint32_t>(intVal);
-                    hasFbiMem = true;
-                    outConfig.settingSources["fbiMemoryMb"] = "ini";
-                }
-            } else if (SectionMatches(sec, "hardware") && key == "tmu_count") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal >= 1 && intVal <= 3) {
-                    outConfig.tmuCount = static_cast<uint32_t>(intVal);
-                    hasTmuCount = true;
-                    outConfig.settingSources["tmuCount"] = "ini";
-                }
-            } else if (SectionMatches(sec, "hardware") && key == "tmu_memory_mb") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal > 0) {
-                    outConfig.tmuMemoryMb = static_cast<uint32_t>(intVal);
-                    hasTmuMem = true;
-                    outConfig.settingSources["tmuMemoryMb"] = "ini";
-                }
-            } else if (SectionMatches(sec, "hardware") &&
-                       (key == "sli" || key == "enable_sli")) {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.enableSli = boolVal;
-                    outConfig.settingSources["enableSli"] = "ini";
-                }
-            } else if (SectionMatches(sec, "hardware") && key == "vendor") {
-                handled = true;
-                outConfig.reportedVendorOverride = val;
-                outConfig.settingSources["vendor"] = "ini";
-            } else if (SectionMatches(sec, "hardware") && key == "renderer") {
-                handled = true;
-                outConfig.reportedRendererOverride = val;
-                outConfig.settingSources["renderer"] = "ini";
+            outConfig.settingSources["apiVersion"] = "ini";
+        } else if (!val.empty()) {
+            outConfig.invalidConfigValues.push_back(
+                "Unrecognized hardware.api_version='" + val +
+                "' (supported 2.x: 2.11..2.61; 3.x: 3.00..3.04, 3.10)");
+        }
+        return true;
+    }
+    if (key == "fbi_memory_mb") {
+        if (ParseIntString(val, intVal) && intVal > 0) {
+            outConfig.fbiMemoryMb = static_cast<uint32_t>(intVal);
+            state.hasFbiMem = true;
+            outConfig.settingSources["fbiMemoryMb"] = "ini";
+        }
+        return true;
+    }
+    if (key == "tmu_count") {
+        if (ParseIntString(val, intVal) && intVal >= 1 && intVal <= 3) {
+            outConfig.tmuCount = static_cast<uint32_t>(intVal);
+            state.hasTmuCount = true;
+            outConfig.settingSources["tmuCount"] = "ini";
+        }
+        return true;
+    }
+    if (key == "tmu_memory_mb") {
+        if (ParseIntString(val, intVal) && intVal > 0) {
+            outConfig.tmuMemoryMb = static_cast<uint32_t>(intVal);
+            state.hasTmuMem = true;
+            outConfig.settingSources["tmuMemoryMb"] = "ini";
+        }
+        return true;
+    }
+    if (key == "sli" || key == "enable_sli") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.enableSli = boolVal;
+            outConfig.settingSources["enableSli"] = "ini";
+        }
+        return true;
+    }
+    if (key == "vendor") {
+        outConfig.reportedVendorOverride = val;
+        outConfig.settingSources["vendor"] = "ini";
+        return true;
+    }
+    if (key == "renderer") {
+        outConfig.reportedRendererOverride = val;
+        outConfig.settingSources["renderer"] = "ini";
+        return true;
+    }
+    return false;
+}
+
+bool ApplyDisplaySectionEntry(const IniEntry& entry,
+                              WrapperConfig& outConfig,
+                              ConfigLoadState& state) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    bool boolVal = false;
+    int intVal = 0;
+    double dblVal = 0.0;
+
+    if (!SectionMatches(sec, "display")) return false;
+
+    if (key == "vsync") {
+        if (ParseVsyncString(val, outConfig.vsync, outConfig.vsyncStrictFifo)) {
+            outConfig.settingSources["vsync"] = "ini";
+        }
+        return true;
+    }
+    if (key == "vsync_strict_fifo") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.vsyncStrictFifo = boolVal;
+            if (boolVal) outConfig.vsync = true;
+            outConfig.settingSources["vsyncStrictFifo"] = "ini";
+        }
+        return true;
+    }
+    if (key == "max_fps") {
+        if (ParseDoubleString(val, dblVal) && dblVal >= 0.0) {
+            outConfig.maxFps = static_cast<float>(dblVal);
+            state.hasIniMaxFps = true;
+            outConfig.settingSources["maxFps"] = "ini";
+        }
+        return true;
+    }
+    if (key == "msaa" || key == "msaa_samples") {
+        if (ParseIntString(val, intVal) && intVal >= 0) {
+            outConfig.msaaSamples = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["msaaSamples"] = "ini";
+        }
+        return true;
+    }
+    if (key == "window_scale") {
+        if (ParseIntString(val, intVal) && intVal >= 1 && intVal <= 8) {
+            outConfig.windowScale = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["windowScale"] = "ini";
+        }
+        return true;
+    }
+    if (key == "fullscreen") {
+        if (ToLower(Trim(val)) == "auto") {
+            outConfig.fullscreen = WrapperConfig::DefaultFullscreenForPlatform();
+            outConfig.settingSources["fullscreen"] = "ini";
+        } else if (ParseBoolString(val, boolVal)) {
+            outConfig.fullscreen = boolVal;
+            outConfig.settingSources["fullscreen"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "display.fullscreen=" + val + " (expected auto|true|false)");
+        }
+        return true;
+    }
+    if (key == "win32_overlay") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.win32Overlay = boolVal;
+            outConfig.settingSources["win32Overlay"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "display.win32_overlay=" + val + " (expected true|false)");
+        }
+        return true;
+    }
+    if (key == "win32_restore_display_mode") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.win32RestoreDisplayMode = boolVal;
+            outConfig.settingSources["win32RestoreDisplayMode"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "display.win32_restore_display_mode=" + val + " (expected true|false)");
+        }
+        return true;
+    }
+    if (key == "presentation_filter") {
+        if (ParsePresentationFilterString(val, outConfig.presentationFilter)) {
+            outConfig.settingSources["presentationFilter"] = "ini";
+        }
+        return true;
+    }
+    if (key == "crt_shader") {
+        if (ParseCrtShaderMode(val, outConfig.crtShader)) {
+            outConfig.settingSources["crtShader"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "display.crt_shader=" + val + " (expected off|auto|vga|vga-4k|arcade)");
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ApplyLoggingSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    bool boolVal = false;
+
+    if ((sec == "logging" && (key == "level" || key == "log_level")) ||
+        (sec.empty() && key == "log_level")) {
+        if (ParseLogLevelString(val, outConfig.logLevel)) {
+            outConfig.settingSources["logLevel"] = "ini";
+        }
+        return true;
+    }
+    if ((sec == "logging" && (key == "console" || key == "log_to_console")) ||
+        (sec.empty() && key == "log_to_console")) {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.logToConsole = boolVal;
+            outConfig.settingSources["logToConsole"] = "ini";
+        }
+        return true;
+    }
+    if ((sec == "logging" && (key == "file" || key == "log_file")) ||
+        (sec.empty() && key == "log_file")) {
+        if (!val.empty()) {
+            outConfig.logFile = val;
+            outConfig.settingSources["logFile"] = "ini";
+        }
+        return true;
+    }
+    if ((sec == "logging" && (key == "categories" || key == "log_categories")) ||
+        (sec.empty() && key == "log_categories")) {
+        uint32_t mask = 0u;
+        if (ParseLogCategories(val, mask)) {
+            outConfig.logCategoryMask = mask;
+            outConfig.logCategoriesSpec = FormatLogCategories(mask);
+            outConfig.settingSources["logCategories"] = "ini";
+        }
+        return true;
+    }
+    if (SectionMatches(sec, "logging") && key == "trace_frames") {
+        bool active = false;
+        uint64_t startF = 0;
+        uint64_t endF = UINT64_MAX;
+        if (ParseTraceFramesString(val, active, startF, endF)) {
+            outConfig.traceFrameWindowActive = active;
+            outConfig.traceFrameStart = startF;
+            outConfig.traceFrameEnd = endF;
+            outConfig.traceFramesSpec = val;
+            outConfig.settingSources["traceFrames"] = "ini";
+        }
+        return true;
+    }
+    if (SectionMatches(sec, "logging") && key == "perf_log") {
+        if (ParsePerfLogString(val, outConfig.perfLogEnabled, outConfig.perfLogCsvPath)) {
+            outConfig.settingSources["perfLog"] = "ini";
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ApplyHudSectionEntry(const IniEntry& entry,
+                          WrapperConfig& outConfig,
+                          bool& hudSubOptionSet) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    double dblVal = 0.0;
+
+    if ((sec == "hud" && (key == "elements" || key == "hud")) ||
+        (sec.empty() && key == "hud")) {
+        if (ParseHudString(val, outConfig.hudMask, outConfig.hudPosition,
+                           outConfig.hudScale, outConfig.hudOpacity, outConfig.hudSpec)) {
+            outConfig.settingSources["hud"] = "ini";
+        }
+        return true;
+    }
+    if (sec == "hud" && (key == "position" || key == "pos")) {
+        if (ParseHudPositionString(val, outConfig.hudPosition)) {
+            hudSubOptionSet = true;
+            outConfig.settingSources["hud"] = "ini";
+        }
+        return true;
+    }
+    if (sec == "hud" && key == "scale") {
+        if (ParseDoubleString(val, dblVal)) {
+            outConfig.hudScale = static_cast<float>(std::clamp(dblVal, 0.25, 4.0));
+            hudSubOptionSet = true;
+            outConfig.settingSources["hud"] = "ini";
+        }
+        return true;
+    }
+    if (sec == "hud" && key == "opacity") {
+        if (ParseDoubleString(val, dblVal)) {
+            outConfig.hudOpacity = static_cast<float>(std::clamp(dblVal, 0.0, 1.0));
+            hudSubOptionSet = true;
+            outConfig.settingSources["hud"] = "ini";
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ApplyGlideSectionEntry(const IniEntry& entry,
+                            WrapperConfig& outConfig,
+                            const ConfigLoadState& state) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    bool boolVal = false;
+    int intVal = 0;
+    double dblVal = 0.0;
+
+    const bool glideOrDisplay = SectionMatches(sec, "glide") || sec == "display";
+    if (glideOrDisplay) {
+        if (key == "no_splash") {
+            if (ParseBoolString(val, boolVal)) {
+                outConfig.noSplash = boolVal;
+                outConfig.settingSources["noSplash"] = "ini";
             }
-            // [display]
-            else if (SectionMatches(sec, "display") && key == "vsync") {
-                handled = true;
-                if (ParseVsyncString(val, outConfig.vsync, outConfig.vsyncStrictFifo)) {
-                    outConfig.settingSources["vsync"] = "ini";
-                }
-            } else if (SectionMatches(sec, "display") && key == "vsync_strict_fifo") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.vsyncStrictFifo = boolVal;
-                    if (boolVal) outConfig.vsync = true;
-                    outConfig.settingSources["vsyncStrictFifo"] = "ini";
-                }
-            } else if (SectionMatches(sec, "display") && key == "max_fps") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal) && dblVal >= 0.0) {
-                    outConfig.maxFps = static_cast<float>(dblVal);
-                    hasIniMaxFps = true;
+            return true;
+        }
+        if (key == "shameless_plug") {
+            if (ParseBoolString(val, boolVal)) {
+                outConfig.shamelessPlugMode = boolVal ? 1 : 0;
+                outConfig.settingSources["shamelessPlug"] = "ini";
+            } else if (ParseIntString(val, intVal)) {
+                outConfig.shamelessPlugMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
+                outConfig.settingSources["shamelessPlug"] = "ini";
+            }
+            return true;
+        }
+        if (key == "swap_interval") {
+            if (ParseIntString(val, intVal) && intVal >= 0) {
+                outConfig.swapInterval = intVal;
+                outConfig.vsync = (intVal > 0);
+                outConfig.vsyncStrictFifo = false;
+                outConfig.settingSources["swapInterval"] = "ini";
+                outConfig.settingSources["vsync"] = "ini";
+            }
+            return true;
+        }
+        if (key == "gamma") {
+            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+                outConfig.gammaOverride = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+                outConfig.settingSources["gamma"] = "ini";
+            }
+            return true;
+        }
+        if (key == "gamma_r") {
+            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+                outConfig.gammaOverrideR = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+                outConfig.settingSources["gammaR"] = "ini";
+            }
+            return true;
+        }
+        if (key == "gamma_g") {
+            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+                outConfig.gammaOverrideG = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+                outConfig.settingSources["gammaG"] = "ini";
+            }
+            return true;
+        }
+        if (key == "gamma_b") {
+            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+                outConfig.gammaOverrideB = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+                outConfig.settingSources["gammaB"] = "ini";
+            }
+            return true;
+        }
+        if (key == "gamma_rgb") {
+            float r = 0.0f, g = 0.0f, b = 0.0f;
+            if (ParseGammaRgbString(val, r, g, b)) {
+                outConfig.gammaOverrideR = r;
+                outConfig.gammaOverrideG = g;
+                outConfig.gammaOverrideB = b;
+                outConfig.settingSources["gammaR"] = "ini";
+                outConfig.settingSources["gammaG"] = "ini";
+                outConfig.settingSources["gammaB"] = "ini";
+            }
+            return true;
+        }
+        if (key == "use_app_gamma") {
+            if (ParseBoolString(val, boolVal)) {
+                outConfig.useAppGamma = boolVal;
+                outConfig.settingSources["useAppGamma"] = "ini";
+            }
+            return true;
+        }
+        if (key == "screen_refresh") {
+            if (ParseIntString(val, intVal) && intVal > 0) {
+                outConfig.screenRefreshHz = static_cast<uint32_t>(intVal);
+                outConfig.settingSources["screenRefresh"] = "ini";
+                if (!state.hasIniMaxFps) {
+                    outConfig.maxFps = static_cast<float>(intVal);
                     outConfig.settingSources["maxFps"] = "ini";
                 }
-            } else if (SectionMatches(sec, "display") &&
-                       (key == "msaa" || key == "msaa_samples")) {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal >= 0) {
-                    outConfig.msaaSamples = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["msaaSamples"] = "ini";
-                }
-            } else if (SectionMatches(sec, "display") && key == "window_scale") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal >= 1 && intVal <= 8) {
-                    outConfig.windowScale = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["windowScale"] = "ini";
-                }
-            } else if (SectionMatches(sec, "display") && key == "fullscreen") {
-                handled = true;
-                if (ToLower(Trim(val)) == "auto") {
-                    outConfig.fullscreen = WrapperConfig::DefaultFullscreenForPlatform();
-                    outConfig.settingSources["fullscreen"] = "ini";
-                } else if (ParseBoolString(val, boolVal)) {
-                    outConfig.fullscreen = boolVal;
-                    outConfig.settingSources["fullscreen"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "display.fullscreen=" + val + " (expected auto|true|false)");
-                }
-            } else if (SectionMatches(sec, "display") && key == "win32_overlay") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.win32Overlay = boolVal;
-                    outConfig.settingSources["win32Overlay"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "display.win32_overlay=" + val + " (expected true|false)");
-                }
-            } else if (SectionMatches(sec, "display") && key == "win32_restore_display_mode") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.win32RestoreDisplayMode = boolVal;
-                    outConfig.settingSources["win32RestoreDisplayMode"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "display.win32_restore_display_mode=" + val + " (expected true|false)");
-                }
-            } else if (SectionMatches(sec, "display") && key == "presentation_filter") {
-                handled = true;
-                if (ParsePresentationFilterString(val, outConfig.presentationFilter)) {
-                    outConfig.settingSources["presentationFilter"] = "ini";
-                }
-            } else if (SectionMatches(sec, "display") && key == "crt_shader") {
-                handled = true;
-                if (ParseCrtShaderMode(val, outConfig.crtShader)) {
-                    outConfig.settingSources["crtShader"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "display.crt_shader=" + val + " (expected off|auto|vga|vga-4k|arcade)");
-                }
             }
-            // [logging]
-            else if ((sec == "logging" && (key == "level" || key == "log_level")) ||
-                     (sec.empty() && key == "log_level")) {
-                handled = true;
-                if (ParseLogLevelString(val, outConfig.logLevel)) {
-                    outConfig.settingSources["logLevel"] = "ini";
-                }
-            } else if ((sec == "logging" && (key == "console" || key == "log_to_console")) ||
-                       (sec.empty() && key == "log_to_console")) {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.logToConsole = boolVal;
-                    outConfig.settingSources["logToConsole"] = "ini";
-                }
-            } else if ((sec == "logging" && (key == "file" || key == "log_file")) ||
-                       (sec.empty() && key == "log_file")) {
-                handled = true;
-                if (!val.empty()) {
-                    outConfig.logFile = val;
-                    outConfig.settingSources["logFile"] = "ini";
-                }
-            } else if ((sec == "logging" && (key == "categories" || key == "log_categories")) ||
-                       (sec.empty() && key == "log_categories")) {
-                handled = true;
-                uint32_t mask = 0u;
-                if (ParseLogCategories(val, mask)) {
-                    outConfig.logCategoryMask = mask;
-                    outConfig.logCategoriesSpec = FormatLogCategories(mask);
-                    outConfig.settingSources["logCategories"] = "ini";
-                }
-            } else if (SectionMatches(sec, "logging") && key == "trace_frames") {
-                handled = true;
-                bool active = false;
-                uint64_t startF = 0;
-                uint64_t endF = UINT64_MAX;
-                if (ParseTraceFramesString(val, active, startF, endF)) {
-                    outConfig.traceFrameWindowActive = active;
-                    outConfig.traceFrameStart = startF;
-                    outConfig.traceFrameEnd = endF;
-                    outConfig.traceFramesSpec = val;
-                    outConfig.settingSources["traceFrames"] = "ini";
-                }
-            } else if (SectionMatches(sec, "logging") && key == "perf_log") {
-                handled = true;
-                if (ParsePerfLogString(val, outConfig.perfLogEnabled, outConfig.perfLogCsvPath)) {
-                    outConfig.settingSources["perfLog"] = "ini";
-                }
-            }
-            // [hud]
-            else if ((sec == "hud" && (key == "elements" || key == "hud")) ||
-                     (sec.empty() && key == "hud")) {
-                handled = true;
-                if (ParseHudString(val, outConfig.hudMask, outConfig.hudPosition,
-                                   outConfig.hudScale, outConfig.hudOpacity, outConfig.hudSpec)) {
-                    outConfig.settingSources["hud"] = "ini";
-                }
-            } else if (sec == "hud" && (key == "position" || key == "pos")) {
-                handled = true;
-                if (ParseHudPositionString(val, outConfig.hudPosition)) {
-                    hudSubOptionSet = true;
-                    outConfig.settingSources["hud"] = "ini";
-                }
-            } else if (sec == "hud" && key == "scale") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal)) {
-                    outConfig.hudScale = static_cast<float>(std::clamp(dblVal, 0.25, 4.0));
-                    hudSubOptionSet = true;
-                    outConfig.settingSources["hud"] = "ini";
-                }
-            } else if (sec == "hud" && key == "opacity") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal)) {
-                    outConfig.hudOpacity = static_cast<float>(std::clamp(dblVal, 0.0, 1.0));
-                    hudSubOptionSet = true;
-                    outConfig.settingSources["hud"] = "ini";
-                }
-            }
-            // [glide] (authentic 3dfx overrides)
-            else if ((SectionMatches(sec, "glide") || sec == "display") && key == "no_splash") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.noSplash = boolVal;
-                    outConfig.settingSources["noSplash"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") &&
-                       key == "shameless_plug") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.shamelessPlugMode = boolVal ? 1 : 0;
-                    outConfig.settingSources["shamelessPlug"] = "ini";
-                } else if (ParseIntString(val, intVal)) {
-                    outConfig.shamelessPlugMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
-                    outConfig.settingSources["shamelessPlug"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") &&
-                       key == "swap_interval") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal >= 0) {
-                    outConfig.swapInterval = intVal;
-                    outConfig.vsync = (intVal > 0);
-                    outConfig.vsyncStrictFifo = false;
-                    outConfig.settingSources["swapInterval"] = "ini";
-                    outConfig.settingSources["vsync"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") && key == "gamma") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                    outConfig.gammaOverride = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                    outConfig.settingSources["gamma"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") && key == "gamma_r") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                    outConfig.gammaOverrideR = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                    outConfig.settingSources["gammaR"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") && key == "gamma_g") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                    outConfig.gammaOverrideG = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                    outConfig.settingSources["gammaG"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") && key == "gamma_b") {
-                handled = true;
-                if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                    outConfig.gammaOverrideB = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                    outConfig.settingSources["gammaB"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") && key == "gamma_rgb") {
-                handled = true;
-                float r = 0.0f, g = 0.0f, b = 0.0f;
-                if (ParseGammaRgbString(val, r, g, b)) {
-                    outConfig.gammaOverrideR = r;
-                    outConfig.gammaOverrideG = g;
-                    outConfig.gammaOverrideB = b;
-                    outConfig.settingSources["gammaR"] = "ini";
-                    outConfig.settingSources["gammaG"] = "ini";
-                    outConfig.settingSources["gammaB"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") &&
-                       key == "use_app_gamma") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.useAppGamma = boolVal;
-                    outConfig.settingSources["useAppGamma"] = "ini";
-                }
-            } else if ((SectionMatches(sec, "glide") || sec == "display") &&
-                       key == "screen_refresh") {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal > 0) {
-                    outConfig.screenRefreshHz = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["screenRefresh"] = "ini";
-                    if (!hasIniMaxFps) {
-                        outConfig.maxFps = static_cast<float>(intVal);
-                        outConfig.settingSources["maxFps"] = "ini";
-                    }
-                }
-            } else if (SectionMatches(sec, "glide") && key == "ignore_reopen") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.ignoreReopen = boolVal;
-                    outConfig.settingSources["ignoreReopen"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "no_dither_sub") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.noDitherSub = boolVal;
-                    outConfig.settingSources["noDitherSub"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "force_bilinear") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.forceBilinear = boolVal;
-                    outConfig.settingSources["forceBilinear"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "force_trilinear") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.forceTrilinear = boolVal;
-                    outConfig.settingSources["forceTrilinear"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "texmap_disable") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.texmapDisable = boolVal;
-                    outConfig.settingSources["texmapDisable"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "bounds_check") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.boundsCheck = boolVal;
-                    outConfig.settingSources["boundsCheck"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "alloc_color") {
-                handled = true;
-                if (ParseIntString(val, intVal) && (intVal == 2 || intVal == 3)) {
-                    outConfig.allocColorBuffers = intVal;
-                    outConfig.settingSources["allocColor"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "alloc_aux") {
-                handled = true;
-                if (ParseIntString(val, intVal) && (intVal == 0 || intVal == 1)) {
-                    outConfig.allocAuxBuffers = intVal;
-                    outConfig.settingSources["allocAux"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "snapshot") {
-                handled = true;
-                if (ParseSnapshotString(val, outConfig)) {
-                    outConfig.settingSources["snapshot"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "Invalid [glide] snapshot spec '" + val +
-                        "' (expected: 0|1|@N|@A,B,C|@[START]+STEP[:MAX]|path[@spec]).");
-                }
-            } else if (SectionMatches(sec, "glide") && key == "report_real_hw") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.reportRealHw = boolVal;
-                    outConfig.reportRealHwFromIni = boolVal;
-                    outConfig.settingSources["reportRealHw"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "emul_rush") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.emulRush = boolVal;
-                    outConfig.emulRushFromIni = boolVal;
-                    outConfig.settingSources["emulRush"] = "ini";
-                }
-            } else if (SectionMatches(sec, "glide") && key == "texture_uma") {
-                handled = true;
-                if (ParseBoolString(val, boolVal)) {
-                    outConfig.textureUmaMode = boolVal ? 1 : 0;
-                    outConfig.settingSources["textureUma"] = "ini";
-                } else if (ParseIntString(val, intVal)) {
-                    outConfig.textureUmaMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
-                    outConfig.settingSources["textureUma"] = "ini";
-                }
-            }
-            // [software]
-            else if ((sec == "software" && (key == "threads" || key == "sw_threads")) ||
-                     (sec.empty() && key == "sw_threads")) {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal >= 0) {
-                    outConfig.swThreads = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["swThreads"] = "ini";
-                }
-            } else if ((sec == "software" && (key == "simd" || key == "sw_simd")) ||
-                       (sec.empty() && key == "sw_simd")) {
-                handled = true;
-                SwSimdLevel lvl = SwSimdLevel::Avx2;
-                if (ParseSwSimdLevel(val, lvl)) {
-                    outConfig.swSimdLevel = lvl;
-                    outConfig.swUseSimd = (lvl != SwSimdLevel::Scalar);
-                    outConfig.settingSources["swSimd"] = "ini";
-                } else {
-                    outConfig.invalidConfigValues.push_back(
-                        "Unrecognized [software] simd value '" + val +
-                        "' (valid: scalar, avx2, avx512, auto, 0, 1); keeping '" +
-                        std::string(FormatSwSimdLevel(outConfig.swSimdLevel)) +
-                        "'.");
-                }
-            } else if ((sec == "software" && (key == "tile_size" || key == "sw_tile_size")) ||
-                       (sec.empty() && key == "sw_tile_size")) {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal > 0) {
-                    outConfig.swTileSize = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["swTileSize"] = "ini";
-                }
-            } else if ((sec == "software" && (key == "aa" || key == "sw_aa")) ||
-                       (sec.empty() && key == "sw_aa")) {
-                handled = true;
-                if (!val.empty()) {
-                    outConfig.swAaMode = ToLower(val);
-                    outConfig.settingSources["swAa"] = "ini";
-                }
-            }
-            // [vulkan]
-            else if ((sec == "vulkan" && (key == "cache_path" || key == "vk_cache_path")) ||
-                     (sec.empty() && key == "vk_cache_path")) {
-                handled = true;
-                if (!val.empty()) {
-                    outConfig.vkCachePath = val;
-                    outConfig.settingSources["vkCachePath"] = "ini";
-                }
-            }
-            // [opengl_es]
-            else if (((sec == "opengl_es" || sec == "gles") &&
-                      (key == "vbo_size_mb" || key == "gles_vbo_size")) ||
-                     (sec.empty() && key == "gles_vbo_size")) {
-                handled = true;
-                if (ParseIntString(val, intVal) && intVal > 0) {
-                    outConfig.glesVboSizeMb = static_cast<uint32_t>(intVal);
-                    outConfig.settingSources["glesVboSize"] = "ini";
-                }
-            }
-
-            if (!handled) {
-                std::string fullKey = sec.empty() ? key : (sec + "." + key);
-                outConfig.unknownConfigKeys.push_back(std::move(fullKey));
-            }
-        }
-
-        if (hudSubOptionSet && outConfig.hudMask != HUD_NONE) {
-            outConfig.hudSpec = BuildHudSpec(outConfig.hudMask, outConfig.hudPosition,
-                                             outConfig.hudScale);
-        }
-    };
-
-    if (!globalPath.empty() && globalPath != effectivePath) {
-        applyIniFile(globalPath, outConfig.globalConfigFileLoaded);
-        if (outConfig.globalConfigFileLoaded) {
-            for (auto& kv : outConfig.settingSources) {
-                if (kv.second == "ini") {
-                    kv.second = "global_ini";
-                }
-            }
+            return true;
         }
     }
-    applyIniFile(effectivePath, outConfig.configFileLoaded);
 
-    // 3. Card model & API version env overrides (evaluated before deriving card-model defaults)
+    if (!SectionMatches(sec, "glide")) return false;
+
+    if (key == "ignore_reopen") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.ignoreReopen = boolVal;
+            outConfig.settingSources["ignoreReopen"] = "ini";
+        }
+        return true;
+    }
+    if (key == "no_dither_sub") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.noDitherSub = boolVal;
+            outConfig.settingSources["noDitherSub"] = "ini";
+        }
+        return true;
+    }
+    if (key == "force_bilinear") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.forceBilinear = boolVal;
+            outConfig.settingSources["forceBilinear"] = "ini";
+        }
+        return true;
+    }
+    if (key == "force_trilinear") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.forceTrilinear = boolVal;
+            outConfig.settingSources["forceTrilinear"] = "ini";
+        }
+        return true;
+    }
+    if (key == "texmap_disable") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.texmapDisable = boolVal;
+            outConfig.settingSources["texmapDisable"] = "ini";
+        }
+        return true;
+    }
+    if (key == "bounds_check") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.boundsCheck = boolVal;
+            outConfig.settingSources["boundsCheck"] = "ini";
+        }
+        return true;
+    }
+    if (key == "alloc_color") {
+        if (ParseIntString(val, intVal) && (intVal == 2 || intVal == 3)) {
+            outConfig.allocColorBuffers = intVal;
+            outConfig.settingSources["allocColor"] = "ini";
+        }
+        return true;
+    }
+    if (key == "alloc_aux") {
+        if (ParseIntString(val, intVal) && (intVal == 0 || intVal == 1)) {
+            outConfig.allocAuxBuffers = intVal;
+            outConfig.settingSources["allocAux"] = "ini";
+        }
+        return true;
+    }
+    if (key == "snapshot") {
+        if (ParseSnapshotString(val, outConfig)) {
+            outConfig.settingSources["snapshot"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "Invalid [glide] snapshot spec '" + val +
+                "' (expected: 0|1|@N|@A,B,C|@[START]+STEP[:MAX]|path[@spec]).");
+        }
+        return true;
+    }
+    if (key == "report_real_hw") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.reportRealHw = boolVal;
+            outConfig.reportRealHwFromIni = boolVal;
+            outConfig.settingSources["reportRealHw"] = "ini";
+        }
+        return true;
+    }
+    if (key == "emul_rush") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.emulRush = boolVal;
+            outConfig.emulRushFromIni = boolVal;
+            outConfig.settingSources["emulRush"] = "ini";
+        }
+        return true;
+    }
+    if (key == "texture_uma") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.textureUmaMode = boolVal ? 1 : 0;
+            outConfig.settingSources["textureUma"] = "ini";
+        } else if (ParseIntString(val, intVal)) {
+            outConfig.textureUmaMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
+            outConfig.settingSources["textureUma"] = "ini";
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ApplyBackendSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
+    const std::string& sec = entry.section;
+    const std::string& key = entry.key;
+    const std::string& val = entry.value;
+    int intVal = 0;
+
+    // [software]
+    if ((sec == "software" && (key == "threads" || key == "sw_threads")) ||
+        (sec.empty() && key == "sw_threads")) {
+        if (ParseIntString(val, intVal) && intVal >= 0) {
+            outConfig.swThreads = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["swThreads"] = "ini";
+        }
+        return true;
+    }
+    if ((sec == "software" && (key == "simd" || key == "sw_simd")) ||
+        (sec.empty() && key == "sw_simd")) {
+        SwSimdLevel lvl = SwSimdLevel::Avx2;
+        if (ParseSwSimdLevel(val, lvl)) {
+            outConfig.swSimdLevel = lvl;
+            outConfig.swUseSimd = (lvl != SwSimdLevel::Scalar);
+            outConfig.settingSources["swSimd"] = "ini";
+        } else {
+            outConfig.invalidConfigValues.push_back(
+                "Unrecognized [software] simd value '" + val +
+                "' (valid: scalar, avx2, avx512, auto, 0, 1); keeping '" +
+                std::string(FormatSwSimdLevel(outConfig.swSimdLevel)) +
+                "'.");
+        }
+        return true;
+    }
+    if ((sec == "software" && (key == "tile_size" || key == "sw_tile_size")) ||
+        (sec.empty() && key == "sw_tile_size")) {
+        if (ParseIntString(val, intVal) && intVal > 0) {
+            outConfig.swTileSize = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["swTileSize"] = "ini";
+        }
+        return true;
+    }
+    if ((sec == "software" && (key == "aa" || key == "sw_aa")) ||
+        (sec.empty() && key == "sw_aa")) {
+        if (!val.empty()) {
+            outConfig.swAaMode = ToLower(val);
+            outConfig.settingSources["swAa"] = "ini";
+        }
+        return true;
+    }
+    // [vulkan]
+    if ((sec == "vulkan" && (key == "cache_path" || key == "vk_cache_path")) ||
+        (sec.empty() && key == "vk_cache_path")) {
+        if (!val.empty()) {
+            outConfig.vkCachePath = val;
+            outConfig.settingSources["vkCachePath"] = "ini";
+        }
+        return true;
+    }
+    // [opengl_es]
+    if (((sec == "opengl_es" || sec == "gles") &&
+         (key == "vbo_size_mb" || key == "gles_vbo_size")) ||
+        (sec.empty() && key == "gles_vbo_size")) {
+        if (ParseIntString(val, intVal) && intVal > 0) {
+            outConfig.glesVboSizeMb = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["glesVboSize"] = "ini";
+        }
+        return true;
+    }
+    return false;
+}
+
+void ApplyIniFile(const std::string& path,
+                  WrapperConfig& outConfig,
+                  ConfigLoadState& state,
+                  bool& outLoaded) {
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        return;
+    }
+    outLoaded = true;
+    std::stringstream ss;
+    ss << file.rdbuf();
+    const std::vector<IniEntry> entries = ParseIniDocument(ss.str());
+
+    bool hudSubOptionSet = false;
+    for (const auto& entry : entries) {
+        const bool handled =
+            ApplyCoreSectionEntry(entry, outConfig) ||
+            ApplyHardwareSectionEntry(entry, outConfig, state) ||
+            ApplyDisplaySectionEntry(entry, outConfig, state) ||
+            ApplyLoggingSectionEntry(entry, outConfig) ||
+            ApplyHudSectionEntry(entry, outConfig, hudSubOptionSet) ||
+            ApplyGlideSectionEntry(entry, outConfig, state) ||
+            ApplyBackendSectionEntry(entry, outConfig);
+
+        if (!handled) {
+            std::string fullKey =
+                entry.section.empty() ? entry.key : (entry.section + "." + entry.key);
+            outConfig.unknownConfigKeys.push_back(std::move(fullKey));
+        }
+    }
+
+    if (hudSubOptionSet && outConfig.hudMask != HUD_NONE) {
+        outConfig.hudSpec = BuildHudSpec(outConfig.hudMask, outConfig.hudPosition,
+                                         outConfig.hudScale);
+    }
+}
+
+void ApplyCardModelAndApiDefaults(WrapperConfig& outConfig,
+                                  ConfigLoadState& state,
+                                  ApiVersion defaultGlide2Api,
+                                  bool hasCustomDefaultGlide2Api) {
     if (outConfig.settingSources.count("cardModel") > 0) {
-        hasCardModelOverride = true;
+        state.hasCardModelOverride = true;
     }
     if (const char* envCard = GetNonEmptyEnv(GLIDE_NG_ENV_CARD_MODEL)) {
         if (ParseCardModelString(envCard, outConfig.model)) {
             outConfig.settingSources["cardModel"] = GLIDE_NG_ENV_CARD_MODEL;
-            hasCardModelOverride = true;
+            state.hasCardModelOverride = true;
         } else {
             outConfig.invalidConfigValues.push_back(
                 std::string("Unrecognized ") + GLIDE_NG_ENV_CARD_MODEL + "='" + envCard +
@@ -1378,10 +1482,10 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
         if (ParseApiVersionString(envApi, parsedVer)) {
             if (IsGlide3ApiVersion(parsedVer)) {
                 outConfig.glide3ApiVersion = parsedVer;
-                hasGlide3ApiVersion = true;
+                state.hasGlide3ApiVersion = true;
             } else {
                 outConfig.apiVersion = parsedVer;
-                hasGlide2ApiVersion = true;
+                state.hasGlide2ApiVersion = true;
             }
             outConfig.settingSources["apiVersion"] = GLIDE_NG_ENV_API_VERSION;
         } else {
@@ -1392,57 +1496,57 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     }
 
     // Derive hardware defaults from selected CardModel ONLY for fields not explicitly overridden
-    if (!hasGlide2ApiVersion) {
+    if (!state.hasGlide2ApiVersion) {
         outConfig.apiVersion =
-            (hasCustomDefaultGlide2Api && !hasCardModelOverride)
+            (hasCustomDefaultGlide2Api && !state.hasCardModelOverride)
                 ? defaultGlide2Api
                 : GetDefaultGlide2Version(outConfig.model);
     }
-    if (!hasGlide3ApiVersion) {
+    if (!state.hasGlide3ApiVersion) {
         outConfig.glide3ApiVersion = GetDefaultGlide3Version(outConfig.model);
     }
     outConfig.apiVersionOverride = FormatApiVersionString(outConfig.apiVersion);
 
     switch (outConfig.model) {
         case CardModel::VoodooGraphics:
-            if (!hasTmuCount) outConfig.tmuCount = 1;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 4;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 2;
+            if (!state.hasTmuCount) outConfig.tmuCount = 1;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 4;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 2;
             break;
         case CardModel::VoodooRush:
-            if (!hasTmuCount) outConfig.tmuCount = 1;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 6;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 2;
+            if (!state.hasTmuCount) outConfig.tmuCount = 1;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 6;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 2;
             break;
         case CardModel::Voodoo2:
-            if (!hasTmuCount) outConfig.tmuCount = 2;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 16;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 16;
+            if (!state.hasTmuCount) outConfig.tmuCount = 2;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 16;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 16;
             break;
         case CardModel::VoodooBanshee:
-            if (!hasTmuCount) outConfig.tmuCount = 1;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 16;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 16;
+            if (!state.hasTmuCount) outConfig.tmuCount = 1;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 16;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 16;
             break;
         case CardModel::Voodoo3:
-            if (!hasTmuCount) outConfig.tmuCount = 2;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 16;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 16;
+            if (!state.hasTmuCount) outConfig.tmuCount = 2;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 16;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 16;
             break;
         case CardModel::Voodoo4:
-            if (!hasTmuCount) outConfig.tmuCount = 2;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 32;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 16;
+            if (!state.hasTmuCount) outConfig.tmuCount = 2;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 32;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 16;
             break;
         case CardModel::Voodoo5:
-            if (!hasTmuCount) outConfig.tmuCount = 2;
-            if (!hasFbiMem) outConfig.fbiMemoryMb = 64;
-            if (!hasTmuMem) outConfig.tmuMemoryMb = 32;
+            if (!state.hasTmuCount) outConfig.tmuCount = 2;
+            if (!state.hasFbiMem) outConfig.fbiMemoryMb = 64;
+            if (!state.hasTmuMem) outConfig.tmuMemoryMb = 32;
             break;
     }
 
     // Warn-only card-to-version matrix check (honors explicit overrides without clamping)
-    if (hasGlide2ApiVersion &&
+    if (state.hasGlide2ApiVersion &&
         !IsVersionHistoricallyValidForCard(outConfig.model, outConfig.apiVersion)) {
         outConfig.compatibilityWarnings.push_back(
             std::string("Ahistorical card/version combination: card_model='") +
@@ -1453,7 +1557,7 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
             "; default: " + FormatApiVersionString(GetDefaultGlide2Version(outConfig.model)) +
             "). Honoring requested override (warn-only).");
     }
-    if (hasGlide3ApiVersion &&
+    if (state.hasGlide3ApiVersion &&
         !IsVersionHistoricallyValidForCard(outConfig.model, outConfig.glide3ApiVersion)) {
         outConfig.compatibilityWarnings.push_back(
             std::string("Ahistorical card/version combination: card_model='") +
@@ -1464,8 +1568,9 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
             "; default: " + FormatApiVersionString(GetDefaultGlide3Version(outConfig.model)) +
             "). Honoring requested override (warn-only).");
     }
+}
 
-    // 4. Layer 3: Authentic 3dfx Glide environment variables
+void ApplyAuthentic3dfxEnvOverrides(WrapperConfig& outConfig) {
     // Precedence: Defaults < INI < Authentic FX_GLIDE_*/SST_* < GLIDE_NG_*
     if (const char* envNoSplash = GetNonEmptyEnv(GLIDE_FX_ENV_NO_SPLASH)) {
         bool b = true;
@@ -1497,7 +1602,6 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
         }
     }
 
-    // Layer 3 (Phase 2): Authentic hardware sizing, display, compatibility & diagnostic env vars
     // Ordering within a setting runs lowest-to-highest: SST_ < SSTV2_ < SSTH3_ < FX_GLIDE_.
     auto applyPosIntEnv = [&](const char* envName, const char* sourceKey, uint32_t& target) {
         if (const char* envVal = GetNonEmptyEnv(envName)) {
@@ -1688,8 +1792,9 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     };
     applySnapshotEnv(GLIDE_FX_ENV_SNAPSHOT_ALIAS);
     applySnapshotEnv(GLIDE_FX_ENV_SNAPSHOT);
+}
 
-    // 5. Layer 4: glide-ng Wrapper Environment Overrides (GLIDE_NG_* — highest priority)
+void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
     if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_BACKEND)) {
         outConfig.backend = NormalizeBackendString(envVal);
         outConfig.settingSources["backend"] = GLIDE_NG_ENV_BACKEND;
@@ -1955,8 +2060,9 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
             outConfig.settingSources["glesVboSize"] = GLIDE_NG_ENV_GLES_VBO_SIZE;
         }
     }
+}
 
-    // 6. Final validation & normalization
+void FinalizeAndNormalizeConfig(WrapperConfig& outConfig) {
     if (outConfig.msaaSamples != 1 && outConfig.msaaSamples != 2 &&
         outConfig.msaaSamples != 4 && outConfig.msaaSamples != 8 &&
         outConfig.msaaSamples != 16) {
@@ -1981,6 +2087,54 @@ bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
     if (outConfig.swAaMode != "ssaa") {
         outConfig.swAaMode = "analytical";
     }
+}
+
+}  // namespace
+
+bool IniConfigLoader::Load(const std::string& configFilePath, WrapperConfig& outConfig) {
+    return LoadWithDefaults(configFilePath, outConfig, CardModel::Voodoo2,
+                            ApiVersion::GLIDE_2_56, false);
+}
+
+bool IniConfigLoader::LoadWithDefaults(const std::string& configFilePath,
+                                       WrapperConfig& outConfig,
+                                       CardModel defaultModel,
+                                       ApiVersion defaultGlide2Api,
+                                       bool hasCustomDefaultGlide2Api) {
+    // 1. Reset to baseline defaults to prevent state leakage across reloads
+    outConfig = WrapperConfig{};
+    outConfig.model = defaultModel;
+
+    ConfigLoadState state{};
+    std::string globalPath;
+    std::string effectivePath;
+    ResolveConfigPaths(configFilePath, outConfig, globalPath, effectivePath);
+
+    // 2. Layer 2: INI configuration files (2a: optional global user INI, 2b: per-game INI)
+    if (!globalPath.empty() && globalPath != effectivePath) {
+        ApplyIniFile(globalPath, outConfig, state, outConfig.globalConfigFileLoaded);
+        if (outConfig.globalConfigFileLoaded) {
+            for (auto& kv : outConfig.settingSources) {
+                if (kv.second == "ini") {
+                    kv.second = "global_ini";
+                }
+            }
+        }
+    }
+    ApplyIniFile(effectivePath, outConfig, state, outConfig.configFileLoaded);
+
+    // 3. Card model & API version env overrides + card-derived hardware defaults
+    ApplyCardModelAndApiDefaults(outConfig, state, defaultGlide2Api,
+                                 hasCustomDefaultGlide2Api);
+
+    // 4. Layer 3: Authentic 3dfx Glide environment variables
+    ApplyAuthentic3dfxEnvOverrides(outConfig);
+
+    // 5. Layer 4: glide-ng Wrapper Environment Overrides (GLIDE_NG_* — highest priority)
+    ApplyGlideNgEnvOverrides(outConfig);
+
+    // 6. Final validation & normalization
+    FinalizeAndNormalizeConfig(outConfig);
 
     return true;
 }
