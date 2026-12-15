@@ -84,7 +84,8 @@ static void Decompress3dfxRle(int width, int height, const uint8_t* src,
     uint8_t code = *src++;
     int run = (code & 0x7F) + 1;
     if (code & 0x80) {  // Run-Length Packet
-      uint16_t val = *reinterpret_cast<const uint16_t*>(src);
+      uint16_t val = 0;
+      std::memcpy(&val, src, sizeof(val));
       src += 2;
       for (int i = 0; i < run && count > 0; ++i) {
         *dst++ = val;
@@ -92,7 +93,9 @@ static void Decompress3dfxRle(int width, int height, const uint8_t* src,
       }
     } else {  // Literal Packet
       for (int i = 0; i < run && count > 0; ++i) {
-        *dst++ = *reinterpret_cast<const uint16_t*>(src);
+        uint16_t val = 0;
+        std::memcpy(&val, src, sizeof(val));
+        *dst++ = val;
         src += 2;
         count--;
       }
