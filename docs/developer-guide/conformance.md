@@ -128,7 +128,7 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 | **`glide-ng 0.9.5+` (Vulkan / GLES / Software)** | Linux x86_64 (`libglide2x.so`) | `2.56` | Voodoo2 (CVG) | 125 | 0 | 0 | 1 | **100.0%** | Identical 125/125 across all 3 backends (1 SKIP: 3-TMU on 2-TMU Voodoo2) |
 | **`glide-ng 0.9.5+` (Win32 Software)** | Wine (`glide2x.dll`) | `2.56` | Voodoo2 (CVG) | 125 | 0 | 0 | 1 | **100.0%** | Verified via Wine |
 | **86Box 7.0 + 3dfx Voodoo Graphics** | MS-DOS 6.22 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 103 | 0 | 11 | 12 | **90.4%** | Authentic 3dfx SST-1 driver (12 Voodoo2+ skips) |
-| **DOSBox-Staging** (`voodoo=true`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 103 | 0 | 11 | 12 | **90.3%** | Register-level SST-1 emulation (12 Voodoo2+ skips) |
+| **DOSBox-Staging** (`voodoo=true`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 103 | 0 | 11 | 12 | **90.4%** | Register-level SST-1 emulation (12 Voodoo2+ skips) |
 | **DOSBox-X** (`voodoo=software`) | DOS/32 (`GLIDE2X.OVL`) | `2.42` | Voodoo Graphics (SST-1) | 109 | 0 | 14 | 3 | **88.6%** | Register-level SST-1 emulation |
 | **86Box 7.0 + 3dfx Voodoo2** | Windows 98 (`glide2x.dll`) | `2.56.00.0459` | Voodoo2 (CVG) | 108 | 0 | 16 | 2 | **87.1%** | Authentic 3dfx CVG driver |
 | **86Box 7.0 + 3dfx Voodoo3 3500** | Windows 98 (`glide2x.dll`) | `2.61.00.0659` | Voodoo3 / VSA-100 (H3+) | 105 | 0 | 19 | 2 | **84.7%** | Authentic 3dfx H3 driver; fails 86Box H3 LFB/NCC/multibase/TMU-invert/detail gaps |
@@ -148,10 +148,10 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 | **86Box 7.0 + 3dfx Voodoo3 3500** | Windows 98 (`glide3x.dll`) | `3.10.00.0659` | Voodoo3 (tm) | 107 | 1 | 17 | 14 | **86.0%** | Authentic 3dfx H3 driver; passes `wbuffer_compare_to_bias`, `GR_CLIP_COORDS`, `TEXTUREBUFFER` RTT, `GETGAMMA`, `FOGCOORD`, `PALETTE6666` |
 | **dgVoodoo2 2.63** | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 89 | 2 | 30 | 18 | **74.4%** | Fails `wbuffer_compare_to_bias`, `ncc_packed_data`, `GR_CLIP_COORDS`, `vertex_layout`, mipmap/trilinear |
 | **dgVoodoo2 2.8.2** | Wine (`Glide3x.dll`, Voodoo2) | `3.10` | Voodoo2 | 86 | 2 | 33 | 18 | **71.9%** | Additionally fails `lfb.write_za16_depth` & `lfb.front_buffer_rw` under Wine |
+| **gxvk (git)** (DXVK-based) | Wine (`glide3x.dll`) | `3.0` | Voodoo 4 4500 | 84 | 3 | 36 | 16 | **69.5%** | Blocklisted `state.context_and_tbuffer` (access violation in `glide3x.dll`) |
 | **dgVoodoo2 2.63 Napalm** | Wine (`Napalm/Glide3x.dll`) | `3.10` | Voodoo2 | 83 | 2 | 36 | 18 | **69.4%** | Exercises Napalm Glide 3.x path under Wine |
 | **nGlide 2.10** | Wine (`glide3x.dll`, split run) | `3.10.00.0658` | Voodoo5 (tm) | 86 | 2 | 50 | 1 | **63.0%** | Passes `ncc_packed_data`, `DXT1` opaque, `PIXEXT`/stencil/512; fails `wbuffer_compare_to_bias`, `DXT1` cutout, `RTT` |
 | **gxvk v0.1** (DXVK-based) | Wine (`glide3x.dll`) | `3.0` | Voodoo 4 4500 | 39 | 4 | 81 | 15 | **33.1%** | Blocklisted `ext.vsa100_chromarange_texchroma` (access violation); fails `wbuffer_compare_to_bias`, stipple, mipmap, NCC |
-| **gxvk (git)** (DXVK-based) | Wine (`glide3x.dll`) | `-` | - | 0 | 0 | 0 | 0 | `CRASH` | Access violation (`RC=5`) inside `glide3x.dll` under Wine |
 | **OpenGLide 0.09rc9 (`qemu-xtra` fork)** *(84-test baseline)* | Linux x86_64 (`libglide3x.so`) | `3.01` | Voodoo Banshee | 23 | 1 | 46 | 14 | **33.6%** | Exports 19 G3 functions as `wrap3x_*` (crashes without 9-test blocklist) |
 
 ### Tier 1C — Glide 2.11 Scoreboard (37 Tests)
@@ -166,7 +166,7 @@ Scoring formula: `(PASS + 0.5 × WARN) / (Total - SKIP)`. `WARN` denotes intenti
 | **dgVoodoo2 2.8.2** | Wine (`Glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 32 | 0 | 5 | 0 | **86.5%** | Additionally fails `lfb.write_modes_555_888` under Wine |
 | **gxvk v0.1** (DXVK-based) | Wine (`glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 7 | 0 | 1 | 0 | **18.9%** | `grLfbGetReadPtr(BACKBUFFER)` returns `0x0000` (29 pixel tests `BLOCKED`) |
 | **gxvk (git)** (DXVK-based) | Wine (`glide.dll`) | `2.11` | Voodoo Graphics (SST-1) | 7 | 0 | 1 | 0 | **18.9%** | `grLfbGetReadPtr(BACKBUFFER)` returns `0x0000` (29 pixel tests `BLOCKED`) |
-| **nGlide 2.10** | Wine (`glide.dll`) | `-` | - | 0 | 0 | 0 | 0 | `CRASH` | Access violation (`RC=5`) inside nGlide `glide.dll` |
+| **nGlide 2.10** | Wine (`glide.dll`) | `-` | - | 0 | 0 | 0 | 0 | `CRASH` | Access violation (`RC=5`) inside `grSstOpen()` in nGlide `glide.dll` under Wine (before test 1) |
 
 ### Key Cross-Wrapper & 86Box Hardware Insights
 
