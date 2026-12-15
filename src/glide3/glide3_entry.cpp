@@ -712,6 +712,10 @@ struct GlideWrapperState {
   uint32_t tmuConstantColor[2];
   uint32_t hasTexChromaRangeMode;
   uint32_t texChromaRangeMode[2];
+  uint32_t hasLfbExtState;
+  uint16_t lfbConstantDepth;
+  uint8_t lfbWriteColorSwizzle;
+  uint8_t lfbWriteColorSwizzleSwap;
 };
 
 static_assert(sizeof(GlideWrapperState) <= 1024,
@@ -1934,6 +1938,10 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
   for (int i = 0; i < 2; ++i) {
     ws->texChromaRangeMode[i] = s_state.texChromaState[i].rangeMode;
   }
+  ws->hasLfbExtState = 1u;
+  ws->lfbConstantDepth = s_state.lfbConstantDepth;
+  ws->lfbWriteColorSwizzle = s_state.lfbWriteColorSwizzle ? 1u : 0u;
+  ws->lfbWriteColorSwizzleSwap = s_state.lfbWriteColorSwizzleSwap ? 1u : 0u;
 }
 
 FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
@@ -2107,6 +2115,17 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
     for (int i = 0; i < 2; ++i) {
       s_state.texChromaState[i].rangeMode = s_state.texChromaState[i].mode;
     }
+  }
+  if (ws->hasLfbExtState != 0u) {
+    s_state.lfbConstantDepth = ws->lfbConstantDepth;
+    const bool newSwiz = (ws->lfbWriteColorSwizzle != 0u);
+    const bool newSwap = (ws->lfbWriteColorSwizzleSwap != 0u);
+    if (s_state.lfbWriteColorSwizzle != newSwiz ||
+        s_state.lfbWriteColorSwizzleSwap != newSwap) {
+      EntryCommon::FlushActiveLfbWriteLock(s_state);
+    }
+    s_state.lfbWriteColorSwizzle = newSwiz;
+    s_state.lfbWriteColorSwizzleSwap = newSwap;
   }
 
   // Apply states to backend

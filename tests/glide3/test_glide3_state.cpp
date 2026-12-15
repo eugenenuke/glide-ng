@@ -930,6 +930,53 @@ TEST_CASE("Glide 3.x: State Save/Restore & Sanitization", "[Glide3][State][Seria
     std::memcpy(&restoredDepthMode, verifyState, sizeof(restoredDepthMode));
     CHECK(restoredDepthMode == GR_DEPTHBUFFER_DISABLE);
 
+    // 4. LFB constant depth & color swizzle survive grGlideGetState/SetState
+    auto fnLfbConstDepth =
+        reinterpret_cast<void (*)(FxU32)>(::dlsym(handle, "grLfbConstantDepth"));
+    auto fnLfbSwizzle = reinterpret_cast<void (*)(FxBool, FxBool)>(
+        ::dlsym(handle, "grLfbWriteColorSwizzle"));
+    auto fnLfbLock = reinterpret_cast<FxBool (*)(
+        GrLock_t, GrBuffer_t, GrLfbWriteMode_t, GrOriginLocation_t, FxBool,
+        GrLfbInfo_t*)>(::dlsym(handle, "grLfbLock"));
+    auto fnLfbUnlock = reinterpret_cast<FxBool (*)(GrLock_t, GrBuffer_t)>(
+        ::dlsym(handle, "grLfbUnlock"));
+    auto fnLfbReadRegion = reinterpret_cast<FxBool (*)(
+        FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*)>(
+        ::dlsym(handle, "grLfbReadRegion"));
+    REQUIRE(fnLfbConstDepth != nullptr);
+    REQUIRE(fnLfbSwizzle != nullptr);
+    REQUIRE(fnLfbLock != nullptr);
+    REQUIRE(fnLfbUnlock != nullptr);
+    REQUIRE(fnLfbReadRegion != nullptr);
+
+    fnLfbConstDepth(0xBEEFu);
+    fnLfbSwizzle(FXTRUE, FXTRUE);
+    std::memset(savedState, 0, sizeof(savedState));
+    glideGetState(savedState);
+
+    fnLfbConstDepth(0x0000u);
+    fnLfbSwizzle(FXFALSE, FXFALSE);
+    glideSetState(savedState);
+
+    std::memset(verifyState, 0, sizeof(verifyState));
+    glideGetState(verifyState);
+    CHECK(std::memcmp(savedState, verifyState, sizeof(savedState)) == 0);
+
+    GrLfbInfo_t lfbInfo{};
+    lfbInfo.size = sizeof(lfbInfo);
+    REQUIRE(fnLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                      &lfbInfo) == FXTRUE);
+    auto* row = reinterpret_cast<uint16_t*>(
+        static_cast<uint8_t*>(lfbInfo.lfbPtr) + 12u * lfbInfo.strideInBytes);
+    row[10] = 0x00F8u;  // Byte-swaps to 0xF800 (red)
+    REQUIRE(fnLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    uint16_t px10 = 0u;
+    REQUIRE(fnLfbReadRegion(GR_BUFFER_BACKBUFFER, 10, 12, 1, 1, 2, &px10) ==
+            FXTRUE);
+    CHECK(px10 == 0xF800u);
+
     winClose(ctx);
     shutdown();
     ::dlclose(handle);

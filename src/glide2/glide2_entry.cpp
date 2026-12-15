@@ -207,10 +207,15 @@ struct __attribute__((packed)) GlideWrapperState {
   float texDetailMax[2];
   uint8_t hasM10ExtState;
   uint8_t texInvertMask;
+  uint8_t hasLfbAndTexChromaRangeState;
+  uint8_t texChromaRangeMode[2];
+  uint16_t lfbConstantDepth;
+  uint8_t lfbWriteColorSwizzle;
+  uint8_t lfbWriteColorSwizzleSwap;
 
   // Explicit padding to align exactly to the Glide 2.x standard 312-byte layout
   // size
-  uint8_t pad[97];
+  uint8_t pad[90];
 };
 
 static_assert(sizeof(GlideWrapperState) == 312,
@@ -961,6 +966,7 @@ FX_ENTRY void FX_CALL grGlideGetState(GrState* state) {
   GLIDE_LOG(DEBUG, "Frontend", "grGlideGetState invoked.");
   if (!state) return;
   auto* ws = reinterpret_cast<GlideWrapperState*>(state);
+  std::memset(ws, 0, sizeof(GlideWrapperState));
   ws->depthMode = s_state.depthMode;
   ws->depthCompare = s_state.depthCompare;
   ws->depthMask = s_state.depthMask ? 1 : 0;
@@ -1041,6 +1047,14 @@ FX_ENTRY void FX_CALL grGlideGetState(GrState* state) {
       (s_state.texAlphaInvert[0] ? 2u : 0u) |
       (s_state.texRgbInvert[1] ? 4u : 0u) |
       (s_state.texAlphaInvert[1] ? 8u : 0u));
+  ws->hasLfbAndTexChromaRangeState = 1u;
+  for (int i = 0; i < 2; ++i) {
+    ws->texChromaRangeMode[i] =
+        static_cast<uint8_t>(s_state.texChromaState[i].rangeMode);
+  }
+  ws->lfbConstantDepth = s_state.lfbConstantDepth;
+  ws->lfbWriteColorSwizzle = s_state.lfbWriteColorSwizzle ? 1u : 0u;
+  ws->lfbWriteColorSwizzleSwap = s_state.lfbWriteColorSwizzleSwap ? 1u : 0u;
 }
 
 FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
@@ -1049,17 +1063,23 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
   if (!state) return;
   const auto* ws = reinterpret_cast<const GlideWrapperState*>(state);
 
-  s_state.depthMode = ws->depthMode;
-  s_state.depthCompare = ws->depthCompare;
+  // Sanitize all restored state enums and boundaries (parity with Glide 3.x)
+  s_state.depthMode =
+      (ws->depthMode > GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS)
+          ? GR_DEPTHBUFFER_DISABLE
+          : ws->depthMode;
+  s_state.depthCompare =
+      (ws->depthCompare > 7) ? 1 : ws->depthCompare;  // GR_CMP_LESS
   s_state.depthMask = ws->depthMask != 0;
   s_state.depthBias = ws->depthBias;
-  s_state.alphaTestOp = ws->alphaTestOp;
+  s_state.alphaTestOp =
+      (ws->alphaTestOp > 7) ? 7 : ws->alphaTestOp;  // GR_CMP_ALWAYS
   s_state.alphaTestRef = ws->alphaTestRef;
   for (int i = 0; i < 2; ++i) {
-    s_state.clampS[i] = ws->clampS[i];
-    s_state.clampT[i] = ws->clampT[i];
-    s_state.minFilter[i] = ws->minFilter[i];
-    s_state.magFilter[i] = ws->magFilter[i];
+    s_state.clampS[i] = (ws->clampS[i] > 2) ? 0 : ws->clampS[i];
+    s_state.clampT[i] = (ws->clampT[i] > 2) ? 0 : ws->clampT[i];
+    s_state.minFilter[i] = (ws->minFilter[i] > 1) ? 0 : ws->minFilter[i];
+    s_state.magFilter[i] = (ws->magFilter[i] > 1) ? 0 : ws->magFilter[i];
   }
   s_state.colorFunc = ws->colorFunc;
   s_state.colorFactor = ws->colorFactor;
@@ -1081,16 +1101,27 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
   s_stwHintMask = ws->stwHintMask;
   GlideWrapper::VertexLayout::GetInstance().SetSTWHintMask(s_stwHintMask);
   s_state.constantColor = ws->constantColor;
-  s_state.rgbSrcBlend = ws->rgbSrcBlend;
-  s_state.rgbDstBlend = ws->rgbDstBlend;
-  s_state.alphaSrcBlend = ws->alphaSrcBlend;
-  s_state.alphaDstBlend = ws->alphaDstBlend;
-  s_state.cullMode = ws->cullMode;
-  s_sstOrigin = ws->sstOrigin;
-  s_state.clipMinX = ws->clipMinX;
-  s_state.clipMinY = ws->clipMinY;
-  s_state.clipMaxX = ws->clipMaxX;
-  s_state.clipMaxY = ws->clipMaxY;
+  s_state.rgbSrcBlend =
+      (ws->rgbSrcBlend > 15) ? 4 : ws->rgbSrcBlend;  // GR_BLEND_ONE
+  s_state.rgbDstBlend =
+      (ws->rgbDstBlend > 15) ? 0 : ws->rgbDstBlend;  // GR_BLEND_ZERO
+  s_state.alphaSrcBlend = (ws->alphaSrcBlend > 15) ? 4 : ws->alphaSrcBlend;
+  s_state.alphaDstBlend = (ws->alphaDstBlend > 15) ? 0 : ws->alphaDstBlend;
+  s_state.cullMode =
+      (ws->cullMode > 2) ? 0 : ws->cullMode;  // GR_CULL_DISABLE
+  s_sstOrigin = (ws->sstOrigin > 1) ? 0 : ws->sstOrigin;
+
+  uint32_t winWidth = 640;
+  uint32_t winHeight = 480;
+  if (auto* b = GlideWrapper::BackendManager::GetInstance().GetBackend()) {
+    winWidth = b->GetGuestWidth();
+    winHeight = b->GetGuestHeight();
+  }
+  s_state.clipMinX = std::min(ws->clipMinX, winWidth);
+  s_state.clipMinY = std::min(ws->clipMinY, winHeight);
+  s_state.clipMaxX = std::max(s_state.clipMinX, std::min(ws->clipMaxX, winWidth));
+  s_state.clipMaxY =
+      std::max(s_state.clipMinY, std::min(ws->clipMaxY, winHeight));
   s_state.fogMode = ws->fogMode;
   s_state.fogColor = ws->fogColor;
   std::memcpy(s_state.fogTable, ws->fogTable, sizeof(s_state.fogTable));
@@ -1107,7 +1138,7 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
     s_state.texChromaState[i].maxColor = ws->texChromaState[i].maxColor;
   }
   for (int i = 0; i < 2; ++i) {
-    s_state.mipmapMode[i] = ws->mipmapMode[i];
+    s_state.mipmapMode[i] = (ws->mipmapMode[i] > 2) ? 0 : ws->mipmapMode[i];
   }
   for (int i = 0; i < 2; ++i) {
     s_state.lodBlend[i] = ws->lodBlend[i] != 0;
@@ -1140,6 +1171,24 @@ FX_ENTRY void FX_CALL grGlideSetState(const GrState* state) {
     s_state.texAlphaInvert[0] = false;
     s_state.texRgbInvert[1] = false;
     s_state.texAlphaInvert[1] = false;
+  }
+  if (ws->hasLfbAndTexChromaRangeState != 0) {
+    for (int i = 0; i < 2; ++i) {
+      s_state.texChromaState[i].rangeMode = ws->texChromaRangeMode[i];
+    }
+    s_state.lfbConstantDepth = ws->lfbConstantDepth;
+    const bool newSwiz = (ws->lfbWriteColorSwizzle != 0);
+    const bool newSwap = (ws->lfbWriteColorSwizzleSwap != 0);
+    if (s_state.lfbWriteColorSwizzle != newSwiz ||
+        s_state.lfbWriteColorSwizzleSwap != newSwap) {
+      EntryCommon::FlushActiveLfbWriteLock(s_state);
+    }
+    s_state.lfbWriteColorSwizzle = newSwiz;
+    s_state.lfbWriteColorSwizzleSwap = newSwap;
+  } else {
+    for (int i = 0; i < 2; ++i) {
+      s_state.texChromaState[i].rangeMode = s_state.texChromaState[i].mode;
+    }
   }
 
   EntryCommon::ApplySharedStateToBackend(s_state, s_sstOrigin,

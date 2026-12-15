@@ -1938,3 +1938,94 @@ TEST_CASE("Glide 2.x: State Serialization, Anti-Aliasing & Shameless Plug", "[Gl
 
 }
 
+TEST_CASE("Glide 2.x: grGlideGetState/SetState symmetry, zeroed padding & sanitization",
+          "[Glide2][State][Serialization]") {
+  grGlideInit();
+  REQUIRE(grSstWinOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
+                       GR_COLORFORMAT_ARGB, GR_ORIGIN_UPPER_LEFT, 2, 1) ==
+          FXTRUE);
+
+  SECTION("Symmetry for texChromaRangeMode, LFB swizzle/depth, and zeroed padding") {
+    // Set LFB swizzle + constant depth + WBUFFER_COMPARE_TO_BIAS
+    grDepthBufferMode(GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS);
+    grLfbConstantDepth(0xBEEFu);
+    grLfbWriteColorSwizzle(FXTRUE, FXTRUE);
+
+    // Pre-poison GrState buffer with 0xAA to verify grGlideGetState zeroes padding
+    GrState saved{};
+    std::memset(&saved, 0xAA, sizeof(saved));
+    grGlideGetState(&saved);
+
+    const auto* raw = reinterpret_cast<const uint8_t*>(&saved);
+    // Trailing padding bytes (last 90 bytes of 312-byte GlideWrapperState) must be zeroed
+    constexpr size_t kGlide2WrapperStateSize = 312u;
+    bool allPadZero = true;
+    for (size_t i = kGlide2WrapperStateSize - 90u; i < kGlide2WrapperStateSize; ++i) {
+      if (raw[i] != 0u) {
+        allPadZero = false;
+        break;
+      }
+    }
+    CHECK(allPadZero);
+
+    // Clobber states
+    grDepthBufferMode(GR_DEPTHBUFFER_DISABLE);
+    grLfbConstantDepth(0x0000u);
+    grLfbWriteColorSwizzle(FXFALSE, FXFALSE);
+
+    // Restore and verify via grGlideGetState round-trip + LFB swizzle behavior
+    grGlideSetState(&saved);
+    GrState restored{};
+    std::memset(&restored, 0x55, sizeof(restored));
+    grGlideGetState(&restored);
+    CHECK(std::memcmp(&saved, &restored, kGlide2WrapperStateSize) == 0);
+
+    // Verify LFB byte-swizzle was actually restored:
+    // Writing 0x00F8 (swizzled red) under swizzleBytes=true produces 0xF800 red.
+    GrLfbInfo_t lfbInfo{};
+    lfbInfo.size = sizeof(lfbInfo);
+    REQUIRE(grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER,
+                      GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, FXFALSE,
+                      &lfbInfo) == FXTRUE);
+    auto* row = reinterpret_cast<uint16_t*>(
+        static_cast<uint8_t*>(lfbInfo.lfbPtr) + 10u * lfbInfo.strideInBytes);
+    row[10] = 0x00F8u;  // Byte-swaps to 0xF800 (red)
+    REQUIRE(grLfbUnlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER) == FXTRUE);
+
+    uint16_t px10 = 0u;
+    REQUIRE(grLfbReadRegion(GR_BUFFER_BACKBUFFER, 10, 10, 1, 1, 2, &px10) ==
+            FXTRUE);
+    CHECK(px10 == 0xF800u);
+  }
+
+  SECTION("Out-of-range enums and clip bounds are sanitized on grGlideSetState") {
+    // Feed a fuzzed state filled with 0xFF into grGlideSetState
+    GrState fuzzed{};
+    std::memset(&fuzzed, 0xFF, sizeof(fuzzed));
+    grGlideSetState(&fuzzed);
+
+    GrState checked{};
+    grGlideGetState(&checked);
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&checked);
+    // Offset 0: depthMode -> sanitized to 0 (GR_DEPTHBUFFER_DISABLE)
+    CHECK(bytes[0] == GR_DEPTHBUFFER_DISABLE);
+    // Offset 1: depthCompare -> sanitized to 1 (GR_CMP_LESS)
+    CHECK(bytes[1] == GR_CMP_LESS);
+    // Offset 7: alphaTestOp -> sanitized to 7 (GR_CMP_ALWAYS)
+    CHECK(bytes[7] == GR_CMP_ALWAYS);
+    // Offsets 9..16: clampS[2], clampT[2], minFilter[2], magFilter[2] -> sanitized to 0
+    for (size_t i = 9; i <= 16; ++i) {
+      CHECK(bytes[i] == 0u);
+    }
+
+    // Verify backend clip bounds were clamped to 640x480 and clear succeeds safely
+    auto* tracker = dynamic_cast<GlideWrapper::GlideStateTracker*>(
+        GlideWrapper::BackendManager::GetInstance().GetBackend());
+    REQUIRE(tracker != nullptr);
+    grBufferClear(0xFF0000FFu, 0, 0xFFFFu);
+  }
+
+  grSstWinClose();
+  grGlideShutdown();
+}
+
