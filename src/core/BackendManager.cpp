@@ -82,6 +82,7 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
                       << "'. Supported backends are: vulkan (alias: vk), opengl_es (aliases: gles, goes), software (alias: sw).");
             return false;
         }
+        m_backendPtr.store(m_backend.get(), std::memory_order_release);
     }
     if (m_backend->Initialize(config)) {
         return true;
@@ -102,6 +103,7 @@ bool BackendManager::FallbackToSoftware_Locked(const WrapperConfig& config) {
     auto savedSplash = std::move(m_splashAnimator);
     ShutdownBackend_Locked();
     m_backend = std::make_unique<SoftwareBackend>();
+    m_backendPtr.store(m_backend.get(), std::memory_order_release);
     m_activeBackendName = "software";
     m_splashAnimator = std::move(savedSplash);
     if (!m_backend->Initialize(config)) {
@@ -144,6 +146,7 @@ bool BackendManager::AttachWindowWithFallback(
 }
 
 void BackendManager::ShutdownBackend_Locked() {
+    m_backendPtr.store(nullptr, std::memory_order_release);
     if (m_backend) {
         m_backend->Shutdown();
         m_backend.reset();

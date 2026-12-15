@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/IGraphicsBackend.h"
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,8 +19,7 @@ public:
     static BackendManager& GetInstance();
 
     IGraphicsBackend* GetBackend() const {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_backend.get();
+        return m_backendPtr.load(std::memory_order_acquire);
     }
     std::string GetActiveBackendName() const {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -45,6 +45,7 @@ private:
 
     mutable std::mutex m_mutex;
     std::unique_ptr<IGraphicsBackend> m_backend;
+    std::atomic<IGraphicsBackend*> m_backendPtr{nullptr};
     std::string m_activeBackendName;
     std::unique_ptr<ISplashAnimator> m_splashAnimator;
 };
