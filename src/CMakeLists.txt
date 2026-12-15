@@ -39,6 +39,8 @@ set(CORE_SOURCES
     backends/vulkan/VulkanDraw.cpp
     backends/vulkan/VulkanHud.cpp
     backends/opengl_es/OpenGLESBackend.cpp
+    backends/opengl_es/OpenGLESContext.cpp
+    backends/opengl_es/OpenGLESPresent.cpp
     backends/opengl_es/OpenGLESShaders.cpp
     backends/opengl_es/OpenGLESTextures.cpp
     backends/opengl_es/OpenGLESDraw.cpp
