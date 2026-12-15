@@ -33,6 +33,8 @@ set(CORE_SOURCES
     backends/CpuLfbStaging.cpp
     backends/SoftwareBackendBase.cpp
     backends/vulkan/VulkanBackend.cpp
+    backends/vulkan/VulkanSwapchain.cpp
+    backends/vulkan/VulkanPresent.cpp
     backends/vulkan/VulkanPipeline.cpp
     backends/vulkan/VulkanTextures.cpp
     backends/vulkan/VulkanLfb.cpp
@@ -107,7 +109,7 @@ set_source_files_properties(
 )
 
 if(GLIDE_USE_PCH)
-    # Precompile <vulkan/vulkan.hpp> once for the 7 TUs that consume VulkanBackend.h.
+    # Precompile <vulkan/vulkan.hpp> once for the 9 TUs that consume VulkanBackend.h.
     # All other TUs skip the PCH to avoid header pollution and per-TU ISA flag
     # mismatches (GCC rejects PCH compiled without -mavx2 / -mavx512f).
     target_precompile_headers(GlideWrapperCore PRIVATE
@@ -122,6 +124,8 @@ if(GLIDE_USE_PCH)
     list(REMOVE_ITEM _PCH_SKIP_SOURCES
         core/BackendManager.cpp
         backends/vulkan/VulkanBackend.cpp
+        backends/vulkan/VulkanSwapchain.cpp
+        backends/vulkan/VulkanPresent.cpp
         backends/vulkan/VulkanPipeline.cpp
         backends/vulkan/VulkanTextures.cpp
         backends/vulkan/VulkanLfb.cpp
