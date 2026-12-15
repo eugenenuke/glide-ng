@@ -2129,3 +2129,54 @@ TEST_CASE(
 #endif
 }
 
+TEST_CASE("OpenGL ES ResetState deletes GPU textures safely when context is live",
+          "[Glide3][GLES][ResetState]") {
+  GlideWrapper::WrapperConfig cfg;
+  cfg.backend = "opengl_es";
+  cfg.forceNoWindow = true;
+
+  auto& bm = GlideWrapper::BackendManager::GetInstance();
+  bm.ShutdownBackend();
+  REQUIRE(bm.EstablishBackend(cfg));
+  auto* be = bm.GetBackend();
+  REQUIRE(be != nullptr);
+
+  // 1. Detached ResetState() must be safe when no GL context is attached.
+  be->ResetState();
+
+  // 2. If headless OpenGL ES attaches on this host, upload a texture, call
+  //    ResetState() while the context is live, and verify clean reset + reuse.
+  if (bm.GetActiveBackendName() == "opengl_es" &&
+      be->AttachWindow(nullptr, 64, 64, false)) {
+    GlideWrapper::VirtualTexture tex{};
+    tex.baseWidth = 4;
+    tex.baseHeight = 4;
+    tex.format = 0xAu;  // GR_TEXFMT_RGB_565
+    tex.smallLod = 6;
+    tex.largeLod = 6;
+    tex.aspectRatio = 3;
+    tex.swizzledMipLevels.resize(1);
+    tex.swizzledMipLevels[0].assign(16, 0xFFFF0000u);
+
+    be->UploadTexture(0u, 0u, tex);
+    be->BindTexture(0u, 0u, 0u, 0u, 0u, 0u);
+    be->SetRenderBuffer(0u);  // GR_BUFFER_FRONTBUFFER
+
+    // Live-context ResetState() must delete cached GL texture objects and
+    // reset tracker state without crashing or leaking handles.
+    be->ResetState();
+
+    // Verify we can re-upload and clear cleanly after ResetState().
+    be->UploadTexture(0u, 0u, tex);
+    be->ClearBuffer(0xFF00FF00u, 0u, 1.0f, 0x3u);
+    uint32_t px = 0u;
+    CHECK(be->ReadLFB(1u, 10, 10, 1, 1, 4, &px,
+                      GlideWrapper::IGraphicsBackend::LfbReadFormat::Bgra32));
+    CHECK(((px >> 8) & 0xFFu) >= 240u);
+
+    be->DetachWindow();
+  }
+
+  bm.ShutdownBackend();
+}
+

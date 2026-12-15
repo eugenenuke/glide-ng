@@ -265,7 +265,16 @@ void OpenGLESBackend::ResetState_Locked() {
   m_geomVboNeedsOrphan = true;
   m_gammaCorrectionValue = 1.0f;
   m_useGammaLut = false;
-  ClearAllGlesTextures_Locked(/*deleteGlObjects=*/false);  // Clear stale texture caches!
+  const bool hasGlesTextures =
+      !m_glesTextures[0].empty() || !m_glesTextures[1].empty() ||
+      !m_glesIdleNodes.empty() || !m_pendingDeleteGlesTexIds.empty();
+  if (hasGlesTextures && m_windowAttached) {
+    ScopedFrontContextRelease releaseGuard{*this};
+    const bool deleteGlObjects = EnsureContextCurrent();
+    ClearAllGlesTextures_Locked(deleteGlObjects);
+  } else {
+    ClearAllGlesTextures_Locked(false);
+  }
   m_batchVertices.clear();
   m_batchPrimitiveMode = BatchPrimitiveMode::None;
   m_glesDirtyMask = kGlesDirtyAll;
