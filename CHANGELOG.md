@@ -10,6 +10,10 @@ For the pre-beta engineering narrative covering early architecture decisions and
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-15
+
+Conformance, catalog-completion, and pre-1.0 hardening release expanding the standalone C99 **3dfx Glide Conformance Suite** to **37** Glide 2.11, **126** Glide 2.x, and **139** Glide 3.x / VSA-100 tests (**100.0%** pass parity across Vulkan, OpenGL ES/WGL, and Software, with refreshed 86Box 7.0 SST-1 / Voodoo2 / Voodoo3, DOSBox-X, DOSBox-Staging, dgVoodoo2, nGlide, gxvk, and OpenGLide baselines), adding **11 newly verified Win32 catalog titles** to reach **76 commercial games** (`19` DOS + `57` Win32, `76/76` with portable `game.sh` recipes) and **19** SHA-256 declarative binary patches, adding `--d3d=dxvk[@ver]|d7vk[@ver]` support to `glide-wine`, introducing push/PR GitHub Actions CI (Linux GCC/Clang `-Werror`, ASan + UBSan, and Win32 MinGW), refactoring core CMake/WSI/backend modules into clean focused units, and landing hardware-accurate fixes for OpenGL ES/WGL pre-first-swap cross-thread handoff, Glide 3.x `grGlideInit()` default vertex layout OOB reads, `GR_STWHINT_ST_DIFF_TMU1` UV sharing, `grTexCombineFunction` detail/trilinear modes, 16-bit `grDepthBiasLevel` sign-extension, `grTexMaxAddress()` alignment, multi-TMU `grTexDownloadTable` broadcast, state serialization/reopen reset symmetry, and lock-free `BackendManager::GetBackend()`.
+
 ### Added
 - **Expanded 3dfx Glide Conformance Suite (`tools/glide_conformance/`, `docs/developer-guide/conformance.md`):** Expanded standalone conformance coverage across Linux, Win32 (Win98–11 `MSVCRT.DLL` + `i586`), and DOS/32 CauseWay to **37** Glide 2.11 tests (+9: exhaustive `gu*` enums, depth bias/compare, alpha blend/test, alpha formats + asymmetric clamp, `YIQ_422` NCC0 + `MIPMAP_DISABLE`, `565_DEPTH`/1555/8888 LFB, `LOWER_LEFT` + `grConstantColorValue4`), **126** Glide 2.x tests (+48 across 8 batches), and **139** Glide 3.x / VSA-100 tests (+52, incl. 17 VSA-100 extension tests adding DXT1 `c0<=c1` 1-bit alpha cutout, stencil `INCR`/`DECR`/`INVERT`+mask/`zfail`, `TMU_CCOLOR` + CCU invert, `TEXUMA` + `1024×1024`, and `TEXTUREBUFFER` RTT orientation) — 100.0% pass parity across Vulkan, OpenGL ES/WGL, and Software.
 - **Direct3D Vulkan Translator Layer (`--d3d=dxvk[@ver]|d7vk[@ver]`) in `glide-wine` (`tools/glide-wine/`, `GlideWineLauncherSmoke`):** Added `--d3d=builtin|dxvk[@ver]|d7vk[@ver]`, `--no-d3d`, `DEFAULT_D3D`, `RUN_D3D_<variant>`, `D3D_DIR` / `D3D_{DXVK,D7VK}_{DIR,VERSIONS_DIR,DEFAULT_VERSION}` discovery (auto-deriving sibling `d3d/` from `DDRAW_DIR`), automatic `x32/` DLL symlink staging & cleanup, `doctor` version listing, and Bash completion.
@@ -18,7 +22,7 @@ For the pre-beta engineering narrative covering early architecture decisions and
 - **Continuous Integration Workflow (`.github/workflows/ci.yml`):** Added push/PR GitHub Actions CI covering Linux GCC (`-Werror`), Linux Clang (`-Werror`), Linux **ASan + UBSan** across all three Catch2 and conformance suites, and 32-bit Win32 MinGW-w64 cross-builds.
 
 ### Changed
-- **CMake & Core Architecture Hardening (`CMakeLists.txt`, `src/`):** Centralized compiler warnings into a `C,CXX`-scoped `glide_warnings` `INTERFACE` target (eliminating Win32 `RC` flag leakage and `include/glide2` leakage onto `glide3x`), unified `GrColorToCanonicalArgb` and shared `GlideWrapperState` pack/unpack helpers, decomposed `IniConfigLoader::LoadWithDefaults()` into per-section helpers, and split monolithic `NativeSurfaceHost.cpp` (`_Common`/`_Win32`/`_X11`/`_Wayland`), `OpenGLESBackend.cpp` (`Context`/`Present`), and `VulkanBackend.cpp` (`Swapchain`/`Present`) into focused translation units.
+- **CMake & Core Architecture Hardening (`CMakeLists.txt`, `src/`):** Centralized compiler warnings into a `C,CXX`-scoped `glide_warnings` `INTERFACE` target (eliminating Win32 `RC` flag leakage and `include/glide2` leakage onto `glide3x`), made `BackendManager::GetBackend()` lock-free via atomic acquire/release publication, unified `GrColorToCanonicalArgb` and shared `GlideWrapperState` pack/unpack helpers, decomposed `IniConfigLoader::LoadWithDefaults()` into per-section helpers, and split monolithic `NativeSurfaceHost.cpp` (`_Common`/`_Win32`/`_X11`/`_Wayland`), `OpenGLESBackend.cpp` (`Context`/`Present`), and `VulkanBackend.cpp` (`Swapchain`/`Present`) into focused translation units.
 - **Catalog Standardization (`docs/catalog/`, `CatalogDocsLintTests`):** Unified all 11 `gallery/` folders to `screenshots/` with an automated lint guard, backfilled `glide-wine` turnkey launch sections across 18 older Win32 game cards, enforced zero per-run telemetry/log-count dumps in game cards, normalized catalog index formatting/ordering with a summary bar, and refreshed `docs/user-guide/benchmarking.md` reference numbers on `v0.9.6`.
 
 ### Fixed
@@ -393,7 +397,8 @@ First structured beta release of `glide-ng`, establishing a self-contained repos
 
 ---
 
-[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/eugenenuke/glide-ng/compare/v0.9.6...HEAD
+[0.9.6]: https://github.com/eugenenuke/glide-ng/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/eugenenuke/glide-ng/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/eugenenuke/glide-ng/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/eugenenuke/glide-ng/compare/v0.9.2...v0.9.3
