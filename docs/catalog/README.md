@@ -51,6 +51,8 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 
 ## 1. Commercial Games (`games/`)
 
+> **76 commercial titles:** 19 DOS/32 · 57 Win32 | 5 Glide 2.11 · 60 Glide 2.x *(incl. 2 dual 2.11 & 3 MiniGL)* · 11 Glide 3.x *(incl. 1 dual 2.x & 1 OpenGL ICD)*
+
 | Title | Year | Platform(s) | Glide API | Card Profile |
 | :--- | :---: | :--- | :---: | :--- |
 | **[Archimedean Dynasty](./games/archimedean-dynasty/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
@@ -59,24 +61,24 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[Burnout: Championship Drag Racing](./games/burnout/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Carmageddon](./games/carmageddon/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Carmageddon II: Carpocalypse Now](./games/carmageddon-ii/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
-| **[CyberGladiators](./games/cybergladiators/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
+| **[CyberGladiators](./games/cybergladiators/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | Glide 2.11 | Voodoo1 (`2.11`) |
 | **[Descent](./games/descent/README.md)** | 1995 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Descent II](./games/descent-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Descent 3](./games/descent-iii/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
+| **[Descent 3](./games/descent-iii/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) |
 | **[Descent: FreeSpace — The Great War](./games/freespace-the-great-war/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Dethkarz](./games/dethkarz/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
-| **[Deus Ex](./games/deus-ex/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
-| **[Diablo II](./games/diablo-2/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
+| **[Deus Ex](./games/deus-ex/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) / Voodoo2 (`2.56`) |
+| **[Diablo II](./games/diablo-2/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
 | **[Die by the Sword](./games/die-by-the-sword/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
-| **[Earth 2150: Escape from the Blue Planet](./games/earth-2150/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** |
+| **[Earth 2150: Escape from the Blue Planet](./games/earth-2150/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo3 (`3.10`, default) |
 | **[Extreme Assault](./games/extreme-assault/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Formula 1](./games/formula-1/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[FreeSpace 2](./games/freespace-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
+| **[FreeSpace 2](./games/freespace-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) |
 | **[Frogger](./games/frogger/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Grand Theft Auto](./games/gta/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Half-Life](./games/half-life/README.md)** | 1998 | Win32 / Wine (`gldrv/3dfxgl.dll` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Hardwar: The Future Is Greedy](./games/hardwar/README.md)** | 1998 | Win32 / Wine (`glide3x.dll` / `glide2x.dll`) | **Glide 3.x & 2.x** | **Voodoo3 (`3.10` / `2.61`, default)** |
-| **[Hitman: Codename 47](./games/hitman-codename-47/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo5 (`3.10`) / Voodoo3 (`3.10`) |
+| **[Hardwar: The Future Is Greedy](./games/hardwar/README.md)** | 1998 | Win32 / Wine (`glide3x.dll` / `glide2x.dll`) | Glide 3.x & 2.x | Voodoo3 (`3.10` / `2.61`, default) |
+| **[Hitman: Codename 47](./games/hitman-codename-47/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo5 (`3.10`) / Voodoo3 (`3.10`) |
 | **[Incubation: Time Is Running Out](./games/incubation/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Interstate '76 Gold Edition](./games/interstate-76/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Jane's Longbow 2](./games/longbow-2/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
@@ -84,10 +86,10 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[JetFighter: Full Burn](./games/jetfighter-full-burn/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Lands of Lore: Guardians of Destiny](./games/lands-of-lore-2/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
 | **[MDK](./games/mdk/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
-| **[MechWarrior 2: 31st Century Combat (3Dfx Edition)](./games/mechwarrior-2-3dfx/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
+| **[MechWarrior 2: 31st Century Combat (3Dfx Edition)](./games/mechwarrior-2-3dfx/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | Glide 2.11 | Voodoo1 (`2.11`) |
 | **[MechWarrior 2: 31st Century Combat (Titanium Edition)](./games/mechwarrior-2/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Messiah](./games/messiah/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo5 (`3.10`, `PIXEXT`)** / Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
-| **[Metal Fatigue](./games/metal-fatigue/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
+| **[Messiah](./games/messiah/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo5 (`3.10`, `PIXEXT`) / Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
+| **[Metal Fatigue](./games/metal-fatigue/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) |
 | **[Mortal Kombat 4](./games/mortal-kombat-4/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Motorhead](./games/motorhead/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Myth: The Fallen Lords](./games/myth-the-fallen-lords/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
@@ -95,40 +97,40 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[NASCAR Racing 3](./games/nascar-3/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo3 (`2.60`) |
 | **[Need for Speed II: Special Edition](./games/nfs2-se/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Need for Speed III: Hot Pursuit](./games/nfs3-hot-pursuit/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Need for Speed: High Stakes](./games/nfs4-high-stakes/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
-| **[Need for Speed: Porsche Unleashed](./games/nfs-porsche-unleashed/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
+| **[Need for Speed: High Stakes](./games/nfs4-high-stakes/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo3 (`3.10`) / Voodoo2 (`3.03`) |
+| **[Need for Speed: Porsche Unleashed](./games/nfs-porsche-unleashed/README.md)** | 2000 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo2 (`3.03`) / Voodoo3 (`3.10`) |
 | **[Nightmare Creatures](./games/nightmare-creatures/README.md)** | 1997 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
-| **[Outlaws](./games/outlaws/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
-| **[Pandemonium!](./games/pandemonium/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
-| **[Planet of Death / POD Gold](./games/planet-of-death/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | **Glide 2.x & 2.11** | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
+| **[Outlaws](./games/outlaws/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | Glide 2.x & 2.11 | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
+| **[Pandemonium!](./games/pandemonium/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | Glide 2.11 | Voodoo1 (`2.11`) |
+| **[Planet of Death / POD Gold](./games/planet-of-death/README.md)** | 1997 | Win32 / Wine (`glide2x.dll` / `glide.dll`) | Glide 2.x & 2.11 | Voodoo2 (`2.56`) / Voodoo1 (`2.11`) |
 | **[Powerslide](./games/powerslide/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Prost Grand Prix](./games/prost-grand-prix/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
 | **[Pył](./games/pyl/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Quake / GLQuake](./games/quake/README.md)** | 1996 | Win32 / Wine (`3dfx MiniGL` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo1 (`2.48`) |
 | **[Quake II](./games/quake-2/README.md)** | 1997 | Win32 / Wine (`3dfxgl.dll` → `glide2x.dll`) | Glide 2.x *(MiniGL)* | Voodoo1 (`2.48`) |
-| **[Quake III Arena](./games/quake-3/README.md)** | 1999 | Win32 / Wine (`3dfxVGL.dll` → `glide3x.dll`) | **Glide 3.x** *(OpenGL ICD)* | Voodoo3 (`3.10`) / Voodoo5 (`3.10`) / Voodoo2 (`3.03`) |
-| **[Rayman 2: The Great Escape](./games/rayman-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo1 (`2.48`) |
+| **[Quake III Arena](./games/quake-3/README.md)** | 1999 | Win32 / Wine (`3dfxVGL.dll` → `glide3x.dll`) | Glide 3.x *(OpenGL ICD)* | Voodoo3 (`3.10`) / Voodoo5 (`3.10`) / Voodoo2 (`3.03`) |
+| **[Rayman 2: The Great Escape](./games/rayman-2/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) / Voodoo1 (`2.48`) |
 | **[Redguard (The Elder Scrolls Adventures)](./games/redguard/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Requiem: Avenging Angel](./games/requiem-avenging-angel/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
-| **[Scorched Planet](./games/scorched-planet/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
+| **[Requiem: Avenging Angel](./games/requiem-avenging-angel/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) |
+| **[S.C.A.R.S.](./games/scars/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
+| **[Scorched Planet](./games/scorched-planet/README.md)** | 1996 | Win32 / Wine (`glide.dll`) | Glide 2.11 | Voodoo1 (`2.11`) |
 | **[Screamer 2](./games/screamer-2/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
 | **[Screamer 4x4](./games/screamer-4x4/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Screamer Rally](./games/screamer-rally/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Severance: Blade of Darkness](./games/severance-blade-of-darkness/README.md)** | 2001 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
-| **[S.C.A.R.S.](./games/scars/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | **Glide 2.x** | **Voodoo2 (`2.56`)** |
-| **[The Fifth Element](./games/fifth-element/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | **Glide 2.x** | **Voodoo2 (`2.56`)** |
-| **[Slave Zero](./games/slave-zero/README.md)** | 1999 | Win32 / Wine (`3dfx.dll` → `glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** |
+| **[Severance: Blade of Darkness](./games/severance-blade-of-darkness/README.md)** | 2001 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) / Voodoo2 (`2.56`) |
 | **[Shadow Warrior](./games/shadow-warrior/README.md)** | 1997 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Simon the Sorcerer 3D](./games/simon-3d/README.md)** | 2002 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** |
-| **[Tachyon: The Fringe](./games/tachyon-the-fringe/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
+| **[Simon the Sorcerer 3D](./games/simon-3d/README.md)** | 2002 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) |
+| **[Slave Zero](./games/slave-zero/README.md)** | 1999 | Win32 / Wine (`3dfx.dll` → `glide3x.dll`) | Glide 3.x | Voodoo3 (`3.10`, default) |
+| **[Tachyon: The Fringe](./games/tachyon-the-fringe/README.md)** | 2000 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) / Voodoo2 (`2.56`) |
+| **[The Fifth Element](./games/fifth-element/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[Tie Break Tennis](./games/tie-break-tennis/README.md)** | 1998 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Time Warriors](./games/time-warriors/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | **Glide 2.11** | Voodoo1 (`2.11`) |
+| **[Time Warriors](./games/time-warriors/README.md)** | 1997 | Win32 / Wine (`glide.dll`) | Glide 2.11 | Voodoo1 (`2.11`) |
 | **[Tomb Raider](./games/tomb-raider/README.md)** | 1996 | DOS/32 (`GLIDE2X.OVL`) | Glide 2.x | Voodoo1 (`2.48`) / Voodoo2 (`2.56`) |
-| **[Total Annihilation: Kingdoms](./games/total-annihilation-kingdoms/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** / Voodoo2 (`3.03`) |
+| **[Total Annihilation: Kingdoms](./games/total-annihilation-kingdoms/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo3 (`3.10`, default) / Voodoo2 (`3.03`) |
 | **[TrickStyle](./games/trickstyle/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) |
-| **[Turok 2: Seeds of Evil](./games/turok-2/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | **Glide 3.x** | **Voodoo3 (`3.10`, default)** / Voodoo2 (`3.03`) |
+| **[Turok 2: Seeds of Evil](./games/turok-2/README.md)** | 1999 | Win32 / Wine (`glide3x.dll`) | Glide 3.x | Voodoo3 (`3.10`, default) / Voodoo2 (`3.03`) |
 | **[Unreal](./games/unreal/README.md)** | 1998 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo2 (`2.56`) / Voodoo1 (`2.48`) |
-| **[Unreal Tournament](./games/unreal-tournament/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | **Voodoo3 (`2.61`, default)** / Voodoo2 (`2.56`) |
+| **[Unreal Tournament](./games/unreal-tournament/README.md)** | 1999 | Win32 / Wine (`glide2x.dll`) | Glide 2.x | Voodoo3 (`2.61`, default) / Voodoo2 (`2.56`) |
 
 ---
 
@@ -142,10 +144,10 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 | **[3dfx Valley of Ra](./demos/3dfx-valley-of-ra/README.md)** (`fight.exe`) | 1997 | Win32 / Wine (ATB) | Glide 2.x | Voodoo2 (`2.56`) |
 | **[3dfx Demo Room](./demos/3dfx-demo-room/README.md)** (`demoroom.exe`) | 1997 | Win32 / Wine (ATB) | Glide 2.x | Voodoo1 (`2.48`) |
 | **[3dfx Wizard's Tower](./demos/3dfx-wizards-tower/README.md)** (`wiz.exe`) | 1997 | Win32 / Wine (ATB) | Glide 2.x | Voodoo1 (`2.48`) |
-| **[3dfx Surf](./demos/3dfx-surf/README.md)** (`surf_glide2x.exe` / `surf_glide3x.exe`) | 1998 | Win32 / Wine | **Glide 2.x & 3.x** | Voodoo2 (`2.56` / `3.03`) |
-| **[3dfx Kitty Hawk](./demos/3dfx-kitty-hawk/README.md)** (`aademo.exe`) | 2000 | Win32 / Wine | Glide 3.x | **Voodoo5** (`3.10`) / Voodoo4 |
-| **[3dfx Museum](./demos/3dfx-museum/README.md)** (`museum.exe`) | 1999 | Win32 / Wine | Glide 3.x | **Voodoo5** (`3.10`) |
-| **[3dfx Rocket Burger](./demos/3dfx-rocket-burger/README.md)** (`RocketBurger.exe`) | 1999 | Win32 / Wine | Glide 3.x | **Voodoo5** (`3.10`) |
+| **[3dfx Surf](./demos/3dfx-surf/README.md)** (`surf_glide2x.exe` / `surf_glide3x.exe`) | 1998 | Win32 / Wine | Glide 2.x & 3.x | Voodoo2 (`2.56` / `3.03`) |
+| **[3dfx Kitty Hawk](./demos/3dfx-kitty-hawk/README.md)** (`aademo.exe`) | 2000 | Win32 / Wine | Glide 3.x | Voodoo5 (`3.10`) / Voodoo4 |
+| **[3dfx Museum](./demos/3dfx-museum/README.md)** (`museum.exe`) | 1999 | Win32 / Wine | Glide 3.x | Voodoo5 (`3.10`) |
+| **[3dfx Rocket Burger](./demos/3dfx-rocket-burger/README.md)** (`RocketBurger.exe`) | 1999 | Win32 / Wine | Glide 3.x | Voodoo5 (`3.10`) |
 | **[Diamond Monster 3D Test](./demos/monster3d-test/README.md)** (`MNSTRTST.EXE`) | 1997 | Win32 / Wine | Glide 2.x | Voodoo1 (`2.46`) |
 
 ---
@@ -183,7 +185,7 @@ python3 scripts/apply_catalog_patch.py --revert <slug>/<patch-name> /path/to/gam
 
 ## 5. Contributing a New Entry
 
-1. Copy [`_template/`](./_template/README.md) to `docs/catalog/<games|demos|tools>/<slug>/`.
+1. Copy the canonical template ([`_templates/game-dos.md`](./_templates/game-dos.md) or [`_templates/game-win32.md`](./_templates/game-win32.md)) into `docs/catalog/<games|demos|tools>/<slug>/README.md`.
 2. Fill in `README.md` with verified findings (editions/patches, launch commands, quirks, controls) and tune `glide-ng.ini` using authentic card-to-version pairs (or omit `api_version` to inherit the card's authentic default).
 3. Add a row to the appropriate table in this index (`docs/catalog/README.md`).
 4. Run the automated Catch2 catalog validator (`GLIDE_NG_HEADLESS=1 ./build/bin/Glide3xWrapperTests "[Catalog]"`) to confirm every catalog `.ini` parses with zero unknown keys, zero invalid values, and zero card/version warnings.

@@ -11,7 +11,7 @@
 | **Recommended Card Profile** | `Voodoo2` (default) · `VoodooGraphics` (`2.48`) |
 | **Verified Backends** | Vulkan · OpenGL 3.3 Core (WGL) · Software (AVX2 / AVX-512 / Scalar) |
 | **Preset File(s)** | [`glide-ng.ini`](./glide-ng.ini) · [`glide-ng.hq.ini`](./glide-ng.hq.ini) · [`glide-ng.voodoo1.ini`](./glide-ng.voodoo1.ini) · [`glide-ng.software.ini`](./glide-ng.software.ini) |
-| **Helper File(s)** | [`patches/<name>.json`](./patches/<name>.json) *(omit row if none)* |
+| **Helper File(s)** | [`game.sh`](./game.sh) (Wine Launcher) · [`patches/<name>.json`](./patches/<name>.json) *(omit patches if none)* |
 | **Status** | Verified |
 
 ---
@@ -33,16 +33,29 @@
 
 ## Setup & Launch
 
-Copy `win32/<glide*.dll>` from the `glide-ng-<version>-runtime.zip` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)) into the game directory next to `<GAME_EXE>`, and remove or back up any bundled stock `glide*.dll`.
+Obtain `<glide*.dll>` from the `win32.zip` release archive (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)).
 
-### Prefix & Media Setup (Wine)
+### Turnkey Launch (`glide-wine`) *(Recommended on Linux)*
 
 ```bash
+glide-wine init --game-dir=/path/to/<slug> --catalog=<slug>
+cd /path/to/<slug>
+./run.sh doctor
+./run.sh install
+./run.sh            # Vulkan default (--preset=hq | --gl | --sw)
+```
+
+Uses this title's [`game.sh`](./game.sh) recipe to scaffold the prefix, apply registry keys and binary patches, and inject `glide-ng` non-destructively via `WINEPATH`. See the [Wine / Proton Glide Launcher Guide](../../../user-guide/wine-launcher.md) for setup details.
+
+### Manual Wine / Windows Setup
+
+Copy `<glide*.dll>` from the `win32.zip` release archive into the game directory next to `<GAME_EXE>`, and remove or back up any bundled stock `glide*.dll`.
+
+```bash
+# Prefix & media setup (Wine)
 WINEPREFIX=/path/to/prefix wineboot -u
 # Add only title-specific Wine registry / CD-ROM / patch commands here.
 ```
-
-### Launch Presets (Vulkan / OpenGL WGL / Software)
 
 ```bash
 # Default Vulkan 1x (or swap glide-ng.ini -> glide-ng.hq.ini for 4x MSAA + Linear)

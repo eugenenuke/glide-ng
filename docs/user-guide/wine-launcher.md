@@ -8,7 +8,7 @@
 
 Key capabilities:
 - **Non-destructive wrapper switching:** Injects `glide-ng` (`gng`), `nGlide`, `dgVoodoo2`, `dgVoodoo2 Napalm`, or `native` via `WINEPATH` and `WINEDLLOVERRIDES` instead of copying DLLs into the game directory.
-- **Orthogonal DirectDraw layering:** Pairs an independent DirectDraw wrapper (`cnc-ddraw`, `dgvoodoo`, `dxwrapper`, `ddrawcompat`, or Wine `builtin`) alongside Glide for 2D menus and FMVs (`--ddraw=<name>`).
+- **Orthogonal DirectDraw & Direct3D layering:** Pairs an independent DirectDraw wrapper (`cnc-ddraw`, `dgvoodoo`, `dxwrapper`, `ddrawcompat`, or Wine `builtin`) via `--ddraw=<name>` for 2D menus/FMVs, or a Vulkan Direct3D translator (`dxvk[@ver]`, `d7vk[@ver]`, or Wine `builtin` WineD3D) via `--d3d=<name>` for Direct3D baselines and hybrid titles.
 - **Multi-runner support:** Discovers system Wine, Lutris Wine/GE-Proton runners (`wine-ge-8-26`, etc.), and Steam Proton (invoked via `umu-run` or directly via `--no-umu`).
 - **Declarative per-game lifecycle:** Drives prefix creation, `REG_KEYS` (auto-mirrored to `Wow6432Node` on `win64`), `WINETRICKS_VERBS`, `install`, `patch`, `BINARY_PATCHES` (`scripts/apply_catalog_patch.py`), `setup`, `shell`, and `doctor` from a single `game.sh`.
 - **Media & display integration:** Handles CDEmu mixed-mode and pure Redbook Audio CDs (`CDIMG`, `CDIMG_INSTALL`), `gamescope` microcompositor framing, Wine virtual desktops, CPU affinity (`CPU_AFFINITY`), and automatic bridging of the Linux global user INI (`~/.config/glide-ng/glide-ng.ini`).
@@ -41,6 +41,11 @@ NGLIDE_DIR="/path/to/wrappers/nglide"
 DGVOODOO_DIR="/path/to/wrappers/dgvoodoo"
 DGVOODOO_NAPALM_DIR="/path/to/wrappers/dgvoodoo/Napalm"
 DDRAW_DIR="/path/to/ddraw-wrappers"
+D3D_DIR="/path/to/d3d-wrappers"                       # auto-derived from sibling of DDRAW_DIR if unset
+D3D_DXVK_VERSIONS_DIR="/path/to/d3d-wrappers/dxvk"    # or D3D_DXVK_DIR for a single version
+D3D_DXVK_DEFAULT_VERSION="2.6.1"                      # optional default for bare --d3d=dxvk
+D3D_D7VK_VERSIONS_DIR="/path/to/d3d-wrappers/d7vk"    # or D3D_D7VK_DIR for a single version
+D3D_D7VK_DEFAULT_VERSION="1.1"                        # optional default for bare --d3d=d7vk
 WINE_RUNNERS_DIR="$HOME/.local/share/lutris/runners/wine"
 ```
 
@@ -87,7 +92,7 @@ glide-wine init --game-dir=/path/to/my-game --cdimg=/path/to/disc.cue --win-dir=
 
 ---
 
-## 4. Wrappers, DirectDraw Layers & Presets
+## 4. Wrappers, DirectDraw / Direct3D Layers & Presets
 
 ### Glide Wrapper Selection
 
@@ -111,6 +116,19 @@ For hybrid titles whose 2D menus or FMVs use DirectDraw alongside Glide, layer a
 ```
 
 Supported values: `builtin`, `cnc-ddraw`, `dgvoodoo`, `dxwrapper`, `ddrawcompat`. Persist a per-game default via `DEFAULT_DDRAW` (or `RUN_DDRAW_<variant>`) in `game.sh`. When `init --catalog=<slug>` copies a catalog title that ships a matching config (`ddraw.ini`, `dgVoodoo.conf`, `dxwrapper.ini`, `DDrawCompat.ini`), `glide-wine` binds it automatically.
+
+### Direct3D Vulkan Translators (`--d3d=`)
+
+For Direct3D comparison baselines or hybrid titles that combine Direct3D with Glide, stage 32-bit `DXVK` or `D7VK` DLLs non-destructively (auto-selecting `x32/` when present and cleaning up staged symlinks on exit):
+
+```bash
+./run.sh --d3d=dxvk                    # uses D3D_DXVK_DEFAULT_VERSION, D3D_DXVK_DIR, or latest version
+./run.sh --d3d=dxvk@2.6.1              # pin a specific DXVK version directory
+./run.sh --d3d=d7vk@1.1                # Direct3D 6/7 via D7VK
+./run.sh --no-d3d                      # force Wine builtin Direct3D / WineD3D
+```
+
+Supported values: `builtin` (aliases `none`, `native`, `wined3d`), `dxvk[@ver]`, `d7vk[@ver]`. Persist a per-game or per-variant default via `DEFAULT_D3D` or `RUN_D3D_<variant>` in `game.sh`. Host search paths can be configured in `wine-launcher.conf` or via environment variables (`D3D_DIR`, `D3D_DXVK_DIR`, `D3D_DXVK_VERSIONS_DIR`, `D3D_DXVK_DEFAULT_VERSION`, `D3D_D7VK_DIR`, `D3D_D7VK_VERSIONS_DIR`, `D3D_D7VK_DEFAULT_VERSION`).
 
 ### INI Presets & Variants
 

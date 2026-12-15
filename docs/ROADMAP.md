@@ -11,6 +11,12 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Recently Completed
 
+### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
+- **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
+- **Scope**:
+  - `[x]` Added standalone pure-C99 `glide211_conformance` (28 tests across Linux & Win98-compatible Win32 `MSVCRT.DLL` + `i586`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`).
+  - `[x]` Verified `28/28 (100.0%)` across `glide-ng` (Vulkan, OpenGL ES, Software, Wine) and validated against authentic 3dfx Win98 `Glide(tm) Version 2.1.1` on 86Box 7.0 (`26/28 = 92.9%`) alongside dgVoodoo2, `gxvk`, and nGlide.
+
 ### M15a — 3dfx Glide 2.x / 3.x Conformance Suite, 86Box Hardware Baselines & Multi-Version `glide-wine`
 - **Branch**: `feat/glide-conformance` (merged into `main`)
 - **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
@@ -43,12 +49,6 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 ---
 
 ## Upcoming Milestones
-
-### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
-- **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
-- **Scope**:
-  - `[x]` Added standalone pure-C99 `glide211_conformance` (28 tests across Linux & Win98-compatible Win32 `MSVCRT.DLL` + `i586`, registered in CTest as `Glide211Conformance` and packaged in `tools.zip`).
-  - `[x]` Verified `28/28 (100.0%)` across `glide-ng` (Vulkan, OpenGL ES, Software, Wine) and validated against authentic 3dfx Win98 `Glide(tm) Version 2.1.1` on 86Box 7.0 (`26/28 = 92.9%`) alongside dgVoodoo2, `gxvk`, and nGlide.
 
 ### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-shrine-torus-demos`)
 - **Status**: `[ ] PENDING`
@@ -95,7 +95,7 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Path to `1.0.0`
 
-**Current milestone: `v0.9.5` (65 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD with 65/65 `glide-dosbox`/`glide-wine` catalog recipes and 16 SHA-256 binary patches; standalone Glide 2.11/2.x/3.x conformance suite; modular zero-warning Catch2 test suite; targeted per-platform release archives).**
+**Current milestone: `v0.9.6` (76 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD with 76/76 `glide-dosbox`/`glide-wine` catalog recipes and 19 SHA-256 binary patches; standalone Glide 2.11/2.x/3.x conformance suite; modular zero-warning Catch2 test suite; targeted per-platform release archives).**
 
 Criteria for graduating from `0.9.x` to `1.0.0`:
 1. Full Glide 2.11 (`glide.dll`), Glide 2.x (`glide2x.dll`/`libglide2x.so`), and Glide 3.x (`glide3x.dll`/`libglide3x.so`) ABI coverage verified on real commercial titles.

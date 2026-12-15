@@ -2,7 +2,7 @@
 
 Thank you for helping improve `glide-ng`! Because classic 3dfx titles vary widely in patches, extenders, renderers, and driver behavior, a clear log and a quick backend check usually turn a mysterious freeze or glitch into an actionable fix within minutes.
 
-> **Important — Do NOT upload copyrighted game files.** Never attach commercial `.exe`/`.dll` binaries, `.iso`/`.bin` disc images, data archives (`.hog`, `.mpq`, `.pak`, `.wad`, etc.), or full sound/video files to a GitHub issue. Plain-text logs, `.ini`/`.cfg` files, CSV telemetry, and screenshots are all we need.
+> **Important — Do NOT upload copyrighted game files.** Never attach commercial `.exe`/`.dll` binaries, `.iso`/`.bin` disc images, data archives (`.hog`, `.mpq`, `.pak`, `.wad`, etc.), or full sound/video files to a GitHub issue. Plain-text logs, `.ini`/`.cfg` files, CSV telemetry, and screenshots are sufficient.
 
 > **Optional AI-assisted collection:** Contributors using an AI coding CLI (or running the standalone Python 3 stdlib scripts directly) can use the [`game-collector`](../../.agents/skills/game-collector/SKILL.md) skill to run read-only binary recon, generate isolated per-backend launchers, deduplicate `glide-ng.log` / `perf.csv` summaries, sanity-check screenshots, and pack a copyright-clean report archive.
 
@@ -18,7 +18,7 @@ Thank you for helping improve `glide-ng`! Because classic 3dfx titles vary widel
    ```
    A leftover OEM `glide*.dll`, `nGlide` copy, or stale system `libglide*.so` in another folder (such as `Drivers/`, `System/`, or `C:\windows\system32\`) can silently shadow an updated release.
 3. **Save your log *before* restarting the game:** `glide-ng.log` is overwritten on every launch. Copy or rename it (or set a unique `GLIDE_NG_LOG_FILE`) right after the issue occurs.
-4. **Run the quick backend A/B test:** `glide-ng`'s **Software** backend serves as our reference rasterizer. Trying the exact same spot with one other backend immediately shows whether a bug is in a GPU backend (`vulkan` / `opengl_es`) or in the shared Glide core:
+4. **Run the quick backend A/B test:** `glide-ng`'s **Software** backend serves as the reference rasterizer. Trying the exact same spot with one other backend immediately shows whether a bug is in a GPU backend (`vulkan` / `opengl_es`) or in the shared Glide core:
    - `GLIDE_NG_BACKEND=vulkan` *(default GPU backend)*
    - `GLIDE_NG_BACKEND=opengl_es` *(OpenGL ES 3.2 on Linux / OpenGL 3.3 Core WGL on Windows/Wine)*
    - `GLIDE_NG_BACKEND=software` *(CPU reference rasterizer)*
@@ -211,7 +211,7 @@ On Linux kernel GPU hangs/resets, also check the tail of `dmesg`: `dmesg -T | ta
 
 ## Submitting a New Compatibility Report / Catalog Card
 
-Tested a Glide title that **isn't** in the [Compatibility Catalog](../catalog/README.md) yet? Open an issue or PR (see [`docs/catalog/_template/README.md`](../catalog/_template/README.md)) including:
+Tested a Glide title that **isn't** in the [Compatibility Catalog](../catalog/README.md) yet? Open an issue or PR using the canonical templates ([`docs/catalog/_templates/game-dos.md`](../catalog/_templates/game-dos.md) or [`docs/catalog/_templates/game-win32.md`](../catalog/_templates/game-win32.md)) including:
 
 1. **Title, release year, edition, and patch sequence** (exact names & byte sizes of the game executable and any official/community 3dfx patches — no binary files attached!).
 2. **`glide-ng.ini` preset** (and DOSBox `memsize`/`ems`/`xms` or Wine registry/DLL notes if non-default).

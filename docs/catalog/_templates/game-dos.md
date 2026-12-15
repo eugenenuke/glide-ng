@@ -24,7 +24,7 @@
 
 ## Editions, Patches & Executables
 
-<Brief note on required official/fan patch and release runtime bundle `dos/GLIDE2X.OVL`.>
+<Brief note on required official/fan patch and the `dos.zip` release archive (`GLIDE2X.OVL`).>
 
 | Executable / Patch | Renderer | Works with `glide-ng`? | Technical Notes |
 | :--- | :--- | :---: | :--- |
@@ -35,7 +35,7 @@
 
 ## Setup & Launch
 
-Obtain `dos/GLIDE2X.OVL` and `linux-x86_64/libglide2x.so` from the `glide-ng-<version>-runtime` release bundle (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)).
+Obtain `GLIDE2X.OVL` from the `dos.zip` release archive and `libglide2x.so` from the matching `linux-<distro>-x86_64.tar.xz` archive (or build from source — see [Building & Installing](../../../user-guide/building-and-installing.md)).
 
 ### Turnkey Launch (`glide-dosbox`) *(Recommended)*
 
@@ -50,7 +50,7 @@ Uses the shared base configs in [`tools/glide-dosbox/configs/`](../../../../tool
 
 ### Manual DOSBox-SVN / DOSBox-X
 
-Use [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) (recommended) or [`tools/glide-dosbox/configs/dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf) as the base config, copy `dos/GLIDE2X.OVL` from the `glide-ng` runtime bundle into the game directory (or onto DOS `PATH`), and apply only the game-specific overrides below *(or pass `-conf dosbox-override.conf`)*:
+Use [`tools/glide-dosbox/configs/dosbox-svn.conf`](../../../../tools/glide-dosbox/configs/dosbox-svn.conf) (recommended) or [`tools/glide-dosbox/configs/dosbox-x.conf`](../../../../tools/glide-dosbox/configs/dosbox-x.conf) as the base config, copy `GLIDE2X.OVL` from `dos.zip` into the game directory (or onto DOS `PATH`), and apply only the game-specific overrides below *(or pass `-conf dosbox-override.conf`)*:
 
 ```ini
 # Game-specific DOSBox delta (omit if base config defaults suffice)
@@ -66,7 +66,7 @@ GLIDE_NG_CONFIG=/path/to/glide-ng.ini \
   -c "C:" -c "<3DFX_EXE>"
 ```
 
-*(If `libglide2x.so` is not installed system-wide, prepend `LD_LIBRARY_PATH=/path/to/glide-ng-runtime/linux-x86_64`.)*
+*(If `libglide2x.so` is not installed system-wide, prepend `LD_LIBRARY_PATH=/path/to/glide-ng/lib`.)*
 
 ---
 
