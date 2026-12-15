@@ -298,6 +298,12 @@ TEST_CASE("Glide 3.x: State Control, Hardware Identity & grGet Queries", "[Glide
 
         // Enable clip coordinates
         coordSpace(GR_CLIP_COORDS);
+        auto vtxLayout = reinterpret_cast<void (*)(FxU32, FxI32, FxU32)>(
+            ::dlsym(handle, "grVertexLayout"));
+        REQUIRE(vtxLayout != nullptr);
+        vtxLayout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
+        vtxLayout(GR_PARAM_RGB, static_cast<FxI32>(offsetof(StandardVert, r)),
+                  GR_PARAM_ENABLE);
 
         // Setup a custom viewport box:
         // x=100, y=100, width=200, height=200

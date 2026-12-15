@@ -102,6 +102,39 @@ TEST_CASE("Glide 3.x: Vertex Layout & Parameter Decoding", "[Glide3][VertexLayou
         REQUIRE(mv.tex[0] == 15.0f);
         REQUIRE(mv.tex[1] == 25.0f);
     }
+
+    SECTION("Glide 3 grGlideInit disables all vertex params to avoid OOB reads on compact structs") {
+      auto& layout = GlideWrapper::VertexLayout::GetInstance();
+      layout.ResetAllParamsDisabled();
+
+      // 8-byte XY-only window-space vertex (no OOZ/OOW/RGB/A/ST0 fields).
+      layout.SetParamOffsetGlide3(0x01, 0, 1);  // GR_PARAM_XY
+      struct CompactXY {
+        float x, y;
+      };
+      CompactXY xy{42.0f, 84.0f};
+      GlideWrapper::ModernVertex mv = layout.DecodeVertex(&xy);
+      CHECK(mv.pos[0] == 42.0f);
+      CHECK(mv.pos[1] == 84.0f);
+      CHECK(mv.pos[2] == 0.0f);
+      CHECK(mv.pos[3] == 1.0f);
+      CHECK(mv.color[0] == 1.0f);
+      CHECK(mv.color[3] == 1.0f);
+
+      // 12-byte XYW clip-space vertex (no Z/RGB/A/ST0 fields).
+      layout.SetParamOffsetGlide3(0x03, 8, 1);  // GR_PARAM_W
+      struct CompactXYW {
+        float x, y, w;
+      };
+      CompactXYW xyw{0.5f, -0.5f, 2.0f};
+      GlideWrapper::ClipVertex cv = layout.DecodeClipVertex(&xyw);
+      CHECK(cv.x == 0.5f);
+      CHECK(cv.y == -0.5f);
+      CHECK(cv.z == 0.0f);
+      CHECK(cv.w == 2.0f);
+      CHECK(cv.s0 == 0.0f);
+      CHECK(cv.t0 == 0.0f);
+    }
   }
 
   SECTION("FOGCOORD parameter decoding") {
@@ -2249,6 +2282,7 @@ TEST_CASE("Glide 3.x: Packed GrColorFormat RGBA & BGRA Parity", "[Glide3][ColorF
                                       GrCombineLocal_t, GrCombineOther_t, FxBool);
     using DrawTriFunc = void (*)(const void*, const void*, const void*);
     using ReadLfbFunc = FxBool (*)(FxU32, FxU32, FxU32, FxU32, FxU32, FxU32, void*);
+    using VtxLayoutFunc = void (*)(FxU32, FxI32, FxU32);
 
     auto glideInit = reinterpret_cast<InitFunc>(::dlsym(handle, "grGlideInit"));
     auto glideShutdown = reinterpret_cast<ShutdownFunc>(::dlsym(handle, "grGlideShutdown"));
@@ -2262,10 +2296,12 @@ TEST_CASE("Glide 3.x: Packed GrColorFormat RGBA & BGRA Parity", "[Glide3][ColorF
     auto colorCombine = reinterpret_cast<ColorCombineFunc>(::dlsym(handle, "grColorCombine"));
     auto drawTri = reinterpret_cast<DrawTriFunc>(::dlsym(handle, "grDrawTriangle"));
     auto readLfb = reinterpret_cast<ReadLfbFunc>(::dlsym(handle, "grLfbReadRegion"));
+    auto vtxLayout = reinterpret_cast<VtxLayoutFunc>(::dlsym(handle, "grVertexLayout"));
 
     REQUIRE(glideInit != nullptr);
     REQUIRE(fogColor != nullptr);
     REQUIRE(fogTable != nullptr);
+    REQUIRE(vtxLayout != nullptr);
 
     auto rgb565R = [](uint16_t p) { return ((p >> 11) & 0x1Fu) * 255u / 31u; };
     auto rgb565G = [](uint16_t p) { return ((p >> 5) & 0x3Fu) * 255u / 63u; };
@@ -2284,6 +2320,9 @@ TEST_CASE("Glide 3.x: Packed GrColorFormat RGBA & BGRA Parity", "[Glide3][ColorF
       FxU32 ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                           GR_COLORFORMAT_RGBA, GR_ORIGIN_UPPER_LEFT, 2, 1);
       REQUIRE(ctx != 0u);
+      vtxLayout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
+      vtxLayout(GR_PARAM_Q, static_cast<FxI32>(offsetof(StandardVert, oow)),
+                GR_PARAM_ENABLE);
 
       bufferClear(0xFF0000FFu, 255u, 0xFFFFu);
       colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,
@@ -2347,6 +2386,7 @@ TEST_CASE("Glide 3.x: Packed GrColorFormat RGBA & BGRA Parity", "[Glide3][ColorF
       ctx = winOpen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz,
                     GR_COLORFORMAT_BGRA, GR_ORIGIN_UPPER_LEFT, 2, 1);
       REQUIRE(ctx != 0u);
+      vtxLayout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
 
       bufferClear(0x0000FFFFu, 255u, 0xFFFFu);  // BGRA pure red
       colorCombine(GR_COMBINE_FUNCTION_LOCAL, GR_COMBINE_FACTOR_NONE,

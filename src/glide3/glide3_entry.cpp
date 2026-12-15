@@ -594,10 +594,11 @@ void ResetFrontendState() {
   s_stipplePattern = 0xFFFFFFFF;
   s_errorCallback = nullptr;
   s_alphaControlsITRGBLighting = false;
-  // Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c): initialize vertex layout
-  // on grGlideInit() and preserve it across grSstWinClose() -> grSstWinOpen()
+  // Authentic 3dfx Glide 3.x (h3/glide3/src/gsst.c): all vertex parameters
+  // start disabled (GR_PARAM_DISABLE) on grGlideInit() until enabled via
+  // grVertexLayout(), and are preserved across grSstWinClose() -> grSstWinOpen()
   // resolution switches (e.g. Total Annihilation: Kingdoms 640x480 -> 1024x768).
-  GlideWrapper::VertexLayout::GetInstance().ResetToGlide3Canonical();
+  GlideWrapper::VertexLayout::GetInstance().ResetAllParamsDisabled();
   s_activePixelFormat = GR_PIXFMT_RGB_565;
   s_numPendingBuffers = 2;
   s_pointsDrawn = 0;
