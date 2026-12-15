@@ -76,11 +76,11 @@ Optional overrides:
 
 | Vulkan `1×` (`1024×768`, Glide 3.x) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Hardwar Vulkan 1x Depot](./gallery/depot_vk.jpg) | ![Hardwar Vulkan HQ Depot](./gallery/depot_hq.jpg) |
+| ![Hardwar Vulkan 1x Depot](./screenshots/depot_vk.jpg) | ![Hardwar Vulkan HQ Depot](./screenshots/depot_hq.jpg) |
 | **OpenGL 3.3 Core (WGL, `1024×768`)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Hardwar OpenGL 3.3 Core Depot](./gallery/depot_gl.jpg) | ![Hardwar glide-ng Software Depot](./gallery/depot_sw.jpg) |
+| ![Hardwar OpenGL 3.3 Core Depot](./screenshots/depot_gl.jpg) | ![Hardwar glide-ng Software Depot](./screenshots/depot_sw.jpg) |
 | **Native Direct3D Baseline (`--variant=d3d`)** | **Titan Flight Cockpit (`Vulkan 1×`, `1024×768`)** |
-| ![Hardwar Native Direct3D Depot](./gallery/depot_d3d.jpg) | ![Hardwar Vulkan 1x Flight](./gallery/flight_vk.jpg) |
+| ![Hardwar Native Direct3D Depot](./screenshots/depot_d3d.jpg) | ![Hardwar Vulkan 1x Flight](./screenshots/flight_vk.jpg) |
 
 ---
 

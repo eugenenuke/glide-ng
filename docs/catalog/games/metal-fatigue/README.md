@@ -76,11 +76,11 @@ Optional overrides:
 
 | Vulkan `1×` (`glide-ng.ini`, Voodoo3) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Metal Fatigue Vulkan 1x](./gallery/mission_vk.jpg) | ![Metal Fatigue Vulkan HQ](./gallery/mission_hq.jpg) |
+| ![Metal Fatigue Vulkan 1x](./screenshots/mission_vk.jpg) | ![Metal Fatigue Vulkan HQ](./screenshots/mission_hq.jpg) |
 | **OpenGL 3.3 Core (WGL)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Metal Fatigue OpenGL 3.3 Core](./gallery/mission_gl.jpg) | ![Metal Fatigue glide-ng Software](./gallery/mission_sw.jpg) |
+| ![Metal Fatigue OpenGL 3.3 Core](./screenshots/mission_gl.jpg) | ![Metal Fatigue glide-ng Software](./screenshots/mission_sw.jpg) |
 | **Native OpenGL Baseline (`--variant=opengl`)** | **Native Direct3D Baseline (`--variant=d3d`, note terrain seams)** |
-| ![Metal Fatigue Native OpenGL](./gallery/mission_opengl_native.jpg) | ![Metal Fatigue Native Direct3D](./gallery/mission_d3d_native.jpg) |
+| ![Metal Fatigue Native OpenGL](./screenshots/mission_opengl_native.jpg) | ![Metal Fatigue Native Direct3D](./screenshots/mission_d3d_native.jpg) |
 
 ---
 

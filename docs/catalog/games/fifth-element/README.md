@@ -71,15 +71,15 @@ Optional overrides:
 
 | Vulkan (`640×480`) — Multipass Menu (Ruby Rhod) | Vulkan (`640×480`) — Korben Rooftop & Taxi |
 | :---: | :---: |
-| ![Vulkan Multipass](./gallery/multipass_vk.jpg) | ![Vulkan Rooftop](./gallery/rooftop_vk.jpg) |
+| ![Vulkan Multipass](./screenshots/multipass_vk.jpg) | ![Vulkan Rooftop](./screenshots/rooftop_vk.jpg) |
 
 | Vulkan HQ (`4× MSAA`) — Korben Rooftop & Taxi | OpenGL ES (`640×480`) — Korben Rooftop & Taxi |
 | :---: | :---: |
-| ![Vulkan HQ Rooftop](./gallery/rooftop_hq.jpg) | ![OpenGL ES Rooftop](./gallery/rooftop_gl.jpg) |
+| ![Vulkan HQ Rooftop](./screenshots/rooftop_hq.jpg) | ![OpenGL ES Rooftop](./screenshots/rooftop_gl.jpg) |
 
 | Software (`640×480`) — Korben Rooftop & Taxi |
 | :---: |
-| ![Software Rooftop](./gallery/rooftop_sw.jpg) |
+| ![Software Rooftop](./screenshots/rooftop_sw.jpg) |
 
 ---
 

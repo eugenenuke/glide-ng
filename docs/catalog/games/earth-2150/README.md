@@ -79,11 +79,11 @@ Optional overrides:
 
 | Vulkan `1×` (`1280×1024`, Voodoo3) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Earth 2150 Vulkan 1x Base](./gallery/base_vk.jpg) | ![Earth 2150 Vulkan HQ Base](./gallery/base_hq.jpg) |
+| ![Earth 2150 Vulkan 1x Base](./screenshots/base_vk.jpg) | ![Earth 2150 Vulkan HQ Base](./screenshots/base_hq.jpg) |
 | **OpenGL 3.3 Core (WGL, `1280×1024`)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Earth 2150 OpenGL 3.3 Core Base](./gallery/base_gl.jpg) | ![Earth 2150 glide-ng Software Base](./gallery/base_sw.jpg) |
+| ![Earth 2150 OpenGL 3.3 Core Base](./screenshots/base_gl.jpg) | ![Earth 2150 glide-ng Software Base](./screenshots/base_sw.jpg) |
 | **Native OpenGL Baseline (`--variant=opengl`)** | **Lunar Corp Dropship Construction (`Vulkan HQ`)** |
-| ![Earth 2150 Native OpenGL Base](./gallery/base_opengl_native.jpg) | ![Earth 2150 Vulkan HQ Dropship Beams](./gallery/dropship_hq.jpg) |
+| ![Earth 2150 Native OpenGL Base](./screenshots/base_opengl_native.jpg) | ![Earth 2150 Vulkan HQ Dropship Beams](./screenshots/dropship_hq.jpg) |
 
 ---
 

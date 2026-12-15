@@ -72,13 +72,13 @@ Optional overrides:
 
 | Vulkan `1×` (`glide-ng.ini`, Megacity S1-9) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Slave Zero Vulkan 1x Megacity](./gallery/megacity_vk.jpg) | ![Slave Zero Vulkan HQ Megacity](./gallery/megacity_hq.jpg) |
+| ![Slave Zero Vulkan 1x Megacity](./screenshots/megacity_vk.jpg) | ![Slave Zero Vulkan HQ Megacity](./screenshots/megacity_hq.jpg) |
 | **OpenGL 3.3 Core (WGL, Street Patrol)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Slave Zero OpenGL 3.3 Core Street](./gallery/street_gl.jpg) | ![Slave Zero glide-ng Software Megacity](./gallery/megacity_sw.jpg) |
+| ![Slave Zero OpenGL 3.3 Core Street](./screenshots/street_gl.jpg) | ![Slave Zero glide-ng Software Megacity](./screenshots/megacity_sw.jpg) |
 | **Rebel Command Bridge (`Vulkan 1×`)** | **Mission 1 Drop (`CPU Software`)** |
-| ![Slave Zero Vulkan Command Bridge](./gallery/bridge_vk.jpg) | ![Slave Zero Software Mission 1](./gallery/mission1_sw.jpg) |
+| ![Slave Zero Vulkan Command Bridge](./screenshots/bridge_vk.jpg) | ![Slave Zero Software Mission 1](./screenshots/mission1_sw.jpg) |
 | **Native Direct3D (`--variant=d3d`, `d7vk`)** | **Native Direct3D Command Bridge (`d7vk`)** |
-| ![Slave Zero Direct3D Factory](./gallery/factory_d3d.jpg) | ![Slave Zero Direct3D Command Bridge](./gallery/bridge_d3d.jpg) |
+| ![Slave Zero Direct3D Factory](./screenshots/factory_d3d.jpg) | ![Slave Zero Direct3D Command Bridge](./screenshots/bridge_d3d.jpg) |
 
 ---
 

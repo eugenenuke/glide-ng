@@ -72,15 +72,15 @@ Optional overrides:
 
 | Vulkan (`1024×768`) — Temple Steps | Vulkan HQ (`4× MSAA`) — Temple Steps |
 | :---: | :---: |
-| ![Vulkan Temple](./gallery/temple_vk.jpg) | ![Vulkan HQ Temple](./gallery/temple_hq.jpg) |
+| ![Vulkan Temple](./screenshots/temple_vk.jpg) | ![Vulkan HQ Temple](./screenshots/temple_hq.jpg) |
 
 | OpenGL ES (`1024×768`) — Temple Steps | Software (`1024×768`) — Temple Ascent |
 | :---: | :---: |
-| ![OpenGL ES Temple](./gallery/temple_gl.jpg) | ![Software Temple](./gallery/temple_sw.jpg) |
+| ![OpenGL ES Temple](./screenshots/temple_gl.jpg) | ![Software Temple](./screenshots/temple_sw.jpg) |
 
 | Direct3D Comparison (`1024×768×32`) — Sordid's Tower |
 | :---: |
-| ![Direct3D Tower](./gallery/tower_d3d.jpg) |
+| ![Direct3D Tower](./screenshots/tower_d3d.jpg) |
 
 ---
 

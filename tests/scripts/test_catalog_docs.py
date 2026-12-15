@@ -133,7 +133,14 @@ class CatalogDocsLintTests(unittest.TestCase):
                     "(keep game cards focused on player-facing setup & tuning)"
                 )
 
-            # 4. Relative Markdown link resolution
+            # 4. Uniform screenshot directory name (screenshots/, never gallery/)
+            gallery_dir = os.path.join(card_dir, "gallery")
+            if os.path.isdir(gallery_dir):
+                errors.append(
+                    f"{slug}: forbidden 'gallery/' directory (use 'screenshots/' uniformly)"
+                )
+
+            # 5. Relative Markdown link resolution
             for m in MD_LINK_RE.finditer(txt):
                 raw_target = m.group(1).strip().split()[0]
                 if not raw_target or raw_target.startswith(("#", "http://", "https://", "mailto:")):
@@ -141,6 +148,12 @@ class CatalogDocsLintTests(unittest.TestCase):
                 rel_path = raw_target.split("#", 1)[0]
                 if not rel_path:
                     continue
+                if rel_path.startswith(("./gallery/", "gallery/")):
+                    line_no = txt.count("\n", 0, m.start()) + 1
+                    errors.append(
+                        f"{slug}:{line_no}: forbidden './gallery/' link '{raw_target}' "
+                        "(use './screenshots/' uniformly)"
+                    )
                 resolved = os.path.normpath(os.path.join(card_dir, rel_path))
                 if not os.path.exists(resolved):
                     line_no = txt.count("\n", 0, m.start()) + 1

@@ -69,15 +69,15 @@ Optional overrides:
 
 | Vulkan (`800×600`) — Aztec Approach | Vulkan (`800×600`) — Aztec Tunnel |
 | :---: | :---: |
-| ![Vulkan Aztec Approach](./gallery/aztec_vk.jpg) | ![Vulkan Aztec Tunnel](./gallery/tunnel_vk.jpg) |
+| ![Vulkan Aztec Approach](./screenshots/aztec_vk.jpg) | ![Vulkan Aztec Tunnel](./screenshots/tunnel_vk.jpg) |
 
 | Vulkan HQ (`4× MSAA`) — Wireframe World Generation | Vulkan HQ (`4× MSAA`) — Valley Track |
 | :---: | :---: |
-| ![Vulkan HQ Wireframe](./gallery/wireframe_hq.jpg) | ![Vulkan HQ Valley Track](./gallery/track_hq.jpg) |
+| ![Vulkan HQ Wireframe](./screenshots/wireframe_hq.jpg) | ![Vulkan HQ Valley Track](./screenshots/track_hq.jpg) |
 
 | Software (`800×600`) — Start Countdown | Software (`800×600`) — Aztec Stone Head |
 | :---: | :---: |
-| ![Software Start Countdown](./gallery/countdown_sw.jpg) | ![Software Aztec Stone Head](./gallery/stonehead_sw.jpg) |
+| ![Software Start Countdown](./screenshots/countdown_sw.jpg) | ![Software Aztec Stone Head](./screenshots/stonehead_sw.jpg) |
 
 ---
 

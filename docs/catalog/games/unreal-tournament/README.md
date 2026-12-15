@@ -87,11 +87,11 @@ Optional overrides:
 
 | Vulkan `1×` (`1280×1024`, Voodoo3) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Unreal Tournament Vulkan 1x](./gallery/arena_vk.jpg) | ![Unreal Tournament Vulkan HQ 4x MSAA](./gallery/arena_hq.jpg) |
+| ![Unreal Tournament Vulkan 1x](./screenshots/arena_vk.jpg) | ![Unreal Tournament Vulkan HQ 4x MSAA](./screenshots/arena_hq.jpg) |
 | **OpenGL 3.3 Core (WGL, `1280×1024`)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Unreal Tournament OpenGL 3.3 Core](./gallery/arena_gl.jpg) | ![Unreal Tournament glide-ng Software](./gallery/arena_sw.jpg) |
+| ![Unreal Tournament OpenGL 3.3 Core](./screenshots/arena_gl.jpg) | ![Unreal Tournament glide-ng Software](./screenshots/arena_sw.jpg) |
 | **Native UE1 Software Baseline (`--variant=soft`)** | |
-| ![Unreal Tournament Native Software](./gallery/arena_sw_native.jpg) | |
+| ![Unreal Tournament Native Software](./screenshots/arena_sw_native.jpg) | |
 
 ---
 

@@ -71,15 +71,15 @@ Optional overrides:
 
 | Vulkan (`640×480`) — River & Turtles | Vulkan HQ (`4× MSAA`) — Highway Traffic |
 | :---: | :---: |
-| ![Vulkan River](./gallery/river_vk.jpg) | ![Vulkan HQ Highway](./gallery/highway_hq.jpg) |
+| ![Vulkan River](./screenshots/river_vk.jpg) | ![Vulkan HQ Highway](./screenshots/highway_hq.jpg) |
 
 | OpenGL ES (`640×480`) — River Logs | Software (`640×480`) — Riverbank Leap |
 | :---: | :---: |
-| ![OpenGL ES River](./gallery/river_gl.jpg) | ![Software Leap](./gallery/leap_sw.jpg) |
+| ![OpenGL ES River](./screenshots/river_gl.jpg) | ![Software Leap](./screenshots/leap_sw.jpg) |
 
 | Direct3D Comparison — Highway Traffic |
 | :---: |
-| ![Direct3D Highway](./gallery/highway_d3d.jpg) |
+| ![Direct3D Highway](./screenshots/highway_d3d.jpg) |
 
 ---
 

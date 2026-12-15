@@ -72,13 +72,13 @@ Optional overrides:
 
 | Vulkan `1×` (`glide-ng.ini`, Metro City) | Vulkan HQ (`4× MSAA`, Linear) |
 | :---: | :---: |
-| ![Dethkarz Vulkan 1x Metro City](./gallery/metro_vk.jpg) | ![Dethkarz Vulkan HQ Metro City](./gallery/metro_hq.jpg) |
+| ![Dethkarz Vulkan 1x Metro City](./screenshots/metro_vk.jpg) | ![Dethkarz Vulkan HQ Metro City](./screenshots/metro_hq.jpg) |
 | **OpenGL 3.3 Core (WGL)** | **CPU Software Reference (`glide-ng --sw`)** |
-| ![Dethkarz OpenGL 3.3 Core Metro City](./gallery/metro_gl.jpg) | ![Dethkarz glide-ng Software Metro City](./gallery/metro_sw.jpg) |
+| ![Dethkarz OpenGL 3.3 Core Metro City](./screenshots/metro_gl.jpg) | ![Dethkarz glide-ng Software Metro City](./screenshots/metro_sw.jpg) |
 | **High-Speed Corner (`Vulkan HQ 4× MSAA`)** | **Lens Flare & Neon Turn Arrow (`OpenGL WGL`)** |
-| ![Dethkarz Vulkan HQ Corner](./gallery/metro_race_hq.jpg) | ![Dethkarz OpenGL Lens Flare](./gallery/metro_flare_gl.jpg) |
+| ![Dethkarz Vulkan HQ Corner](./screenshots/metro_race_hq.jpg) | ![Dethkarz OpenGL Lens Flare](./screenshots/metro_flare_gl.jpg) |
 | **Native Direct3D Baseline (`--variant=d3d`)** | **Native CPU Software Baseline (`--variant=soft`)** |
-| ![Dethkarz Native Direct3D](./gallery/metro_d3d_native.jpg) | ![Dethkarz Native Software](./gallery/metro_sw_native.jpg) |
+| ![Dethkarz Native Direct3D](./screenshots/metro_d3d_native.jpg) | ![Dethkarz Native Software](./screenshots/metro_sw_native.jpg) |
 
 ---
 

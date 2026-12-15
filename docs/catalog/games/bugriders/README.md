@@ -76,15 +76,15 @@ Optional overrides:
 
 | Vulkan (`640×480`) — Beach & Time Gate | Vulkan HQ (`4× MSAA`) — Forest & Wall |
 | :---: | :---: |
-| ![Vulkan Race](./gallery/race_vk.jpg) | ![Vulkan HQ Race](./gallery/race_hq.jpg) |
+| ![Vulkan Race](./screenshots/race_vk.jpg) | ![Vulkan HQ Race](./screenshots/race_hq.jpg) |
 
 | OpenGL ES (`640×480`) — Forest & Castle | Software (`640×480`) — Forest & Time Gate |
 | :---: | :---: |
-| ![OpenGL ES Race](./gallery/race_gl.jpg) | ![Software Race](./gallery/race_sw.jpg) |
+| ![OpenGL ES Race](./screenshots/race_gl.jpg) | ![Software Race](./screenshots/race_sw.jpg) |
 
 | Direct3D Comparison (`1024×768`) — Stone Arch |
 | :---: |
-| ![Direct3D Race](./gallery/race_d3d.jpg) |
+| ![Direct3D Race](./screenshots/race_d3d.jpg) |
 
 ---
 
