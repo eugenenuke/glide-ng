@@ -1,7 +1,3 @@
-if(GLIDE_STRICT_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Werror)
-endif()
-
 # Keep default source builds dynamically linked against system runtimes.
 # Packaging scripts/CI may enable this option on Linux to avoid hard-pinning
 # libstdc++/libgcc versions on older host distributions.
@@ -71,7 +67,7 @@ function(glide_add_raster_shards OUT_LIST PREFIX INCLUDE_REL COUNT EXTRA_FLAGS)
             file(WRITE "${_path}" "${_content}")
         endif()
         if(EXTRA_FLAGS)
-            set_source_files_properties("${_path}" PROPERTIES COMPILE_FLAGS "${EXTRA_FLAGS}")
+            set_source_files_properties("${_path}" PROPERTIES COMPILE_OPTIONS "${EXTRA_FLAGS}")
         endif()
         list(APPEND _result "${_path}")
     endforeach()
@@ -79,8 +75,8 @@ function(glide_add_raster_shards OUT_LIST PREFIX INCLUDE_REL COUNT EXTRA_FLAGS)
 endfunction()
 
 glide_add_raster_shards(_RAST_SCALAR_SHARDS "raster_scalar" "backends/software/SoftwareRasterizer.cpp" 8 "")
-glide_add_raster_shards(_RAST_AVX2_SHARDS   "raster_avx2"   "backends/software/SoftwareRasterizerSimd.cpp" 4 "-mavx2 -mfma")
-glide_add_raster_shards(_RAST_AVX512_SHARDS "raster_avx512" "backends/software/SoftwareRasterizerAvx512.cpp" 4 "-mavx512f -mavx512dq -mavx512bw -mavx512vl")
+glide_add_raster_shards(_RAST_AVX2_SHARDS   "raster_avx2"   "backends/software/SoftwareRasterizerSimd.cpp" 4 "-mavx2;-mfma")
+glide_add_raster_shards(_RAST_AVX512_SHARDS "raster_avx512" "backends/software/SoftwareRasterizerAvx512.cpp" 4 "-mavx512f;-mavx512dq;-mavx512bw;-mavx512vl")
 
 set_source_files_properties(
     backends/software/SoftwareRasterizer.cpp
@@ -98,11 +94,11 @@ add_library(GlideWrapperCore STATIC
 # instructions, keeping runtime CPUID dispatch 100% safe across all x86 CPUs.
 set_source_files_properties(
     core/SimdKernelsAvx2.cpp
-    PROPERTIES COMPILE_FLAGS "-mavx2 -mfma"
+    PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma"
 )
 set_source_files_properties(
     core/SimdKernelsAvx512.cpp
-    PROPERTIES COMPILE_FLAGS "-mavx512f -mavx512dq -mavx512bw -mavx512vl"
+    PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512bw;-mavx512vl"
 )
 
 if(GLIDE_USE_PCH)
@@ -143,15 +139,18 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         )
     endif()
 endif()
+target_link_libraries(GlideWrapperCore PRIVATE glide_warnings)
 target_include_directories(GlideWrapperCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/core"
     "${CMAKE_CURRENT_SOURCE_DIR}/backends"
     "${CMAKE_CURRENT_SOURCE_DIR}/../include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../include/glide2"
     "${CMAKE_CURRENT_SOURCE_DIR}/../include/3dfx"
     "${CMAKE_BINARY_DIR}/generated_shaders"
     "${CMAKE_BINARY_DIR}/generated_version"
+)
+target_include_directories(GlideWrapperCore PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../include/glide2"
 )
 add_dependencies(GlideWrapperCore CompileShaders GenerateBuildVersion)
 if(WIN32)
@@ -235,6 +234,7 @@ endif()
 
 # Apply shared linker export/dead-code stripping options to frontend DSOs/DLLs.
 function(configure_glide_shared_frontend TARGET_NAME VERSION_SCRIPT)
+    target_link_libraries(${TARGET_NAME} PRIVATE glide_warnings)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${TARGET_NAME} PRIVATE
             -ffunction-sections

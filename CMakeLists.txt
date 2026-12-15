@@ -32,11 +32,23 @@ if(ENABLE_TELEMETRY)
     add_compile_definitions(ENABLE_TELEMETRY)
 endif()
 
-# Expose strict, clean compile warnings
+# Centralized compiler warning flags (scoped strictly to C/C++ so Win32 RC/windres never sees them)
 option(GLIDE_STRICT_WARNINGS "Treat compiler warnings as errors on project targets" ON)
 option(GLIDE_USE_PCH "Enable precompiled headers for faster C++ builds" ON)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Wall -Wextra -Wpedantic -Wno-unused-parameter)
+
+add_library(glide_warnings INTERFACE)
+set(_GLIDE_IS_C_CXX "$<COMPILE_LANGUAGE:C,CXX>")
+set(_GLIDE_IS_GNU_CLANG "$<OR:$<C_COMPILER_ID:GNU,Clang,AppleClang>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>")
+set(_GLIDE_IS_MSVC "$<OR:$<C_COMPILER_ID:MSVC>,$<CXX_COMPILER_ID:MSVC>>")
+target_compile_options(glide_warnings INTERFACE
+    "$<$<AND:${_GLIDE_IS_C_CXX},${_GLIDE_IS_GNU_CLANG}>:-Wall;-Wextra;-Wpedantic;-Wno-unused-parameter>"
+    "$<$<AND:${_GLIDE_IS_C_CXX},${_GLIDE_IS_MSVC}>:/W4>"
+)
+if(GLIDE_STRICT_WARNINGS)
+    target_compile_options(glide_warnings INTERFACE
+        "$<$<AND:${_GLIDE_IS_C_CXX},${_GLIDE_IS_GNU_CLANG}>:-Werror>"
+        "$<$<AND:${_GLIDE_IS_C_CXX},${_GLIDE_IS_MSVC}>:/WX>"
+    )
 endif()
 
 # Discover System Graphics & Testing Dependencies

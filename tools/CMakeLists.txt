@@ -1,12 +1,9 @@
-if(GLIDE_STRICT_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Werror)
-endif()
-
 if(NOT WIN32)
     # --- Self-Contained Test Library Compatibility Layer (tlib_compat) ---
     add_library(tlib_compat STATIC 
         tlib_compat.cpp
     )
+    target_link_libraries(tlib_compat PRIVATE glide_warnings)
     target_include_directories(tlib_compat PUBLIC 
         "${CMAKE_CURRENT_SOURCE_DIR}"
     )
@@ -14,7 +11,7 @@ if(NOT WIN32)
     # --- Shared Diagnostic Helper for Glide 2.x ---
     add_library(tool_info2 STATIC DiagnosticInfo.cpp)
     target_compile_definitions(tool_info2 PRIVATE GLIDE_VERSION=2)
-    target_link_libraries(tool_info2 PUBLIC ${CMAKE_DL_LIBS})
+    target_link_libraries(tool_info2 PRIVATE glide_warnings PUBLIC ${CMAKE_DL_LIBS})
     target_include_directories(tool_info2 PUBLIC 
         "${CMAKE_CURRENT_SOURCE_DIR}" 
         "${CMAKE_SOURCE_DIR}/include/glide2"
@@ -24,6 +21,7 @@ if(NOT WIN32)
     # --- Shared Diagnostic Helper for Glide 3.x ---
     add_library(tool_info3 STATIC DiagnosticInfo.cpp)
     target_compile_definitions(tool_info3 PRIVATE GLIDE_VERSION=3)
+    target_link_libraries(tool_info3 PRIVATE glide_warnings)
     target_include_directories(tool_info3 PUBLIC 
         "${CMAKE_CURRENT_SOURCE_DIR}" 
         "${CMAKE_SOURCE_DIR}/include/glide3"
@@ -38,6 +36,7 @@ endif()
 function(configure_glide_c99_tool TARGET_NAME GLIDE_VER NEED_MATH)
     set_target_properties(${TARGET_NAME} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
     target_compile_definitions(${TARGET_NAME} PRIVATE GLIDE_VERSION=${GLIDE_VER})
+    target_link_libraries(${TARGET_NAME} PRIVATE glide_warnings)
     if(WIN32)
         if(GLIDE_VER EQUAL 2)
             # Win32 Glide 2 tools dynamically load glide2x.dll via LoadLibraryA
@@ -201,6 +200,7 @@ endif()
 # --- Glide 2.11 Conformance Test Suite (Standalone Pure C99) ---
 add_executable(glide211_conformance glide_conformance/glide211_conformance.c)
 set_target_properties(glide211_conformance PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+target_link_libraries(glide211_conformance PRIVATE glide_warnings)
 target_include_directories(glide211_conformance PRIVATE
     "${CMAKE_SOURCE_DIR}/include"
     "${CMAKE_SOURCE_DIR}/include/glide211"

@@ -1,7 +1,3 @@
-if(GLIDE_STRICT_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Werror)
-endif()
-
 if(Catch2_FOUND)
     # NOTE: Each Catch2 test binary links GlideWrapperCore statically together
     # with its own frontend entry translation unit and exports symbols via
@@ -24,11 +20,12 @@ if(Catch2_FOUND)
         "${CMAKE_SOURCE_DIR}/include/3dfx"
     )
     target_compile_definitions(Glide211WrapperTests PRIVATE
-        -D__linux__
-        -DGLIDE_VERSION=2
+        __linux__
+        GLIDE_VERSION=2
     )
     target_link_options(Glide211WrapperTests PRIVATE -rdynamic)
     target_link_libraries(Glide211WrapperTests PRIVATE
+        glide_warnings
         GlideWrapperCore
         Catch2::Catch2WithMain
         ${CMAKE_DL_LIBS}
@@ -56,11 +53,12 @@ if(Catch2_FOUND)
         "${CMAKE_SOURCE_DIR}/include/3dfx"
     )
     target_compile_definitions(Glide2xWrapperTests PRIVATE
-        -D__linux__
-        -DGLIDE_VERSION=2
+        __linux__
+        GLIDE_VERSION=2
     )
     target_link_options(Glide2xWrapperTests PRIVATE -rdynamic)
     target_link_libraries(Glide2xWrapperTests PRIVATE
+        glide_warnings
         GlideWrapperCore
         Catch2::Catch2WithMain
         ${CMAKE_DL_LIBS}
@@ -99,7 +97,7 @@ if(Catch2_FOUND)
         "${CMAKE_SOURCE_DIR}/src/glide3/glide3_entry.cpp"
     )
     set_source_files_properties(glide3/test_glide3_simd_vec.cpp
-        PROPERTIES COMPILE_FLAGS "-mavx2")
+        PROPERTIES COMPILE_OPTIONS "-mavx2")
     target_include_directories(Glide3xWrapperTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_SOURCE_DIR}/src"
@@ -107,12 +105,13 @@ if(Catch2_FOUND)
         "${CMAKE_SOURCE_DIR}/include/3dfx"
     )
     target_compile_definitions(Glide3xWrapperTests PRIVATE
-        -D__linux__
-        -DGLIDE_VERSION=3
-        "-DGLIDE_REPO_ROOT=\"${CMAKE_SOURCE_DIR}\""
+        __linux__
+        GLIDE_VERSION=3
+        "GLIDE_REPO_ROOT=\"${CMAKE_SOURCE_DIR}\""
     )
     target_link_options(Glide3xWrapperTests PRIVATE -rdynamic)
     target_link_libraries(Glide3xWrapperTests PRIVATE
+        glide_warnings
         GlideWrapperCore
         Catch2::Catch2WithMain
         ${CMAKE_DL_LIBS}
