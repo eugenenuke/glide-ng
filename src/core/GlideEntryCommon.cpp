@@ -12,6 +12,7 @@
 
 #include "core/3dfParser.h"
 #include "core/BackendManager.h"
+#include "core/GlideConstants.h"
 #include "core/GlideSplashAnimator.h"
 #include "core/IniConfigLoader.h"
 #include "core/LfbManager.h"
@@ -182,17 +183,8 @@ void MaybeCaptureSnapshot(IGraphicsBackend* backend) {
   for (uint32_t y = 0; y < h; ++y) {
     const uint32_t* srcRow = pixels.data() + static_cast<size_t>(y) * w;
     for (uint32_t x = 0; x < w; ++x) {
-      const uint32_t p = srcRow[x];
-      uint32_t argb = p;
-      if (s_activeColorFormat == 1u) {
-        argb = (p & 0xFF00FF00u) | ((p & 0x000000FFu) << 16) |
-               ((p & 0x00FF0000u) >> 16);
-      } else if (s_activeColorFormat == 2u) {
-        argb = ((p & 0x000000FFu) << 24) | ((p & 0xFFFFFF00u) >> 8);
-      } else if (s_activeColorFormat == 3u) {
-        argb = ((p & 0x000000FFu) << 24) | ((p & 0x0000FF00u) << 8) |
-               ((p & 0x00FF0000u) >> 8) | ((p & 0xFF000000u) >> 24);
-      }
+      const uint32_t argb =
+          GrColorToCanonicalArgb(srcRow[x], s_activeColorFormat);
       rgbRow[x * 3u + 0u] = static_cast<uint8_t>((argb >> 16) & 0xFFu);
       rgbRow[x * 3u + 1u] = static_cast<uint8_t>((argb >> 8) & 0xFFu);
       rgbRow[x * 3u + 2u] = static_cast<uint8_t>(argb & 0xFFu);
@@ -485,6 +477,52 @@ void SstIdle() {
     backend->PollEvents();
     backend->SstIdle();
   }
+}
+
+void SanitizeClipWindowToBackend(SharedFrontendState& st, uint32_t clipMinX,
+                                 uint32_t clipMinY, uint32_t clipMaxX,
+                                 uint32_t clipMaxY) {
+  uint32_t winWidth = 640u;
+  uint32_t winHeight = 480u;
+  if (auto* b = BackendManager::GetInstance().GetBackend()) {
+    winWidth = b->GetGuestWidth();
+    winHeight = b->GetGuestHeight();
+  }
+  st.clipMinX = std::min(clipMinX, winWidth);
+  st.clipMinY = std::min(clipMinY, winHeight);
+  st.clipMaxX = std::max(st.clipMinX, std::min(clipMaxX, winWidth));
+  st.clipMaxY = std::max(st.clipMinY, std::min(clipMaxY, winHeight));
+}
+
+void SanitizeTexDetail(SharedFrontendState& st, int tmu, int32_t bias,
+                       uint8_t scale, float detailMax) {
+  if (tmu < 0 || tmu >= 2) return;
+  st.texDetailBias[tmu] = std::clamp<int32_t>(bias, -32, 31);
+  st.texDetailScale[tmu] = std::min<uint8_t>(scale, 7u);
+  st.texDetailMax[tmu] = std::clamp(detailMax, 0.0f, 1.0f);
+}
+
+void ApplyRestoredTexChromaRange(SharedFrontendState& st, bool hasRangeState,
+                                 uint32_t range0, uint32_t range1) {
+  if (hasRangeState) {
+    st.texChromaState[0].rangeMode = range0;
+    st.texChromaState[1].rangeMode = range1;
+  } else {
+    st.texChromaState[0].rangeMode = st.texChromaState[0].mode;
+    st.texChromaState[1].rangeMode = st.texChromaState[1].mode;
+  }
+}
+
+void ApplyRestoredLfbExtState(SharedFrontendState& st, uint16_t constantDepth,
+                              bool writeColorSwizzle,
+                              bool writeColorSwizzleSwap) {
+  st.lfbConstantDepth = constantDepth;
+  if (st.lfbWriteColorSwizzle != writeColorSwizzle ||
+      st.lfbWriteColorSwizzleSwap != writeColorSwizzleSwap) {
+    FlushActiveLfbWriteLock(st);
+  }
+  st.lfbWriteColorSwizzle = writeColorSwizzle;
+  st.lfbWriteColorSwizzleSwap = writeColorSwizzleSwap;
 }
 
 void ApplySharedStateToBackend(const SharedFrontendState& st,

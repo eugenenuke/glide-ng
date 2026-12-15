@@ -4,6 +4,7 @@
 
 #include "core/3dfParser.h"
 #include "core/BackendManager.h"
+#include "core/GlideConstants.h"
 #include "core/GlideEntryCommon.h"
 #include "core/GlideSplashAnimator.h"
 #include "core/LfbManager.h"
@@ -114,12 +115,7 @@ void NormalizeLfbPixelsToCanonicalArgb(std::vector<uint32_t>& pixels) {
     return;
   }
   for (uint32_t& p : pixels) {
-    if (s_state.colorFormat == GR_COLORFORMAT_RGBA) {
-      p = ((p & 0x000000FFu) << 24) | ((p & 0xFFFFFF00u) >> 8);
-    } else if (s_state.colorFormat == GR_COLORFORMAT_BGRA) {
-      p = ((p & 0x000000FFu) << 24) | ((p & 0x0000FF00u) << 8) |
-          ((p & 0x00FF0000u) >> 8) | ((p & 0xFF000000u) >> 24);
-    }
+    p = GlideWrapper::GrColorToCanonicalArgb(p, s_state.colorFormat);
   }
 }
 
@@ -1824,34 +1820,7 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
   if (!state) return;
   auto* ws = reinterpret_cast<GlideWrapperState*>(state);
   std::memset(ws, 0, sizeof(GlideWrapperState));
-  ws->depthMode = s_state.depthMode;
-  ws->depthCompare = s_state.depthCompare;
-  ws->depthMask = s_state.depthMask ? 1 : 0;
-  ws->depthBias = s_state.depthBias;
-  ws->alphaTestOp = s_state.alphaTestOp;
-  ws->alphaTestRef = s_state.alphaTestRef;
-  std::memcpy(ws->clampS, s_state.clampS, sizeof(s_state.clampS));
-  std::memcpy(ws->clampT, s_state.clampT, sizeof(s_state.clampT));
-  std::memcpy(ws->minFilter, s_state.minFilter, sizeof(s_state.minFilter));
-  std::memcpy(ws->magFilter, s_state.magFilter, sizeof(s_state.magFilter));
-  ws->colorFunc = s_state.colorFunc;
-  ws->colorFactor = s_state.colorFactor;
-  ws->colorLocal = s_state.colorLocal;
-  ws->colorOther = s_state.colorOther;
-  ws->colorInvert = s_state.colorInvert ? 1 : 0;
-  ws->alphaFunc = s_state.alphaFunc;
-  ws->alphaFactor = s_state.alphaFactor;
-  ws->alphaLocal = s_state.alphaLocal;
-  ws->alphaOther = s_state.alphaOther;
-  ws->alphaInvert = s_state.alphaInvert ? 1 : 0;
-  std::memcpy(ws->texRgbFunc, s_state.texRgbFunc, sizeof(s_state.texRgbFunc));
-  std::memcpy(ws->texRgbFactor, s_state.texRgbFactor,
-              sizeof(s_state.texRgbFactor));
-  std::memcpy(ws->texAlphaFunc, s_state.texAlphaFunc,
-              sizeof(s_state.texAlphaFunc));
-  std::memcpy(ws->texAlphaFactor, s_state.texAlphaFactor,
-              sizeof(s_state.texAlphaFactor));
-  std::memcpy(ws->boundTex, s_state.boundTex, sizeof(s_state.boundTex));
+  EntryCommon::PackSharedFrontendState(s_state, s_sstOrigin, *ws);
   ws->coordSpace = s_coordSpace;
   ws->viewportX = s_viewportX;
   ws->viewportY = s_viewportY;
@@ -1861,44 +1830,10 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
   ws->depthRangeFar = s_depthRangeFar;
   ws->aaOrdered = s_aaOrdered ? 1 : 0;
   ws->shamelessPlug = s_shamelessPlug ? 1 : 0;
-  ws->lfbConstantAlpha = s_state.lfbConstantAlpha;
-  ws->lfbWriteColorFormat = s_state.lfbWriteColorFormat;
-  ws->chromakeyMode = s_state.chromakeyMode;
-  ws->chromakeyValue = s_state.chromakeyValue;
-  ws->chromakeyRangeMin = s_state.chromakeyRangeMin;
-  ws->chromakeyRangeMax = s_state.chromakeyRangeMax;
-  ws->chromakeyRangeMode = s_state.chromakeyRangeMode;
-  for (int i = 0; i < 2; ++i) {
-    ws->texChromaState[i].mode = s_state.texChromaState[i].mode;
-    ws->texChromaState[i].minColor = s_state.texChromaState[i].minColor;
-    ws->texChromaState[i].maxColor = s_state.texChromaState[i].maxColor;
-  }
-  ws->rgbSrcBlend = s_state.rgbSrcBlend;
-  ws->rgbDstBlend = s_state.rgbDstBlend;
-  ws->alphaSrcBlend = s_state.alphaSrcBlend;
-  ws->alphaDstBlend = s_state.alphaDstBlend;
-  ws->fogMode = s_state.fogMode;
-  ws->fogColor = s_state.fogColor;
-  std::memcpy(ws->fogTable, s_state.fogTable, sizeof(s_state.fogTable));
-  ws->cullMode = s_state.cullMode;
-  ws->constantColor = s_state.constantColor;
-  ws->sstOrigin = s_sstOrigin;
-  std::memcpy(ws->texLodBias, s_state.texLodBias, sizeof(s_state.texLodBias));
-  std::memcpy(ws->mipmapMode, s_state.mipmapMode, sizeof(s_state.mipmapMode));
-  for (int i = 0; i < 2; ++i) {
-    ws->lodBlend[i] = s_state.lodBlend[i] ? 1 : 0;
-  }
-  ws->clipMinX = s_state.clipMinX;
-  ws->clipMinY = s_state.clipMinY;
-  ws->clipMaxX = s_state.clipMaxX;
-  ws->clipMaxY = s_state.clipMaxY;
-  ws->colorMaskRgb = s_state.colorMaskRgb ? 1 : 0;
-  ws->colorMaskAlpha = s_state.colorMaskAlpha ? 1 : 0;
   for (int i = 0; i < 2; ++i) {
     ws->texRgbInvert[i] = s_state.texRgbInvert[i] ? 1 : 0;
     ws->texAlphaInvert[i] = s_state.texAlphaInvert[i] ? 1 : 0;
   }
-  ws->ditherMode = s_state.ditherMode;
   ws->stippleMode = s_stippleMode;
   ws->stipplePattern = s_stipplePattern;
   ws->hasTbufferState = 1u;
@@ -1908,11 +1843,6 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
   ws->colorMaskR = s_state.colorMaskR ? 1u : 0u;
   ws->colorMaskG = s_state.colorMaskG ? 1u : 0u;
   ws->colorMaskB = s_state.colorMaskB ? 1u : 0u;
-  for (int i = 0; i < 2; ++i) {
-    ws->texDetailBias[i] = s_state.texDetailBias[i];
-    ws->texDetailScale[i] = s_state.texDetailScale[i];
-    ws->texDetailMax[i] = s_state.texDetailMax[i];
-  }
   ws->hasStencilState = 1u;
   ws->stencilEnabled = s_state.stencilEnabled ? 1u : 0u;
   ws->stencilRef = s_state.stencilRef;
@@ -1935,13 +1865,7 @@ FX_ENTRY void FX_CALL grGlideGetState(void* state) {
   std::memcpy(ws->tmuConstantColor, s_state.tmuConstantColor,
               sizeof(s_state.tmuConstantColor));
   ws->hasTexChromaRangeMode = 1u;
-  for (int i = 0; i < 2; ++i) {
-    ws->texChromaRangeMode[i] = s_state.texChromaState[i].rangeMode;
-  }
   ws->hasLfbExtState = 1u;
-  ws->lfbConstantDepth = s_state.lfbConstantDepth;
-  ws->lfbWriteColorSwizzle = s_state.lfbWriteColorSwizzle ? 1u : 0u;
-  ws->lfbWriteColorSwizzleSwap = s_state.lfbWriteColorSwizzleSwap ? 1u : 0u;
 }
 
 FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
@@ -1952,46 +1876,11 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
 
   // VULN-01: Sanitize all restored state enums and boundaries to prevent
   // out-of-range memory corruption
-  s_state.depthMode =
-      (ws->depthMode > GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS)
-          ? GR_DEPTHBUFFER_DISABLE
-          : ws->depthMode;
-  s_state.depthCompare =
-      (ws->depthCompare > 7) ? 1 : ws->depthCompare;  // GR_CMP_LESS
-  s_state.depthMask = ws->depthMask != 0;
-  s_state.depthBias = ws->depthBias;
-  s_state.alphaTestOp =
-      (ws->alphaTestOp > 7) ? 7 : ws->alphaTestOp;  // GR_CMP_ALWAYS
-  s_state.alphaTestRef = ws->alphaTestRef;
-  s_state.ditherMode = (ws->ditherMode > 2) ? 0 : ws->ditherMode;
+  EntryCommon::UnpackSharedFrontendState(
+      *ws, s_state, s_sstOrigin, GR_DEPTHBUFFER_WBUFFER_COMPARE_TO_BIAS,
+      /*sanitizeFilterAndMipmap=*/false);
   s_stippleMode = (ws->stippleMode > 2) ? 0 : ws->stippleMode;
   s_stipplePattern = ws->stipplePattern;
-
-  for (int i = 0; i < 2; ++i) {
-    s_state.clampS[i] = (ws->clampS[i] > 2) ? 0 : ws->clampS[i];
-    s_state.clampT[i] = (ws->clampT[i] > 2) ? 0 : ws->clampT[i];
-  }
-  std::memcpy(s_state.minFilter, ws->minFilter, sizeof(s_state.minFilter));
-  std::memcpy(s_state.magFilter, ws->magFilter, sizeof(s_state.magFilter));
-
-  s_state.colorFunc = ws->colorFunc;
-  s_state.colorFactor = ws->colorFactor;
-  s_state.colorLocal = ws->colorLocal;
-  s_state.colorOther = ws->colorOther;
-  s_state.colorInvert = ws->colorInvert != 0;
-  s_state.alphaFunc = ws->alphaFunc;
-  s_state.alphaFactor = ws->alphaFactor;
-  s_state.alphaLocal = ws->alphaLocal;
-  s_state.alphaOther = ws->alphaOther;
-  s_state.alphaInvert = ws->alphaInvert != 0;
-  std::memcpy(s_state.texRgbFunc, ws->texRgbFunc, sizeof(s_state.texRgbFunc));
-  std::memcpy(s_state.texRgbFactor, ws->texRgbFactor,
-              sizeof(s_state.texRgbFactor));
-  std::memcpy(s_state.texAlphaFunc, ws->texAlphaFunc,
-              sizeof(s_state.texAlphaFunc));
-  std::memcpy(s_state.texAlphaFactor, ws->texAlphaFactor,
-              sizeof(s_state.texAlphaFactor));
-  std::memcpy(s_state.boundTex, ws->boundTex, sizeof(s_state.boundTex));
 
   s_coordSpace = ws->coordSpace;
   s_viewportX = ws->viewportX;
@@ -2002,53 +1891,7 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
   s_depthRangeFar = ws->depthRangeFar;
   s_aaOrdered = ws->aaOrdered != 0;
   s_shamelessPlug = ws->shamelessPlug != 0;
-  s_state.lfbConstantAlpha = ws->lfbConstantAlpha;
-  s_state.lfbWriteColorFormat = ws->lfbWriteColorFormat;
-  s_state.chromakeyMode = ws->chromakeyMode;
-  s_state.chromakeyValue = ws->chromakeyValue;
-  s_state.chromakeyRangeMin = ws->chromakeyRangeMin;
-  s_state.chromakeyRangeMax = ws->chromakeyRangeMax;
-  s_state.chromakeyRangeMode = ws->chromakeyRangeMode;
-  for (int i = 0; i < 2; ++i) {
-    s_state.texChromaState[i].mode = ws->texChromaState[i].mode;
-    s_state.texChromaState[i].minColor = ws->texChromaState[i].minColor;
-    s_state.texChromaState[i].maxColor = ws->texChromaState[i].maxColor;
-  }
 
-  s_state.rgbSrcBlend =
-      (ws->rgbSrcBlend > 15) ? 4 : ws->rgbSrcBlend;  // GR_BLEND_ONE
-  s_state.rgbDstBlend =
-      (ws->rgbDstBlend > 15) ? 0 : ws->rgbDstBlend;  // GR_BLEND_ZERO
-  s_state.alphaSrcBlend = (ws->alphaSrcBlend > 15) ? 4 : ws->alphaSrcBlend;
-  s_state.alphaDstBlend = (ws->alphaDstBlend > 15) ? 0 : ws->alphaDstBlend;
-
-  s_state.fogMode = ws->fogMode;
-  s_state.fogColor = ws->fogColor;
-  std::memcpy(s_state.fogTable, ws->fogTable, sizeof(s_state.fogTable));
-  s_state.cullMode =
-      (ws->cullMode > 2) ? 0 : ws->cullMode;  // GR_CULL_DISABLE
-  s_state.constantColor = ws->constantColor;
-  s_sstOrigin = (ws->sstOrigin > 1) ? 0 : ws->sstOrigin;
-  std::memcpy(s_state.texLodBias, ws->texLodBias, sizeof(s_state.texLodBias));
-  std::memcpy(s_state.mipmapMode, ws->mipmapMode, sizeof(s_state.mipmapMode));
-  for (int i = 0; i < 2; ++i) {
-    s_state.lodBlend[i] = ws->lodBlend[i] != 0;
-  }
-
-  // Get active window size to clamp clip boundaries safely
-  uint32_t winWidth = 640;
-  uint32_t winHeight = 480;
-  if (auto* b = GlideWrapper::BackendManager::GetInstance().GetBackend()) {
-    winWidth = b->GetGuestWidth();
-    winHeight = b->GetGuestHeight();
-  }
-  s_state.clipMinX = std::max(0u, std::min(ws->clipMinX, winWidth));
-  s_state.clipMinY = std::max(0u, std::min(ws->clipMinY, winHeight));
-  s_state.clipMaxX = std::max(s_state.clipMinX, std::min(ws->clipMaxX, winWidth));
-  s_state.clipMaxY =
-      std::max(s_state.clipMinY, std::min(ws->clipMaxY, winHeight));
-
-  s_state.colorMaskRgb = ws->colorMaskRgb != 0;
   if (ws->hasColorMaskExt != 0) {
     s_state.colorMaskR = ws->colorMaskR != 0;
     s_state.colorMaskG = ws->colorMaskG != 0;
@@ -2056,16 +1899,15 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
     s_state.colorMaskRgb =
         (s_state.colorMaskR || s_state.colorMaskG || s_state.colorMaskB);
     for (int i = 0; i < 2; ++i) {
-      s_state.texDetailBias[i] = std::clamp(ws->texDetailBias[i], -32, 31);
-      s_state.texDetailScale[i] = std::min<uint8_t>(ws->texDetailScale[i], 7u);
-      s_state.texDetailMax[i] = std::clamp(ws->texDetailMax[i], 0.0f, 1.0f);
+      EntryCommon::SanitizeTexDetail(s_state, i, ws->texDetailBias[i],
+                                     ws->texDetailScale[i],
+                                     ws->texDetailMax[i]);
     }
   } else {
     s_state.colorMaskR = s_state.colorMaskRgb;
     s_state.colorMaskG = s_state.colorMaskRgb;
     s_state.colorMaskB = s_state.colorMaskRgb;
   }
-  s_state.colorMaskAlpha = ws->colorMaskAlpha != 0;
   for (int i = 0; i < 2; ++i) {
     s_state.texRgbInvert[i] = ws->texRgbInvert[i] != 0;
     s_state.texAlphaInvert[i] = ws->texAlphaInvert[i] != 0;
@@ -2107,25 +1949,13 @@ FX_ENTRY void FX_CALL grGlideSetState(const void* state) {
     s_state.extTexColorCombine[0] = s_state.extTexColorCombine[1] = 0u;
     s_state.extTexAlphaCombine[0] = s_state.extTexAlphaCombine[1] = 0u;
   }
-  if (ws->hasTexChromaRangeMode != 0u) {
-    for (int i = 0; i < 2; ++i) {
-      s_state.texChromaState[i].rangeMode = ws->texChromaRangeMode[i];
-    }
-  } else {
-    for (int i = 0; i < 2; ++i) {
-      s_state.texChromaState[i].rangeMode = s_state.texChromaState[i].mode;
-    }
-  }
+  EntryCommon::ApplyRestoredTexChromaRange(
+      s_state, ws->hasTexChromaRangeMode != 0u, ws->texChromaRangeMode[0],
+      ws->texChromaRangeMode[1]);
   if (ws->hasLfbExtState != 0u) {
-    s_state.lfbConstantDepth = ws->lfbConstantDepth;
-    const bool newSwiz = (ws->lfbWriteColorSwizzle != 0u);
-    const bool newSwap = (ws->lfbWriteColorSwizzleSwap != 0u);
-    if (s_state.lfbWriteColorSwizzle != newSwiz ||
-        s_state.lfbWriteColorSwizzleSwap != newSwap) {
-      EntryCommon::FlushActiveLfbWriteLock(s_state);
-    }
-    s_state.lfbWriteColorSwizzle = newSwiz;
-    s_state.lfbWriteColorSwizzleSwap = newSwap;
+    EntryCommon::ApplyRestoredLfbExtState(
+        s_state, ws->lfbConstantDepth, ws->lfbWriteColorSwizzle != 0u,
+        ws->lfbWriteColorSwizzleSwap != 0u);
   }
 
   // Apply states to backend

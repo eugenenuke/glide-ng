@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <type_traits>
 
 #include "core/BackendManager.h"
 #include "core/IGraphicsBackend.h"
@@ -170,6 +172,205 @@ void ClearBufferExt(uint32_t color, uint8_t alpha, uint32_t depth,
 void SwapBuffers();
 void SetRenderBuffer(uint32_t buffer);
 void SstIdle();
+
+// Shared state serialization helpers (Glide 2.x 312-byte packed & Glide 3.x
+// opaque state buffers share identical logical fields with API-specific widths).
+void SanitizeClipWindowToBackend(SharedFrontendState& st, uint32_t clipMinX,
+                                 uint32_t clipMinY, uint32_t clipMaxX,
+                                 uint32_t clipMaxY);
+void SanitizeTexDetail(SharedFrontendState& st, int tmu, int32_t bias,
+                       uint8_t scale, float detailMax);
+void ApplyRestoredTexChromaRange(SharedFrontendState& st, bool hasRangeState,
+                                 uint32_t range0, uint32_t range1);
+void ApplyRestoredLfbExtState(SharedFrontendState& st, uint16_t constantDepth,
+                              bool writeColorSwizzle,
+                              bool writeColorSwizzleSwap);
+
+template <typename SerializedState>
+void PackSharedFrontendState(const SharedFrontendState& st, uint32_t sstOrigin,
+                             SerializedState& ws) {
+  ws.depthMode = static_cast<std::decay_t<decltype(ws.depthMode)>>(st.depthMode);
+  ws.depthCompare =
+      static_cast<std::decay_t<decltype(ws.depthCompare)>>(st.depthCompare);
+  ws.depthMask = static_cast<std::decay_t<decltype(ws.depthMask)>>(
+      st.depthMask ? 1 : 0);
+  ws.depthBias = st.depthBias;
+  ws.alphaTestOp =
+      static_cast<std::decay_t<decltype(ws.alphaTestOp)>>(st.alphaTestOp);
+  ws.alphaTestRef =
+      static_cast<std::decay_t<decltype(ws.alphaTestRef)>>(st.alphaTestRef);
+  for (int i = 0; i < 2; ++i) {
+    ws.clampS[i] =
+        static_cast<std::decay_t<decltype(ws.clampS[i])>>(st.clampS[i]);
+    ws.clampT[i] =
+        static_cast<std::decay_t<decltype(ws.clampT[i])>>(st.clampT[i]);
+    ws.minFilter[i] =
+        static_cast<std::decay_t<decltype(ws.minFilter[i])>>(st.minFilter[i]);
+    ws.magFilter[i] =
+        static_cast<std::decay_t<decltype(ws.magFilter[i])>>(st.magFilter[i]);
+  }
+  ws.colorFunc = static_cast<std::decay_t<decltype(ws.colorFunc)>>(st.colorFunc);
+  ws.colorFactor =
+      static_cast<std::decay_t<decltype(ws.colorFactor)>>(st.colorFactor);
+  ws.colorLocal =
+      static_cast<std::decay_t<decltype(ws.colorLocal)>>(st.colorLocal);
+  ws.colorOther =
+      static_cast<std::decay_t<decltype(ws.colorOther)>>(st.colorOther);
+  ws.colorInvert = static_cast<std::decay_t<decltype(ws.colorInvert)>>(
+      st.colorInvert ? 1 : 0);
+  ws.alphaFunc = static_cast<std::decay_t<decltype(ws.alphaFunc)>>(st.alphaFunc);
+  ws.alphaFactor =
+      static_cast<std::decay_t<decltype(ws.alphaFactor)>>(st.alphaFactor);
+  ws.alphaLocal =
+      static_cast<std::decay_t<decltype(ws.alphaLocal)>>(st.alphaLocal);
+  ws.alphaOther =
+      static_cast<std::decay_t<decltype(ws.alphaOther)>>(st.alphaOther);
+  ws.alphaInvert = static_cast<std::decay_t<decltype(ws.alphaInvert)>>(
+      st.alphaInvert ? 1 : 0);
+  for (int i = 0; i < 2; ++i) {
+    ws.texRgbFunc[i] =
+        static_cast<std::decay_t<decltype(ws.texRgbFunc[i])>>(st.texRgbFunc[i]);
+    ws.texRgbFactor[i] =
+        static_cast<std::decay_t<decltype(ws.texRgbFactor[i])>>(
+            st.texRgbFactor[i]);
+    ws.texAlphaFunc[i] =
+        static_cast<std::decay_t<decltype(ws.texAlphaFunc[i])>>(
+            st.texAlphaFunc[i]);
+    ws.texAlphaFactor[i] =
+        static_cast<std::decay_t<decltype(ws.texAlphaFactor[i])>>(
+            st.texAlphaFactor[i]);
+  }
+  std::memcpy(ws.boundTex, st.boundTex, sizeof(st.boundTex));
+  ws.constantColor = st.constantColor;
+  ws.rgbSrcBlend =
+      static_cast<std::decay_t<decltype(ws.rgbSrcBlend)>>(st.rgbSrcBlend);
+  ws.rgbDstBlend =
+      static_cast<std::decay_t<decltype(ws.rgbDstBlend)>>(st.rgbDstBlend);
+  ws.alphaSrcBlend =
+      static_cast<std::decay_t<decltype(ws.alphaSrcBlend)>>(st.alphaSrcBlend);
+  ws.alphaDstBlend =
+      static_cast<std::decay_t<decltype(ws.alphaDstBlend)>>(st.alphaDstBlend);
+  ws.cullMode = static_cast<std::decay_t<decltype(ws.cullMode)>>(st.cullMode);
+  ws.sstOrigin = static_cast<std::decay_t<decltype(ws.sstOrigin)>>(sstOrigin);
+  ws.clipMinX = st.clipMinX;
+  ws.clipMinY = st.clipMinY;
+  ws.clipMaxX = st.clipMaxX;
+  ws.clipMaxY = st.clipMaxY;
+  ws.fogMode = static_cast<std::decay_t<decltype(ws.fogMode)>>(st.fogMode);
+  ws.fogColor = st.fogColor;
+  std::memcpy(ws.fogTable, st.fogTable, sizeof(st.fogTable));
+  ws.colorMaskRgb = static_cast<std::decay_t<decltype(ws.colorMaskRgb)>>(
+      st.colorMaskRgb ? 1 : 0);
+  ws.colorMaskAlpha = static_cast<std::decay_t<decltype(ws.colorMaskAlpha)>>(
+      st.colorMaskAlpha ? 1 : 0);
+  ws.chromakeyMode =
+      static_cast<std::decay_t<decltype(ws.chromakeyMode)>>(st.chromakeyMode);
+  ws.chromakeyValue = st.chromakeyValue;
+  ws.chromakeyRangeMin = st.chromakeyRangeMin;
+  ws.chromakeyRangeMax = st.chromakeyRangeMax;
+  ws.chromakeyRangeMode =
+      static_cast<std::decay_t<decltype(ws.chromakeyRangeMode)>>(
+          st.chromakeyRangeMode);
+  for (int i = 0; i < 2; ++i) {
+    ws.texChromaState[i].mode =
+        static_cast<std::decay_t<decltype(ws.texChromaState[i].mode)>>(
+            st.texChromaState[i].mode);
+    ws.texChromaState[i].minColor = st.texChromaState[i].minColor;
+    ws.texChromaState[i].maxColor = st.texChromaState[i].maxColor;
+    ws.mipmapMode[i] =
+        static_cast<std::decay_t<decltype(ws.mipmapMode[i])>>(st.mipmapMode[i]);
+    ws.lodBlend[i] = static_cast<std::decay_t<decltype(ws.lodBlend[i])>>(
+        st.lodBlend[i] ? 1 : 0);
+    ws.texDetailBias[i] =
+        static_cast<std::decay_t<decltype(ws.texDetailBias[i])>>(
+            st.texDetailBias[i]);
+    ws.texDetailScale[i] = st.texDetailScale[i];
+    ws.texDetailMax[i] = st.texDetailMax[i];
+    ws.texChromaRangeMode[i] =
+        static_cast<std::decay_t<decltype(ws.texChromaRangeMode[i])>>(
+            st.texChromaState[i].rangeMode);
+  }
+  std::memcpy(ws.texLodBias, st.texLodBias, sizeof(st.texLodBias));
+  ws.ditherMode =
+      static_cast<std::decay_t<decltype(ws.ditherMode)>>(st.ditherMode);
+  ws.lfbConstantAlpha = st.lfbConstantAlpha;
+  ws.lfbWriteColorFormat = st.lfbWriteColorFormat;
+  ws.lfbConstantDepth = st.lfbConstantDepth;
+  ws.lfbWriteColorSwizzle = st.lfbWriteColorSwizzle ? 1u : 0u;
+  ws.lfbWriteColorSwizzleSwap = st.lfbWriteColorSwizzleSwap ? 1u : 0u;
+}
+
+template <typename SerializedState>
+void UnpackSharedFrontendState(const SerializedState& ws,
+                               SharedFrontendState& st, uint32_t& sstOrigin,
+                               uint32_t maxDepthMode,
+                               bool sanitizeFilterAndMipmap) {
+  st.depthMode = (ws.depthMode > maxDepthMode) ? 0u : ws.depthMode;
+  st.depthCompare = (ws.depthCompare > 7u) ? 1u : ws.depthCompare;  // GR_CMP_LESS
+  st.depthMask = ws.depthMask != 0;
+  st.depthBias = ws.depthBias;
+  st.alphaTestOp = (ws.alphaTestOp > 7u) ? 7u : ws.alphaTestOp;  // GR_CMP_ALWAYS
+  st.alphaTestRef = ws.alphaTestRef;
+  for (int i = 0; i < 2; ++i) {
+    st.clampS[i] = (ws.clampS[i] > 2u) ? 0u : ws.clampS[i];
+    st.clampT[i] = (ws.clampT[i] > 2u) ? 0u : ws.clampT[i];
+    if (sanitizeFilterAndMipmap) {
+      st.minFilter[i] = (ws.minFilter[i] > 1u) ? 0u : ws.minFilter[i];
+      st.magFilter[i] = (ws.magFilter[i] > 1u) ? 0u : ws.magFilter[i];
+      st.mipmapMode[i] = (ws.mipmapMode[i] > 2u) ? 0u : ws.mipmapMode[i];
+    } else {
+      st.minFilter[i] = ws.minFilter[i];
+      st.magFilter[i] = ws.magFilter[i];
+      st.mipmapMode[i] = ws.mipmapMode[i];
+    }
+    st.lodBlend[i] = ws.lodBlend[i] != 0;
+  }
+  st.colorFunc = ws.colorFunc;
+  st.colorFactor = ws.colorFactor;
+  st.colorLocal = ws.colorLocal;
+  st.colorOther = ws.colorOther;
+  st.colorInvert = ws.colorInvert != 0;
+  st.alphaFunc = ws.alphaFunc;
+  st.alphaFactor = ws.alphaFactor;
+  st.alphaLocal = ws.alphaLocal;
+  st.alphaOther = ws.alphaOther;
+  st.alphaInvert = ws.alphaInvert != 0;
+  for (int i = 0; i < 2; ++i) {
+    st.texRgbFunc[i] = ws.texRgbFunc[i];
+    st.texRgbFactor[i] = ws.texRgbFactor[i];
+    st.texAlphaFunc[i] = ws.texAlphaFunc[i];
+    st.texAlphaFactor[i] = ws.texAlphaFactor[i];
+  }
+  std::memcpy(st.boundTex, ws.boundTex, sizeof(st.boundTex));
+  st.constantColor = ws.constantColor;
+  st.rgbSrcBlend = (ws.rgbSrcBlend > 15u) ? 4u : ws.rgbSrcBlend;  // GR_BLEND_ONE
+  st.rgbDstBlend = (ws.rgbDstBlend > 15u) ? 0u : ws.rgbDstBlend;  // GR_BLEND_ZERO
+  st.alphaSrcBlend = (ws.alphaSrcBlend > 15u) ? 4u : ws.alphaSrcBlend;
+  st.alphaDstBlend = (ws.alphaDstBlend > 15u) ? 0u : ws.alphaDstBlend;
+  st.cullMode = (ws.cullMode > 2u) ? 0u : ws.cullMode;  // GR_CULL_DISABLE
+  sstOrigin = (ws.sstOrigin > 1u) ? 0u : ws.sstOrigin;
+  SanitizeClipWindowToBackend(st, ws.clipMinX, ws.clipMinY, ws.clipMaxX,
+                              ws.clipMaxY);
+  st.fogMode = ws.fogMode;
+  st.fogColor = ws.fogColor;
+  std::memcpy(st.fogTable, ws.fogTable, sizeof(st.fogTable));
+  st.colorMaskRgb = ws.colorMaskRgb != 0;
+  st.colorMaskAlpha = ws.colorMaskAlpha != 0;
+  st.chromakeyMode = ws.chromakeyMode;
+  st.chromakeyValue = ws.chromakeyValue;
+  st.chromakeyRangeMin = ws.chromakeyRangeMin;
+  st.chromakeyRangeMax = ws.chromakeyRangeMax;
+  st.chromakeyRangeMode = ws.chromakeyRangeMode;
+  for (int i = 0; i < 2; ++i) {
+    st.texChromaState[i].mode = ws.texChromaState[i].mode;
+    st.texChromaState[i].minColor = ws.texChromaState[i].minColor;
+    st.texChromaState[i].maxColor = ws.texChromaState[i].maxColor;
+  }
+  std::memcpy(st.texLodBias, ws.texLodBias, sizeof(st.texLodBias));
+  st.ditherMode = (ws.ditherMode > 2u) ? 0u : ws.ditherMode;
+  st.lfbConstantAlpha = ws.lfbConstantAlpha;
+  st.lfbWriteColorFormat = ws.lfbWriteColorFormat;
+}
 
 // Shared state synchronization & backend dispatchers.
 void ApplySharedStateToBackend(const SharedFrontendState& st,
