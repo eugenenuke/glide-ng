@@ -50,11 +50,11 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Upcoming Milestones
 
-### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-shrine-torus-demos`)
+### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-flagship-demos`)
 - **Status**: `[ ] PENDING`
 - **Goal**: Ship two self-contained, authentic Glide 2.x/3.x showcase applications targeting Linux, Win32/Wine, and DOS/32 (`GLIDE2X.OVL`):
-  - **`glide_shrine` (*Voodoo Temple*)**: Two-pass `GR_FOG_ADD2`/`MULT2` + `PREFOG_COLOR` lightmapped temple hall with mipmapped columns, exponential table fog, and additive torch sprites.
-  - **`glide_torus` (*3dfx Reflective Hall*)**: Dual-TMU (`TMU0 + TMU1`) environment-mapped specular torus knot with translucent floor reflections, dynamic colored lights, and smooth camera orbit.
+  - **`glide_sanctum` (*Sanctum of the Voodoo*)**: Pure C99 Glide 2.x showcase (Linux, Win32, DOS/32 CauseWay) exercising multi-pass `GR_FOG_ADD2`/`MULT2` + `PREFOG_COLOR`, dual-TMU lightmaps and detail textures (auto-scaling between 1-TMU Voodoo1 and 2-TMU Voodoo2), 64-entry W-buffer fog, `grDepthBiasLevel` runes, chromakey iron grates, `P_8` animated magma palette, `YIQ_422` NCC reliefs, `LFB_WRITE_ONLY` minimap/oscilloscope HUD, and `LFB_READ_ONLY` obelisk lens-flare occlusion.
+  - **`vsa100_hangar` (*Project Napalm: Hangar 100*)**: Glide 3.x + VSA-100 (`Voodoo5`) showcase (Linux, Win32/Wine) exercising 4× Spatial AA + `grClipWindow` split-screen wipe, T-Buffer Motion Blur and Depth of Field (`grTBufferWriteMaskExt`), 8-bit hardware stencil shadow volumes, live `TEXTUREBUFFER` RTT floor reflection and wall security monitor, `COMBINE` 2× overbright, `FOGCOORD`, all 6 `TEXFMT` formats (`FXT1`, `DXT1`/`DXT3`/`DXT5`, `ARGB_8888`, `YUYV_422`) in `TEXUMA`, and Kitty-Hawk-style `F1–F8` live toggles.
 
 ---
 
@@ -86,19 +86,36 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
     - Verify `tech-writer` checks pass (link/anchor check, PII scan, voice check) and obtain developer confirmation before marking `[x] DONE` per Policy A.
 - **Win32/Wine Borderless Fullscreen (Resolved — Hardware Validation Pending)**: Implemented safe ANSI/Unicode Win32 `WndProc` subclassing during borderless fullscreen (bypassing legacy `WM_GETMINMAXINFO` clamps like *CyberGladiators*' 640×480 cap, swallowing `WM_WINDOWPOSCHANGED`/`WM_DISPLAYCHANGE` to prevent re-entrant `WM_SIZE` crashes like *Unreal*'s `FMemCache` assert, suppressing transient `WM_ACTIVATEAPP`/`WM_KILLFOCUS` fallout during style transitions, clearing undersized pre-fullscreen `ClipCursor` traps, restoring keyboard/DirectSound focus via `SetFocus()`, and inverse-scaling client-space `WM_MOUSE*` coordinates with automatic fallback for relative cursor-warp engines like *Hitman: Codename 47*). Verify interactively on a real Wayland/X11 audio-enabled session before removing from follow-up tracking.
 - **Real 3dfx Hardware Cross-Check for *Tomb Raider* Mipmap Atlas Seams (Verified via 86Box SST-1, DOSBox-X SST-1, and 3dfx Glide SDK Specs)**: Cross-checked `LEV1_*.3DF` / `LEVEL1.PHD` mipmap chains against `86Box`'s independent `vid_voodoo_render.c`, DOSBox-X's `voodoo_data.h`, `OpenGlide`, and the official 3dfx Glide 2.4/3.0 Reference Manuals. Confirmed two separate findings: (1) *Tomb Raider*'s Caves snow-floor and snow-bank seams under in-game `Mipmapping` are an inherent consequence of Core Design's zero-gutter `64×64`-in-`256×256` texture atlases (vertices inset only `±0.5` texels of LOD 0, so bilinear filtering at LOD `k ≥ 1` mathematically bleeds `25%–47%` of adjacent dark rock/dirt/vine tiles across tile borders on **every** bilinear TMU, including real SST-1 silicon, 86Box, and DOSBox-X; OpenGlide appeared seamless only because its default `OpenGLid.ini` sets `EnableMipMaps=0`); (2) fixed the 0.5-LOD premature transition in `glide-ng` where `GR_MIPMAP_NEAREST` (`lodBlend = FXFALSE`) previously rounded instead of truncating (`floor(λ)` per Glide 2.4/3.0 manual & `lod >> 8` on SST-1 silicon). Real-card capture cross-check remains welcome as a final visual confirmation.
-- **Batched Shared-Memory Ring-Buffer `glide2x.ovl` Transport**: Optional future transport extension on top of `glide-ng`'s clean-room `src/dos_ovl/glide2x_ovl.c` (which already implements drop-in I/O port `0x600` compatibility for unmodified DOSBox-SVN and DOSBox-X) to batch high-frequency draw/state calls into a shared guest ring buffer when paired with a matching host-side DOSBox patch.
 - `[x]` **OpenGL ES Early-Z W-Buffer Shader Split** (*USER CONFIRMED — 2026-11-27*): Mirrors Vulkan's `-DUSE_WBUFFER_DEPTH` specialization in `OpenGLESShaders.cpp` / `OpenGLESDraw.cpp` with two cached programs (`kGeomProgEarlyZ` for `DISABLE`/`ZBUFFER` omitting `gl_FragDepth`, `kGeomProgWBuf` for `WBUFFER` / `COMPARE_TO_BIAS`) and per-program dirty uniform tracking.
-- **SIMD FXT1 / YUYV Texture Decoders**: Vectorize `DecodeYuyv422` and `DecodeFxt1` in `SimdKernels` if dynamic streaming VSA-100 titles become CPU-bound during texture upload.
 - **Broader Game Compatibility Catalog**: Expand `docs/catalog/games/` as additional commercial DOS and Win32 Glide 2.11 / 2.x / 3.x titles are tested.
 
 ---
 
 ## Path to `1.0.0`
 
-**Current milestone: `v0.9.6` (76 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD with 76/76 `glide-dosbox`/`glide-wine` catalog recipes and 19 SHA-256 binary patches; standalone Glide 2.11/2.x/3.x conformance suite; modular zero-warning Catch2 test suite; targeted per-platform release archives).**
+**Pre-1.0.0 release runway:**
+
+| Milestone | Focus | Key Deliverables |
+| :--- | :--- | :--- |
+| **`v0.9.6`** *(Released)* | Conformance & Parity Baseline | 76 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD (`76/76` `glide-dosbox`/`glide-wine` recipes, 19 SHA-256 patches); standalone Glide 2.11/2.x/3.x conformance suite; lock-free `BackendManager::GetBackend()`. |
+| **`v0.9.7`** *(Active)* | Contract Freeze, CI/TSan & Telemetry Tooling | Stable `glide-ng.ini` schema and `GLIDE_NG_*` / `FX_GLIDE_*` contract freeze; `linux-tsan` ThreadSanitizer CI job and APT retry hardening; `glide-dosbox`/`glide-wine` telemetry and diagnostics tooling polish. |
+| **`v0.9.8`** | M15 Flagship Demos & Distro Packaging | `glide_sanctum` (Glide 2.x Linux/Win32/DOS) and `vsa100_hangar` (Glide 3.x VSA-100 Linux/Win32); native Linux `.deb`, `.rpm`, and Arch/AUR packaging alongside release archives. |
+| **`v0.9.9`** | Final Iconic Catalog Expansion & Windows Soak | Final wave of iconic commercial DOS/Win32 titles in `docs/catalog/games/` and extended native Windows 10/11 hardware soak testing across Vulkan, OpenGL 3.3 Core, and Software backends. |
+| **`v1.0.0`** | General Availability | Production-ready 1.0 release meeting all graduation criteria below. |
 
 Criteria for graduating from `0.9.x` to `1.0.0`:
 1. Full Glide 2.11 (`glide.dll`), Glide 2.x (`glide2x.dll`/`libglide2x.so`), and Glide 3.x (`glide3x.dll`/`libglide3x.so`) ABI coverage verified on real commercial titles.
 2. Stable `glide-ng.ini` schema and `GLIDE_NG_*` / `FX_GLIDE_*` configuration contract.
-3. Reproducible CI builds and headless multi-backend regression tests across Linux and Win32/Wine targets.
+3. Reproducible CI builds and headless multi-backend regression tests (including ASan/UBSan and TSan) across Linux and Win32/Wine targets.
 4. Verified release packaging and documented upgrade/compatibility matrix.
+
+---
+
+## Post-1.0.0 (`v1.1.0+`)
+
+Forward-looking platform expansion and transport milestones planned after `v1.0.0`:
+
+- **`[ ] PENDING` — Dual-Mode Batched DOSBox Transport (`GLIDENG_RING_V1`) & Explicit WSI Handshake (`glideng_set_host_surface`)**: Opt-in versioned shared-memory ring-buffer transport on top of `src/dos_ovl/glide2x_ovl.c` with transparent I/O port-`0x600` fallback for unmodified emulators, plus an explicit host-surface handshake API (`glideng_set_host_surface`). Planned for upstreaming to DOSBox-X (with an optional DOSBox-SVN `contrib/` patch), gated on empirical `write_gl()` profiling showing `>= 10%` host CPU overhead.
+- **`[ ] PENDING` — ARM64 / NEON Software Rasterizer Backend**: Port `SimdKernels` and rasterizer sharding to AArch64 NEON intrinsics, validated headless via GitHub Actions `ubuntu-24.04-arm` runners and GCP Tau T2A VMs across all Catch2 suites and 302 conformance tests.
+- **`[ ] PENDING` — macOS Support (Vulkan / MoltenVK first, native Metal optional)**: Add a Cocoa `CAMetalLayer` host surface in `NativeSurfaceHost` for native macOS DOSBox-X (`libglide2x.dylib`) via Vulkan/MoltenVK, while Wine/CrossOver/Whisky Win32 `.dll` builds leverage MoltenVK automatically; evaluate a native Metal backend only if MoltenVK exhibits material compatibility or performance gaps.
+- **`[ ] PENDING` — SIMD `DecodeFxt1` / `DecodeYuyv422`**: Vectorize `DecodeFxt1` and `DecodeYuyv422` in `SimdKernels` on demand if dynamic streaming VSA-100 titles become CPU-bound during texture upload.
