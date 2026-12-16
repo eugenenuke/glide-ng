@@ -19,8 +19,10 @@
 #define GLIDE_NG_ENV_HEADLESS            "GLIDE_NG_HEADLESS"
 #define GLIDE_NG_ENV_CARD_MODEL          "GLIDE_NG_CARD_MODEL"
 #define GLIDE_NG_ENV_API_VERSION         "GLIDE_NG_API_VERSION"
+#define GLIDE_NG_ENV_FBI_MEMORY_MB       "GLIDE_NG_FBI_MEMORY_MB"
 #define GLIDE_NG_ENV_FBI_MEM_MB          "GLIDE_NG_FBI_MEM_MB"
 #define GLIDE_NG_ENV_TMU_COUNT           "GLIDE_NG_TMU_COUNT"
+#define GLIDE_NG_ENV_TMU_MEMORY_MB       "GLIDE_NG_TMU_MEMORY_MB"
 #define GLIDE_NG_ENV_TMU_MEM_MB          "GLIDE_NG_TMU_MEM_MB"
 #define GLIDE_NG_ENV_SLI                 "GLIDE_NG_SLI"
 #define GLIDE_NG_ENV_VENDOR              "GLIDE_NG_VENDOR"
@@ -48,6 +50,7 @@
 #define GLIDE_NG_ENV_SW_TILE_SIZE        "GLIDE_NG_SW_TILE_SIZE"
 #define GLIDE_NG_ENV_SW_AA               "GLIDE_NG_SW_AA"
 #define GLIDE_NG_ENV_VK_CACHE_PATH       "GLIDE_NG_VK_CACHE_PATH"
+#define GLIDE_NG_ENV_GLES_VBO_SIZE_MB    "GLIDE_NG_GLES_VBO_SIZE_MB"
 #define GLIDE_NG_ENV_GLES_VBO_SIZE       "GLIDE_NG_GLES_VBO_SIZE"
 
 /* Implemented authentic 3dfx Glide environment variable names */
@@ -104,16 +107,18 @@
  *   X(SYMBOL_SUFFIX, ENV_NAME, INI_KEY, CATEGORY)
  */
 #define GLIDE_NG_ENV_VARS_X(X)                                                                      \
-  X(CONFIG,              GLIDE_NG_ENV_CONFIG,              "core.config",              "core")      \
-  X(GLOBAL_CONFIG,       GLIDE_NG_ENV_GLOBAL_CONFIG,       "core.global_config",       "core")      \
-  X(NO_GLOBAL_CONFIG,    GLIDE_NG_ENV_NO_GLOBAL_CONFIG,    "core.no_global_config",    "core")      \
+  X(CONFIG,              GLIDE_NG_ENV_CONFIG,              "",                         "core")      \
+  X(GLOBAL_CONFIG,       GLIDE_NG_ENV_GLOBAL_CONFIG,       "",                         "core")      \
+  X(NO_GLOBAL_CONFIG,    GLIDE_NG_ENV_NO_GLOBAL_CONFIG,    "",                         "core")      \
   X(BACKEND,             GLIDE_NG_ENV_BACKEND,             "core.backend",             "core")      \
   X(GPU,                 GLIDE_NG_ENV_GPU,                 "core.gpu",                 "core")      \
   X(HEADLESS,            GLIDE_NG_ENV_HEADLESS,            "core.headless",            "core")      \
   X(CARD_MODEL,          GLIDE_NG_ENV_CARD_MODEL,          "hardware.card_model",      "hardware")  \
   X(API_VERSION,         GLIDE_NG_ENV_API_VERSION,         "hardware.api_version",     "hardware")  \
+  X(FBI_MEMORY_MB,       GLIDE_NG_ENV_FBI_MEMORY_MB,       "hardware.fbi_memory_mb",   "hardware")  \
   X(FBI_MEM_MB,          GLIDE_NG_ENV_FBI_MEM_MB,          "hardware.fbi_memory_mb",   "hardware")  \
   X(TMU_COUNT,           GLIDE_NG_ENV_TMU_COUNT,           "hardware.tmu_count",       "hardware")  \
+  X(TMU_MEMORY_MB,       GLIDE_NG_ENV_TMU_MEMORY_MB,       "hardware.tmu_memory_mb",   "hardware")  \
   X(TMU_MEM_MB,          GLIDE_NG_ENV_TMU_MEM_MB,          "hardware.tmu_memory_mb",   "hardware")  \
   X(SLI,                 GLIDE_NG_ENV_SLI,                 "hardware.sli",             "hardware")  \
   X(VENDOR,              GLIDE_NG_ENV_VENDOR,              "hardware.vendor",          "hardware")  \
@@ -141,6 +146,7 @@
   X(SW_TILE_SIZE,        GLIDE_NG_ENV_SW_TILE_SIZE,        "software.tile_size",       "software")  \
   X(SW_AA,               GLIDE_NG_ENV_SW_AA,               "software.aa",              "software")  \
   X(VK_CACHE_PATH,       GLIDE_NG_ENV_VK_CACHE_PATH,       "vulkan.cache_path",        "vulkan")    \
+  X(GLES_VBO_SIZE_MB,    GLIDE_NG_ENV_GLES_VBO_SIZE_MB,    "opengl_es.vbo_size_mb",    "opengl_es") \
   X(GLES_VBO_SIZE,       GLIDE_NG_ENV_GLES_VBO_SIZE,       "opengl_es.vbo_size_mb",    "opengl_es")
 
 /* X-macro registry for authentic 3dfx Glide environment variables:

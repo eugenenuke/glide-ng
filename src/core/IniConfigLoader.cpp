@@ -255,7 +255,7 @@ bool ParseApiVersionString(const std::string& rawStr, ApiVersion& outVer) {
 
 std::string NormalizeBackendString(const std::string& rawStr) {
     std::string b = ToLower(rawStr);
-    if (b == "opengl_es" || b == "gles" || b == "goes") return "opengl_es";
+    if (b == "opengl_es" || b == "gles" || b == "gl") return "opengl_es";
     if (b == "vulkan" || b == "vk") return "vulkan";
     if (b == "software" || b == "sw") return "software";
     return rawStr;
@@ -294,7 +294,7 @@ bool ParsePresentationFilterString(const std::string& rawStr, uint32_t& outFilte
 
 bool ParseVsyncString(const std::string& rawStr, bool& outVsync, bool& outStrictFifo) {
     std::string v = ToLower(rawStr);
-    if (v == "fifo" || v == "strict") {
+    if (v == "fifo") {
         outVsync = true;
         outStrictFifo = true;
         return true;
@@ -644,12 +644,13 @@ std::string FormatHudMask(uint32_t mask) {
     return out;
 }
 
-std::string BuildHudSpec(uint32_t mask, HudPosition pos, float scale) {
+std::string BuildHudSpec(uint32_t mask, HudPosition pos, float scale, float opacity) {
     if (mask == HUD_NONE) return "off";
     std::string spec = FormatHudMask(mask);
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), ",pos=%s,scale=%.2g",
-                  HudPositionToShortString(pos), static_cast<double>(scale));
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), ",pos=%s,scale=%.2g,opacity=%.2g",
+                  HudPositionToShortString(pos), static_cast<double>(scale),
+                  static_cast<double>(opacity));
     spec += buf;
     return spec;
 }
@@ -761,7 +762,7 @@ bool ParseHudString(const std::string& raw,
     outPos = pos;
     outScale = scale;
     outOpacity = opacity;
-    outSpec = BuildHudSpec(mask, pos, scale);
+    outSpec = BuildHudSpec(mask, pos, scale, opacity);
     return true;
 }
 
@@ -843,7 +844,7 @@ bool ApplyCoreSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         }
         return true;
     }
-    if (key == "gpu" || key == "gpu_preference") {
+    if (key == "gpu") {
         GpuPreference pref = GpuPreference::Default;
         std::string nameMatch;
         if (ParseGpuPreference(val, pref, nameMatch)) {
@@ -861,7 +862,7 @@ bool ApplyCoreSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         }
         return true;
     }
-    if (key == "headless" || key == "force_no_window") {
+    if (key == "headless") {
         if (ParseBoolString(val, boolVal)) {
             outConfig.forceNoWindow = boolVal;
             outConfig.settingSources["headless"] = "ini";
@@ -882,7 +883,7 @@ bool ApplyHardwareSectionEntry(const IniEntry& entry,
 
     if (!SectionMatches(sec, "hardware")) return false;
 
-    if (key == "card_model" || key == "model") {
+    if (key == "card_model") {
         if (ParseCardModelString(val, outConfig.model)) {
             outConfig.settingSources["cardModel"] = "ini";
         } else if (!val.empty()) {
@@ -935,7 +936,7 @@ bool ApplyHardwareSectionEntry(const IniEntry& entry,
         }
         return true;
     }
-    if (key == "sli" || key == "enable_sli") {
+    if (key == "sli") {
         if (ParseBoolString(val, boolVal)) {
             outConfig.enableSli = boolVal;
             outConfig.settingSources["enableSli"] = "ini";
@@ -957,7 +958,8 @@ bool ApplyHardwareSectionEntry(const IniEntry& entry,
 
 bool ApplyDisplaySectionEntry(const IniEntry& entry,
                               WrapperConfig& outConfig,
-                              ConfigLoadState& state) {
+                              ConfigLoadState& state,
+                              bool& hasIniVsync) {
     const std::string& sec = entry.section;
     const std::string& key = entry.key;
     const std::string& val = entry.value;
@@ -969,15 +971,10 @@ bool ApplyDisplaySectionEntry(const IniEntry& entry,
 
     if (key == "vsync") {
         if (ParseVsyncString(val, outConfig.vsync, outConfig.vsyncStrictFifo)) {
+            outConfig.swapInterval = outConfig.vsync ? 1 : 0;
+            hasIniVsync = true;
             outConfig.settingSources["vsync"] = "ini";
-        }
-        return true;
-    }
-    if (key == "vsync_strict_fifo") {
-        if (ParseBoolString(val, boolVal)) {
-            outConfig.vsyncStrictFifo = boolVal;
-            if (boolVal) outConfig.vsync = true;
-            outConfig.settingSources["vsyncStrictFifo"] = "ini";
+            outConfig.settingSources["swapInterval"] = "ini";
         }
         return true;
     }
@@ -989,7 +986,7 @@ bool ApplyDisplaySectionEntry(const IniEntry& entry,
         }
         return true;
     }
-    if (key == "msaa" || key == "msaa_samples") {
+    if (key == "msaa") {
         if (ParseIntString(val, intVal) && intVal >= 0) {
             outConfig.msaaSamples = static_cast<uint32_t>(intVal);
             outConfig.settingSources["msaaSamples"] = "ini";
@@ -1060,31 +1057,29 @@ bool ApplyLoggingSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
     const std::string& val = entry.value;
     bool boolVal = false;
 
-    if ((sec == "logging" && (key == "level" || key == "log_level")) ||
-        (sec.empty() && key == "log_level")) {
+    if (!SectionMatches(sec, "logging")) return false;
+
+    if (key == "level") {
         if (ParseLogLevelString(val, outConfig.logLevel)) {
             outConfig.settingSources["logLevel"] = "ini";
         }
         return true;
     }
-    if ((sec == "logging" && (key == "console" || key == "log_to_console")) ||
-        (sec.empty() && key == "log_to_console")) {
+    if (key == "console") {
         if (ParseBoolString(val, boolVal)) {
             outConfig.logToConsole = boolVal;
             outConfig.settingSources["logToConsole"] = "ini";
         }
         return true;
     }
-    if ((sec == "logging" && (key == "file" || key == "log_file")) ||
-        (sec.empty() && key == "log_file")) {
+    if (key == "file") {
         if (!val.empty()) {
             outConfig.logFile = val;
             outConfig.settingSources["logFile"] = "ini";
         }
         return true;
     }
-    if ((sec == "logging" && (key == "categories" || key == "log_categories")) ||
-        (sec.empty() && key == "log_categories")) {
+    if (key == "categories") {
         uint32_t mask = 0u;
         if (ParseLogCategories(val, mask)) {
             outConfig.logCategoryMask = mask;
@@ -1093,7 +1088,7 @@ bool ApplyLoggingSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         }
         return true;
     }
-    if (SectionMatches(sec, "logging") && key == "trace_frames") {
+    if (key == "trace_frames") {
         bool active = false;
         uint64_t startF = 0;
         uint64_t endF = UINT64_MAX;
@@ -1106,7 +1101,7 @@ bool ApplyLoggingSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         }
         return true;
     }
-    if (SectionMatches(sec, "logging") && key == "perf_log") {
+    if (key == "perf_log") {
         if (ParsePerfLogString(val, outConfig.perfLogEnabled, outConfig.perfLogCsvPath)) {
             outConfig.settingSources["perfLog"] = "ini";
         }
@@ -1159,7 +1154,8 @@ bool ApplyHudSectionEntry(const IniEntry& entry,
 
 bool ApplyGlideSectionEntry(const IniEntry& entry,
                             WrapperConfig& outConfig,
-                            const ConfigLoadState& state) {
+                            const ConfigLoadState& state,
+                            bool hasIniVsync) {
     const std::string& sec = entry.section;
     const std::string& key = entry.key;
     const std::string& val = entry.value;
@@ -1167,96 +1163,95 @@ bool ApplyGlideSectionEntry(const IniEntry& entry,
     int intVal = 0;
     double dblVal = 0.0;
 
-    const bool glideOrDisplay = SectionMatches(sec, "glide") || sec == "display";
-    if (glideOrDisplay) {
-        if (key == "no_splash") {
-            if (ParseBoolString(val, boolVal)) {
-                outConfig.noSplash = boolVal;
-                outConfig.settingSources["noSplash"] = "ini";
-            }
-            return true;
+    if (!SectionMatches(sec, "glide")) return false;
+
+    if (key == "no_splash") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.noSplash = boolVal;
+            outConfig.settingSources["noSplash"] = "ini";
         }
-        if (key == "shameless_plug") {
-            if (ParseBoolString(val, boolVal)) {
-                outConfig.shamelessPlugMode = boolVal ? 1 : 0;
-                outConfig.settingSources["shamelessPlug"] = "ini";
-            } else if (ParseIntString(val, intVal)) {
-                outConfig.shamelessPlugMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
-                outConfig.settingSources["shamelessPlug"] = "ini";
-            }
-            return true;
+        return true;
+    }
+    if (key == "shameless_plug") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.shamelessPlugMode = boolVal ? 1 : 0;
+            outConfig.settingSources["shamelessPlug"] = "ini";
+        } else if (ParseIntString(val, intVal)) {
+            outConfig.shamelessPlugMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
+            outConfig.settingSources["shamelessPlug"] = "ini";
         }
-        if (key == "swap_interval") {
-            if (ParseIntString(val, intVal) && intVal >= 0) {
+        return true;
+    }
+    if (key == "swap_interval") {
+        if (ParseIntString(val, intVal) && intVal >= 0) {
+            if (!hasIniVsync) {
                 outConfig.swapInterval = intVal;
                 outConfig.vsync = (intVal > 0);
                 outConfig.vsyncStrictFifo = false;
                 outConfig.settingSources["swapInterval"] = "ini";
                 outConfig.settingSources["vsync"] = "ini";
             }
-            return true;
         }
-        if (key == "gamma") {
-            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                outConfig.gammaOverride = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                outConfig.settingSources["gamma"] = "ini";
-            }
-            return true;
-        }
-        if (key == "gamma_r") {
-            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                outConfig.gammaOverrideR = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                outConfig.settingSources["gammaR"] = "ini";
-            }
-            return true;
-        }
-        if (key == "gamma_g") {
-            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                outConfig.gammaOverrideG = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                outConfig.settingSources["gammaG"] = "ini";
-            }
-            return true;
-        }
-        if (key == "gamma_b") {
-            if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
-                outConfig.gammaOverrideB = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
-                outConfig.settingSources["gammaB"] = "ini";
-            }
-            return true;
-        }
-        if (key == "gamma_rgb") {
-            float r = 0.0f, g = 0.0f, b = 0.0f;
-            if (ParseGammaRgbString(val, r, g, b)) {
-                outConfig.gammaOverrideR = r;
-                outConfig.gammaOverrideG = g;
-                outConfig.gammaOverrideB = b;
-                outConfig.settingSources["gammaR"] = "ini";
-                outConfig.settingSources["gammaG"] = "ini";
-                outConfig.settingSources["gammaB"] = "ini";
-            }
-            return true;
-        }
-        if (key == "use_app_gamma") {
-            if (ParseBoolString(val, boolVal)) {
-                outConfig.useAppGamma = boolVal;
-                outConfig.settingSources["useAppGamma"] = "ini";
-            }
-            return true;
-        }
-        if (key == "screen_refresh") {
-            if (ParseIntString(val, intVal) && intVal > 0) {
-                outConfig.screenRefreshHz = static_cast<uint32_t>(intVal);
-                outConfig.settingSources["screenRefresh"] = "ini";
-                if (!state.hasIniMaxFps) {
-                    outConfig.maxFps = static_cast<float>(intVal);
-                    outConfig.settingSources["maxFps"] = "ini";
-                }
-            }
-            return true;
-        }
+        return true;
     }
-
-    if (!SectionMatches(sec, "glide")) return false;
+    if (key == "gamma") {
+        if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+            outConfig.gammaOverride = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+            outConfig.settingSources["gamma"] = "ini";
+        }
+        return true;
+    }
+    if (key == "gamma_r") {
+        if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+            outConfig.gammaOverrideR = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+            outConfig.settingSources["gammaR"] = "ini";
+        }
+        return true;
+    }
+    if (key == "gamma_g") {
+        if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+            outConfig.gammaOverrideG = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+            outConfig.settingSources["gammaG"] = "ini";
+        }
+        return true;
+    }
+    if (key == "gamma_b") {
+        if (ParseDoubleString(val, dblVal) && dblVal > 0.0) {
+            outConfig.gammaOverrideB = static_cast<float>(std::clamp(dblVal, 0.1, 10.0));
+            outConfig.settingSources["gammaB"] = "ini";
+        }
+        return true;
+    }
+    if (key == "gamma_rgb") {
+        float r = 0.0f, g = 0.0f, b = 0.0f;
+        if (ParseGammaRgbString(val, r, g, b)) {
+            outConfig.gammaOverrideR = r;
+            outConfig.gammaOverrideG = g;
+            outConfig.gammaOverrideB = b;
+            outConfig.settingSources["gammaR"] = "ini";
+            outConfig.settingSources["gammaG"] = "ini";
+            outConfig.settingSources["gammaB"] = "ini";
+        }
+        return true;
+    }
+    if (key == "use_app_gamma") {
+        if (ParseBoolString(val, boolVal)) {
+            outConfig.useAppGamma = boolVal;
+            outConfig.settingSources["useAppGamma"] = "ini";
+        }
+        return true;
+    }
+    if (key == "screen_refresh") {
+        if (ParseIntString(val, intVal) && intVal > 0) {
+            outConfig.screenRefreshHz = static_cast<uint32_t>(intVal);
+            outConfig.settingSources["screenRefresh"] = "ini";
+            if (!state.hasIniMaxFps) {
+                outConfig.maxFps = static_cast<float>(intVal);
+                outConfig.settingSources["maxFps"] = "ini";
+            }
+        }
+        return true;
+    }
 
     if (key == "ignore_reopen") {
         if (ParseBoolString(val, boolVal)) {
@@ -1360,16 +1355,14 @@ bool ApplyBackendSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
     int intVal = 0;
 
     // [software]
-    if ((sec == "software" && (key == "threads" || key == "sw_threads")) ||
-        (sec.empty() && key == "sw_threads")) {
+    if (sec == "software" && key == "threads") {
         if (ParseIntString(val, intVal) && intVal >= 0) {
             outConfig.swThreads = static_cast<uint32_t>(intVal);
             outConfig.settingSources["swThreads"] = "ini";
         }
         return true;
     }
-    if ((sec == "software" && (key == "simd" || key == "sw_simd")) ||
-        (sec.empty() && key == "sw_simd")) {
+    if (sec == "software" && key == "simd") {
         SwSimdLevel lvl = SwSimdLevel::Avx2;
         if (ParseSwSimdLevel(val, lvl)) {
             outConfig.swSimdLevel = lvl;
@@ -1384,16 +1377,14 @@ bool ApplyBackendSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         }
         return true;
     }
-    if ((sec == "software" && (key == "tile_size" || key == "sw_tile_size")) ||
-        (sec.empty() && key == "sw_tile_size")) {
+    if (sec == "software" && key == "tile_size") {
         if (ParseIntString(val, intVal) && intVal > 0) {
             outConfig.swTileSize = static_cast<uint32_t>(intVal);
             outConfig.settingSources["swTileSize"] = "ini";
         }
         return true;
     }
-    if ((sec == "software" && (key == "aa" || key == "sw_aa")) ||
-        (sec.empty() && key == "sw_aa")) {
+    if (sec == "software" && key == "aa") {
         if (!val.empty()) {
             outConfig.swAaMode = ToLower(val);
             outConfig.settingSources["swAa"] = "ini";
@@ -1401,8 +1392,7 @@ bool ApplyBackendSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         return true;
     }
     // [vulkan]
-    if ((sec == "vulkan" && (key == "cache_path" || key == "vk_cache_path")) ||
-        (sec.empty() && key == "vk_cache_path")) {
+    if (sec == "vulkan" && key == "cache_path") {
         if (!val.empty()) {
             outConfig.vkCachePath = val;
             outConfig.settingSources["vkCachePath"] = "ini";
@@ -1410,9 +1400,7 @@ bool ApplyBackendSectionEntry(const IniEntry& entry, WrapperConfig& outConfig) {
         return true;
     }
     // [opengl_es]
-    if (((sec == "opengl_es" || sec == "gles") &&
-         (key == "vbo_size_mb" || key == "gles_vbo_size")) ||
-        (sec.empty() && key == "gles_vbo_size")) {
+    if (sec == "opengl_es" && key == "vbo_size_mb") {
         if (ParseIntString(val, intVal) && intVal > 0) {
             outConfig.glesVboSizeMb = static_cast<uint32_t>(intVal);
             outConfig.settingSources["glesVboSize"] = "ini";
@@ -1436,14 +1424,15 @@ void ApplyIniFile(const std::string& path,
     const std::vector<IniEntry> entries = ParseIniDocument(ss.str());
 
     bool hudSubOptionSet = false;
+    bool hasIniVsync = false;
     for (const auto& entry : entries) {
         const bool handled =
             ApplyCoreSectionEntry(entry, outConfig) ||
             ApplyHardwareSectionEntry(entry, outConfig, state) ||
-            ApplyDisplaySectionEntry(entry, outConfig, state) ||
+            ApplyDisplaySectionEntry(entry, outConfig, state, hasIniVsync) ||
             ApplyLoggingSectionEntry(entry, outConfig) ||
             ApplyHudSectionEntry(entry, outConfig, hudSubOptionSet) ||
-            ApplyGlideSectionEntry(entry, outConfig, state) ||
+            ApplyGlideSectionEntry(entry, outConfig, state, hasIniVsync) ||
             ApplyBackendSectionEntry(entry, outConfig);
 
         if (!handled) {
@@ -1455,7 +1444,7 @@ void ApplyIniFile(const std::string& path,
 
     if (hudSubOptionSet && outConfig.hudMask != HUD_NONE) {
         outConfig.hudSpec = BuildHudSpec(outConfig.hudMask, outConfig.hudPosition,
-                                         outConfig.hudScale);
+                                         outConfig.hudScale, outConfig.hudOpacity);
     }
 }
 
@@ -1826,13 +1815,18 @@ void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
         }
     }
 
-    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_FBI_MEM_MB)) {
-        int v = 0;
-        if (ParseIntString(envVal, v) && v > 0) {
-            outConfig.fbiMemoryMb = static_cast<uint32_t>(v);
-            outConfig.settingSources["fbiMemoryMb"] = GLIDE_NG_ENV_FBI_MEM_MB;
+    auto applyNgPosIntEnv = [&](const char* envName, const char* sourceKey, uint32_t& target) {
+        if (const char* envVal = GetNonEmptyEnv(envName)) {
+            int v = 0;
+            if (ParseIntString(envVal, v) && v > 0) {
+                target = static_cast<uint32_t>(v);
+                outConfig.settingSources[sourceKey] = envName;
+            }
         }
-    }
+    };
+
+    applyNgPosIntEnv(GLIDE_NG_ENV_FBI_MEM_MB, "fbiMemoryMb", outConfig.fbiMemoryMb);
+    applyNgPosIntEnv(GLIDE_NG_ENV_FBI_MEMORY_MB, "fbiMemoryMb", outConfig.fbiMemoryMb);
 
     if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_TMU_COUNT)) {
         int v = 0;
@@ -1842,13 +1836,8 @@ void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
         }
     }
 
-    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_TMU_MEM_MB)) {
-        int v = 0;
-        if (ParseIntString(envVal, v) && v > 0) {
-            outConfig.tmuMemoryMb = static_cast<uint32_t>(v);
-            outConfig.settingSources["tmuMemoryMb"] = GLIDE_NG_ENV_TMU_MEM_MB;
-        }
-    }
+    applyNgPosIntEnv(GLIDE_NG_ENV_TMU_MEM_MB, "tmuMemoryMb", outConfig.tmuMemoryMb);
+    applyNgPosIntEnv(GLIDE_NG_ENV_TMU_MEMORY_MB, "tmuMemoryMb", outConfig.tmuMemoryMb);
 
     if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_SLI)) {
         bool b = false;
@@ -1872,6 +1861,7 @@ void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
         if (ParseVsyncString(envVal, outConfig.vsync, outConfig.vsyncStrictFifo)) {
             outConfig.swapInterval = outConfig.vsync ? 1 : 0;
             outConfig.settingSources["vsync"] = GLIDE_NG_ENV_VSYNC;
+            outConfig.settingSources["swapInterval"] = GLIDE_NG_ENV_VSYNC;
         }
     }
 
@@ -2006,8 +1996,12 @@ void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
 
     if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_SHAMELESS_PLUG)) {
         bool b = false;
+        int intVal = 0;
         if (ParseBoolString(envVal, b)) {
             outConfig.shamelessPlugMode = b ? 1 : 0;
+            outConfig.settingSources["shamelessPlug"] = GLIDE_NG_ENV_SHAMELESS_PLUG;
+        } else if (ParseIntString(envVal, intVal)) {
+            outConfig.shamelessPlugMode = (intVal < 0) ? -1 : (intVal != 0 ? 1 : 0);
             outConfig.settingSources["shamelessPlug"] = GLIDE_NG_ENV_SHAMELESS_PLUG;
         }
     }
@@ -2053,13 +2047,8 @@ void ApplyGlideNgEnvOverrides(WrapperConfig& outConfig) {
         outConfig.settingSources["vkCachePath"] = GLIDE_NG_ENV_VK_CACHE_PATH;
     }
 
-    if (const char* envVal = GetNonEmptyEnv(GLIDE_NG_ENV_GLES_VBO_SIZE)) {
-        int v = 0;
-        if (ParseIntString(envVal, v) && v > 0) {
-            outConfig.glesVboSizeMb = static_cast<uint32_t>(v);
-            outConfig.settingSources["glesVboSize"] = GLIDE_NG_ENV_GLES_VBO_SIZE;
-        }
-    }
+    applyNgPosIntEnv(GLIDE_NG_ENV_GLES_VBO_SIZE, "glesVboSize", outConfig.glesVboSizeMb);
+    applyNgPosIntEnv(GLIDE_NG_ENV_GLES_VBO_SIZE_MB, "glesVboSize", outConfig.glesVboSizeMb);
 }
 
 void FinalizeAndNormalizeConfig(WrapperConfig& outConfig) {

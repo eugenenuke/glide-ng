@@ -188,7 +188,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
       std::ofstream out(tmpPath);
       out << "card_model = VoodooGraphics\n"
           << "backend = gles\n"
-          << "log_to_console = false\n"
+          << "console = false\n"
           << "vsync = true\n"
           << "api_version = 2.40\n";
     }
@@ -452,7 +452,7 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
     }
   } guard;
 
-  SECTION("INI [glide]/[display] Phase-2 keys and snapshot syntax parsing") {
+  SECTION("INI [glide] Phase-2 keys and snapshot syntax parsing") {
     const std::string iniPath = "/tmp/glide_ng_m82_ini_test.ini";
     {
       std::ofstream out(iniPath);
@@ -460,10 +460,9 @@ TEST_CASE("Config: IniConfigLoader & Authentic 3dfx Env Var Precedence", "[Confi
           << "fbi_memory_mb = 6\n"
           << "tmu_memory_mb = 4\n"
           << "tmu_count = 1\n"
-          << "[display]\n"
+          << "[glide]\n"
           << "screen_refresh = 75\n"
           << "gamma = 1.7\n"
-          << "[glide]\n"
           << "ignore_reopen = true\n"
           << "no_dither_sub = true\n"
           << "force_bilinear = true\n"
@@ -3336,6 +3335,7 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     CHECK(cfg.hudPosition == HudPosition::BOTTOM_RIGHT);
     CHECK(std::fabs(cfg.hudScale - 1.5f) < 1e-4f);
     CHECK(std::fabs(cfg.hudOpacity - 0.6f) < 1e-4f);
+    CHECK(cfg.hudSpec == "fps,backend,pos=br,scale=1.5,opacity=0.6");
     CHECK(cfg.settingSources.at("hud") == "ini");
 
     // GLIDE_NG_HUD=full overrides INI
@@ -3345,6 +3345,7 @@ TEST_CASE("Diagnostics: Tiered Logger, Telemetry & On-Screen HUD", "[Logger][Tel
     CHECK(cfg.hudPosition == HudPosition::TOP_RIGHT);
     CHECK(std::fabs(cfg.hudScale - 2.0f) < 1e-4f);
     CHECK(std::fabs(cfg.hudOpacity - 0.9f) < 1e-4f);
+    CHECK(cfg.hudSpec == "full,pos=tr,scale=2,opacity=0.9");
     CHECK(cfg.settingSources.at("hud") == "GLIDE_NG_HUD");
 
     // GLIDE_NG_HUD=1 enables FPS shorthand
@@ -4003,6 +4004,253 @@ TEST_CASE("Config: Global User INI Base Layer and Per-Game Override Precedence",
     CHECK_FALSE(cfg.noSplash);
     CHECK(cfg.swSimdLevel == SwSimdLevel::Avx2);
     CHECK(cfg.model == CardModel::Voodoo2);
+  }
+}
+
+TEST_CASE("Config: v0.9.7 Public Contract Freeze & Cleanup", "[Config][EnvVars]") {
+  using namespace GlideWrapper;
+  namespace fs = std::filesystem;
+
+  struct ScopedEnv {
+    std::vector<std::string> keys = {
+        GLIDE_NG_ENV_CONFIG,           GLIDE_NG_ENV_GLOBAL_CONFIG,
+        GLIDE_NG_ENV_NO_GLOBAL_CONFIG, GLIDE_NG_ENV_BACKEND,
+        GLIDE_NG_ENV_VSYNC,            GLIDE_NG_ENV_SHAMELESS_PLUG,
+        GLIDE_NG_ENV_HUD,              GLIDE_NG_ENV_FBI_MEM_MB,
+        GLIDE_NG_ENV_FBI_MEMORY_MB,    GLIDE_NG_ENV_TMU_MEM_MB,
+        GLIDE_NG_ENV_TMU_MEMORY_MB,    GLIDE_NG_ENV_GLES_VBO_SIZE,
+        GLIDE_NG_ENV_GLES_VBO_SIZE_MB,
+    };
+    std::vector<std::pair<std::string, std::string>> saved;
+    ScopedEnv() {
+      for (const auto& k : keys) {
+        const char* v = std::getenv(k.c_str());
+        saved.emplace_back(k, v ? std::string(v) : std::string("\x01UNSET"));
+        ::unsetenv(k.c_str());
+      }
+    }
+    ~ScopedEnv() {
+      for (const auto& kv : saved) {
+        if (kv.second == "\x01UNSET") {
+          ::unsetenv(kv.first.c_str());
+        } else {
+          ::setenv(kv.first.c_str(), kv.second.c_str(), 1);
+        }
+      }
+    }
+  } guard;
+
+  IniConfigLoader loader;
+
+  SECTION("GLIDE_NG_SHAMELESS_PLUG=-1 resets an INI override to app-controlled") {
+    const std::string iniPath = "/tmp/glide_ng_v097_plug.ini";
+    {
+      std::ofstream out(iniPath);
+      out << "[glide]\nshameless_plug = 1\n";
+    }
+    WrapperConfig cfg;
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.shamelessPlugMode == 1);
+    CHECK(cfg.settingSources.at("shamelessPlug") == "ini");
+
+    ::setenv(GLIDE_NG_ENV_SHAMELESS_PLUG, "-1", 1);
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.shamelessPlugMode == -1);
+    CHECK(cfg.settingSources.at("shamelessPlug") == GLIDE_NG_ENV_SHAMELESS_PLUG);
+
+    std::remove(iniPath.c_str());
+  }
+
+  SECTION("Backend normalization accepts 'gl' and drops typo alias 'goes'") {
+    WrapperConfig cfg;
+    ::setenv(GLIDE_NG_ENV_BACKEND, "gl", 1);
+    REQUIRE(loader.Load("nonexistent.ini", cfg));
+    CHECK(cfg.backend == "opengl_es");
+
+    ::setenv(GLIDE_NG_ENV_BACKEND, "GL", 1);
+    REQUIRE(loader.Load("nonexistent.ini", cfg));
+    CHECK(cfg.backend == "opengl_es");
+
+    ::setenv(GLIDE_NG_ENV_BACKEND, "goes", 1);
+    REQUIRE(loader.Load("nonexistent.ini", cfg));
+    CHECK(cfg.backend == "goes");
+    CHECK(cfg.backend != "opengl_es");
+  }
+
+  SECTION("Canonical env aliases for FBI/TMU memory and GLES VBO size") {
+    WrapperConfig cfg;
+
+    // Legacy short names continue to work as aliases
+    ::setenv(GLIDE_NG_ENV_FBI_MEM_MB, "8", 1);
+    ::setenv(GLIDE_NG_ENV_TMU_MEM_MB, "4", 1);
+    ::setenv(GLIDE_NG_ENV_GLES_VBO_SIZE, "12", 1);
+    REQUIRE(loader.Load("nonexistent.ini", cfg));
+    CHECK(cfg.fbiMemoryMb == 8u);
+    CHECK(cfg.tmuMemoryMb == 4u);
+    CHECK(cfg.glesVboSizeMb == 12u);
+    CHECK(cfg.settingSources.at("fbiMemoryMb") == GLIDE_NG_ENV_FBI_MEM_MB);
+    CHECK(cfg.settingSources.at("tmuMemoryMb") == GLIDE_NG_ENV_TMU_MEM_MB);
+    CHECK(cfg.settingSources.at("glesVboSize") == GLIDE_NG_ENV_GLES_VBO_SIZE);
+
+    // Canonical names take precedence when both are set
+    ::setenv(GLIDE_NG_ENV_FBI_MEMORY_MB, "32", 1);
+    ::setenv(GLIDE_NG_ENV_TMU_MEMORY_MB, "16", 1);
+    ::setenv(GLIDE_NG_ENV_GLES_VBO_SIZE_MB, "24", 1);
+    REQUIRE(loader.Load("nonexistent.ini", cfg));
+    CHECK(cfg.fbiMemoryMb == 32u);
+    CHECK(cfg.tmuMemoryMb == 16u);
+    CHECK(cfg.glesVboSizeMb == 24u);
+    CHECK(cfg.settingSources.at("fbiMemoryMb") == GLIDE_NG_ENV_FBI_MEMORY_MB);
+    CHECK(cfg.settingSources.at("tmuMemoryMb") == GLIDE_NG_ENV_TMU_MEMORY_MB);
+    CHECK(cfg.settingSources.at("glesVboSize") == GLIDE_NG_ENV_GLES_VBO_SIZE_MB);
+  }
+
+  SECTION("env_vars.h metadata marks env-only vars with empty iniKey and registers canonical aliases") {
+    struct Row {
+      const char* envName;
+      const char* iniKey;
+    };
+    static const Row kNgRows[] = {
+#define TEST_NG_ROW_(sym, env, ini, cat) { env, ini },
+        GLIDE_NG_ENV_VARS_X(TEST_NG_ROW_)
+#undef TEST_NG_ROW_
+    };
+
+    auto findIniKey = [&](const char* envName) -> const char* {
+      for (const auto& r : kNgRows) {
+        if (std::strcmp(r.envName, envName) == 0) return r.iniKey;
+      }
+      return nullptr;
+    };
+
+    const char* cfgKey = findIniKey(GLIDE_NG_ENV_CONFIG);
+    const char* globalCfgKey = findIniKey(GLIDE_NG_ENV_GLOBAL_CONFIG);
+    const char* noGlobalCfgKey = findIniKey(GLIDE_NG_ENV_NO_GLOBAL_CONFIG);
+    REQUIRE(cfgKey != nullptr);
+    REQUIRE(globalCfgKey != nullptr);
+    REQUIRE(noGlobalCfgKey != nullptr);
+    CHECK(std::string(cfgKey).empty());
+    CHECK(std::string(globalCfgKey).empty());
+    CHECK(std::string(noGlobalCfgKey).empty());
+
+    const char* fbiKey = findIniKey(GLIDE_NG_ENV_FBI_MEMORY_MB);
+    const char* tmuKey = findIniKey(GLIDE_NG_ENV_TMU_MEMORY_MB);
+    const char* vboKey = findIniKey(GLIDE_NG_ENV_GLES_VBO_SIZE_MB);
+    REQUIRE(fbiKey != nullptr);
+    REQUIRE(tmuKey != nullptr);
+    REQUIRE(vboKey != nullptr);
+    CHECK(std::string(fbiKey) == "hardware.fbi_memory_mb");
+    CHECK(std::string(tmuKey) == "hardware.tmu_memory_mb");
+    CHECK(std::string(vboKey) == "opengl_es.vbo_size_mb");
+  }
+
+  SECTION("display.vsync aligns swapInterval with GLIDE_NG_VSYNC and drops 'strict'") {
+    const std::string iniPath = "/tmp/glide_ng_v097_vsync.ini";
+    {
+      std::ofstream out(iniPath);
+      out << "[display]\nvsync = false\n";
+    }
+    WrapperConfig cfg;
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.vsync == false);
+    CHECK(cfg.swapInterval == 0);
+    CHECK(cfg.settingSources.at("vsync") == "ini");
+    CHECK(cfg.settingSources.at("swapInterval") == "ini");
+
+    {
+      std::ofstream out(iniPath);
+      out << "[display]\nvsync = strict\n";
+    }
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.vsync == true);
+    CHECK(cfg.vsyncStrictFifo == false);
+    CHECK(cfg.swapInterval == -1);
+
+    // Within a single INI, [display] vsync consistently wins over [glide] swap_interval
+    // regardless of section order.
+    {
+      std::ofstream out(iniPath);
+      out << "[display]\nvsync = true\n"
+          << "[glide]\nswap_interval = 0\n";
+    }
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.vsync == true);
+    CHECK(cfg.swapInterval == 1);
+
+    {
+      std::ofstream out(iniPath);
+      out << "[glide]\nswap_interval = 0\n"
+          << "[display]\nvsync = true\n";
+    }
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.vsync == true);
+    CHECK(cfg.swapInterval == 1);
+
+    {
+      std::ofstream out(iniPath);
+      out << "[display]\nvsync = fifo\n"
+          << "[glide]\nswap_interval = 2\n";
+    }
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.vsync == true);
+    CHECK(cfg.vsyncStrictFifo == true);
+    CHECK(cfg.swapInterval == 1);
+
+    // Per-game [glide] swap_interval still overrides global [display] vsync
+    // (hasIniVsync is scoped per file).
+    const std::string globalIniPath = "/tmp/glide_ng_v097_global_vsync.ini";
+    {
+      std::ofstream out(globalIniPath);
+      out << "[display]\nvsync = true\n";
+    }
+    {
+      std::ofstream out(iniPath);
+      out << "[glide]\nswap_interval = 0\n";
+    }
+    ::setenv(GLIDE_NG_ENV_GLOBAL_CONFIG, globalIniPath.c_str(), 1);
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.globalConfigFileLoaded == true);
+    CHECK(cfg.configFileLoaded == true);
+    CHECK(cfg.vsync == false);
+    CHECK(cfg.swapInterval == 0);
+    CHECK(cfg.settingSources.at("vsync") == "ini");
+    CHECK(cfg.settingSources.at("swapInterval") == "ini");
+    ::unsetenv(GLIDE_NG_ENV_GLOBAL_CONFIG);
+    std::remove(globalIniPath.c_str());
+
+    std::remove(iniPath.c_str());
+  }
+
+  SECTION("Dropped undocumented legacy INI aliases are reported as unknownConfigKeys") {
+    const std::string iniPath = "/tmp/glide_ng_v097_legacy.ini";
+    {
+      std::ofstream out(iniPath);
+      out << "[core]\n"
+          << "gpu_preference = discrete\n"
+          << "force_no_window = true\n"
+          << "[hardware]\n"
+          << "model = voodoo5\n"
+          << "enable_sli = true\n"
+          << "[display]\n"
+          << "vsync_strict_fifo = true\n"
+          << "msaa_samples = 4\n"
+          << "gamma = 1.8\n"
+          << "[logging]\n"
+          << "log_level = debug\n"
+          << "log_to_console = true\n"
+          << "log_file = old.log\n"
+          << "log_categories = api\n"
+          << "[software]\n"
+          << "sw_threads = 2\n"
+          << "[vulkan]\n"
+          << "vk_cache_path = /tmp/old.bin\n"
+          << "[gles]\n"
+          << "gles_vbo_size = 16\n";
+    }
+    WrapperConfig cfg;
+    REQUIRE(loader.Load(iniPath, cfg));
+    CHECK(cfg.unknownConfigKeys.size() == 14u);
+    std::remove(iniPath.c_str());
   }
 }
 

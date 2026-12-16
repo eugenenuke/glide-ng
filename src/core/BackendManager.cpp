@@ -38,7 +38,7 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
         return std::tolower(c);
     });
 
-    if (requested == "gles" || requested == "goes" || requested == "opengl_es") requested = "opengl_es";
+    if (requested == "gles" || requested == "gl" || requested == "opengl_es") requested = "opengl_es";
     else if (requested == "sw" || requested == "software") requested = "software";
     else if (requested == "vk" || requested == "vulkan") requested = "vulkan";
 
@@ -79,7 +79,7 @@ bool BackendManager::EstablishBackend(const WrapperConfig& config) {
             m_activeBackendName = "vulkan";
         } else {
             GLIDE_LOG(CRITICAL, "Backend", "Unrecognized rendering backend specified: '" << config.backend 
-                      << "'. Supported backends are: vulkan (alias: vk), opengl_es (aliases: gles, goes), software (alias: sw).");
+                      << "'. Supported backends are: vulkan (alias: vk), opengl_es (aliases: gles, gl), software (alias: sw).");
             return false;
         }
         m_backendPtr.store(m_backend.get(), std::memory_order_release);
