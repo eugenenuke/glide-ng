@@ -31,8 +31,8 @@ All wrapper-specific environment variables use the canonical `GLIDE_NG_*` prefix
 | `GLIDE_NG_CONFIG` | *(env only)* | File path | `./glide-ng.ini` | Path to an alternate per-game INI configuration file. |
 | `GLIDE_NG_GLOBAL_CONFIG` | *(env only)* | File path | `~/.config/glide-ng/glide-ng.ini` / `%APPDATA%\glide-ng\glide-ng.ini` | Path to an optional global user base INI loaded before the per-game INI (auto-bridged from Linux by `glide-wine`). |
 | `GLIDE_NG_NO_GLOBAL_CONFIG` | *(env only)* | `0`/`1`, `true`/`false` | `false` | Disables loading the global user base INI file. |
-| `GLIDE_NG_BACKEND` | `[core] backend` | `vulkan` (`vk`), `opengl_es` (`gles`), `software` (`sw`) | `vulkan` | Selects the rendering backend (case-insensitive). |
-| `GLIDE_NG_GPU` | `[core] gpu` *(or `gpu_preference`)* | `default` (`auto`, `os`), `discrete` (`dgpu`), `integrated` (`igpu`), `llvmpipe` (`llvm`, `cpu`), `name:<substr>` | `default` | Selects physical GPU policy. `default` respects OS/loader order; explicit targets fall back safely to `software` if unavailable. |
+| `GLIDE_NG_BACKEND` | `[core] backend` | `vulkan` (`vk`), `opengl_es` (`gles`, `gl`), `software` (`sw`) | `vulkan` | Selects the rendering backend (case-insensitive). |
+| `GLIDE_NG_GPU` | `[core] gpu` | `default` (`auto`, `os`), `discrete` (`dgpu`), `integrated` (`igpu`), `llvmpipe` (`llvm`, `cpu`), `name:<substr>` | `default` | Selects physical GPU policy. `default` respects OS/loader order; explicit targets fall back safely to `software` if unavailable. |
 | `GLIDE_NG_HEADLESS` | `[core] headless` | `0`/`1`, `true`/`false`, `on`/`off`, `yes`/`no` | `false` | Runs off-screen without creating a visible OS window (for CI, tests, and benchmarks). |
 
 #### GPU Selection & OS Environment Variables
@@ -48,11 +48,11 @@ If an explicit GPU preference (`discrete`, `integrated`, `llvmpipe`, or `name:<s
 
 | Environment Variable | INI Key (`section.key`) | Accepted Values | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GLIDE_NG_CARD_MODEL` | `[hardware] card_model` *(or `model`)* | `voodoo1`/`sst1`/`voodoographics`, `rush`/`sst96`/`voodoorush`, `voodoo2`/`cvg`, `banshee`/`voodoobanshee`, `voodoo3`/`h3`, `voodoo4`/`v4`/`h4`/`vsa100`, `voodoo5`/`v5`/`h5` | `Voodoo2` | Selects emulated board identity, default VRAM/TMU limits, and extension gating (`PIXEXT`/`COMBINE`/`TEXFMT` require `voodoo4` or `voodoo5`). |
+| `GLIDE_NG_CARD_MODEL` | `[hardware] card_model` | `voodoo1`/`sst1`/`voodoographics`, `rush`/`sst96`/`voodoorush`, `voodoo2`/`cvg`, `banshee`/`voodoobanshee`, `voodoo3`/`h3`, `voodoo4`/`v4`/`h4`/`vsa100`, `voodoo5`/`v5`/`h5` | `Voodoo2` | Selects emulated board identity, default VRAM/TMU limits, and extension gating (`PIXEXT`/`COMBINE`/`TEXFMT` require `voodoo4` or `voodoo5`). |
 | `GLIDE_NG_API_VERSION` | `[hardware] api_version` | Glide 2.x: `2.11`, `2.30`, `2.40`, `2.42`, `2.43`, `2.45`, `2.46`, `2.48`, `2.50`, `2.51`, `2.53`, `2.54`, `2.56`, `2.60`, `2.61`<br>Glide 3.x: `3.00`, `3.01`, `3.02`, `3.03`, `3.04`, `3.10` | Derived from card (`2.56` / `3.03` for `Voodoo2`) | Overrides reported API version string and feature-gating tier. Ahistorical card/version pairs emit a `[WARN]` while honoring the override. |
-| `GLIDE_NG_FBI_MEM_MB` | `[hardware] fbi_memory_mb` | Positive integer (MB) | Derived from card (`16` for `Voodoo2`) | Overrides reported Frame Buffer Interface (FBI) memory in MB. |
+| `GLIDE_NG_FBI_MEMORY_MB` *(alias: `GLIDE_NG_FBI_MEM_MB`)* | `[hardware] fbi_memory_mb` | Positive integer (MB) | Derived from card (`16` for `Voodoo2`) | Overrides reported Frame Buffer Interface (FBI) memory in MB. |
 | `GLIDE_NG_TMU_COUNT` | `[hardware] tmu_count` | `1`, `2`, `3` | Derived from card (`2` for `Voodoo2`) | Overrides number of reported Texture Mapping Units (TMUs). |
-| `GLIDE_NG_TMU_MEM_MB` | `[hardware] tmu_memory_mb` | Positive integer (MB) | Derived from card (`16` for `Voodoo2`) | Overrides texture memory per TMU in MB. |
+| `GLIDE_NG_TMU_MEMORY_MB` *(alias: `GLIDE_NG_TMU_MEM_MB`)* | `[hardware] tmu_memory_mb` | Positive integer (MB) | Derived from card (`16` for `Voodoo2`) | Overrides texture memory per TMU in MB. |
 | `GLIDE_NG_SLI` | `[hardware] sli` | `0`/`1`, `true`/`false` | `false` | Reports SLI capability (`sliDetect`) via hardware query APIs on Voodoo Graphics (`SST-1`) and Voodoo2 (`CVG`). Overrides `SST_SLIDETECT` / `SSTV2_SLIDETECT`. |
 | `GLIDE_NG_VENDOR` | `[hardware] vendor` | Arbitrary string | `3Dfx Interactive` | Overrides `grGetString(GR_VENDOR)`. |
 | `GLIDE_NG_RENDERER` | `[hardware] renderer` | Arbitrary string | *(backend default)* | Overrides `grGetString(GR_RENDERER)`. |
@@ -63,9 +63,9 @@ See [Hardware Profiles & Glide Versions](hardware-and-versions.md) for the compl
 
 | Environment Variable | INI Key (`section.key`) | Accepted Values | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GLIDE_NG_VSYNC` | `[display] vsync` *(and `vsync_strict_fifo`)* | `0`/`false`/`off`, `1`/`true`/`on`, `fifo`/`strict` | `true` *(Mailbox preferred on Wayland)* | Controls vertical sync. Use `fifo` or `strict` to force strict FIFO sync on Wayland. Overrides `FX_GLIDE_SWAPINTERVAL`. |
+| `GLIDE_NG_VSYNC` | `[display] vsync` | `0`/`false`/`off`, `1`/`true`/`on`, `fifo` | `true` *(Mailbox preferred on Wayland)* | Controls vertical sync. Use `fifo` to force strict FIFO sync on Wayland. Overrides `FX_GLIDE_SWAPINTERVAL`. |
 | `GLIDE_NG_MAX_FPS` | `[display] max_fps` | Float `>= 0` (`0` = uncapped) | `60.0` | Software frame-rate limiter in FPS. Set `0` to uncap frame pacing. |
-| `GLIDE_NG_MSAA` | `[display] msaa` *(or `msaa_samples`)* | `1`, `2`, `4`, `8`, `16` | `1` *(disabled)* | Multi-sample anti-aliasing sample count (invalid values normalize to `1`). |
+| `GLIDE_NG_MSAA` | `[display] msaa` | `1`, `2`, `4`, `8`, `16` | `1` *(disabled)* | Multi-sample anti-aliasing sample count (invalid values normalize to `1`). |
 | `GLIDE_NG_WINDOW_SCALE` | `[display] window_scale` | Integer `1`..`8` | `1` | Integer window scaling factor for standalone windows (`hWnd == 0`). |
 | `GLIDE_NG_FULLSCREEN` | `[display] fullscreen` | `auto`, `0`/`1`, `true`/`false`, `on`/`off`, `yes`/`no` | `auto` *(Win32/Wine: `true`, Linux standalone: `false`)* | Controls borderless desktop fullscreen with aspect-preserving letterboxing/pillarboxing. Defaults to `true` on Win32/Wine (matching authentic 3dfx hardware pass-through, `nGlide`, and `dgVoodoo2`) with automatic `WndProc` clamp protection and cursor coordinate scaling; set `false` (`GLIDE_NG_FULLSCREEN=0`) to run windowed. Linux embedded DOSBox surfaces remain controlled by DOSBox's own window/fullscreen setting. |
 | `GLIDE_NG_WIN32_OVERLAY` | `[display] win32_overlay` | `0`/`1`, `true`/`false`, `on`/`off`, `yes`/`no` | `true` | Win32/Wine presentation surface binding (Vulkan and OpenGL/WGL only). Keep **`true`** (default) for hybrid DirectDraw/GDI 2D menu + Glide 3D titles (such as *Interstate '76*, *Need for Speed II SE*, or *Half-Life*) that reuse the same `HWND` across APIs. Set **`false`** (`GLIDE_NG_WIN32_OVERLAY=0`) for pure-Glide or standalone-ICD titles (such as *Need for Speed III*, *Need for Speed: Porsche Unleashed*, or *Quake III Arena* with `3dfxVGL.dll`) to bind directly to the host `HWND` — enabling direct `flip: true` scanout under Gamescope and native cursor confinement on multi-monitor XWayland. |
@@ -78,7 +78,7 @@ See [Hardware Profiles & Glide Versions](hardware-and-versions.md) for the compl
 | Environment Variable | INI Key (`section.key`) | Accepted Values | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `GLIDE_NG_NO_SPLASH` | `[glide] no_splash` | `0`/`1`, `true`/`false` | `false` | Suppresses both automatic one-shot startup splash on `grSstWinOpen()` (non-headless) and explicit `grSplash()` calls. Overrides `FX_GLIDE_NO_SPLASH`. |
-| `GLIDE_NG_SHAMELESS_PLUG` | `[glide] shameless_plug` | `0`/`false` (force off), `1`/`true` (force on); INI also accepts `-1` (app-controlled) | `-1` *(app-controlled)* | Forces the 3dfx corner watermark logo on or off during `grBufferSwap`. Overrides `FX_GLIDE_SHAMELESS_PLUG`. |
+| `GLIDE_NG_SHAMELESS_PLUG` | `[glide] shameless_plug` | `-1` (app-controlled), `0`/`false` (force off), `1`/`true` (force on) | `-1` *(app-controlled)* | Forces the 3dfx corner watermark logo on or off during `grBufferSwap` (`-1` resets an INI override back to app-controlled). Overrides `FX_GLIDE_SHAMELESS_PLUG`. |
 
 ### 1.5 Logging, Tracing & Performance Telemetry
 
@@ -144,7 +144,7 @@ GLIDE_NG_HUD=fps,frametimes,backend,api,drawcalls,lfb,position=top-right,scale=1
 | `GLIDE_NG_SW_TILE_SIZE` | `[software] tile_size` | Integer `>= 16` *(rounded to power of two)* | `32` | Tile bin dimension in pixels for the Software rasterizer. |
 | `GLIDE_NG_SW_AA` | `[software] aa` | `analytical`, `ssaa` | `analytical` | Software backend point/line/scene anti-aliasing mode. |
 | `GLIDE_NG_VK_CACHE_PATH` | `[vulkan] cache_path` | File path | `.glide-ng-vkcache.bin` | Persistent `VkPipelineCache` file path. |
-| `GLIDE_NG_GLES_VBO_SIZE` | `[opengl_es] vbo_size_mb` | Integer `>= 1` (MB) | `8` | Streaming vertex ring-buffer size in megabytes for OpenGL ES / WGL. |
+| `GLIDE_NG_GLES_VBO_SIZE_MB` *(alias: `GLIDE_NG_GLES_VBO_SIZE`)* | `[opengl_es] vbo_size_mb` | Integer `>= 1` (MB) | `8` | Streaming vertex ring-buffer size in megabytes for OpenGL ES / WGL. |
 
 ---
 
@@ -157,16 +157,16 @@ GLIDE_NG_HUD=fps,frametimes,backend,api,drawcalls,lfb,position=top-right,scale=1
 | `FX_GLIDE_NO_SPLASH` | `[glide] no_splash` | `0`/`false`, non-zero/`true` | Unset | Suppresses automatic `grSstWinOpen()` startup splash and explicit `grSplash()` calls. Overridden by `GLIDE_NG_NO_SPLASH`. |
 | `FX_GLIDE_SHAMELESS_PLUG` | `[glide] shameless_plug` | `0`/`false` (off), non-zero/`true` (on) | Unset | Forces 3dfx watermark badge on or off. Overridden by `GLIDE_NG_SHAMELESS_PLUG`. |
 | `FX_GLIDE_SWAPINTERVAL` | `[glide] swap_interval` | Integer `>= 0` (`0` = VSync off, `>= 1` = VSync on) | Unset | Controls swap synchronization. Overridden by `GLIDE_NG_VSYNC`. |
-| `SST_FBIMEM_SIZE` / `SSTV2_FBI_MEMSIZE` / `SSTH3_FBRAM` / `FX_GLIDE_FBRAM` | `[hardware] fbi_memory_mb` | Positive integer (MB) | Card default | Overrides reported FBI memory (`SST_FBIMEM_SIZE` < `SSTV2_FBI_MEMSIZE` < `SSTH3_FBRAM` < `FX_GLIDE_FBRAM`). Overridden by `GLIDE_NG_FBI_MEM_MB`. |
-| `SST_TMUMEM_SIZE` / `SSTV2_TMU_MEMSIZE` / `FX_GLIDE_TMU_MEMSIZE` | `[hardware] tmu_memory_mb` | Positive integer (MB) | Card default | Overrides TMU texture memory budget (`SST_TMUMEM_SIZE` < `SSTV2_TMU_MEMSIZE` < `FX_GLIDE_TMU_MEMSIZE`). Overridden by `GLIDE_NG_TMU_MEM_MB`. |
+| `SST_FBIMEM_SIZE` / `SSTV2_FBI_MEMSIZE` / `SSTH3_FBRAM` / `FX_GLIDE_FBRAM` | `[hardware] fbi_memory_mb` | Positive integer (MB) | Card default | Overrides reported FBI memory (`SST_FBIMEM_SIZE` < `SSTV2_FBI_MEMSIZE` < `SSTH3_FBRAM` < `FX_GLIDE_FBRAM`). Overridden by `GLIDE_NG_FBI_MEMORY_MB` (`GLIDE_NG_FBI_MEM_MB`). |
+| `SST_TMUMEM_SIZE` / `SSTV2_TMU_MEMSIZE` / `FX_GLIDE_TMU_MEMSIZE` | `[hardware] tmu_memory_mb` | Positive integer (MB) | Card default | Overrides TMU texture memory budget (`SST_TMUMEM_SIZE` < `SSTV2_TMU_MEMSIZE` < `FX_GLIDE_TMU_MEMSIZE`). Overridden by `GLIDE_NG_TMU_MEMORY_MB` (`GLIDE_NG_TMU_MEM_MB`). |
 | `SSTV2_NUM_TMUS` / `FX_GLIDE_NUM_TMU` | `[hardware] tmu_count` | `1`, `2`, `3` | Card default | Overrides reported TMU count (`1` zeroes `GR_TMU1` address space; `FX_GLIDE_NUM_TMU` beats `SSTV2_NUM_TMUS`). Overridden by `GLIDE_NG_TMU_COUNT`. |
 | `SST_SLIDETECT` / `SSTV2_SLIDETECT` | `[hardware] sli` | `0`/`1`, `true`/`false` | `false` | Enables/disables reported SLI detection (`sliDetect`) on Voodoo Graphics (`SST-1`) and Voodoo2 (`CVG`). `SSTV2_SLIDETECT` beats `SST_SLIDETECT`. Overridden by `GLIDE_NG_SLI`. |
 | `FX_GLIDE_AA_SAMPLE` | `[display] msaa` | `1`, `2`, `4`, `8`, `16` | `1` *(disabled)* | Overrides MSAA/FSAA sample count (from 3dfx `glide3x.dll` 3.10). Overridden by `GLIDE_NG_MSAA`. |
-| `SST_GAMMA` / `SSTV2_GAMMA` | `[glide] gamma` *(or `[display] gamma`)* | Float `0.1`..`10.0` | Unset *(app-controlled)* | Forces uniform scalar RAMDAC gamma LUT correction across `grSstWinOpen` and app gamma calls (`SSTV2_GAMMA` beats `SST_GAMMA`). |
-| `SST_{R,G,B}GAMMA` / `SSTV2_{R,G,B}GAMMA` / `SSTH3_{R,G,B}GAMMA` | `[glide] gamma_r`, `gamma_g`, `gamma_b` *(or `[display]`)* | Float `0.1`..`10.0` | Unset *(inherits `gamma`)* | Per-channel red/green/blue RAMDAC gamma LUT override (`SST_*` < `SSTV2_*` < `SSTH3_*` < `FX_GLIDE_GAMMARGB`). Unspecified channels inherit scalar `gamma` (or `1.0`). |
-| `FX_GLIDE_GAMMARGB` | `[glide] gamma_rgb` *(or `[display] gamma_rgb`)* | Three floats `0.1`..`10.0` separated by space, `,`, or `;` *(e.g. `"1.6 1.4 1.2"`)* | Unset | Combined per-channel RGB gamma LUT override; supersedes `SST*_{R,G,B}GAMMA`. |
-| `FX_GLIDE_USE_APP_GAMMA` | `[glide] use_app_gamma` *(or `[display]`)* | `0`/`1`, `true`/`false` | `true` | When `0`/`false`, ignores application calls to `grGammaCorrectionValue`, `guGammaCorrectionRGB`, and `grLoadGammaTable` so host/configured gamma remains unchanged. |
-| `SST_SCREENREFRESH` / `SSTV2_SCREENREFRESH` / `FX_GLIDE_REFRESH` | `[glide] screen_refresh` *(or `[display] screen_refresh`)* | Positive integer (Hz) | Unset | Sets frame-rate pacing target (`SST_SCREENREFRESH` < `SSTV2_SCREENREFRESH` < `FX_GLIDE_REFRESH`). Overridden by `GLIDE_NG_MAX_FPS`. |
+| `SST_GAMMA` / `SSTV2_GAMMA` | `[glide] gamma` | Float `0.1`..`10.0` | Unset *(app-controlled)* | Forces uniform scalar RAMDAC gamma LUT correction across `grSstWinOpen` and app gamma calls (`SSTV2_GAMMA` beats `SST_GAMMA`). |
+| `SST_{R,G,B}GAMMA` / `SSTV2_{R,G,B}GAMMA` / `SSTH3_{R,G,B}GAMMA` | `[glide] gamma_r`, `gamma_g`, `gamma_b` | Float `0.1`..`10.0` | Unset *(inherits `gamma`)* | Per-channel red/green/blue RAMDAC gamma LUT override (`SST_*` < `SSTV2_*` < `SSTH3_*` < `FX_GLIDE_GAMMARGB`). Unspecified channels inherit scalar `gamma` (or `1.0`). |
+| `FX_GLIDE_GAMMARGB` | `[glide] gamma_rgb` | Three floats `0.1`..`10.0` separated by space, `,`, or `;` *(e.g. `"1.6 1.4 1.2"`)* | Unset | Combined per-channel RGB gamma LUT override; supersedes `SST*_{R,G,B}GAMMA`. |
+| `FX_GLIDE_USE_APP_GAMMA` | `[glide] use_app_gamma` | `0`/`1`, `true`/`false` | `true` | When `0`/`false`, ignores application calls to `grGammaCorrectionValue`, `guGammaCorrectionRGB`, and `grLoadGammaTable` so host/configured gamma remains unchanged. |
+| `SST_SCREENREFRESH` / `SSTV2_SCREENREFRESH` / `FX_GLIDE_REFRESH` | `[glide] screen_refresh` | Positive integer (Hz) | Unset | Sets frame-rate pacing target (`SST_SCREENREFRESH` < `SSTV2_SCREENREFRESH` < `FX_GLIDE_REFRESH`). Overridden by `GLIDE_NG_MAX_FPS`. |
 | `FX_GLIDE_IGNORE_REOPEN` | `[glide] ignore_reopen` | `0`/`1`, `true`/`false` | `false` | Treats redundant `grSstWinOpen` calls while a window is active as a safe no-op preserving the framebuffer and state. |
 | `FX_GLIDE_NO_DITHER_SUB` | `[glide] no_dither_sub` | `0`/`1`, `true`/`false` | `false` | Disables 16-bit 2×2 / 4×4 color dithering across all backends. |
 | `SSTV2_FORCE_BILINEAR` | `[glide] force_bilinear` | `0`/`1`, `true`/`false` | `false` | Forces bilinear min/mag texture filtering regardless of `grTexFilterMode` *(tweaker/wrapper convention; not present in retail 3dfx DLLs)*. |
