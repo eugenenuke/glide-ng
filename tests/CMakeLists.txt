@@ -168,6 +168,10 @@ if(Catch2_FOUND)
             NAME CatalogDocsLintTests
             COMMAND "${GLIDE_PYTHON3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_catalog_docs.py"
         )
+        add_test(
+            NAME TelemetrySummaryToolTests
+            COMMAND "${GLIDE_PYTHON3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/scripts/test_summarize_telemetry.py"
+        )
     endif()
 else()
     message(STATUS "Catch2 not found; skipping automated Catch2 test suites")
