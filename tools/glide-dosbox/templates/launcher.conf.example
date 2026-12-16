@@ -4,6 +4,9 @@
 #
 # Leave variables unset to rely on automatic repository/PATH discovery.
 
+# Optional glide-ng repository root (auto-discovered when running from repo or FHS /usr):
+# GLIDE_NG_REPO="/path/to/glide-ng"
+
 # glide-ng host shared libraries (containing libglide2x.so) and DOS pass-through GLIDE2X.OVL:
 # GNG_LIBS="/path/to/glide-ng/build_release/lib"
 # GNG_OVL_DIR="/path/to/glide-ng/build_release/dos"

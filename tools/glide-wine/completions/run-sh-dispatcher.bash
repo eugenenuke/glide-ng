@@ -18,8 +18,21 @@ _glide_run_sh_dispatch() {
   case "$resolved" in
     */glide-wine/glide-wine|*/glide-wine)
       if ! declare -F _glide_wine_complete >/dev/null 2>&1; then
-        local wine_comp="${_GLIDE_RUN_SH_DISP_DIR}/glide-wine.bash"
-        if [[ -f "$wine_comp" ]]; then
+        local wine_comp=""
+        local cand
+        for cand in \
+          "${_GLIDE_RUN_SH_DISP_DIR}/glide-wine.bash" \
+          "${_GLIDE_RUN_SH_DISP_DIR}/glide-wine" \
+          "$(dirname "$resolved")/completions/glide-wine.bash" \
+          "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/glide-wine" \
+          "/usr/share/glide-ng/completions/glide-wine.bash" \
+          "/usr/share/bash-completion/completions/glide-wine"; do
+          if [[ -f "$cand" ]]; then
+            wine_comp="$cand"
+            break
+          fi
+        done
+        if [[ -n "$wine_comp" ]]; then
           # shellcheck disable=SC1090
           source "$wine_comp"
         fi
@@ -29,13 +42,17 @@ _glide_run_sh_dispatch() {
       fi
       ;;
 
-    */glide-dosbox/glide-dosbox|*/dosbox/common/launch.sh)
+    */glide-dosbox/glide-dosbox|*/glide-dosbox|*/dosbox/common/launch.sh)
       if ! declare -F _glide_dosbox_complete >/dev/null 2>&1; then
         local db_comp=""
         local cand
         for cand in \
+          "${_GLIDE_RUN_SH_DISP_DIR}/glide-dosbox.bash" \
+          "${_GLIDE_RUN_SH_DISP_DIR}/glide-dosbox" \
           "$(dirname "$resolved")/completions/glide-dosbox.bash" \
-          "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/glide-dosbox"; do
+          "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/glide-dosbox" \
+          "/usr/share/glide-ng/completions/glide-dosbox.bash" \
+          "/usr/share/bash-completion/completions/glide-dosbox"; do
           if [[ -f "$cand" ]]; then
             db_comp="$cand"
             break

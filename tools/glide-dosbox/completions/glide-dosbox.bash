@@ -85,7 +85,7 @@ _glide_dosbox_complete() {
     path_cmd="$(type -P -- "$cmd" 2>/dev/null || true)"
     [[ -n "$path_cmd" ]] && resolved="$(readlink -f -- "$path_cmd" 2>/dev/null || true)"
   fi
-  [[ "$resolved" == */glide-dosbox/glide-dosbox || "$resolved" == */dosbox/common/launch.sh ]] || return 0
+  [[ "$resolved" == */glide-dosbox/glide-dosbox || "$resolved" == */glide-dosbox || "$resolved" == */dosbox/common/launch.sh ]] || return 0
 
   # Handle value completion when bash splits on '=' (default COMP_WORDBREAKS includes '=')
   local eq_flag="" eq_val=""
@@ -150,9 +150,17 @@ _glide_dosbox_complete() {
         vals="$(_glide_dosbox_extract_ini_presets "$cmd" | tr '\n' ' ')"
         ;;
       --catalog)
+        local cat_root=""
         if [[ -n "$repo_root" && -d "${repo_root}/docs/catalog/games" ]]; then
+          cat_root="${repo_root}/docs/catalog/games"
+        elif [[ -d "/usr/share/glide-ng/catalog/games" ]]; then
+          cat_root="/usr/share/glide-ng/catalog/games"
+        elif [[ -d "/usr/share/glide-ng/catalog" ]]; then
+          cat_root="/usr/share/glide-ng/catalog"
+        fi
+        if [[ -n "$cat_root" ]]; then
           local d
-          for d in "${repo_root}/docs/catalog/games"/*; do
+          for d in "${cat_root}"/*; do
             [[ -d "$d" ]] && vals+="${vals:+ }$(basename "$d")"
           done
         fi
@@ -180,6 +188,10 @@ _glide_dosbox_complete() {
   case "$prev" in
     -C|--game-dir)
       mapfile -t COMPREPLY < <(compgen -d -- "$cur")
+      return 0
+      ;;
+    --wrapper)
+      mapfile -t COMPREPLY < <(compgen -W "gng og hw" -- "$cur")
       return 0
       ;;
     --variant|--flavor|--flavour)
@@ -241,4 +253,7 @@ _glide_dosbox_complete() {
   fi
 }
 
-complete -o bashdefault -o default -F _glide_dosbox_complete glide-dosbox run.sh launch.sh
+complete -o bashdefault -o default -F _glide_dosbox_complete glide-dosbox launch.sh
+if [[ "$(basename -- "${BASH_SOURCE[0]}")" == "run.sh" ]]; then
+  complete -o bashdefault -o default -F _glide_dosbox_complete run.sh
+fi

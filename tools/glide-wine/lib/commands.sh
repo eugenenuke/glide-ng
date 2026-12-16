@@ -4,7 +4,7 @@ usage() {
   cat <<'EOF'
 Usage:
   glide-wine [ACTION] [WRAPPER] [OPTIONS...] [--] [extra game/wine args...]
-  glide-wine init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--win-dir=SUBDIR] [--arch=win32|win64] [--catalog=SLUG] [--wrapper=NAME] [--runner=NAME] [--force] [--no-symlink]
+  glide-wine init [--media-dir=DIR] [--cdimg=PATH] [--install-cdimg=PATH] [--patch-dir=DIR] [--win-dir=SUBDIR] [--arch=win32|win64] [--catalog=SLUG] [--wrapper=NAME] [--runner=NAME] [--force] [--no-symlink]
   glide-wine doctor
   glide-wine --install-completion
 
@@ -199,12 +199,13 @@ set_or_prepend_sh_var() {
 }
 
 cmd_init() {
-  local media_dir="" cdimg="" patch_dir="" win_game_dir="" arch="" catalog="" wrapper="" runner="" force=0 no_symlink=0
+  local media_dir="" cdimg="" install_cdimg="" patch_dir="" win_game_dir="" arch="" catalog="" wrapper="" runner="" force=0 no_symlink=0
   local arg
   for arg in "$@"; do
     case "$arg" in
       --media-dir=*|--game-media-dir=*) media_dir="${arg#*=}" ;;
       --cdimg=*) cdimg="${arg#*=}" ;;
+      --install-cdimg=*) install_cdimg="${arg#*=}" ;;
       --patch-dir=*) patch_dir="${arg#*=}" ;;
       --win-dir=*|--win-game-dir=*) win_game_dir="${arg#*=}" ;;
       --arch=*) arch="${arg#*=}" ;;
@@ -215,7 +216,7 @@ cmd_init() {
       --no-symlink) no_symlink=1 ;;
       *)
         echo "Error: unknown init option '$arg'." >&2
-        echo "Usage: glide-wine init [--media-dir=DIR] [--cdimg=PATH] [--patch-dir=DIR] [--win-dir=SUBDIR] [--arch=win32|win64] [--catalog=SLUG] [--wrapper=NAME] [--runner=NAME] [--force] [--no-symlink]" >&2
+        echo "Usage: glide-wine init [--media-dir=DIR] [--cdimg=PATH] [--install-cdimg=PATH] [--patch-dir=DIR] [--win-dir=SUBDIR] [--arch=win32|win64] [--catalog=SLUG] [--wrapper=NAME] [--runner=NAME] [--force] [--no-symlink]" >&2
         exit 1
         ;;
     esac
@@ -239,8 +240,8 @@ cmd_init() {
   fi
 
   local catalog_dir=""
-  if [[ -n "$catalog" && -n "$REPO_ROOT" ]]; then
-    catalog_dir="${REPO_ROOT}/docs/catalog/games/${catalog}"
+  if [[ -n "$catalog" ]]; then
+    catalog_dir="$(discover_catalog_dir "$catalog")"
   fi
 
   if [[ -n "$catalog_dir" && -f "${catalog_dir}/game.sh" ]]; then
@@ -253,6 +254,7 @@ cmd_init() {
 
   [[ -n "$media_dir" ]] && set_or_prepend_sh_var ./game.sh GAME_MEDIA_DIR "$media_dir"
   [[ -n "$cdimg" ]] && set_or_prepend_sh_var ./game.sh CDIMG "$cdimg"
+  [[ -n "$install_cdimg" ]] && set_or_prepend_sh_var ./game.sh INSTALL_CDIMG "$install_cdimg"
   [[ -n "$patch_dir" ]] && set_or_prepend_sh_var ./game.sh PATCH_DIR "$patch_dir"
   [[ -n "$win_game_dir" ]] && set_or_prepend_sh_var ./game.sh WIN_GAME_DIR "$win_game_dir"
   [[ -n "$arch" ]] && set_or_prepend_sh_var ./game.sh WINE_ARCH "$arch"
@@ -602,11 +604,19 @@ cmd_doctor() {
       print_check_row "INFO" "CDIMG" "(none)"
     fi
 
-    if [[ -n "${CDIMG_INSTALL:-}" ]]; then
-      if [[ -f "$CDIMG_INSTALL" || -d "$CDIMG_INSTALL" ]]; then
-        print_check_row "OK" "CDIMG_INSTALL" "$CDIMG_INSTALL"
+    local install_cd_label="" install_cd_val=""
+    if [[ -n "${INSTALL_CDIMG:-}" ]]; then
+      install_cd_label="INSTALL_CDIMG"
+      install_cd_val="$INSTALL_CDIMG"
+    elif [[ -n "${CDIMG_INSTALL:-}" ]]; then
+      install_cd_label="CDIMG_INSTALL"
+      install_cd_val="$CDIMG_INSTALL"
+    fi
+    if [[ -n "$install_cd_val" ]]; then
+      if [[ -f "$install_cd_val" || -d "$install_cd_val" ]]; then
+        print_check_row "OK" "$install_cd_label" "$install_cd_val"
       else
-        print_check_row "WARN" "CDIMG_INSTALL" "$CDIMG_INSTALL (missing)"
+        print_check_row "WARN" "$install_cd_label" "$install_cd_val (missing)"
         issues=$((issues + 1))
       fi
     fi
@@ -712,7 +722,7 @@ cmd_reg() {
       break
     fi
   done
-  if [[ -n "${CDIMG:-${CDIMG_INSTALL:-}}" ]] && (( ! OPT_NO_CD && ! has_drive_rule )); then
+  if [[ -n "${CDIMG:-${INSTALL_CDIMG:-${CDIMG_INSTALL:-}}}" ]] && (( ! OPT_NO_CD && ! has_drive_rule )); then
     reg_entries+=("HKLM\\Software\\Wine\\Drives|${drv}|REG_SZ|cdrom")
   fi
 

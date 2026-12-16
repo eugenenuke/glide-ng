@@ -7,20 +7,38 @@ capture_cli_env_overrides() {
   CLI_DEFAULT_PRESET="${DEFAULT_PRESET-}"
   CLI_GNG_LIBS="${GNG_LIBS-}"
   CLI_GNG_OVL_DIR="${GNG_OVL_DIR-}"
-  CLI_OG_LIBS="${OG_LIBS-${OGLIBS-}}"
+  CLI_OG_LIBS="${OG_LIBS-}"
   CLI_OG_OVL_DIR="${OG_OVL_DIR-}"
   CLI_HW_OVL_DIR="${HW_OVL_DIR-}"
   CLI_DOSBOX_SVN="${DOSBOX_SVN-}"
   CLI_DOSBOX_X="${DOSBOX_X-}"
-  CLI_DOSBOX_STAGING="${DOSBOX_STAGING-${DOSBOX_ST-}}"
+  CLI_DOSBOX_STAGING="${DOSBOX_STAGING-}"
   CLI_MEDIA_DIR="${MEDIA_DIR-}"
+  CLI_GLIDE_NG_REPO="${GLIDE_NG_REPO-}"
 }
 
 detect_repo_root() {
   local candidate
-  for candidate in "${TOOL_DIR}/../.." "${TOOL_DIR}/.."; do
-    if [[ -d "${candidate}/include/glide_ng" ]]; then
+  for candidate in "${GLIDE_NG_REPO:-}" "${TOOL_DIR}/../.." "${TOOL_DIR}/.."; do
+    if [[ -n "$candidate" && -d "${candidate}/include/glide_ng" ]]; then
       (cd -P "$candidate" && pwd)
+      return 0
+    fi
+  done
+  echo ""
+}
+
+discover_catalog_dir() {
+  local slug="${1:-}"
+  [[ -n "$slug" ]] || return 0
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  local cand
+  for cand in \
+    "${REPO_ROOT:+${REPO_ROOT}/docs/catalog/games/${slug}}" \
+    "${sys_prefix}/share/glide-ng/catalog/games/${slug}" \
+    "${sys_prefix}/share/glide-ng/catalog/${slug}"; do
+    if [[ -n "$cand" && -d "$cand" ]]; then
+      echo "$cand"
       return 0
     fi
   done
@@ -62,7 +80,8 @@ discover_first_ovl_dir() {
 }
 
 load_global_config() {
-  REPO_ROOT="$(detect_repo_root)"
+  GLIDE_NG_REPO=""
+  REPO_ROOT=""
   GNG_LIBS=""
   GNG_OVL_DIR=""
   OG_LIBS=""
@@ -89,15 +108,8 @@ load_global_config() {
     LAUNCHER_CONF_LOADED="$LAUNCHER_CONF"
   fi
 
-  # Reconcile legacy variable names (OGLIBS, DOSBOX_ST) after sourcing config files.
-  if [[ -z "${OG_LIBS:-}" && -n "${OGLIBS:-}" ]]; then
-    OG_LIBS="$OGLIBS"
-  fi
-  if [[ -z "${DOSBOX_STAGING:-}" && -n "${DOSBOX_ST:-}" ]]; then
-    DOSBOX_STAGING="$DOSBOX_ST"
-  fi
-
   # Re-apply env vars that were already set in the caller's environment.
+  [[ -n "$CLI_GLIDE_NG_REPO" ]] && GLIDE_NG_REPO="$CLI_GLIDE_NG_REPO"
   [[ -n "$CLI_GNG_LIBS" ]] && GNG_LIBS="$CLI_GNG_LIBS"
   [[ -n "$CLI_GNG_OVL_DIR" ]] && GNG_OVL_DIR="$CLI_GNG_OVL_DIR"
   [[ -n "$CLI_OG_LIBS" ]] && OG_LIBS="$CLI_OG_LIBS"
@@ -110,17 +122,31 @@ load_global_config() {
   [[ -n "$CLI_DEFAULT_MODE" ]] && DEFAULT_MODE="$CLI_DEFAULT_MODE"
   [[ -n "$CLI_DEFAULT_ADMIN_MODE" ]] && DEFAULT_ADMIN_MODE="$CLI_DEFAULT_ADMIN_MODE"
 
+  REPO_ROOT="$(detect_repo_root)"
+  [[ -z "$GLIDE_NG_REPO" && -n "$REPO_ROOT" ]] && GLIDE_NG_REPO="$REPO_ROOT"
+
   # Auto-discover only paths still unset after config/env overrides.
-  if [[ -n "$REPO_ROOT" ]]; then
-    [[ -z "$GNG_LIBS" ]] && GNG_LIBS="$(discover_first_lib_dir \
-      "${REPO_ROOT}/build_release/lib" \
-      "${REPO_ROOT}/build/lib")"
-    [[ -z "$GNG_OVL_DIR" ]] && GNG_OVL_DIR="$(discover_first_ovl_dir \
-      "${REPO_ROOT}/build_release/dos" \
-      "${REPO_ROOT}/build/dos" \
-      "${TOOL_DIR}/ovl/gng")"
-  elif [[ -z "$GNG_OVL_DIR" && -d "${TOOL_DIR}/ovl/gng" ]]; then
-    GNG_OVL_DIR="$(discover_first_ovl_dir "${TOOL_DIR}/ovl/gng")"
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  if [[ -z "$GNG_LIBS" ]]; then
+    local lib_candidates=()
+    if [[ -n "$REPO_ROOT" ]]; then
+      lib_candidates+=("${REPO_ROOT}/build_release/lib" "${REPO_ROOT}/build/lib")
+    fi
+    lib_candidates+=(
+      "${sys_prefix}/lib64"
+      "${sys_prefix}/lib"
+      "${sys_prefix}/lib/x86_64-linux-gnu"
+      "${sys_prefix}/lib/aarch64-linux-gnu"
+    )
+    GNG_LIBS="$(discover_first_lib_dir "${lib_candidates[@]}")"
+  fi
+  if [[ -z "$GNG_OVL_DIR" ]]; then
+    local ovl_candidates=()
+    if [[ -n "$REPO_ROOT" ]]; then
+      ovl_candidates+=("${REPO_ROOT}/build_release/dos" "${REPO_ROOT}/build/dos")
+    fi
+    ovl_candidates+=("${TOOL_DIR}/ovl/gng" "${sys_prefix}/share/glide-ng/dos")
+    GNG_OVL_DIR="$(discover_first_ovl_dir "${ovl_candidates[@]}")"
   fi
 
   [[ -z "$OG_OVL_DIR" && -d "${TOOL_DIR}/ovl/og" ]] && OG_OVL_DIR="$(discover_first_ovl_dir "${TOOL_DIR}/ovl/og")"

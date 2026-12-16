@@ -155,7 +155,7 @@ _glide_wine_detect_repo_root() {
       source "$conf" >/dev/null 2>&1 || true
     fi
     local cand
-    for cand in "$GLIDE_NG_REPO" "$(cd "$(dirname "$resolved")/../.." 2>/dev/null && pwd || true)" "${HOME}/src/glide-ng"; do
+    for cand in "$GLIDE_NG_REPO" "$(cd "$(dirname "$resolved")/../.." 2>/dev/null && pwd || true)"; do
       if [[ -n "$cand" && -d "${cand}/docs/catalog/games" ]]; then
         printf '%s\n' "$cand"
         exit 0
@@ -251,9 +251,17 @@ _glide_wine_complete() {
         vals="$(_glide_wine_extract_ini_presets "$cmd" | tr '\n' ' ')"
         ;;
       --catalog)
+        local cat_root=""
         if [[ -n "$repo_root" && -d "${repo_root}/docs/catalog/games" ]]; then
+          cat_root="${repo_root}/docs/catalog/games"
+        elif [[ -d "/usr/share/glide-ng/catalog/games" ]]; then
+          cat_root="/usr/share/glide-ng/catalog/games"
+        elif [[ -d "/usr/share/glide-ng/catalog" ]]; then
+          cat_root="/usr/share/glide-ng/catalog"
+        fi
+        if [[ -n "$cat_root" ]]; then
           local d
-          for d in "${repo_root}/docs/catalog/games"/*; do
+          for d in "${cat_root}"/*; do
             [[ -d "$d" ]] && vals+="${vals:+ }$(basename "$d")"
           done
         fi
@@ -262,7 +270,7 @@ _glide_wine_complete() {
         mapfile -t COMPREPLY < <(compgen -d -- "$eq_val")
         return 0
         ;;
-      --cdimg|--log-file)
+      --cdimg|--install-cdimg|--log-file)
         mapfile -t COMPREPLY < <(compgen -f -- "$eq_val")
         return 0
         ;;
@@ -326,7 +334,7 @@ _glide_wine_complete() {
   local actions="run shell sh cmd exec install patch setup conf reconfigure reg tricks winetricks winecfg regedit joy kill runners init doctor info"
   local wrappers
   wrappers="$(_glide_wine_list_wrappers | tr '\n' ' ') dgv"
-  local opts="--wrapper= --ddraw= --no-ddraw --d3d= --no-d3d --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
+  local opts="--wrapper= --ddraw= --no-ddraw --d3d= --no-d3d --runner= --list-runners --no-umu --arch= --prefix= --dll= --desktop --desktop= --gamescope --gamescope= --no-gamescope --winedebug= --no-cd --variant= --flavor= --flavour= --list-variants --preset= --ini= --config= --list-presets --gpu= --vk --vulkan --gl --gles --sw --software --backend= --exec --cd --no-patch --extract --media-dir= --game-media-dir= --cdimg= --install-cdimg= --patch-dir= --win-dir= --win-game-dir= --catalog= --force --no-symlink --game-dir= --debug --debug= --hud --hud= --perf --perf= --log --log= --log-file= --tag= --suffix= --console --trace= --snap= -w --windowed --uncap --msaa= --no-splash --card= --tmu-mem= --crt --crt= --dry-run --install-completion --enable-completion -h --help"
 
   if (( COMP_CWORD == 1 )); then
     if [[ "$cur" == -* ]]; then

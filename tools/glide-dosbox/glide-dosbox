@@ -56,7 +56,7 @@ scan_meta_flags() {
     fi
     case "$arg" in
       --) break ;;
-      -c|-conf|--conf|-C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config) expect_dosbox_val=1 ;;
+      -c|-conf|--conf|-C|--exec|--variant|--flavor|--flavour|--preset|--ini|--config|--wrapper) expect_dosbox_val=1 ;;
       -h|--help)
         usage
         exit 0
@@ -173,8 +173,13 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --wrapper)
-      echo "Error: use --wrapper=gng|og|hw." >&2
-      exit 1
+      shift
+      if [[ $# -eq 0 || -z "$1" || "$1" == -* ]]; then
+        echo "Error: use --wrapper=gng|og|hw (or --wrapper NAME)." >&2
+        exit 1
+      fi
+      OPT_WRAPPER="$1"
+      shift
       ;;
     --gpu=*)
       parse_gpu_val "${arg#*=}"

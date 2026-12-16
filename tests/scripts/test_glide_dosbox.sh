@@ -152,8 +152,18 @@ OUT="$("${STABLE_BIN}/glide-dosbox/glide-dosbox" --install-completion)"
 assert_file_exists "${XDG_DATA_HOME}/bash-completion/completions/glide-dosbox" "completion glide-dosbox"
 assert_file_exists "${XDG_DATA_HOME}/bash-completion/completions/run.sh" "completion run.sh"
 assert_file_exists "${XDG_DATA_HOME}/bash-completion/completions/launch.sh" "completion launch.sh"
-COMP_LINK="$(readlink "${XDG_DATA_HOME}/bash-completion/completions/run.sh")"
+COMP_LINK="$(readlink "${XDG_DATA_HOME}/bash-completion/completions/glide-dosbox")"
 assert_contains "$COMP_LINK" "${STABLE_BIN}/glide-dosbox/completions/glide-dosbox.bash" "completion symlink preserves stable dir"
+RUN_COMP_LINK="$(readlink "${XDG_DATA_HOME}/bash-completion/completions/run.sh")"
+assert_contains "$RUN_COMP_LINK" "run-sh-dispatcher.bash" "run.sh completion installs shared conflict-free dispatcher"
+OUT="$(bash -c '
+  set -euo pipefail
+  _sentinel_run_sh() { :; }
+  complete -F _sentinel_run_sh run.sh
+  source "'"${LAUNCHER_DIR}/completions/glide-dosbox.bash"'"
+  complete -p run.sh
+')"
+assert_contains "$OUT" "_sentinel_run_sh" "sourcing glide-dosbox.bash does not clobber existing run.sh completion"
 
 # 7. Comprehensive game fixture covering all modes, orthogonal overrides, GPU, debug, OVL warning.
 GAME_DIR="${TMP_ROOT}/test_game"
@@ -412,9 +422,9 @@ DOSBOX_X="${FAKE_BIN}/dosbox-x"
 DOSBOX_ST="${FAKE_BIN}/dosbox-staging"
 EOF
 OUT="$(GLIDE_DOSBOX_CONF="$LEGACY_CONF" "${GAME_DIR}/run.sh" og --dry-run 2>/dev/null)"
-assert_contains "$OUT" "LD_LIBRARY_PATH=${FAKE_OG_LIBS}" "legacy OGLIBS alias"
-OUT="$(GLIDE_DOSBOX_CONF="$LEGACY_CONF" "${GAME_DIR}/run.sh" st --dry-run 2>/dev/null)"
-assert_contains "$OUT" "${FAKE_BIN}/dosbox-staging" "legacy DOSBOX_ST alias"
+assert_not_contains "$OUT" "LD_LIBRARY_PATH=${FAKE_OG_LIBS}" "dropped legacy OGLIBS alias is ignored"
+OUT="$(GLIDE_DOSBOX_CONF="$LEGACY_CONF" PATH="/usr/bin:/bin" "${GAME_DIR}/run.sh" st --dry-run 2>/dev/null)"
+assert_not_contains "$OUT" "${FAKE_BIN}/dosbox-staging" "dropped legacy DOSBOX_ST alias is ignored"
 
 # 9. Runtime variants (DEFAULT_VARIANT, --variant/--flavor/--flavour, RUN_ENV_*, RUN_MODE_*, --list-variants, completion).
 VAR_GAME="${TMP_ROOT}/variant_game"
@@ -1058,6 +1068,48 @@ else
   pass
 fi
 grep -q -- '--install-cdimg' "${LAUNCHER_DIR}/completions/glide-dosbox.bash" || fail "completion missing --install-cdimg"
+pass
+
+# 14. Space-separated --wrapper <name>, GLIDE_NG_REPO override, and FHS fallback discovery.
+OUT="$("${GAME_DIR}/run.sh" --wrapper og --dry-run 2>/dev/null)"
+assert_contains "$OUT" "wrapper=og" "space-separated --wrapper og"
+assert_contains "$OUT" "LD_LIBRARY_PATH=${FAKE_OG_LIBS}" "space-separated --wrapper og uses OG_LIBS"
+if "${GAME_DIR}/run.sh" --wrapper --dry-run >/dev/null 2>&1; then
+  fail "bare --wrapper without value should fail"
+else
+  pass
+fi
+
+STANDALONE_DB="${TMP_ROOT}/standalone_glide_dosbox"
+cp -a "$LAUNCHER_DIR" "$STANDALONE_DB"
+FAKE_FHS="${TMP_ROOT}/fake_usr"
+mkdir -p \
+  "${FAKE_FHS}/lib" \
+  "${FAKE_FHS}/share/glide-ng/dos" \
+  "${FAKE_FHS}/share/glide-ng/catalog/games/fhs-game"
+: > "${FAKE_FHS}/lib/libglide2x.so"
+: > "${FAKE_FHS}/share/glide-ng/dos/GLIDE2X.OVL"
+cat > "${FAKE_FHS}/share/glide-ng/catalog/games/fhs-game/game.sh" <<'EOF'
+DOS_GAME_DIR="FHSGAME"
+RUN_CMD=("FHS.EXE")
+EOF
+printf '[general]\nbackend = vulkan\n' > "${FAKE_FHS}/share/glide-ng/catalog/games/fhs-game/glide-ng.ini"
+
+OUT="$(GLIDE_DOSBOX_CONF="${TMP_ROOT}/no_such.conf" GLIDE_NG_REPO="$REPO_ROOT" "${STANDALONE_DB}/glide-dosbox" doctor 2>&1)"
+assert_contains "$OUT" "Repo root     : ${REPO_ROOT}" "GLIDE_NG_REPO sets REPO_ROOT from standalone copy"
+
+OUT="$(GLIDE_DOSBOX_CONF="${TMP_ROOT}/no_such.conf" GLIDE_NG_REPO="" GLIDE_NG_SYS_PREFIX="$FAKE_FHS" "${STANDALONE_DB}/glide-dosbox" doctor 2>&1)"
+assert_contains "$OUT" "[OK  ] GNG_LIBS" "FHS fallback discovers GNG_LIBS"
+assert_contains "$OUT" "${FAKE_FHS}/lib" "FHS fallback resolves /usr/lib"
+assert_contains "$OUT" "[OK  ] GNG_OVL_DIR" "FHS fallback discovers GNG_OVL_DIR"
+assert_contains "$OUT" "${FAKE_FHS}/share/glide-ng/dos" "FHS fallback resolves /usr/share/glide-ng/dos"
+
+FHS_INIT_GAME="${TMP_ROOT}/fhs_init_game"
+GLIDE_DOSBOX_CONF="${TMP_ROOT}/no_such.conf" GLIDE_NG_REPO="" GLIDE_NG_SYS_PREFIX="$FAKE_FHS" \
+  "${STANDALONE_DB}/glide-dosbox" init --game-dir="$FHS_INIT_GAME" --catalog=fhs-game >/dev/null
+assert_file_exists "${FHS_INIT_GAME}/game.sh" "FHS catalog init creates game.sh"
+assert_file_exists "${FHS_INIT_GAME}/glide-ng.ini" "FHS catalog init copies glide-ng.ini"
+grep -qF 'DOS_GAME_DIR="FHSGAME"' "${FHS_INIT_GAME}/game.sh" || fail "FHS catalog init did not copy catalog game.sh"
 pass
 
 if (( FAIL_COUNT > 0 )); then

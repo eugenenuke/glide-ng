@@ -11,7 +11,7 @@ Key capabilities:
 - **Orthogonal DirectDraw & Direct3D layering:** Pairs an independent DirectDraw wrapper (`cnc-ddraw`, `dgvoodoo`, `dxwrapper`, `ddrawcompat`, or Wine `builtin`) via `--ddraw=<name>` for 2D menus/FMVs, or a Vulkan Direct3D translator (`dxvk[@ver]`, `d7vk[@ver]`, or Wine `builtin` WineD3D) via `--d3d=<name>` for Direct3D baselines and hybrid titles.
 - **Multi-runner support:** Discovers system Wine, Lutris Wine/GE-Proton runners (`wine-ge-8-26`, etc.), and Steam Proton (invoked via `umu-run` or directly via `--no-umu`).
 - **Declarative per-game lifecycle:** Drives prefix creation, `REG_KEYS` (auto-mirrored to `Wow6432Node` on `win64`), `WINETRICKS_VERBS`, `install`, `patch`, `BINARY_PATCHES` (`scripts/apply_catalog_patch.py`), `setup`, `shell`, and `doctor` from a single `game.sh`.
-- **Media & display integration:** Handles CDEmu mixed-mode and pure Redbook Audio CDs (`CDIMG`, `CDIMG_INSTALL`), `gamescope` microcompositor framing, Wine virtual desktops, CPU affinity (`CPU_AFFINITY`), and automatic bridging of the Linux global user INI (`~/.config/glide-ng/glide-ng.ini`).
+- **Media & display integration:** Handles CDEmu mixed-mode and pure Redbook Audio CDs (`CDIMG`, `INSTALL_CDIMG` / `CDIMG_INSTALL`), `gamescope` microcompositor framing, Wine virtual desktops, CPU affinity (`CPU_AFFINITY`), and automatic bridging of the Linux global user INI (`~/.config/glide-ng/glide-ng.ini`).
 
 ---
 
@@ -78,7 +78,7 @@ glide-wine init --game-dir=/path/to/my-game --cdimg=/path/to/disc.cue --win-dir=
 | Action | Behavior |
 | :--- | :--- |
 | `run` *(default)* | Mounts `CDIMG` (if configured), runs `pre_run()`, launches `RUN_CMD` with active wrapper/preset/Gamescope/affinity. |
-| `install` | Creates the Wine prefix if missing, installs `WINETRICKS_VERBS`, applies `REG_KEYS`/`REG_FILES`, mounts `CDIMG_INSTALL` (fallback `CDIMG`), runs `INST_CMD` and `post_install()`, then chains `patch` unless `--no-patch` is passed. |
+| `install` | Creates the Wine prefix if missing, installs `WINETRICKS_VERBS`, applies `REG_KEYS`/`REG_FILES`, mounts `INSTALL_CDIMG` (alias `CDIMG_INSTALL`, fallback `CDIMG`), runs `INST_CMD` and `post_install()`, then chains `patch` unless `--no-patch` is passed. |
 | `patch` | Runs `pre_patch()`, `PATCH_CMD`, `post_patch()`, and applies any declared `BINARY_PATCHES` via `scripts/apply_catalog_patch.py`. |
 | `setup` (`conf`, `reconfigure`) | Runs `CONF_CMD` inside the prefix (e.g., `olcfg.exe`, `3DSetup.exe`). |
 | `reg` | Applies `REG_KEYS` and `REG_FILES` (`--dry-run` previews generated `.reg` content). |
@@ -207,7 +207,7 @@ GAMESCOPE_ARGS=("-F" "linear" "--force-grab-cursor")
 CPU_AFFINITY="0"
 
 CDIMG="${GAME_MEDIA_DIR}/disc2.cue"           # gameplay disc (supports pure Redbook Audio CDs)
-CDIMG_INSTALL="${GAME_MEDIA_DIR}/disc1.cue"   # optional install-only data disc
+INSTALL_CDIMG="${GAME_MEDIA_DIR}/disc1.cue"   # optional install-only data disc (CDIMG_INSTALL also accepted)
 CD_METHOD="auto"                              # auto | cdemu | audio | none
 PATCH_DIR="${GAME_MEDIA_DIR}/patches"
 BINARY_PATCHES=("my-game/fix-name")

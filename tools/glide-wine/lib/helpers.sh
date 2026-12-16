@@ -732,6 +732,11 @@ find_catalog_patch_tool() {
     printf '%s\n' "${root}/scripts/apply_catalog_patch.py"
     return 0
   fi
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  if [[ -f "${sys_prefix}/share/glide-ng/scripts/apply_catalog_patch.py" ]]; then
+    printf '%s\n' "${sys_prefix}/share/glide-ng/scripts/apply_catalog_patch.py"
+    return 0
+  fi
   return 1
 }
 
@@ -747,16 +752,22 @@ resolve_catalog_patch_spec() {
   fi
 
   local root="${REPO_ROOT:-${GLIDE_NG_REPO:-}}"
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
   local clean="${spec_ref%.json}"
-  if [[ -n "$root" && "$clean" == */* && "$clean" != /* ]]; then
+  if [[ "$clean" == */* && "$clean" != /* ]]; then
     local slug="${clean%%/*}"
     local name="${clean#*/}"
     if [[ -n "$slug" && -n "$name" && "$name" != */* && "$slug" != "." && "$slug" != ".." && "$name" != "." && "$name" != ".." ]]; then
-      local candidate="${root}/docs/catalog/games/${slug}/patches/${name}.json"
-      if [[ -f "$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
+      local candidate
+      for candidate in \
+        "${root:+${root}/docs/catalog/games/${slug}/patches/${name}.json}" \
+        "${sys_prefix}/share/glide-ng/catalog/games/${slug}/patches/${name}.json" \
+        "${sys_prefix}/share/glide-ng/catalog/${slug}/patches/${name}.json"; do
+        if [[ -n "$candidate" && -f "$candidate" ]]; then
+          printf '%s\n' "$candidate"
+          return 0
+        fi
+      done
     fi
   fi
   return 1

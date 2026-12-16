@@ -118,18 +118,36 @@ resolve_completion_target() {
   echo "${TOOL_DIR}/completions/glide-dosbox.bash"
 }
 
+resolve_run_sh_dispatcher() {
+  local target="${1:-}"
+  local target_dir=""
+  [[ -n "$target" ]] && target_dir="$(dirname "$target")"
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  local cand
+  for cand in \
+    "${target_dir:+${target_dir}/run-sh-dispatcher.bash}" \
+    "${TOOL_DIR}/../glide-wine/completions/run-sh-dispatcher.bash" \
+    "${sys_prefix}/share/glide-ng/completions/run-sh-dispatcher.bash"; do
+    if [[ -n "$cand" && -f "$cand" ]]; then
+      echo "$cand"
+      return 0
+    fi
+  done
+  echo "$target"
+}
+
 install_completion() {
   local comp_dir="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
-  local target
+  local target dispatcher
   target="$(resolve_completion_target)"
+  dispatcher="$(resolve_run_sh_dispatcher "$target")"
   mkdir -p "$comp_dir"
-  local name
-  for name in glide-dosbox run.sh launch.sh; do
-    ln -sf "$target" "${comp_dir}/${name}"
-  done
+  ln -sf "$target" "${comp_dir}/glide-dosbox"
+  ln -sf "$dispatcher" "${comp_dir}/run.sh"
+  ln -sf "$target" "${comp_dir}/launch.sh"
   echo "Installed Bash completion symlinks in ${comp_dir}:"
   echo "  glide-dosbox -> ${target}"
-  echo "  run.sh       -> ${target}"
+  echo "  run.sh       -> ${dispatcher}"
   echo "  launch.sh    -> ${target}"
   echo "Activates automatically via bash-completion (open a new shell or re-source completion)."
 }
@@ -226,8 +244,8 @@ cmd_init() {
   fi
 
   local catalog_dir=""
-  if [[ -n "$catalog" && -n "$REPO_ROOT" ]]; then
-    catalog_dir="${REPO_ROOT}/docs/catalog/games/${catalog}"
+  if [[ -n "$catalog" ]]; then
+    catalog_dir="$(discover_catalog_dir "$catalog")"
   fi
 
   if [[ -n "$catalog_dir" && -f "${catalog_dir}/game.sh" ]]; then

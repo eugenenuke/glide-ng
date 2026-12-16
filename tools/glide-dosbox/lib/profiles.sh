@@ -141,27 +141,27 @@ resolve_runtime_profile() {
       BIN="$DOSBOX_SVN"
       BASE_CONF="${TOOL_DIR}/configs/dosbox-svn.conf"
       OVL_DIR="$GNG_OVL_DIR"
-      [[ -n "$GNG_LIBS" ]] && WRAPPER_ENV=(LD_LIBRARY_PATH="${GNG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+      [[ -n "$GNG_LIBS" ]] && WRAPPER_ENV=(LD_LIBRARY_PATH="${GNG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}") || true
       ;;
     svn:og)
       BIN="$DOSBOX_SVN"
       BASE_CONF="${TOOL_DIR}/configs/dosbox-svn-og.conf"
       OVL_DIR="${OG_OVL_DIR:-$GNG_OVL_DIR}"
-      [[ -n "$OG_LIBS" ]] && WRAPPER_ENV=(LD_LIBRARY_PATH="${OG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+      [[ -n "$OG_LIBS" ]] && WRAPPER_ENV=(LD_LIBRARY_PATH="${OG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}") || true
       ;;
     dbx:gng)
       BIN="$DOSBOX_X"
       BASE_CONF="${TOOL_DIR}/configs/dosbox-x.conf"
       OVL_DIR="$GNG_OVL_DIR"
       WRAPPER_ENV=(SDL_VIDEODRIVER="${DBX_SDL_VIDEODRIVER:-x11}")
-      [[ -n "$GNG_LIBS" ]] && WRAPPER_ENV+=(LD_LIBRARY_PATH="${GNG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+      [[ -n "$GNG_LIBS" ]] && WRAPPER_ENV+=(LD_LIBRARY_PATH="${GNG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}") || true
       ;;
     dbx:og)
       BIN="$DOSBOX_X"
       BASE_CONF="${TOOL_DIR}/configs/dosbox-x-og.conf"
       OVL_DIR="${OG_OVL_DIR:-$GNG_OVL_DIR}"
       WRAPPER_ENV=(SDL_VIDEODRIVER="${DBX_SDL_VIDEODRIVER:-x11}")
-      [[ -n "$OG_LIBS" ]] && WRAPPER_ENV+=(LD_LIBRARY_PATH="${OG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+      [[ -n "$OG_LIBS" ]] && WRAPPER_ENV+=(LD_LIBRARY_PATH="${OG_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}") || true
       ;;
     dbx:hw)
       BIN="$DOSBOX_X"

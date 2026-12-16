@@ -53,9 +53,26 @@ capture_cli_env_overrides() {
 
 detect_repo_root() {
   local candidate
-  for candidate in "${GLIDE_NG_REPO:-}" "${TOOL_DIR}/../.." "${TOOL_DIR}/.." "${HOME}/src/glide-ng"; do
+  for candidate in "${GLIDE_NG_REPO:-}" "${TOOL_DIR}/../.." "${TOOL_DIR}/.."; do
     if [[ -n "$candidate" && -d "${candidate}/include/glide_ng" ]]; then
       (cd -P "$candidate" && pwd)
+      return 0
+    fi
+  done
+  echo ""
+}
+
+discover_catalog_dir() {
+  local slug="${1:-}"
+  [[ -n "$slug" ]] || return 0
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  local cand
+  for cand in \
+    "${REPO_ROOT:+${REPO_ROOT}/docs/catalog/games/${slug}}" \
+    "${sys_prefix}/share/glide-ng/catalog/games/${slug}" \
+    "${sys_prefix}/share/glide-ng/catalog/${slug}"; do
+    if [[ -n "$cand" && -d "$cand" ]]; then
+      echo "$cand"
       return 0
     fi
   done
@@ -188,10 +205,14 @@ load_global_config() {
   REPO_ROOT="$(detect_repo_root)"
   [[ -z "$GLIDE_NG_REPO" && -n "$REPO_ROOT" ]] && GLIDE_NG_REPO="$REPO_ROOT"
 
-  if [[ -z "$GNG_WIN32_DIR" && -n "$REPO_ROOT" ]]; then
-    GNG_WIN32_DIR="$(discover_first_win32_glide_dir \
-      "${REPO_ROOT}/build_release/win32/bin" \
-      "${REPO_ROOT}/build/win32/bin")"
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  if [[ -z "$GNG_WIN32_DIR" ]]; then
+    local win32_candidates=()
+    if [[ -n "$REPO_ROOT" ]]; then
+      win32_candidates+=("${REPO_ROOT}/build_release/win32/bin" "${REPO_ROOT}/build/win32/bin")
+    fi
+    win32_candidates+=("${sys_prefix}/share/glide-ng/win32")
+    GNG_WIN32_DIR="$(discover_first_win32_glide_dir "${win32_candidates[@]}")"
   fi
 
   if [[ -z "$DGVOODOO_NAPALM_DIR" && -n "$DGVOODOO_DIR" && -d "${DGVOODOO_DIR}/Napalm" ]]; then
@@ -280,6 +301,7 @@ reset_game_vars() {
   WINE_ARCH=""
   WIN_GAME_DIR=""
   CDIMG=""
+  INSTALL_CDIMG=""
   CDIMG_INSTALL=""
   CD_METHOD="auto"
   PATCH_DIR=""

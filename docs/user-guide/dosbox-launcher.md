@@ -49,15 +49,13 @@ When `~/.config/glide-ng/dosbox-launcher.conf` is omitted or leaves variables co
 
 Settings resolve in ascending precedence:
 
-1. Auto-discovered repository / `$PATH` defaults
+1. Auto-discovered repository (`GLIDE_NG_REPO` / script tree), FHS system paths (`/usr/lib*`, `/usr/share/glide-ng/{dos,catalog,scripts}`), and `$PATH` defaults
 2. Optional sibling `common.sh` (if present beside the launcher)
 3. `${GLIDE_DOSBOX_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/glide-ng/dosbox-launcher.conf}`
 4. Caller environment variables (such as `DEFAULT_MODE=dbx`, `GNG_LIBS=...`, `OG_LIBS=...`, `DOSBOX_X=...`)
 5. Per-game `./game.sh` (`CDIMG`, `PATCH_DIR`, `*_CMD`, `GAME_ENV`, `DEFAULT_MODE`, `DEFAULT_ADMIN_MODE`; shell `DEFAULT_MODE` / `DEFAULT_ADMIN_MODE` still overrides `./game.sh`)
 6. Per-game `./glide-ng.ini` and optional `./dosbox-override.conf`
 7. CLI options passed on the `glide-dosbox` / `./run.sh` command line
-
-> Legacy variable names `OGLIBS` (alias for `OG_LIBS`) and `DOSBOX_ST` (alias for `DOSBOX_STAGING`) remain supported in host config files and environment overrides.
 
 ---
 

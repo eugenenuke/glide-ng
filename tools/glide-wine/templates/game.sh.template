@@ -24,7 +24,7 @@ RUN_CMD=("GAME.EXE")
 # WINE_PREFIX defaults to $GAME_DIR; WINE_ARCH applies only to new prefixes
 # WINE_ARCH="win32"
 # CDIMG="${GAME_MEDIA_DIR}/MyGame.cue"
-# CDIMG_INSTALL="${GAME_MEDIA_DIR}/MyGame_CD1.cue"  # Optional install-only data disc (when CDIMG is Audio CD2)
+# INSTALL_CDIMG="${GAME_MEDIA_DIR}/MyGame_CD1.cue"  # Optional install-only data disc (CDIMG_INSTALL also accepted)
 # CD_METHOD="auto"                     # auto | cdemu | audio | none
 # PATCH_DIR="${GAME_MEDIA_DIR}/patches"
 # PATCH_ARCHIVE="${GAME_MEDIA_DIR}/patch.zip"

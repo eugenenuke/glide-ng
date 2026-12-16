@@ -130,7 +130,13 @@ extract_iso() {
   fi
 
   local lower="${src,,}"
-  local dos_diag="${REPO_ROOT:+${REPO_ROOT}/scripts/dos_diag.py}"
+  local sys_prefix="${GLIDE_NG_SYS_PREFIX:-/usr}"
+  local dos_diag=""
+  if [[ -n "${REPO_ROOT:-}" && -f "${REPO_ROOT}/scripts/dos_diag.py" ]]; then
+    dos_diag="${REPO_ROOT}/scripts/dos_diag.py"
+  elif [[ -f "${sys_prefix}/share/glide-ng/scripts/dos_diag.py" ]]; then
+    dos_diag="${sys_prefix}/share/glide-ng/scripts/dos_diag.py"
+  fi
 
   if [[ "$lower" == *.iso ]] && command -v 7z >/dev/null 2>&1; then
     local z_out=""

@@ -711,6 +711,28 @@ assert_contains "doctor OK for CDIMG" "$OUT" "[OK  ] CDIMG"
 assert_contains "doctor OK for CDIMG_INSTALL" "$OUT" "[OK  ] CDIMG_INSTALL"
 mv "${MOCK_ROOT}/game/game.sh.bak_cd" "${MOCK_ROOT}/game/game.sh"
 
+# Canonical INSTALL_CDIMG + init --install-cdimg=PATH tests
+cp "${MOCK_ROOT}/game/game.sh" "${MOCK_ROOT}/game/game.sh.bak_icd"
+cat >> "${MOCK_ROOT}/game/game.sh" <<'EOF'
+CDIMG="${MEDIA_DIR}/MultiDisc/cd2.cue"
+INSTALL_CDIMG="${MEDIA_DIR}/MultiDisc/cd1.cue"
+EOF
+OUT="$(run_mock install --dry-run 2>&1)"
+assert_contains "install --dry-run uses INSTALL_CDIMG" "$OUT" "CDIMG=${MOCK_ROOT}/media/MultiDisc/cd1.cue (cdemu dev 0 -> D:)"
+OUT="$(run_mock doctor 2>&1)"
+assert_contains "doctor OK for INSTALL_CDIMG" "$OUT" "[OK  ] INSTALL_CDIMG"
+mv "${MOCK_ROOT}/game/game.sh.bak_icd" "${MOCK_ROOT}/game/game.sh"
+
+INIT_ICD_DIR="${TMP_ROOT}/init-install-cdimg"
+OUT="$(GLIDE_WINE_CONF="${MOCK_ROOT}/wine-launcher.conf" "${GLIDE_WINE}" init --game-dir="${INIT_ICD_DIR}" --cdimg="${MOCK_ROOT}/media/MultiDisc/cd2.cue" --install-cdimg="${MOCK_ROOT}/media/MultiDisc/cd1.cue" 2>&1)"
+if grep -qF "INSTALL_CDIMG=\"${MOCK_ROOT}/media/MultiDisc/cd1.cue\"" "${INIT_ICD_DIR}/game.sh"; then
+  echo "  [PASS] init --install-cdimg writes INSTALL_CDIMG"
+  PASS=$((PASS + 1))
+else
+  echo "  [FAIL] init --install-cdimg did not write INSTALL_CDIMG"
+  FAIL=$((FAIL + 1))
+fi
+
 echo ""
 echo "=== 3. Conflict-free ./run.sh Bash completion dispatcher test ==="
 MOCK_DOSBOX_DIR="${TMP_ROOT}/dosbox-game"
@@ -838,6 +860,52 @@ OUT="$(DGVOODOO_VERSIONS_DIR="" DGVOODOO_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo
 assert_contains "DGVOODOO_DIR with versioned subdirs auto-promotes for @version" "$OUT" 'dgv\\2.63'
 OUT="$(DGVOODOO_VERSIONS_DIR="" DGVOODOO_DIR="${VER_ROOT}/dgv" run_mock dgvoodoo@fakever 2>&1 || true)"
 assert_contains "DGVOODOO_DIR auto-promotion error points to DGVOODOO_DIR" "$OUT" "not found in ${VER_ROOT}/dgv"
+
+echo ""
+echo "=== 5. FHS system path fallback & no hardcoded ~/src/glide-ng ==="
+STANDALONE_WINE="${TMP_ROOT}/standalone_glide_wine"
+cp -a "$TOOL_DIR" "$STANDALONE_WINE"
+FAKE_HOME="${TMP_ROOT}/fake_home"
+mkdir -p "${FAKE_HOME}/src/glide-ng/include/glide_ng"
+FAKE_FHS_WINE="${TMP_ROOT}/fake_usr_wine"
+mkdir -p \
+  "${FAKE_FHS_WINE}/share/glide-ng/win32" \
+  "${FAKE_FHS_WINE}/share/glide-ng/catalog/games/fhs-win/patches" \
+  "${FAKE_FHS_WINE}/share/glide-ng/scripts"
+: > "${FAKE_FHS_WINE}/share/glide-ng/win32/glide2x.dll"
+cat > "${FAKE_FHS_WINE}/share/glide-ng/catalog/games/fhs-win/game.sh" <<'EOF'
+WIN_GAME_DIR="FHSWIN"
+RUN_CMD=("GAME.EXE")
+EOF
+printf '[general]\nbackend = vulkan\n' > "${FAKE_FHS_WINE}/share/glide-ng/catalog/games/fhs-win/glide-ng.ini"
+printf '{}\n' > "${FAKE_FHS_WINE}/share/glide-ng/catalog/games/fhs-win/patches/fix.json"
+printf '#!/usr/bin/env python3\n' > "${FAKE_FHS_WINE}/share/glide-ng/scripts/apply_catalog_patch.py"
+
+OUT="$(HOME="$FAKE_HOME" GLIDE_WINE_CONF="${TMP_ROOT}/no_such.conf" GLIDE_NG_REPO="" GLIDE_NG_SYS_PREFIX="$FAKE_FHS_WINE" "${STANDALONE_WINE}/glide-wine" doctor 2>&1)"
+assert_not_contains "detect_repo_root ignores hardcoded ~/src/glide-ng" "$OUT" "${FAKE_HOME}/src/glide-ng"
+assert_contains "FHS fallback discovers GNG_WIN32_DIR" "$OUT" "${FAKE_FHS_WINE}/share/glide-ng/win32"
+
+FHS_WINE_INIT="${TMP_ROOT}/fhs_wine_init"
+HOME="$FAKE_HOME" GLIDE_WINE_CONF="${TMP_ROOT}/no_such.conf" GLIDE_NG_REPO="" GLIDE_NG_SYS_PREFIX="$FAKE_FHS_WINE" \
+  "${STANDALONE_WINE}/glide-wine" init --game-dir="$FHS_WINE_INIT" --catalog=fhs-win >/dev/null
+if [[ -f "${FHS_WINE_INIT}/glide-ng.ini" ]] && grep -qF 'WIN_GAME_DIR="FHSWIN"' "${FHS_WINE_INIT}/game.sh"; then
+  echo "  [PASS] FHS catalog init copies game.sh and glide-ng.ini"
+  PASS=$((PASS + 1))
+else
+  echo "  [FAIL] FHS catalog init failed"
+  FAIL=$((FAIL + 1))
+fi
+
+FHS_PATCH_OUT="$(
+  source "${STANDALONE_WINE}/lib/helpers.sh"
+  REPO_ROOT=""
+  GLIDE_NG_REPO=""
+  GLIDE_NG_SYS_PREFIX="$FAKE_FHS_WINE"
+  printf 'TOOL=%s\n' "$(find_catalog_patch_tool)"
+  printf 'SPEC=%s\n' "$(resolve_catalog_patch_spec fhs-win/fix)"
+)"
+assert_contains "FHS fallback finds apply_catalog_patch.py" "$FHS_PATCH_OUT" "TOOL=${FAKE_FHS_WINE}/share/glide-ng/scripts/apply_catalog_patch.py"
+assert_contains "FHS fallback resolves catalog patch spec" "$FHS_PATCH_OUT" "SPEC=${FAKE_FHS_WINE}/share/glide-ng/catalog/games/fhs-win/patches/fix.json"
 
 echo ""
 echo "Summary: ${PASS} passed, ${FAIL} failed."
