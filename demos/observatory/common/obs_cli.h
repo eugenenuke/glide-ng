@@ -138,17 +138,29 @@ static inline void obs_input_end(void) {
   gtool_console_end();
 }
 
+/* Request Voodoo5 (VSA-100) card profile by default for Glide 3.x VSA-100
+ * showcase demos, without overriding an explicit user GLIDE_NG_CARD_MODEL. */
+static inline void obs_request_vsa100_default(void) {
+#if defined(_WIN32)
+  if (getenv("GLIDE_NG_CARD_MODEL") == NULL) {
+    _putenv("GLIDE_NG_CARD_MODEL=Voodoo5");
+  }
+#elif defined(__unix__) && !defined(__APPLE__)
+  setenv("GLIDE_NG_CARD_MODEL", "Voodoo5", 0);
+#endif
+}
+
 static inline int obs_poll_key(void) {
 #if defined(__unix__) && !defined(__APPLE__) && defined(OBS_USE_SDL2)
   if (SDL_WasInit(SDL_INIT_VIDEO) != 0) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
       if (ev.type == SDL_QUIT) {
-        return 27;
+        return 'q';
       }
       if (ev.type == SDL_WINDOWEVENT &&
           ev.window.event == SDL_WINDOWEVENT_CLOSE) {
-        return 27;
+        return 'q';
       }
       if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
         SDL_Keycode sym = ev.key.keysym.sym;
@@ -168,7 +180,7 @@ static inline int obs_poll_key(void) {
     MSG msg;
     while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
-        return 27;
+        return 'q';
       }
       if (msg.message == WM_KEYDOWN && ((msg.lParam & (1L << 30)) == 0)) {
         WPARAM vk = msg.wParam;

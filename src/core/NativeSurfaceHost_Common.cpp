@@ -763,6 +763,13 @@ void NativeSurfaceHost::PollEvents(bool force) {
     if (ev.window.windowID == m_sdlWindowId &&
         ev.window.event == SDL_WINDOWEVENT_CLOSE) {
       m_quitRequested = true;
+      // Re-publish SDL_QUIT so standalone SDL2-aware apps (e.g. demos)
+      // polling SDL_PollEvent() also observe the window-close button click.
+      if (SDL_PeepEvents(&ev, 1, SDL_PEEKEVENT, SDL_QUIT, SDL_QUIT) == 0) {
+        SDL_Event quitEv{};
+        quitEv.type = SDL_QUIT;
+        SDL_PushEvent(&quitEv);
+      }
     }
   }
 #endif

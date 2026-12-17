@@ -120,6 +120,7 @@ static inline int gtool_check_clock_drift(double virt_s,
 #  include <conio.h>
 #  include <windows.h>
 #else
+#  include <signal.h>
 #  include <sys/select.h>
 #  include <termios.h>
 #  include <time.h>
@@ -319,7 +320,24 @@ static inline void gtool_wait_keypress(void) {
 }
 #else
 static struct termios gtool_saved_termios;
-static int gtool_termios_active = 0;
+static volatile sig_atomic_t gtool_termios_active = 0;
+static int gtool_atexit_registered = 0;
+
+static void gtool_console_end(void) {
+  if (gtool_termios_active) {
+    tcsetattr(STDIN_FILENO, TCSANOW, &gtool_saved_termios);
+    gtool_termios_active = 0;
+  }
+}
+
+static void gtool_console_sig_handler(int sig) {
+  if (gtool_termios_active) {
+    tcsetattr(STDIN_FILENO, TCSANOW, &gtool_saved_termios);
+    gtool_termios_active = 0;
+  }
+  signal(sig, SIG_DFL);
+  raise(sig);
+}
 
 static inline void gtool_console_begin(void) {
   struct termios raw;
@@ -331,14 +349,13 @@ static inline void gtool_console_begin(void) {
     raw.c_cc[VTIME] = 0;
     if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0) {
       gtool_termios_active = 1;
+      if (!gtool_atexit_registered) {
+        atexit(gtool_console_end);
+        signal(SIGINT, gtool_console_sig_handler);
+        signal(SIGTERM, gtool_console_sig_handler);
+        gtool_atexit_registered = 1;
+      }
     }
-  }
-}
-
-static inline void gtool_console_end(void) {
-  if (gtool_termios_active) {
-    tcsetattr(STDIN_FILENO, TCSANOW, &gtool_saved_termios);
-    gtool_termios_active = 0;
   }
 }
 
