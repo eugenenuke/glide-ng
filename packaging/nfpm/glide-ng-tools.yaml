@@ -1,0 +1,28 @@
+name: "glide-ng-tools"
+arch: "${ARCH:-amd64}"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "utils"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  Diagnostic, benchmark, conformance, and demo tools for glide-ng
+  Includes native Linux Glide 2.11 / 2.x / 3.x CLI utilities (glide*_info,
+  glide*_bench, glide*_envtest, glide*_conformance, glide*_cube, glide*_gears)
+  and interactive showcase demos under /usr/libexec/glide-ng/demos.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+overrides:
+  deb:
+    depends:
+      - "glide-ng-libs (>= ${VERSION})"
+  rpm:
+    depends:
+      - "glide-ng-libs >= ${VERSION}"
+
+contents:
+  - src: "${STAGE_DIR}/tools/usr"
+    dst: "/usr"
+    type: tree

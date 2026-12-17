@@ -1,0 +1,100 @@
+# Maintainer: Evgenii Ianiuk <eugenenuke@gmail.com>
+# Source split package for glide-ng (builds native Linux libs, tools, demos & launchers).
+# For all 6 packages including prebuilt DOS/32 GLIDE2X.OVL and Win32/Wine DLLs
+# without cross-compilers, see packaging/arch/glide-ng-bin/PKGBUILD.
+
+pkgbase=glide-ng
+pkgname=(
+  'glide-ng-libs'
+  'glide-ng-tools'
+  'glide-ng-launchers'
+  'glide-ng'
+)
+pkgver=0.9.6
+pkgrel=1
+arch=('x86_64')
+url='https://github.com/eugenenuke/glide-ng'
+license=('GPL-3.0-or-later')
+makedepends=(
+  'cmake'
+  'ninja'
+  'glslang'
+  'python'
+  'pkgconf'
+  'vulkan-headers'
+  'vulkan-icd-loader'
+  'mesa'
+  'sdl2'
+  'libx11'
+  'libxext'
+  'wayland'
+)
+checkdepends=('catch2')
+source=("${pkgbase}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "${pkgbase}-${pkgver}" -B build \
+    -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DGLIDE_BUILD_WIN32=OFF \
+    -DGLIDE_STRICT_WARNINGS=ON
+  cmake --build build
+}
+
+check() {
+  GLIDE_NG_HEADLESS=1 GLIDE_NG_BACKEND=software \
+    ctest --test-dir build --output-on-failure -j2
+}
+
+package_glide-ng-libs() {
+  pkgdesc='Modern 3dfx Glide 2.11 / 2.x / 3.x shared libraries (Vulkan, OpenGL ES, Software)'
+  depends=(
+    'vulkan-icd-loader'
+    'sdl2'
+    'mesa'
+    'gcc-libs'
+    'libx11'
+    'libxext'
+    'wayland'
+  )
+
+  DESTDIR="${pkgdir}" cmake --install build --prefix /usr --component libs
+}
+
+package_glide-ng-tools() {
+  pkgdesc='Diagnostic, benchmark, conformance, and showcase demo tools for glide-ng'
+  depends=("glide-ng-libs=${pkgver}-${pkgrel}")
+
+  DESTDIR="${pkgdir}" cmake --install build --prefix /usr --component tools
+  DESTDIR="${pkgdir}" cmake --install build --prefix /usr --component demos
+}
+
+package_glide-ng-launchers() {
+  pkgdesc='DOSBox and Wine/Proton launchers, game catalog, and shell completions for glide-ng'
+  arch=('any')
+  depends=('bash' 'python')
+  optdepends=(
+    'glide-ng-libs: native Linux Glide libraries for DOSBox'
+    'glide-ng-dos: clean-room DOS/32 GLIDE2X.OVL overlay'
+    'glide-ng-win32: 32-bit Win32/Wine/Proton Glide DLLs'
+    'dosbox-x: recommended DOS emulator with Glide pass-through'
+    'wine: Windows compatibility layer for Win32 Glide titles'
+  )
+
+  DESTDIR="${pkgdir}" cmake --install build --prefix /usr --component launchers
+}
+
+package_glide-ng() {
+  pkgdesc='Modern 3dfx Glide 2.11 / 2.x / 3.x wrapper suite (meta-package)'
+  depends=(
+    "glide-ng-libs=${pkgver}-${pkgrel}"
+    "glide-ng-tools=${pkgver}-${pkgrel}"
+    "glide-ng-launchers=${pkgver}-${pkgrel}"
+  )
+  optdepends=(
+    'glide-ng-dos: clean-room DOS/32 GLIDE2X.OVL overlay and tools'
+    'glide-ng-win32: 32-bit Win32/Wine/Proton Glide DLLs and tools'
+  )
+}

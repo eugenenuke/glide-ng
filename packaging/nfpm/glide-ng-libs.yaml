@@ -1,0 +1,46 @@
+name: "glide-ng-libs"
+arch: "${ARCH:-amd64}"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "libs"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  Modern 3dfx Glide 2.11 / 2.x / 3.x shared libraries (Vulkan, OpenGL ES, Software)
+  Drop-in Linux shared libraries (libglide.so, libglide2x.so, libglide3x.so)
+  with Vulkan, OpenGL ES 3.2, and SIMD CPU reference backends for native Linux
+  applications and DOSBox Glide pass-through.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+overrides:
+  deb:
+    depends:
+      - libvulkan1
+      - libsdl2-2.0-0
+      - libegl1
+      - libgles2
+      - libx11-6
+      - libxext6
+      - libwayland-client0
+      - libwayland-egl1
+  rpm:
+    depends:
+      - vulkan-loader
+      - SDL2
+      - mesa-libEGL
+      - mesa-libGLES
+      - libX11
+      - libXext
+      - libwayland-client
+      - libwayland-egl
+
+contents:
+  - src: "${STAGE_DIR}/libs/usr"
+    dst: "/usr"
+    type: tree
+
+scripts:
+  postinstall: "./packaging/nfpm/scripts/postinst-libs.sh"
+  postremove: "./packaging/nfpm/scripts/postrm-libs.sh"

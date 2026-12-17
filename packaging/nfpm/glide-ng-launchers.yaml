@@ -1,0 +1,28 @@
+name: "glide-ng-launchers"
+arch: "all"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "games"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  DOSBox and Wine/Proton launchers, game catalog, and completions for glide-ng
+  Provides glide-dosbox and glide-wine CLI launchers, curated per-title catalog
+  presets, helper scripts, and Bash completions.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+depends:
+  - bash
+  - python3
+
+recommends:
+  - glide-ng-libs
+  - glide-ng-dos
+  - glide-ng-win32
+
+contents:
+  - src: "${STAGE_DIR}/launchers/usr"
+    dst: "/usr"
+    type: tree

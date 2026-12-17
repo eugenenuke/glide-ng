@@ -1,0 +1,176 @@
+# Maintainer: Evgenii Ianiuk <eugenenuke@gmail.com>
+# Binary split package repackaging official GitHub Release archives into all 6
+# glide-ng packages (zero compiler or cross-compiler makedepends).
+
+pkgbase=glide-ng-bin
+pkgname=(
+  'glide-ng-bin'
+  'glide-ng-libs-bin'
+  'glide-ng-tools-bin'
+  'glide-ng-dos'
+  'glide-ng-win32'
+  'glide-ng-launchers-bin'
+)
+pkgver=0.9.6
+pkgrel=1
+arch=('x86_64')
+url='https://github.com/eugenenuke/glide-ng'
+license=('GPL-3.0-or-later')
+makedepends=()
+options=('!strip' '!debug')
+
+_rel="${url}/releases/download/v${pkgver}"
+source=(
+  "${_rel}/glide-ng-${pkgver}-linux-arch-x86_64.tar.xz"
+  "${_rel}/glide-ng-${pkgver}-tools.zip"
+  "${_rel}/glide-ng-${pkgver}-dos.zip"
+  "${_rel}/glide-ng-${pkgver}-win32.zip"
+  "glide-ng-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
+)
+sha256sums=(
+  'SKIP'
+  'SKIP'
+  'SKIP'
+  'SKIP'
+  'SKIP'
+)
+
+package_glide-ng-libs-bin() {
+  pkgdesc='Modern 3dfx Glide 2.11 / 2.x / 3.x shared libraries (Vulkan, OpenGL ES, Software)'
+  provides=("glide-ng-libs=${pkgver}")
+  conflicts=('glide-ng-libs')
+  depends=(
+    'vulkan-icd-loader'
+    'sdl2'
+    'mesa'
+    'gcc-libs'
+    'libx11'
+    'libxext'
+    'wayland'
+  )
+
+  local _src="${srcdir}/glide-ng-${pkgver}-linux-arch-x86_64"
+  install -dm755 "${pkgdir}/usr/lib" "${pkgdir}/usr/share/doc/glide-ng"
+
+  cp -a "${_src}"/libglide*.so* "${pkgdir}/usr/lib/"
+  install -Dm644 "${_src}/glide-ng.ini.example" "${pkgdir}/usr/share/doc/glide-ng/glide-ng.ini.example"
+  install -Dm644 "${_src}/LICENSE" "${pkgdir}/usr/share/doc/glide-ng/LICENSE"
+  install -Dm644 "${_src}/THIRD_PARTY_NOTICES.md" "${pkgdir}/usr/share/doc/glide-ng/THIRD_PARTY_NOTICES.md"
+}
+
+package_glide-ng-tools-bin() {
+  pkgdesc='Diagnostic, benchmark, conformance, and showcase demo tools for glide-ng'
+  provides=("glide-ng-tools=${pkgver}")
+  conflicts=('glide-ng-tools')
+  depends=("glide-ng-libs-bin=${pkgver}-${pkgrel}")
+
+  local _tools="${srcdir}/glide-ng-${pkgver}-tools/linux-x86_64-arch"
+  install -dm755 "${pkgdir}/usr/bin" "${pkgdir}/usr/libexec/glide-ng/demos"
+
+  for f in "${_tools}"/*; do
+    [[ -f "${f}" ]] || continue
+    install -Dm755 "${f}" "${pkgdir}/usr/bin/$(basename "${f}")"
+  done
+  if [[ -d "${_tools}/demos" ]]; then
+    for d in "${_tools}/demos"/*; do
+      [[ -f "${d}" ]] || continue
+      install -Dm755 "${d}" "${pkgdir}/usr/libexec/glide-ng/demos/$(basename "${d}")"
+    done
+  fi
+}
+
+package_glide-ng-dos() {
+  pkgdesc='Clean-room GPL-3.0 DOS/32 GLIDE2X.OVL overlay and CauseWay tools for glide-ng'
+  arch=('any')
+  optdepends=('glide-ng-libs: native Linux Glide libraries for DOSBox pass-through')
+
+  local _dos="${srcdir}/glide-ng-${pkgver}-dos"
+  local _dos_tools="${srcdir}/glide-ng-${pkgver}-tools/dos"
+
+  install -Dm644 "${_dos}/GLIDE2X.OVL" "${pkgdir}/usr/share/glide-ng/dos/GLIDE2X.OVL"
+  if [[ -d "${_dos_tools}" ]]; then
+    install -dm755 "${pkgdir}/usr/share/glide-ng/dos/tools"
+    for f in "${_dos_tools}"/*.exe; do
+      [[ -f "${f}" ]] || continue
+      install -Dm644 "${f}" "${pkgdir}/usr/share/glide-ng/dos/tools/$(basename "${f}")"
+    done
+  fi
+}
+
+package_glide-ng-win32() {
+  pkgdesc='32-bit Win32/Wine/Proton Glide DLLs and diagnostic tools for glide-ng'
+  arch=('any')
+  optdepends=('wine: Windows compatibility layer for running Win32 Glide games')
+
+  local _win32="${srcdir}/glide-ng-${pkgver}-win32"
+  local _win32_tools="${srcdir}/glide-ng-${pkgver}-tools/win32"
+
+  install -dm755 "${pkgdir}/usr/share/glide-ng/win32"
+  for dll in glide.dll glide2x.dll glide3x.dll; do
+    if [[ -f "${_win32}/${dll}" ]]; then
+      install -Dm644 "${_win32}/${dll}" "${pkgdir}/usr/share/glide-ng/win32/${dll}"
+    fi
+  done
+  if [[ -d "${_win32_tools}" ]]; then
+    install -dm755 "${pkgdir}/usr/share/glide-ng/win32/tools"
+    for f in "${_win32_tools}"/*.exe; do
+      [[ -f "${f}" ]] || continue
+      install -Dm644 "${f}" "${pkgdir}/usr/share/glide-ng/win32/tools/$(basename "${f}")"
+    done
+  fi
+}
+
+package_glide-ng-launchers-bin() {
+  pkgdesc='DOSBox and Wine/Proton launchers, game catalog, and shell completions for glide-ng'
+  arch=('any')
+  provides=("glide-ng-launchers=${pkgver}")
+  conflicts=('glide-ng-launchers')
+  depends=('bash' 'python')
+  optdepends=(
+    'glide-ng-libs: native Linux Glide libraries for DOSBox'
+    'glide-ng-dos: clean-room DOS/32 GLIDE2X.OVL overlay'
+    'glide-ng-win32: 32-bit Win32/Wine/Proton Glide DLLs'
+    'dosbox-x: recommended DOS emulator with Glide pass-through'
+    'wine: Windows compatibility layer for Win32 Glide titles'
+  )
+
+  local _repo="${srcdir}/glide-ng-${pkgver}"
+  install -dm755 \
+    "${pkgdir}/usr/bin" \
+    "${pkgdir}/usr/share/glide-ng/launchers" \
+    "${pkgdir}/usr/share/glide-ng/catalog" \
+    "${pkgdir}/usr/share/glide-ng/scripts" \
+    "${pkgdir}/usr/share/bash-completion/completions"
+
+  cp -a "${_repo}/tools/glide-dosbox" "${pkgdir}/usr/share/glide-ng/launchers/"
+  cp -a "${_repo}/tools/glide-wine" "${pkgdir}/usr/share/glide-ng/launchers/"
+  cp -a "${_repo}/docs/catalog/games" "${pkgdir}/usr/share/glide-ng/catalog/"
+  cp -a "${_repo}/docs/catalog/demos" "${pkgdir}/usr/share/glide-ng/catalog/"
+  cp -a "${_repo}/docs/catalog/tools" "${pkgdir}/usr/share/glide-ng/catalog/"
+
+  install -Dm755 "${_repo}/scripts/apply_catalog_patch.py" "${pkgdir}/usr/share/glide-ng/scripts/apply_catalog_patch.py"
+  install -Dm755 "${_repo}/scripts/dos_diag.py" "${pkgdir}/usr/share/glide-ng/scripts/dos_diag.py"
+
+  install -Dm644 "${_repo}/tools/glide-dosbox/completions/glide-dosbox.bash" \
+    "${pkgdir}/usr/share/bash-completion/completions/glide-dosbox"
+  install -Dm644 "${_repo}/tools/glide-wine/completions/glide-wine.bash" \
+    "${pkgdir}/usr/share/bash-completion/completions/glide-wine"
+
+  ln -s ../share/glide-ng/launchers/glide-dosbox/glide-dosbox "${pkgdir}/usr/bin/glide-dosbox"
+  ln -s ../share/glide-ng/launchers/glide-wine/glide-wine "${pkgdir}/usr/bin/glide-wine"
+}
+
+package_glide-ng-bin() {
+  pkgdesc='Modern 3dfx Glide 2.11 / 2.x / 3.x wrapper suite (meta-package)'
+  provides=("glide-ng=${pkgver}")
+  conflicts=('glide-ng')
+  depends=(
+    "glide-ng-libs-bin=${pkgver}-${pkgrel}"
+    "glide-ng-tools-bin=${pkgver}-${pkgrel}"
+    "glide-ng-launchers-bin=${pkgver}-${pkgrel}"
+  )
+  optdepends=(
+    'glide-ng-dos: clean-room DOS/32 GLIDE2X.OVL overlay and tools'
+    'glide-ng-win32: 32-bit Win32/Wine/Proton Glide DLLs and tools'
+  )
+}

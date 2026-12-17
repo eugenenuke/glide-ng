@@ -1,0 +1,19 @@
+name: "glide-ng-win32"
+arch: "all"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "games"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  32-bit Win32/Wine/Proton Glide DLLs and diagnostic tools for glide-ng
+  Provides self-contained 32-bit PE DLLs (glide.dll, glide2x.dll, glide3x.dll)
+  and Win32 tools under /usr/share/glide-ng/win32 for Wine and Steam Proton.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+contents:
+  - src: "${STAGE_DIR}/win32/usr"
+    dst: "/usr"
+    type: tree

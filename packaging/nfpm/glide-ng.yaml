@@ -1,0 +1,32 @@
+name: "glide-ng"
+arch: "${ARCH:-amd64}"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "games"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  Modern 3dfx Glide 2.11 / 2.x / 3.x wrapper suite (meta-package)
+  Meta-package pulling in glide-ng-libs, glide-ng-tools, and glide-ng-launchers
+  and recommending optional DOS/32 and Win32/Wine drop-in packages.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+overrides:
+  deb:
+    depends:
+      - "glide-ng-libs (>= ${VERSION})"
+      - "glide-ng-tools (>= ${VERSION})"
+      - "glide-ng-launchers (>= ${VERSION})"
+    recommends:
+      - glide-ng-dos
+      - glide-ng-win32
+  rpm:
+    depends:
+      - "glide-ng-libs >= ${VERSION}"
+      - "glide-ng-tools >= ${VERSION}"
+      - "glide-ng-launchers >= ${VERSION}"
+    recommends:
+      - glide-ng-dos
+      - glide-ng-win32

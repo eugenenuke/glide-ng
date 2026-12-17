@@ -1,0 +1,22 @@
+name: "glide-ng-dos"
+arch: "all"
+platform: "linux"
+version: "${VERSION}"
+release: "${RELEASE:-1}"
+section: "games"
+priority: "optional"
+maintainer: "Evgenii Ianiuk <eugenenuke@gmail.com>"
+description: |
+  Clean-room GPL-3.0 DOS/32 GLIDE2X.OVL overlay and CauseWay tools for glide-ng
+  Provides the DOS/32 Glide 2.x pass-through overlay (GLIDE2X.OVL) and DOS/32
+  diagnostic tools under /usr/share/glide-ng/dos for DOSBox-X / DOSBox-SVN.
+homepage: "https://github.com/eugenenuke/glide-ng"
+license: "GPL-3.0-or-later"
+
+recommends:
+  - glide-ng-libs
+
+contents:
+  - src: "${STAGE_DIR}/dos/usr"
+    dst: "/usr"
+    type: tree

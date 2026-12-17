@@ -47,14 +47,20 @@ jobs:
         run: |
           cmake -S . -B build_release \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
             -DGLIDE_STRICT_WARNINGS=ON \
             -DGLIDE_STATIC_CPP_RUNTIME=ON \
             -Wdev
           cmake --build build_release -j"$(nproc)"
 
-      - name: Stage normalized output archive
+      - name: Stage normalized output archive & build .deb / noarch packages
         run: |
-          mkdir -p stage_ubuntu/{lib,bin,win32_bin,dos}
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG_NAME#v}"
+          if [[ -z "${VER}" || "${VER}" == "main" ]]; then
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          mkdir -p stage_ubuntu/{lib,bin,win32_bin,dos,packages}
           cp -L build_release/lib/libglide.so.2.11.0 stage_ubuntu/lib/
           cp -L build_release/lib/libglide2x.so.2.0.0 stage_ubuntu/lib/
           cp -L build_release/lib/libglide3x.so.3.0.0 stage_ubuntu/lib/
@@ -67,6 +73,26 @@ jobs:
           done
           cp build_release/win32/bin/*.dll build_release/win32/bin/*.exe stage_ubuntu/win32_bin/
           cp build_release/dos/*.ovl build_release/dos/*.exe stage_ubuntu/dos/
+
+          NFPM_VER="2.41.1"
+          curl -fSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz"
+          sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          rm -f /tmp/nfpm.tar.gz
+          chmod +x packaging/build_packages.sh
+          packaging/build_packages.sh \
+            --build-dir build_release \
+            --format deb \
+            --distro ubuntu22.04 \
+            --components libs,tools,meta \
+            --version "${VER}" \
+            --out-dir stage_ubuntu/packages
+          packaging/build_packages.sh \
+            --build-dir build_release \
+            --format all \
+            --components dos,win32,launchers \
+            --version "${VER}" \
+            --out-dir stage_ubuntu/packages
 
       - name: Upload Ubuntu 22.04, Win32 & DOS artifacts
         uses: actions/upload-artifact@v4
@@ -96,6 +122,7 @@ jobs:
         run: |
           cmake -S . -B build_u24 \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
             -DGLIDE_BUILD_WIN32=OFF \
             -DGLIDE_STRICT_WARNINGS=ON \
             -DGLIDE_STATIC_CPP_RUNTIME=ON \
@@ -110,9 +137,14 @@ jobs:
           ctest --test-dir build_u24 --output-on-failure -j2 || \
             ctest --test-dir build_u24 --rerun-failed --output-on-failure
 
-      - name: Stage Ubuntu 24.04 output
+      - name: Stage Ubuntu 24.04 output & build .deb packages
         run: |
-          mkdir -p stage_u24/{lib,bin}
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG_NAME#v}"
+          if [[ -z "${VER}" || "${VER}" == "main" ]]; then
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          mkdir -p stage_u24/{lib,bin,packages}
           cp -L build_u24/lib/libglide.so.2.11.0 stage_u24/lib/
           cp -L build_u24/lib/libglide2x.so.2.0.0 stage_u24/lib/
           cp -L build_u24/lib/libglide3x.so.3.0.0 stage_u24/lib/
@@ -123,6 +155,20 @@ jobs:
             esac
             cp "$f" stage_u24/bin/
           done
+
+          NFPM_VER="2.41.1"
+          curl -fSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz"
+          sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          rm -f /tmp/nfpm.tar.gz
+          chmod +x packaging/build_packages.sh
+          packaging/build_packages.sh \
+            --build-dir build_u24 \
+            --format deb \
+            --distro ubuntu24.04 \
+            --components libs,tools,meta \
+            --version "${VER}" \
+            --out-dir stage_u24/packages
 
       - name: Upload Ubuntu 24.04 artifacts
         uses: actions/upload-artifact@v4
@@ -155,6 +201,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cmake -S . -B build_fedora \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
             -DGLIDE_BUILD_WIN32=OFF \
             -DGLIDE_STRICT_WARNINGS=ON \
             -DGLIDE_STATIC_CPP_RUNTIME=ON \
@@ -169,9 +216,14 @@ jobs:
           ctest --test-dir build_fedora --output-on-failure -j2 || \
             ctest --test-dir build_fedora --rerun-failed --output-on-failure
 
-      - name: Stage Fedora output
+      - name: Stage Fedora output & build .rpm packages
         run: |
-          mkdir -p stage_fedora/{lib,bin}
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG_NAME#v}"
+          if [[ -z "${VER}" || "${VER}" == "main" ]]; then
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          mkdir -p stage_fedora/{lib,bin,packages}
           cp -L build_fedora/lib/libglide.so.2.11.0 stage_fedora/lib/
           cp -L build_fedora/lib/libglide2x.so.2.0.0 stage_fedora/lib/
           cp -L build_fedora/lib/libglide3x.so.3.0.0 stage_fedora/lib/
@@ -182,6 +234,20 @@ jobs:
             esac
             cp "$f" stage_fedora/bin/
           done
+
+          NFPM_VER="2.41.1"
+          curl -fSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz"
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          rm -f /tmp/nfpm.tar.gz
+          chmod +x packaging/build_packages.sh
+          packaging/build_packages.sh \
+            --build-dir build_fedora \
+            --format rpm \
+            --distro fedora41 \
+            --components libs,tools,meta \
+            --version "${VER}" \
+            --out-dir stage_fedora/packages
 
       - name: Upload Fedora artifacts
         uses: actions/upload-artifact@v4
@@ -212,6 +278,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cmake -S . -B build_arch \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
             -DGLIDE_BUILD_WIN32=OFF \
             -DGLIDE_STRICT_WARNINGS=ON \
             -DGLIDE_STATIC_CPP_RUNTIME=ON \
@@ -226,9 +293,15 @@ jobs:
           ctest --test-dir build_arch --output-on-failure -j2 || \
             ctest --test-dir build_arch --rerun-failed --output-on-failure
 
-      - name: Stage Arch output
+      - name: Stage Arch output & build .pkg.tar.zst packages
         run: |
-          mkdir -p stage_arch/{lib,bin}
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
+          VER="${TAG_NAME#v}"
+          if [[ -z "${VER}" || "${VER}" == "main" ]]; then
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          ARCH_VER="${VER//-/_}"
+          mkdir -p stage_arch/{lib,bin,packages}
           cp -L build_arch/lib/libglide.so.2.11.0 stage_arch/lib/
           cp -L build_arch/lib/libglide2x.so.2.0.0 stage_arch/lib/
           cp -L build_arch/lib/libglide3x.so.3.0.0 stage_arch/lib/
@@ -239,6 +312,14 @@ jobs:
             esac
             cp "$f" stage_arch/bin/
           done
+
+          useradd -m builder || true
+          mkdir -p /tmp/archpkg/src
+          sed -E "s/^pkgver=.*/pkgver=${ARCH_VER}/" packaging/arch/PKGBUILD > /tmp/archpkg/PKGBUILD
+          ln -sfn "${PWD}/build_arch" /tmp/archpkg/src/build
+          chown -R builder:builder /tmp/archpkg "${PWD}/build_arch"
+          su - builder -c "cd /tmp/archpkg && makepkg -R --noconfirm --nodeps"
+          cp /tmp/archpkg/*.pkg.tar.zst stage_arch/packages/
 
       - name: Upload Arch artifacts
         uses: actions/upload-artifact@v4
@@ -281,6 +362,16 @@ jobs:
             --linux-flavor "fedora-41:ci_artifacts/fedora-41/lib:ci_artifacts/fedora-41/bin" \
             --linux-flavor "arch:ci_artifacts/arch/lib:ci_artifacts/arch/bin" \
             --out-dir dist
+
+          for pkg in \
+            ci_artifacts/ubuntu-22.04-cross/packages/*.deb \
+            ci_artifacts/ubuntu-22.04-cross/packages/*.rpm \
+            ci_artifacts/ubuntu-24.04/packages/*.deb \
+            ci_artifacts/fedora-41/packages/*.rpm \
+            ci_artifacts/arch/packages/*.pkg.tar.zst; do
+            [[ -f "${pkg}" ]] && cp "${pkg}" dist/
+          done
+          (cd dist && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
 
       - name: Upload combined release artifact (dry-runs only)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
