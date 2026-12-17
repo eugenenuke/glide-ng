@@ -94,6 +94,7 @@ if(Catch2_FOUND)
         glide3/test_glide3_simd.cpp
         glide3/test_glide3_simd_vec.cpp
         glide3/test_glide3_catalog.cpp
+        glide3/test_observatory_framework.cpp
         "${CMAKE_SOURCE_DIR}/src/glide3/glide3_entry.cpp"
     )
     set_source_files_properties(glide3/test_glide3_simd_vec.cpp
@@ -103,6 +104,8 @@ if(Catch2_FOUND)
         "${CMAKE_SOURCE_DIR}/src"
         "${CMAKE_SOURCE_DIR}/include/glide3"
         "${CMAKE_SOURCE_DIR}/include/3dfx"
+        "${CMAKE_SOURCE_DIR}/demos/observatory/common"
+        "${CMAKE_SOURCE_DIR}/tools/common"
     )
     target_compile_definitions(Glide3xWrapperTests PRIVATE
         __linux__
@@ -131,6 +134,7 @@ if(Catch2_FOUND)
         set_source_files_properties(
             common/test_env_listener.cpp
             glide3/test_glide3_simd_vec.cpp
+            glide3/test_observatory_framework.cpp
             "${CMAKE_SOURCE_DIR}/src/glide3/glide3_entry.cpp"
             PROPERTIES SKIP_PRECOMPILE_HEADERS ON
         )
