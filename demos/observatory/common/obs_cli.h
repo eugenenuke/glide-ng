@@ -11,6 +11,17 @@
 
 #include "glide_tool_platform.h"
 
+#if defined(__unix__) && !defined(__APPLE__) && defined(OBS_USE_SDL2)
+#include <SDL2/SDL.h>
+#endif
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -128,6 +139,56 @@ static inline void obs_input_end(void) {
 }
 
 static inline int obs_poll_key(void) {
+#if defined(__unix__) && !defined(__APPLE__) && defined(OBS_USE_SDL2)
+  if (SDL_WasInit(SDL_INIT_VIDEO) != 0) {
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+      if (ev.type == SDL_QUIT) {
+        return 27;
+      }
+      if (ev.type == SDL_WINDOWEVENT &&
+          ev.window.event == SDL_WINDOWEVENT_CLOSE) {
+        return 27;
+      }
+      if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+        SDL_Keycode sym = ev.key.keysym.sym;
+        if (sym == SDLK_ESCAPE) return 27;
+        if (sym == SDLK_SPACE) return ' ';
+        if (sym >= SDLK_F1 && sym <= SDLK_F8) {
+          return '1' + (int)(sym - SDLK_F1);
+        }
+        if (sym >= 32 && sym < 127) {
+          return (int)sym;
+        }
+      }
+    }
+  }
+#elif defined(_WIN32)
+  {
+    MSG msg;
+    while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        return 27;
+      }
+      if (msg.message == WM_KEYDOWN && ((msg.lParam & (1L << 30)) == 0)) {
+        WPARAM vk = msg.wParam;
+        if (vk == VK_ESCAPE) return 27;
+        if (vk == VK_SPACE) return ' ';
+        if (vk >= VK_F1 && vk <= VK_F8) {
+          return '1' + (int)(vk - VK_F1);
+        }
+        if (vk >= 'A' && vk <= 'Z') {
+          return 'a' + (int)(vk - 'A');
+        }
+        if (vk >= '0' && vk <= '9') {
+          return (int)vk;
+        }
+      }
+      TranslateMessage(&msg);
+      DispatchMessageA(&msg);
+    }
+  }
+#endif
   return gtool_poll_key();
 }
 

@@ -753,15 +753,16 @@ void NativeSurfaceHost::PollEvents(bool force) {
   }
   m_lastPollTime = now;
 
+  SDL_PumpEvents();
   SDL_Event ev;
-  while (SDL_PollEvent(&ev)) {
-    if (ev.type == SDL_QUIT) {
+  if (SDL_PeepEvents(&ev, 1, SDL_PEEKEVENT, SDL_QUIT, SDL_QUIT) > 0) {
+    m_quitRequested = true;
+  }
+  while (SDL_PeepEvents(&ev, 1, SDL_GETEVENT, SDL_WINDOWEVENT,
+                        SDL_WINDOWEVENT) > 0) {
+    if (ev.window.windowID == m_sdlWindowId &&
+        ev.window.event == SDL_WINDOWEVENT_CLOSE) {
       m_quitRequested = true;
-    } else if (ev.type == SDL_WINDOWEVENT &&
-               ev.window.windowID == m_sdlWindowId) {
-      if (ev.window.event == SDL_WINDOWEVENT_CLOSE) {
-        m_quitRequested = true;
-      }
     }
   }
 #endif
