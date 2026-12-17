@@ -113,6 +113,46 @@ TEST_CASE("Observatory Framework: obs_math matrices, quats, camera & near-plane 
     }
   }
 
+  SECTION("5-plane view-frustum clipper prevents off-screen 12.4 wrap") {
+    const float fovY = 64.0f * OBS_DEG2RAD;
+    const float aspect = 800.0f / 600.0f;
+    const float zNear = 0.35f;
+    ObsClipVertex tri[3];
+    ObsClipVertex out[OBS_FRUSTUM_MAX_TRIS][3];
+    std::memset(tri, 0, sizeof(tri));
+
+    // Case 1: Off-screen left side pillar face that previously projected to
+    // sx in [-7745, -6491] and wrapped modulo 4096 onto the visible screen.
+    tri[0].pos = obs_vec3(-6.0f, 0.0f, 0.35f);
+    tri[1].pos = obs_vec3(-5.8f, 0.0f, 0.41f);
+    tri[2].pos = obs_vec3(-6.0f, 4.0f, 0.35f);
+    REQUIRE(obs_clip_tri_frustum(tri, fovY, aspect, zNear, out) == 0);
+
+    // Case 2: Large wall straddling both near plane and right frustum edge ->
+    // every emitted vertex must project well inside 3dfx 12.4 [-2048, +2047].
+    tri[0].pos = obs_vec3( 0.0f, -1.0f,  5.0f);
+    tri[1].pos = obs_vec3(12.0f, -1.0f, -1.0f);
+    tri[2].pos = obs_vec3(12.0f,  5.0f, -1.0f);
+    int n = obs_clip_tri_frustum(tri, fovY, aspect, zNear, out);
+    REQUIRE(n >= 1);
+    REQUIRE(n <= OBS_FRUSTUM_MAX_TRIS);
+    for (int t = 0; t < n; ++t) {
+      for (int k = 0; k < 3; ++k) {
+        float sx = 0.0f, sy = 0.0f, oow = 0.0f;
+        REQUIRE(out[t][k].pos.z >= zNear - 1e-5f);
+        obs_project_view_point(out[t][k].pos, fovY, 800.0f, 600.0f, &sx, &sy, &oow);
+        REQUIRE(sx > -200.0f);
+        REQUIRE(sx < 1000.0f);
+        REQUIRE(sy > -200.0f);
+        REQUIRE(sy < 800.0f);
+      }
+    }
+
+    // Case 3: 2D off-screen helper
+    REQUIRE(obs_tri_offscreen_2d(-7745.0f, 100.0f, -6491.0f, 200.0f, -7000.0f, 500.0f, 800.0f, 600.0f) == 1);
+    REQUIRE(obs_tri_offscreen_2d(100.0f, 100.0f, 900.0f, 200.0f, 400.0f, 500.0f, 800.0f, 600.0f) == 0);
+  }
+
   SECTION("Catmull-Rom spline & orbit camera are deterministic") {
     const ObsVec3 pts[4] = {
       obs_vec3(0.0f, 0.0f, 0.0f),

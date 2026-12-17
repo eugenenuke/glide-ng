@@ -523,6 +523,126 @@ static inline int obs_clip_tri_near(const ObsClipVertex in_tri[3],
   return 2;
 }
 
+#define OBS_FRUSTUM_MAX_TRIS 8
+
+static inline ObsClipVertex obs_clip_vertex_lerp_any(const ObsClipVertex* a,
+                                                     const ObsClipVertex* b,
+                                                     float t) {
+  ObsClipVertex out;
+  out.pos    = obs_vec3_lerp(a->pos, b->pos, t);
+  out.normal = obs_vec3_normalize(obs_vec3_lerp(a->normal, b->normal, t));
+  out.u0     = obs_lerpf(a->u0, b->u0, t);
+  out.v0     = obs_lerpf(a->v0, b->v0, t);
+  out.u1     = obs_lerpf(a->u1, b->u1, t);
+  out.v1     = obs_lerpf(a->v1, b->v1, t);
+  out.r      = obs_lerpf(a->r, b->r, t);
+  out.g      = obs_lerpf(a->g, b->g, t);
+  out.b      = obs_lerpf(a->b, b->b, t);
+  out.a      = obs_lerpf(a->a, b->a, t);
+  out.fog    = obs_lerpf(a->fog, b->fog, t);
+  return out;
+}
+
+static inline int obs_clip_poly_plane(const ObsClipVertex* in_pts,
+                                      int in_count,
+                                      ObsClipVertex* out_pts,
+                                      int max_out,
+                                      float nx, float ny, float nz,
+                                      float d_bias) {
+  int out_count = 0;
+  int i;
+  if (in_count < 3) return 0;
+
+  for (i = 0; i < in_count; ++i) {
+    const ObsClipVertex* curr = &in_pts[i];
+    const ObsClipVertex* next = &in_pts[(i + 1) % in_count];
+    float dc = nx * curr->pos.x + ny * curr->pos.y + nz * curr->pos.z + d_bias;
+    float dn = nx * next->pos.x + ny * next->pos.y + nz * next->pos.z + d_bias;
+    int curr_in = (dc >= 0.0f);
+    int next_in = (dn >= 0.0f);
+
+    if (curr_in && out_count < max_out) {
+      out_pts[out_count++] = *curr;
+    }
+    if (curr_in != next_in && out_count < max_out) {
+      float denom = dc - dn;
+      float t = (obs_fabsf(denom) > OBS_EPSILON)
+                    ? obs_clampf(dc / denom, 0.0f, 1.0f)
+                    : 0.0f;
+      out_pts[out_count++] = obs_clip_vertex_lerp_any(curr, next, t);
+    }
+  }
+  return out_count;
+}
+
+/* Clips a 3D view-space triangle against the near plane and all 4 side planes
+ * of the perspective frustum (with a small 8% viewport guard margin).
+ * Guarantees every emitted vertex has pos.z >= z_near and projects well inside
+ * 3dfx SST-1/Voodoo2's 12.4 fixed-point [-2048, +2047] coordinate range, while
+ * rejecting completely off-screen triangles (returns 0).
+ */
+static inline int obs_clip_tri_frustum(const ObsClipVertex in_tri[3],
+                                       float fov_y_rad,
+                                       float aspect,
+                                       float z_near,
+                                       ObsClipVertex out_tris[OBS_FRUSTUM_MAX_TRIS][3]) {
+  ObsClipVertex buf_a[10];
+  ObsClipVertex buf_b[10];
+  float half_tan_y;
+  float half_tan_x;
+  int count;
+  int i;
+
+  if (z_near < OBS_EPSILON) z_near = OBS_EPSILON;
+  if (aspect < OBS_EPSILON) aspect = 4.0f / 3.0f;
+  half_tan_y = obs_tanf(fov_y_rad * 0.5f) * 1.08f;
+  half_tan_x = half_tan_y * aspect;
+
+  buf_a[0] = in_tri[0];
+  buf_a[1] = in_tri[1];
+  buf_a[2] = in_tri[2];
+
+  /* 1. Near: z >= z_near */
+  count = obs_clip_poly_plane(buf_a, 3,     buf_b, 10,  0.0f,  0.0f, 1.0f,       -z_near);
+  if (count < 3) return 0;
+  /* 2. Left: x + half_tan_x * z >= 0 */
+  count = obs_clip_poly_plane(buf_b, count, buf_a, 10,  1.0f,  0.0f, half_tan_x,  0.0f);
+  if (count < 3) return 0;
+  /* 3. Right: -x + half_tan_x * z >= 0 */
+  count = obs_clip_poly_plane(buf_a, count, buf_b, 10, -1.0f,  0.0f, half_tan_x,  0.0f);
+  if (count < 3) return 0;
+  /* 4. Bottom: y + half_tan_y * z >= 0 */
+  count = obs_clip_poly_plane(buf_b, count, buf_a, 10,  0.0f,  1.0f, half_tan_y,  0.0f);
+  if (count < 3) return 0;
+  /* 5. Top: -y + half_tan_y * z >= 0 */
+  count = obs_clip_poly_plane(buf_a, count, buf_b, 10,  0.0f, -1.0f, half_tan_y,  0.0f);
+  if (count < 3) return 0;
+
+  /* Fan-triangulate the convex clipped polygon */
+  {
+    int n_tris = count - 2;
+    if (n_tris > OBS_FRUSTUM_MAX_TRIS) n_tris = OBS_FRUSTUM_MAX_TRIS;
+    for (i = 0; i < n_tris; ++i) {
+      out_tris[i][0] = buf_b[0];
+      out_tris[i][1] = buf_b[i + 1];
+      out_tris[i][2] = buf_b[i + 2];
+    }
+    return n_tris;
+  }
+}
+
+/* Returns 1 if a projected 2D triangle lies completely outside [0, sw] x [0, sh]. */
+static inline int obs_tri_offscreen_2d(float x0, float y0,
+                                       float x1, float y1,
+                                       float x2, float y2,
+                                       float sw, float sh) {
+  if (x0 < 0.0f && x1 < 0.0f && x2 < 0.0f) return 1;
+  if (x0 > sw   && x1 > sw   && x2 > sw)   return 1;
+  if (y0 < 0.0f && y1 < 0.0f && y2 < 0.0f) return 1;
+  if (y0 > sh   && y1 > sh   && y2 > sh)   return 1;
+  return 0;
+}
+
 /* Project a view-space point (with pos.z >= z_near > 0) to Glide upper-left
  * screen coordinates (sx, sy) and reciprocal depth (oow = 1 / z).
  */
