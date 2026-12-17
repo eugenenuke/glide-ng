@@ -16,6 +16,7 @@ else()
 endif()
 
 project(glide-ng VERSION ${GLIDE_VERSION_NUMERIC} LANGUAGES CXX C)
+include(GNUInstallDirs)
 if(WIN32 AND CMAKE_RC_COMPILER)
     enable_language(RC)
 endif()
@@ -164,4 +165,108 @@ if(NOT WIN32)
     add_subdirectory(demos)
 else()
     add_subdirectory(tools)
+endif()
+
+# =====================================================================
+# Component-Tagged FHS Install Rules (Linux / Unix)
+# =====================================================================
+# Components: libs, tools, demos, dos, win32, launchers
+if(NOT WIN32)
+    # --- libs: shared libraries (installed in src/CMakeLists.txt) + docs/config ---
+    install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/glide-ng.ini.example"
+        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}"
+        COMPONENT libs
+    )
+
+    # --- dos: optional clean-room DOS/32 GLIDE2X.OVL & CauseWay tools ---
+    install(FILES "${CMAKE_BINARY_DIR}/dos/glide2x.ovl"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/dos"
+        RENAME "GLIDE2X.OVL"
+        COMPONENT dos
+        OPTIONAL
+    )
+    install(FILES
+        "${CMAKE_BINARY_DIR}/dos/glide_info.exe"
+        "${CMAKE_BINARY_DIR}/dos/glide_bench.exe"
+        "${CMAKE_BINARY_DIR}/dos/glide_envtest.exe"
+        "${CMAKE_BINARY_DIR}/dos/glide_conformance.exe"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/dos/tools"
+        COMPONENT dos
+        OPTIONAL
+    )
+
+    # --- win32: optional 32-bit Win32/Wine/Proton DLLs & tools ---
+    install(FILES
+        "${CMAKE_BINARY_DIR}/win32/bin/glide.dll"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide2x.dll"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide3x.dll"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/win32"
+        COMPONENT win32
+        OPTIONAL
+    )
+    install(FILES
+        "${CMAKE_BINARY_DIR}/win32/bin/glide2_info.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide3_info.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide2_bench.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide3_bench.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide2_envtest.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide3_envtest.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide211_conformance.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide2_conformance.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/glide3_conformance.exe"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/win32/tools"
+        COMPONENT win32
+        OPTIONAL
+    )
+
+    # --- launchers: glide-dosbox, glide-wine, catalog, helper scripts & bash completions ---
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools/glide-dosbox"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/launchers"
+        USE_SOURCE_PERMISSIONS
+        COMPONENT launchers
+    )
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools/glide-wine"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/launchers"
+        USE_SOURCE_PERMISSIONS
+        COMPONENT launchers
+    )
+    install(DIRECTORY
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/catalog/games"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/catalog/demos"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/catalog/tools"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/catalog"
+        USE_SOURCE_PERMISSIONS
+        COMPONENT launchers
+    )
+    install(PROGRAMS
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/apply_catalog_patch.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/dos_diag.py"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/scripts"
+        COMPONENT launchers
+    )
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/glide-dosbox/completions/glide-dosbox.bash"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
+        RENAME "glide-dosbox"
+        COMPONENT launchers
+    )
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/glide-wine/completions/glide-wine.bash"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions"
+        RENAME "glide-wine"
+        COMPONENT launchers
+    )
+    install(CODE "
+        set(_bin_dir \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+        file(MAKE_DIRECTORY \"\${_bin_dir}\")
+        execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E create_symlink
+            \"../${CMAKE_INSTALL_DATADIR}/glide-ng/launchers/glide-dosbox/glide-dosbox\"
+            \"\${_bin_dir}/glide-dosbox\"
+        )
+        execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E create_symlink
+            \"../${CMAKE_INSTALL_DATADIR}/glide-ng/launchers/glide-wine/glide-wine\"
+            \"\${_bin_dir}/glide-wine\"
+        )
+    " COMPONENT launchers)
 endif()

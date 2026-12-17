@@ -306,6 +306,17 @@ if(BUILD_TESTING)
         TIMEOUT 30
     )
 endif()
+
+install(TARGETS
+    glide2_info glide3_info
+    glide2_bench glide3_bench
+    glide2_envtest glide3_envtest
+    glide211_conformance glide2_conformance glide3_conformance
+    glide2_cube glide3_cube
+    glide2_gears glide3_gears
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    COMPONENT tools
+)
 endif()
 
 

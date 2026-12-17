@@ -86,3 +86,10 @@ target_link_libraries(glide3_extensions PRIVATE
     ${CMAKE_DL_LIBS}
     -lm
 )
+
+install(TARGETS
+    glide2_fog glide2_gamma glide2_mipmap
+    glide3_state glide3_extensions
+    RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/glide-ng/demos"
+    COMPONENT demos
+)

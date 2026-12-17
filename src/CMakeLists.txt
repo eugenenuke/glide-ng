@@ -386,3 +386,13 @@ if(COMMAND add_dos_glide_ovl)
         LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/dos_ovl/glide2x_ovl.lnk"
     )
 endif()
+
+# Install Linux shared libraries + unversioned .so symlinks in the libs component
+# (DOSBox dlopen("libglide2x.so") requires the unversioned namelink at runtime).
+if(NOT WIN32)
+    install(TARGETS glide glide2x glide3x
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        COMPONENT libs
+        NAMELINK_COMPONENT libs
+    )
+endif()
