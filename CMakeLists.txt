@@ -194,6 +194,8 @@ if(NOT WIN32)
         "${CMAKE_BINARY_DIR}/dos/glide_bench.exe"
         "${CMAKE_BINARY_DIR}/dos/glide_envtest.exe"
         "${CMAKE_BINARY_DIR}/dos/glide_conformance.exe"
+        "${CMAKE_BINARY_DIR}/dos/obs_01_crucible.exe"
+        "${CMAKE_BINARY_DIR}/dos/obs_02_orrery.exe"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/dos/tools"
         COMPONENT dos
         OPTIONAL
@@ -218,6 +220,10 @@ if(NOT WIN32)
         "${CMAKE_BINARY_DIR}/win32/bin/glide211_conformance.exe"
         "${CMAKE_BINARY_DIR}/win32/bin/glide2_conformance.exe"
         "${CMAKE_BINARY_DIR}/win32/bin/glide3_conformance.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/obs_01_crucible.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/obs_02_orrery.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/obs_03_tbuffer.exe"
+        "${CMAKE_BINARY_DIR}/win32/bin/obs_04_celestarium.exe"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/glide-ng/win32/tools"
         COMPONENT win32
         OPTIONAL

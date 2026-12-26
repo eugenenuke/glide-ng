@@ -216,7 +216,19 @@ Full documentation & per-game catalog presets:
 EOF
   fi
   mkdir -p "${TOOLS_DIR}/win32"
-  for exe in glide2_info.exe glide3_info.exe glide2_bench.exe glide3_bench.exe glide2_envtest.exe glide3_envtest.exe glide211_conformance.exe glide2_conformance.exe glide3_conformance.exe; do
+  WIN32_TOOL_EXES=(
+    glide2_info.exe glide3_info.exe
+    glide2_bench.exe glide3_bench.exe
+    glide2_envtest.exe glide3_envtest.exe
+    glide211_conformance.exe glide2_conformance.exe glide3_conformance.exe
+  )
+  if [[ "${INCLUDE_DEMOS}" -eq 1 ]]; then
+    WIN32_TOOL_EXES+=(
+      obs_01_crucible.exe obs_02_orrery.exe
+      obs_03_tbuffer.exe obs_04_celestarium.exe
+    )
+  fi
+  for exe in "${WIN32_TOOL_EXES[@]}"; do
     if [[ -f "${WIN32_BIN_DIR}/${exe}" ]]; then
       strip_pe_with_debug "${WIN32_BIN_DIR}/${exe}" "${TOOLS_DIR}/win32/${exe}" "${DBG_DIR}/win32/${exe}.debug" --strip-all
     fi
@@ -260,7 +272,13 @@ Full documentation & per-game DOSBox presets:
 EOF
   fi
   mkdir -p "${TOOLS_DIR}/dos"
-  for exe in glide_info.exe glide_bench.exe glide_envtest.exe glide_conformance.exe; do
+  DOS_TOOL_EXES=(
+    glide_info.exe glide_bench.exe glide_envtest.exe glide_conformance.exe
+  )
+  if [[ "${INCLUDE_DEMOS}" -eq 1 ]]; then
+    DOS_TOOL_EXES+=(obs_01_crucible.exe obs_02_orrery.exe)
+  fi
+  for exe in "${DOS_TOOL_EXES[@]}"; do
     if [[ -f "${DOS_DIR}/${exe}" ]]; then
       cp "${DOS_DIR}/${exe}" "${TOOLS_DIR}/dos/${exe}"
     fi
@@ -279,6 +297,7 @@ LINUX_CORE_TOOLS=(
 LINUX_DEMOS=(
   glide2_fog glide2_gamma glide2_mipmap
   glide3_state glide3_extensions
+  obs_01_crucible obs_02_orrery obs_03_tbuffer obs_04_celestarium
 )
 LINUX_ARCHIVE_SPECS=()
 
@@ -406,12 +425,14 @@ CONTENTS
 --------
 - win32/            glide2_info.exe, glide3_info.exe, glide2_bench.exe, glide3_bench.exe,
                     glide2_envtest.exe, glide3_envtest.exe,
-                    glide2_conformance.exe, glide3_conformance.exe
+                    glide211_conformance.exe, glide2_conformance.exe, glide3_conformance.exe,
+                    obs_01_crucible.exe, obs_02_orrery.exe, obs_03_tbuffer.exe, obs_04_celestarium.exe
                     (Place next to glide2x.dll & glide3x.dll from glide-ng-${VERSION}-win32.zip.)
-- dos/              glide_info.exe, glide_bench.exe, glide_envtest.exe, glide_conformance.exe
+- dos/              glide_info.exe, glide_bench.exe, glide_envtest.exe, glide_conformance.exe,
+                    obs_01_crucible.exe, obs_02_orrery.exe
                     (CauseWay DOS/32; pair with GLIDE2X.OVL from glide-ng-${VERSION}-dos.zip.)
-- linux-x86_64-*/   Native Linux tools (incl. glide2_conformance, glide3_conformance) +
-                    glide2_cube / glide3_cube / glide2_gears / glide3_gears (+ demos/).
+- linux-x86_64-*/   Native Linux tools (incl. glide211/2/3_conformance) +
+                    glide2_cube / glide3_cube / glide2_gears / glide3_gears (+ demos/, incl. obs_01..04).
                     Launch with LD_LIBRARY_PATH pointing at the matching Linux runtime archive:
                       LD_LIBRARY_PATH=/path/to/glide-ng-${VERSION}-linux-<distro>-x86_64 ./glide2_bench
 EOF
