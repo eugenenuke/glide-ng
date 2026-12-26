@@ -165,6 +165,7 @@ if(NOT WIN32)
     add_subdirectory(demos)
 else()
     add_subdirectory(tools)
+    add_subdirectory(demos)
 endif()
 
 # =====================================================================
