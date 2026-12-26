@@ -18,7 +18,7 @@ It runs classic 1990s and early-2000s DOS (via DOSBox pass-through), Win32 (via 
   - **Software**: Bit-exact CPU reference rasterizer with runtime CPUID/XSAVE SIMD dispatch (`scalar`, `avx2` default, `avx512` 4×4 16-pixel rasterizer, `auto`).
 - **Complete 3dfx Hardware & VSA-100 Support**: Emulates `VoodooGraphics` (SST-1), `VoodooRush` (SST-96), `Voodoo2` (CVG, default), `VoodooBanshee`, `Voodoo3`, `Voodoo4`, and `Voodoo5`, including VSA-100 2×/4× Spatial AA, T-Buffer, 8-bit hardware Stencil, `COMBINE`, `TEXFMT` (FXT1/DXT/YUV/ARGB8888), and 2048×2048 textures.
 - **Unified Configuration & Telemetry**: Configured via optional global user defaults (`~/.config/glide-ng/glide-ng.ini` / `%APPDATA%\glide-ng\glide-ng.ini`), per-game [`glide-ng.ini`](glide-ng.ini.example), authentic `FX_GLIDE_*` / `SST_*` / `SSTV2_*` environment variables, or `GLIDE_NG_*` overrides, with a DXVK-style on-screen HUD (`GLIDE_NG_HUD`) and per-frame CSV performance tracing.
-- **Portable Diagnostics & Benchmarks**: Includes pure C99 `glide_info`, `glide_bench` (GlideMark), and `glide_envtest` for Linux, Win32/Wine, and optional Open Watcom v2 DOS/32.
+- **Portable Diagnostics, Benchmarks & Showcase Demos**: Includes pure C99 `glide_info`, `glide_bench` (GlideMark), `glide_envtest`, `glide_conformance`, and *The Amber & Chrome Observatory* 4-chapter Glide 2.x / 3.x / VSA-100 demo anthology (`obs_01_crucible`–`obs_04_celestarium`) for Linux, Win32/Wine, and optional Open Watcom v2 DOS/32.
 
 ---
 
@@ -94,6 +94,7 @@ Browse the full [Documentation Hub](docs/README.md), or jump directly to a guide
   - [Configuration & Environment Variables](docs/user-guide/configuration.md) ([`glide-ng.ini.example`](glide-ng.ini.example))
   - [Hardware Profiles & Glide Versions](docs/user-guide/hardware-and-versions.md)
   - [Benchmarking & Performance](docs/user-guide/benchmarking.md)
+  - [Showcase Demos (`obs_*`)](docs/user-guide/demos.md)
   - [Troubleshooting](docs/user-guide/troubleshooting.md)
   - [Reporting Bugs & Compatibility Issues](docs/user-guide/reporting-bugs.md)
 - **Compatibility Catalog**

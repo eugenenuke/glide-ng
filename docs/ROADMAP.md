@@ -11,6 +11,14 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Recently Completed
 
+### M15 — Flagship Standalone 3dfx Showcase Demos (*The Amber & Chrome Observatory*)
+- **Status**: `[x] DONE (USER CONFIRMED — 2026-12-26)`
+- **Scope**:
+  - `[x]` Built a shared pure-C99 procedural demo framework (`demos/observatory/common/`: `obs_math.h` with 5-plane frustum clipping, `obs_geom.h`, `obs_texgen.h`, `obs_hud.h`, `obs_cli.h`) verified by `tests/glide3/test_observatory_framework.cpp`.
+  - `[x]` Shipped **Chapters I–II** (`obs_01_crucible`, `obs_02_orrery`) for **Glide 2.x** across Linux, Win32 (`MSVCRT.DLL` + `i586`), and DOS/32 CauseWay (`GLIDE2X.OVL`), exercising multi-pass `GR_FOG_ADD2`/`MULT2` + `PREFOG_COLOR`, 1-TMU vs. 2-TMU parity, `grTexDetailControl`, planar mirror reflections, live `grClipWindow` Telescope PiP, 64-entry W-buffer fog, `grDepthBiasLevel` runes, chromakey grates, `P_8` animated palettes, `YIQ_422` NCC reliefs, `grGammaCorrectionValue` pulses, and `LFB_READ_ONLY`/`WRITE_ONLY` probes & HUDs.
+  - `[x]` Shipped **Chapters III–IV** (`obs_03_tbuffer`, `obs_04_celestarium`) for **Glide 3.x + VSA-100 (`Voodoo5`)** across Linux and Win32, exercising 4× Spatial AA + `grClipWindow` split-screen wipe, T-Buffer Motion Blur, Depth of Field & Soft Reflections (`grTBufferWriteMaskExt`), 8-bit hardware stencil shadow volumes (Carmack's Reverse Z-fail), live `TEXTUREBUFFER` RTT scrying mirror, `COMBINE` 2× overbright & `SUB`/`REVSUB`, `grColorMaskExt`, `FOGCOORD`, `GR_TEXTURECLAMP_MIRROR_EXT`, and all 6 `TEXFMT` formats (`FXT1`, `DXT1`, `DXT3`, `DXT5`, `ARGB_8888`, `YUYV_422`) in `TEXUMA`.
+  - `[x]` Documented the anthology, API coverage matrix, CLI options, and interactive hotkeys in [docs/user-guide/demos.md](user-guide/demos.md).
+
 ### M15b — Glide 2.11 (`glide.dll` / `libglide.so`) Conformance Suite (`feat/glide211-conformance`)
 - **Status**: `[x] DONE (USER CONFIRMED — 2026-12-06)`
 - **Scope**:
@@ -50,11 +58,7 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 
 ## Upcoming Milestones
 
-### M15 — Flagship Standalone 3dfx Showcase Demos (`feat/m15-flagship-demos`)
-- **Status**: `[ ] PENDING`
-- **Goal**: Ship two self-contained, authentic Glide 2.x/3.x showcase applications targeting Linux, Win32/Wine, and DOS/32 (`GLIDE2X.OVL`):
-  - **`glide_sanctum` (*Sanctum of the Voodoo*)**: Pure C99 Glide 2.x showcase (Linux, Win32, DOS/32 CauseWay) exercising multi-pass `GR_FOG_ADD2`/`MULT2` + `PREFOG_COLOR`, dual-TMU lightmaps and detail textures (auto-scaling between 1-TMU Voodoo1 and 2-TMU Voodoo2), 64-entry W-buffer fog, `grDepthBiasLevel` runes, chromakey iron grates, `P_8` animated magma palette, `YIQ_422` NCC reliefs, `LFB_WRITE_ONLY` minimap/oscilloscope HUD, and `LFB_READ_ONLY` obelisk lens-flare occlusion.
-  - **`vsa100_hangar` (*Project Napalm: Hangar 100*)**: Glide 3.x + VSA-100 (`Voodoo5`) showcase (Linux, Win32/Wine) exercising 4× Spatial AA + `grClipWindow` split-screen wipe, T-Buffer Motion Blur and Depth of Field (`grTBufferWriteMaskExt`), 8-bit hardware stencil shadow volumes, live `TEXTUREBUFFER` RTT floor reflection and wall security monitor, `COMBINE` 2× overbright, `FOGCOORD`, all 6 `TEXFMT` formats (`FXT1`, `DXT1`/`DXT3`/`DXT5`, `ARGB_8888`, `YUYV_422`) in `TEXUMA`, and Kitty-Hawk-style `F1–F8` live toggles.
+*(Active pre-`1.0.0` deliverables are tracked in the [Path to `1.0.0`](#path-to-100) table and Backlog below.)*
 
 ---
 
@@ -98,8 +102,8 @@ Forward-looking engineering roadmap for `glide-ng`. Completed pre-beta work is a
 | Milestone | Focus | Key Deliverables |
 | :--- | :--- | :--- |
 | **`v0.9.6`** *(Released)* | Conformance & Parity Baseline | 76 verified commercial games across DOS, Glide 2.11, Glide 2.x, Glide 3.x, 3dfx MiniGL, and `3dfxVGL.dll` ICD (`76/76` `glide-dosbox`/`glide-wine` recipes, 19 SHA-256 patches); standalone Glide 2.11/2.x/3.x conformance suite; lock-free `BackendManager::GetBackend()`. |
-| **`v0.9.7`** *(Active)* | Contract Freeze, CI/TSan & Telemetry Tooling | Stable `glide-ng.ini` schema and `GLIDE_NG_*` / `FX_GLIDE_*` contract freeze; `linux-tsan` ThreadSanitizer CI job and APT retry hardening; `glide-dosbox`/`glide-wine` telemetry and diagnostics tooling polish. |
-| **`v0.9.8`** | M15 Flagship Demos & Distro Packaging | `glide_sanctum` (Glide 2.x Linux/Win32/DOS) and `vsa100_hangar` (Glide 3.x VSA-100 Linux/Win32); native Linux `.deb`, `.rpm`, and Arch/AUR packaging alongside release archives. |
+| **`v0.9.7`** *(Active)* | Contract Freeze, CI/TSan, Observatory Demos & Distro Packaging | Stable `glide-ng.ini` schema and `GLIDE_NG_*` / `FX_GLIDE_*` contract freeze; `linux-tsan` ThreadSanitizer CI job and APT retry hardening; *The Amber & Chrome Observatory* 4-chapter showcase anthology (`obs_01_crucible`–`obs_04_celestarium`); native Linux `.deb`, `.rpm`, and Arch/AUR packaging (`packaging/`); `glide-dosbox`/`glide-wine` telemetry and diagnostics tooling. |
+| **`v0.9.8`** | Packaging & Telemetry Verification | End-to-end `.deb`/`.rpm`/Arch/AUR packaging verification & release-archive demo inclusion; real-game telemetry profiling pass & benchmark pattern calibration. |
 | **`v0.9.9`** | Final Iconic Catalog Expansion & Windows Soak | Final wave of iconic commercial DOS/Win32 titles in `docs/catalog/games/` and extended native Windows 10/11 hardware soak testing across Vulkan, OpenGL 3.3 Core, and Software backends. |
 | **`v1.0.0`** | General Availability | Production-ready 1.0 release meeting all graduation criteria below. |
 
