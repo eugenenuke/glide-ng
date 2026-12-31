@@ -28,6 +28,7 @@ exclude:
   - demos/
   - cmake/
   - scripts/
+  - packaging/
   - vendor/
   - ext_tests/
   - build/
